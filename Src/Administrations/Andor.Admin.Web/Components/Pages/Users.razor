@@ -1,0 +1,1346 @@
+@page "/users"
+@implements IAsyncDisposable
+@using System.Globalization
+@using System.Net.Mail
+@using System.Security.Claims
+@using System.Text
+@using System.Text.Json
+@using BlazorBlueprint.Components
+@using Andor.Users.WebApi.Contracts
+@using Microsoft.AspNetCore.WebUtilities
+@using Andor.Admin.SharedUi.Localization
+@inject IJSRuntime JS
+@inject NavigationManager Navigation
+@inject WebText T
+@inject ToastService Toasts
+
+<PageHeader Title="@T["Title"]" Description="@T["Description"]" />
+
+<div class="flex flex-col gap-6">
+    <section aria-label="@T["Title"]" class="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">
+        <article class="@UiClasses.Card p-5">
+            <p class="type-caps text-muted-foreground">@T["SummaryUsers"]</p>
+            <p class="mt-2 font-display text-3xl font-bold tabular-nums text-foreground">@(_data?.Summary.Users ?? 0)</p>
+        </article>
+        <article class="@UiClasses.Card p-5">
+            <p class="type-caps text-muted-foreground">@T["SummaryActive"]</p>
+            <p class="mt-2 font-display text-3xl font-bold tabular-nums text-foreground">@(_data?.Summary.Active ?? 0)</p>
+        </article>
+        <article class="@UiClasses.Card p-5">
+            <p class="type-caps text-muted-foreground">@T["SummaryMustChangePassword"]</p>
+            <p class="mt-2 font-display text-3xl font-bold tabular-nums text-foreground">@(_data?.Summary.MustChangePassword ?? 0)</p>
+        </article>
+        <article class="@UiClasses.Card p-5">
+            <p class="type-caps text-muted-foreground">@T["SummaryDisabledOrLocked"]</p>
+            <p class="mt-2 font-display text-3xl font-bold tabular-nums text-foreground">@(_data?.Summary.DisabledOrLocked ?? 0)</p>
+        </article>
+    </section>
+
+    <section aria-label="@T["Title"]" class="@UiClasses.Card overflow-hidden">
+        <div class="flex flex-wrap items-center gap-3 border-b border-border p-5">
+            <div class="min-w-64 flex-1">
+                <label class="sr-only" for="users-search">@T["Search"]</label>
+                <BbInput Id="users-search"
+                         @bind-Value="_search"
+                         @bind-Value:after="SearchChangedAsync"
+                         UpdateTiming="UpdateTiming.Immediate"
+                         Placeholder="@T["Search"]"
+                         Class="bg-card" />
+            </div>
+            <label class="sr-only" for="users-group">@T["AllGroups"]</label>
+            <select id="users-group" value="@_groupId" @onchange="GroupChangedAsync" class="@SelectClass">
+                <option value="">@T["AllGroups"]</option>
+                @if (_data is not null)
+                {
+                    @foreach (var group in _data.Groups)
+                    {
+                        <option value="@group.Id">@group.Name</option>
+                    }
+                }
+            </select>
+            <label class="sr-only" for="users-source">@T["AllSources"]</label>
+            <select id="users-source" value="@_source" @onchange="SourceChangedAsync" class="@SelectClass">
+                <option value="">@T["AllSources"]</option>
+                <option value="local">@T["Local"]</option>
+                <option value="identityProvider">@T["IdentityProvider"]</option>
+            </select>
+            <label class="sr-only" for="users-status">@T["AllStatuses"]</label>
+            <select id="users-status" value="@_status" @onchange="StatusChangedAsync" class="@SelectClass">
+                <option value="">@T["AllStatuses"]</option>
+                <option value="active">@T["StatusActive"]</option>
+                <option value="disabled">@T["StatusDisabled"]</option>
+                <option value="locked">@T["StatusLocked"]</option>
+                <option value="mustChangePassword">@T["StatusMustChangePassword"]</option>
+            </select>
+            @if (HasFilters)
+            {
+                <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" OnClick="ClearFiltersAsync">
+                    @T["ClearFilters"]
+                </BbButton>
+            }
+            <BbButton OnClick="OpenCreateDialog" Disabled="@(_data is null || _data.Groups.Count == 0)" Class="shrink-0">
+                <LucideIcon Name="plus" Size="16" StrokeWidth="1.75" />
+                <span>@T["AddUser"]</span>
+            </BbButton>
+        </div>
+
+        @if (_error is not null)
+        {
+            <div role="alert" class="m-5 rounded-lg border border-destructive bg-danger-soft p-4 text-sm text-danger-soft-foreground">
+                <p class="font-semibold">@_error</p>
+                <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" Class="mt-3" OnClick="LoadUsersAsync">
+                    <LucideIcon Name="refresh-cw" Size="16" StrokeWidth="1.75" />
+                    <span>@T["Retry"]</span>
+                </BbButton>
+            </div>
+        }
+        else if (_loading)
+        {
+            <div aria-live="polite" class="flex flex-col gap-3 p-5" aria-label="@T["Loading"]">
+                @for (var row = 0; row < 5; row++)
+                {
+                    <div class="h-10 animate-pulse rounded-md bg-muted" aria-hidden="true"></div>
+                }
+            </div>
+        }
+        else if (_data is not null && _data.Items.Count == 0)
+        {
+            <div class="flex flex-col items-center gap-3 px-6 py-16 text-center">
+                <span class="flex size-12 items-center justify-center rounded-full bg-muted text-slate" aria-hidden="true">
+                    <LucideIcon Name="users-round" Size="24" StrokeWidth="1.75" />
+                </span>
+                <h2 class="text-base font-semibold">@T["EmptyTitle"]</h2>
+                <p class="max-w-[60ch] text-sm text-muted-foreground">
+                    @(HasFilters ? T["EmptyDescription"] : T["NoUsersDescription"])
+                </p>
+            </div>
+        }
+        else if (_data is not null)
+        {
+            <div class="overflow-x-auto">
+                <table class="w-full min-w-[1120px] border-collapse text-left text-sm">
+                    <thead class="sticky top-0 z-10 bg-muted">
+                        <tr class="type-caps text-muted-foreground [&_button]:uppercase">
+                            <th scope="col" aria-sort="@AriaSort("name")" class="sticky left-0 z-20 bg-muted px-5 py-3">
+                                <button type="button" class="inline-flex items-center gap-1 hover:text-foreground" @onclick='() => SortAsync("name")'>
+                                    @T["ColumnUser"] @SortIcon("name")
+                                </button>
+                            </th>
+                            <th scope="col" aria-sort="@AriaSort("source")" class="px-4 py-3">
+                                <button type="button" class="inline-flex items-center gap-1 hover:text-foreground" @onclick='() => SortAsync("source")'>
+                                    @T["ColumnSource"] @SortIcon("source")
+                                </button>
+                            </th>
+                            <th scope="col" aria-sort="@AriaSort("group")" class="px-4 py-3">
+                                <button type="button" class="inline-flex items-center gap-1 hover:text-foreground" @onclick='() => SortAsync("group")'>
+                                    @T["ColumnGroup"] @SortIcon("group")
+                                </button>
+                            </th>
+                            <th scope="col" aria-sort="@AriaSort("status")" class="px-4 py-3">
+                                <button type="button" class="inline-flex items-center gap-1 hover:text-foreground" @onclick='() => SortAsync("status")'>
+                                    @T["ColumnStatus"] @SortIcon("status")
+                                </button>
+                            </th>
+                            <th scope="col" aria-sort="@AriaSort("lastSignIn")" class="px-4 py-3">
+                                <button type="button" class="inline-flex items-center gap-1 hover:text-foreground" @onclick='() => SortAsync("lastSignIn")'>
+                                    @T["ColumnLastSignIn"] @SortIcon("lastSignIn")
+                                </button>
+                            </th>
+                            <th scope="col" class="px-4 py-3 text-right">@T["ColumnActions"]</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var user in _data.Items)
+                        {
+                            <tr @key="user.Id" class="group border-b border-border last:border-0 hover:bg-accent/50">
+                                <th scope="row" class="sticky left-0 z-10 bg-card px-5 py-3 font-normal group-hover:bg-accent/50">
+                                    <div class="flex min-w-72 items-center gap-3">
+                                        <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground" aria-hidden="true">
+                                            @Initials(user.FullName)
+                                        </span>
+                                        <span class="min-w-0">
+                                            <span class="block truncate font-semibold text-foreground" title="@user.FullName">@user.FullName</span>
+                                            <span class="block truncate text-xs text-muted-foreground" title="@user.UserName">@user.UserName</span>
+                                            @if (!string.IsNullOrWhiteSpace(user.Email))
+                                            {
+                                                <span class="block truncate text-xs text-muted-foreground" title="@user.Email">@user.Email</span>
+                                            }
+                                        </span>
+                                    </div>
+                                </th>
+                                <td class="px-4 py-3"><BbBadge Variant="BadgeVariant.Outline">@SourceLabel(user.Source)</BbBadge></td>
+                                <td class="px-4 py-3">@user.GroupName</td>
+                                <td class="px-4 py-3"><BbBadge Variant="@StatusVariant(user.Status)">@StatusLabel(user.Status)</BbBadge></td>
+                                <td class="whitespace-nowrap px-4 py-3 text-muted-foreground">@FormatLastSignIn(user.LastSignIn)</td>
+                                <td class="px-4 py-3">
+                                    <div class="flex items-center justify-end gap-1">
+                                        <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" Disabled="true"
+                                                  title="@T["FutureAction"]" AriaLabel="@T["EditUser", user.UserName]">
+                                            <LucideIcon Name="pencil" Size="16" StrokeWidth="1.75" />
+                                            <span>@T["Edit"]</span>
+                                        </BbButton>
+                                        <BbDropdownMenu>
+                                            <BbDropdownMenuTrigger AsChild="true">
+                                                <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon"
+                                                          AriaLabel="@T["ActionsFor", user.UserName]">
+                                                    <LucideIcon Name="ellipsis" Size="16" StrokeWidth="1.75" aria-hidden="true" />
+                                                </BbButton>
+                                            </BbDropdownMenuTrigger>
+                                            <BbDropdownMenuContent Align="PopoverAlign.End" Class="min-w-56">
+                                                @if (user.Source == "local")
+                                                {
+                                                    <BbDropdownMenuItem Disabled="@(_accountActionPending || IsCurrentUser(user))"
+                                                                        OnClick="() => OpenResetDialog(user)"
+                                                                        title="@(IsCurrentUser(user) ? T["UseChangePassword"] : T["ResetPassword"])">
+                                                        <Icon><LucideIcon Name="key-round" Size="16" StrokeWidth="1.75" /></Icon>
+                                                        <ChildContent>@T["ResetPassword"]</ChildContent>
+                                                    </BbDropdownMenuItem>
+                                                    <BbDropdownMenuItem Disabled="@(_accountActionPending || IsCurrentUser(user))"
+                                                                        OnClick="() => OpenResetMfaDialog(user)">
+                                                        <Icon><LucideIcon Name="shield-ellipsis" Size="16" StrokeWidth="1.75" /></Icon>
+                                                        <ChildContent>@T["ResetMfa"]</ChildContent>
+                                                    </BbDropdownMenuItem>
+                                                }
+                                                @if (user.Status == "disabled")
+                                                {
+                                                    <BbDropdownMenuItem Disabled="@_accountActionPending" OnClick="() => EnableUserAsync(user)">
+                                                        <Icon><LucideIcon Name="user-round-check" Size="16" StrokeWidth="1.75" /></Icon>
+                                                        <ChildContent>@T["EnableAccount"]</ChildContent>
+                                                    </BbDropdownMenuItem>
+                                                }
+                                                else
+                                                {
+                                                    <BbDropdownMenuItem Disabled="@(_accountActionPending || IsCurrentUser(user))"
+                                                                        OnClick="() => OpenDisableDialog(user)"
+                                                                        title="@(IsCurrentUser(user) ? T["CannotDisableSelf"] : T["DisableAccount"])">
+                                                        <Icon><LucideIcon Name="user-round-x" Size="16" StrokeWidth="1.75" /></Icon>
+                                                        <ChildContent>@T["DisableAccount"]</ChildContent>
+                                                    </BbDropdownMenuItem>
+                                                }
+                                                @if (user.Source == "local")
+                                                {
+                                                    <BbDropdownMenuItem Disabled="@(_accountActionPending || user.Status != "locked")"
+                                                                        OnClick="() => UnlockUserAsync(user)">
+                                                        <Icon><LucideIcon Name="lock-keyhole-open" Size="16" StrokeWidth="1.75" /></Icon>
+                                                        <ChildContent>@T["Unlock"]</ChildContent>
+                                                    </BbDropdownMenuItem>
+                                                }
+                                                <BbDropdownMenuSeparator />
+                                                <BbDropdownMenuItem Disabled="true" Class="text-danger-text" title="@T["FutureAction"]">
+                                                    <Icon><LucideIcon Name="trash-2" Size="16" StrokeWidth="1.75" /></Icon>
+                                                    <ChildContent>@T["Delete"]</ChildContent>
+                                                </BbDropdownMenuItem>
+                                            </BbDropdownMenuContent>
+                                        </BbDropdownMenu>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <footer class="flex flex-wrap items-center justify-between gap-4 border-t border-border px-5 py-3 text-xs text-muted-foreground">
+                <p>@T["ShowingRange", FirstRow, LastRow, _data.TotalCount]</p>
+                <div class="flex flex-wrap items-center gap-3">
+                    <label for="users-page-size">@T["RowsPerPage"]</label>
+                    <select id="users-page-size" value="@_pageSize" @onchange="PageSizeChangedAsync" class="@SelectClass">
+                        <option value="10">10</option>
+                        <option value="25">25</option>
+                        <option value="50">50</option>
+                        <option value="100">100</option>
+                    </select>
+                    <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" Disabled="@(_page <= 1)" OnClick="PreviousPageAsync" AriaLabel="@T["PreviousPage"]">
+                        <LucideIcon Name="chevron-left" Size="16" StrokeWidth="1.75" />
+                    </BbButton>
+                    <span class="tabular-nums">@_page / @TotalPages</span>
+                    <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" Disabled="@(_page >= TotalPages)" OnClick="NextPageAsync" AriaLabel="@T["NextPage"]">
+                        <LucideIcon Name="chevron-right" Size="16" StrokeWidth="1.75" />
+                    </BbButton>
+                </div>
+            </footer>
+        }
+    </section>
+
+    <p class="text-xs text-muted-foreground">@T["UsersFootnote"]</p>
+
+    @if (_createDialogOpen)
+    {
+        <div class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4"
+             @onclick="CloseCreateDialog" @onkeydown="HandleCreateDialogKeyDown">
+            <section role="dialog" aria-modal="true" aria-labelledby="create-user-title"
+                     class="my-8 max-h-[calc(100vh-4rem)] w-full max-w-2xl overflow-y-auto rounded-xl border border-border bg-card shadow-xl"
+                     @onclick:stopPropagation="true">
+                <header class="flex items-center justify-between border-b border-border px-6 py-4">
+                    <div>
+                        <h2 id="create-user-title" class="text-lg font-semibold">@T["AddUser"]</h2>
+                        <p class="mt-1 text-sm text-muted-foreground">@T["CreateUserDescription"]</p>
+                    </div>
+                    <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" OnClick="CloseCreateDialog" AriaLabel="@T["CloseDialog"]">
+                        <LucideIcon Name="x" Size="18" StrokeWidth="1.75" />
+                    </BbButton>
+                </header>
+
+                <div class="flex flex-col gap-5 p-6">
+                    @if (_createError is not null)
+                    {
+                        <p role="alert" class="rounded-lg border border-destructive bg-danger-soft p-3 text-sm text-danger-soft-foreground">@_createError</p>
+                    }
+
+                    <label class="flex items-center gap-2 text-sm">
+                        <input type="checkbox" @bind="_createEnabled" />
+                        <span>@T["AccountEnabled"]</span>
+                    </label>
+
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <label class="flex flex-col gap-1 text-sm">
+                            <span>@T["FullName"] <span aria-hidden="true">*</span></span>
+                            <input required maxlength="256" autocomplete="name" @bind="_createFullName" @bind:event="oninput" class="@CreateInputClass" />
+                        </label>
+                        <label class="flex flex-col gap-1 text-sm">
+                            <span>@T["UserName"] <span aria-hidden="true">*</span></span>
+                            <input required maxlength="256" autocomplete="username" @bind="_createUserName" @bind:event="oninput" class="@CreateInputClass" />
+                        </label>
+                        <label class="flex flex-col gap-1 text-sm">
+                            <span>@T["Email"] <span aria-hidden="true">*</span></span>
+                            <input required type="email" maxlength="254" autocomplete="email" @bind="_createEmail" @bind:event="oninput" class="@CreateInputClass" />
+                        </label>
+                        <label class="flex flex-col gap-1 text-sm">
+                            <span>@T["UserGroup"] <span aria-hidden="true">*</span></span>
+                            <select required @bind="_createGroupId" class="@CreateInputClass">
+                                <option value="">@T["SelectUserGroup"]</option>
+                                @if (_data is not null)
+                                {
+                                    @foreach (var group in _data.Groups)
+                                    {
+                                        <option value="@group.Id">@group.Name</option>
+                                    }
+                                }
+                            </select>
+                        </label>
+                    </div>
+
+                    <label class="flex flex-col gap-1 text-sm">
+                        <span>@T["UserDescription"]</span>
+                        <textarea maxlength="1024" rows="2" @bind="_createDescription" @bind:event="oninput" class="@CreateInputClass"></textarea>
+                    </label>
+
+                    <div class="border-t border-border pt-5">
+                        <h3 class="font-semibold">@T["TemporaryPassword"]</h3>
+                        <p class="mt-1 text-sm text-muted-foreground">@T["TemporaryPasswordDescription"]</p>
+                    </div>
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <label class="flex flex-col gap-1 text-sm">
+                            <span>@T["Password"] <span aria-hidden="true">*</span></span>
+                            <div class="relative">
+                                <BbInput Id="create-user-password" @bind-Value="_createPassword"
+                                         Type="@(_showCreatePassword ? InputType.Text : InputType.Password)"
+                                         UpdateTiming="UpdateTiming.Immediate" autocomplete="new-password"
+                                         required maxlength="1024" Class="h-11 bg-card pe-12" />
+                                <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon"
+                                          OnClick="ToggleCreatePasswordVisibility"
+                                          AriaLabel="@CreatePasswordToggleLabel" title="@CreatePasswordToggleLabel"
+                                          aria-controls="create-user-password" aria-pressed="@(_showCreatePassword ? "true" : "false")"
+                                          Class="absolute end-1 top-1 h-9 w-9">
+                                    <LucideIcon Name="@(_showCreatePassword ? "eye-off" : "eye")" Size="20" StrokeWidth="1.75" aria-hidden="true" />
+                                </BbButton>
+                            </div>
+                        </label>
+                        <label class="flex flex-col gap-1 text-sm">
+                            <span>@T["ConfirmPassword"] <span aria-hidden="true">*</span></span>
+                            <div class="relative">
+                                <BbInput Id="create-user-password-confirmation" @bind-Value="_createPasswordConfirmation"
+                                         Type="@(_showCreatePassword ? InputType.Text : InputType.Password)"
+                                         UpdateTiming="UpdateTiming.Immediate" autocomplete="new-password"
+                                         required maxlength="1024" Class="h-11 bg-card pe-12" />
+                                <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon"
+                                          OnClick="ToggleCreatePasswordVisibility"
+                                          AriaLabel="@CreatePasswordToggleLabel" title="@CreatePasswordToggleLabel"
+                                          aria-controls="create-user-password-confirmation" aria-pressed="@(_showCreatePassword ? "true" : "false")"
+                                          Class="absolute end-1 top-1 h-9 w-9">
+                                    <LucideIcon Name="@(_showCreatePassword ? "eye-off" : "eye")" Size="20" StrokeWidth="1.75" aria-hidden="true" />
+                                </BbButton>
+                            </div>
+                        </label>
+                    </div>
+
+                    @if (_data?.PasswordPolicy is not null)
+                    {
+                        @PasswordRulesList(_createPassword)
+                    }
+                    <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="GenerateTemporaryPasswordAsync" Disabled="@_creating">
+                        <LucideIcon Name="sparkles" Size="16" StrokeWidth="1.75" />
+                        <span>@T["GeneratePassword"]</span>
+                    </BbButton>
+                    <label class="flex items-center gap-2 text-sm">
+                        <input type="checkbox" @bind="_createMustChangePassword" />
+                        <span>@T["MustChangePasswordNextSignIn"]</span>
+                    </label>
+                    <p class="text-xs text-muted-foreground">@T["PasswordStorageNote"]</p>
+                </div>
+
+                <footer class="flex justify-end gap-3 border-t border-border px-6 py-4">
+                    <BbButton Variant="ButtonVariant.Outline" OnClick="CloseCreateDialog" Disabled="@_creating">@T["Cancel"]</BbButton>
+                    <BbButton Variant="ButtonVariant.Secondary" OnClick="CreateUserAsync" Disabled="@_creating">
+                        @if (_creating)
+                        {
+                            <LucideIcon Name="loader-circle" Size="16" StrokeWidth="1.75" Class="animate-spin" />
+                        }
+                        <span>@(_creating ? T["CreatingUser"] : T["CreateUser"])</span>
+                    </BbButton>
+                </footer>
+            </section>
+        </div>
+    }
+
+    @if (_resetUser is { } resetUser)
+    {
+        <div class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4"
+             @onclick="CloseResetDialog" @onkeydown="HandleResetDialogKeyDown">
+            <section role="dialog" aria-modal="true" aria-labelledby="reset-password-title" aria-describedby="reset-password-description"
+                     class="my-8 max-h-[calc(100vh-4rem)] w-full max-w-lg overflow-y-auto rounded-xl border border-border bg-card shadow-xl"
+                     @onclick:stopPropagation="true">
+                <header class="flex items-center justify-between border-b border-border px-6 py-4">
+                    <div>
+                        <h2 id="reset-password-title" class="text-lg font-semibold">@T["ResetPasswordFor", resetUser.UserName]</h2>
+                        <p id="reset-password-description" class="mt-1 text-sm text-muted-foreground">@T["ResetPasswordDescription"]</p>
+                    </div>
+                    <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" OnClick="CloseResetDialog" AriaLabel="@T["CloseDialog"]">
+                        <LucideIcon Name="x" Size="18" StrokeWidth="1.75" />
+                    </BbButton>
+                </header>
+
+                <div class="flex flex-col gap-5 p-6">
+                    @if (_resetError is not null)
+                    {
+                        <p role="alert" class="rounded-lg border border-destructive bg-danger-soft p-3 text-sm text-danger-soft-foreground">@_resetError</p>
+                    }
+
+                    <label class="flex flex-col gap-1 text-sm">
+                        <span>@T["NewPassword"] <span aria-hidden="true">*</span></span>
+                        <div class="relative">
+                            <BbInput Id="reset-user-password" @bind-Value="_resetPassword"
+                                     Type="@(_showResetPassword ? InputType.Text : InputType.Password)"
+                                     UpdateTiming="UpdateTiming.Immediate" autocomplete="new-password"
+                                     required maxlength="1024" Class="h-11 bg-card pe-12" />
+                            <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon"
+                                      OnClick="ToggleResetPasswordVisibility"
+                                      AriaLabel="@ResetPasswordToggleLabel" title="@ResetPasswordToggleLabel"
+                                      aria-controls="reset-user-password" aria-pressed="@(_showResetPassword ? "true" : "false")"
+                                      Class="absolute end-1 top-1 h-9 w-9">
+                                <LucideIcon Name="@(_showResetPassword ? "eye-off" : "eye")" Size="20" StrokeWidth="1.75" aria-hidden="true" />
+                            </BbButton>
+                        </div>
+                    </label>
+                    <label class="flex flex-col gap-1 text-sm">
+                        <span>@T["ConfirmPassword"] <span aria-hidden="true">*</span></span>
+                        <div class="relative">
+                            <BbInput Id="reset-user-password-confirmation" @bind-Value="_resetPasswordConfirmation"
+                                     Type="@(_showResetPassword ? InputType.Text : InputType.Password)"
+                                     UpdateTiming="UpdateTiming.Immediate" autocomplete="new-password"
+                                     required maxlength="1024" Class="h-11 bg-card pe-12" />
+                            <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon"
+                                      OnClick="ToggleResetPasswordVisibility"
+                                      AriaLabel="@ResetPasswordToggleLabel" title="@ResetPasswordToggleLabel"
+                                      aria-controls="reset-user-password-confirmation" aria-pressed="@(_showResetPassword ? "true" : "false")"
+                                      Class="absolute end-1 top-1 h-9 w-9">
+                                <LucideIcon Name="@(_showResetPassword ? "eye-off" : "eye")" Size="20" StrokeWidth="1.75" aria-hidden="true" />
+                            </BbButton>
+                        </div>
+                    </label>
+
+                    @if (_data?.PasswordPolicy is not null)
+                    {
+                        @PasswordRulesList(_resetPassword)
+                    }
+                    <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="GenerateResetPasswordAsync" Disabled="@_accountActionPending">
+                        <LucideIcon Name="sparkles" Size="16" StrokeWidth="1.75" />
+                        <span>@T["GeneratePassword"]</span>
+                    </BbButton>
+                    <label class="flex items-center gap-2 text-sm">
+                        <input type="checkbox" @bind="_resetMustChangePassword" />
+                        <span>@T["MustChangePasswordNextSignIn"]</span>
+                    </label>
+                    <p class="text-xs text-muted-foreground">@T["ResetPasswordNote"]</p>
+                </div>
+
+                <footer class="flex justify-end gap-3 border-t border-border px-6 py-4">
+                    <BbButton Variant="ButtonVariant.Outline" OnClick="CloseResetDialog" Disabled="@_accountActionPending">@T["Cancel"]</BbButton>
+                    <BbButton Variant="ButtonVariant.Secondary" OnClick="ResetPasswordAsync" Disabled="@_accountActionPending">
+                        @if (_accountActionPending)
+                        {
+                            <LucideIcon Name="loader-circle" Size="16" StrokeWidth="1.75" Class="animate-spin" />
+                        }
+                        <span>@(_accountActionPending ? T["ResettingPassword"] : T["ResetPassword"])</span>
+                    </BbButton>
+                </footer>
+            </section>
+        </div>
+    }
+
+    @if (_disableUser is { } disableUser)
+    {
+        <div class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4"
+             @onclick="CloseDisableDialog" @onkeydown="HandleDisableDialogKeyDown">
+            <section role="alertdialog" aria-modal="true" aria-labelledby="disable-user-title" aria-describedby="disable-user-description"
+                     class="w-full max-w-md rounded-xl border border-border bg-card shadow-xl"
+                     @onclick:stopPropagation="true">
+                <div class="flex flex-col gap-3 p-6">
+                    <h2 id="disable-user-title" class="text-lg font-semibold">@T["DisableUserTitle", disableUser.UserName]</h2>
+                    <p id="disable-user-description" class="text-sm text-muted-foreground">@T["DisableUserDescription"]</p>
+                    @if (_disableError is not null)
+                    {
+                        <p role="alert" class="rounded-lg border border-destructive bg-danger-soft p-3 text-sm text-danger-soft-foreground">@_disableError</p>
+                    }
+                </div>
+                <footer class="flex justify-end gap-3 border-t border-border px-6 py-4">
+                    <BbButton Variant="ButtonVariant.Outline" OnClick="CloseDisableDialog" Disabled="@_accountActionPending">@T["Cancel"]</BbButton>
+                    <BbButton Variant="ButtonVariant.Destructive" OnClick="DisableUserAsync" Disabled="@_accountActionPending">
+                        @if (_accountActionPending)
+                        {
+                            <LucideIcon Name="loader-circle" Size="16" StrokeWidth="1.75" Class="animate-spin" />
+                        }
+                        <span>@(_accountActionPending ? T["DisablingAccount"] : T["DisableAccount"])</span>
+                    </BbButton>
+                </footer>
+            </section>
+        </div>
+    }
+
+    @if (_resetMfaUser is { } resetMfaUser)
+    {
+        <div class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4"
+             @onclick="CloseResetMfaDialog" @onkeydown="HandleResetMfaDialogKeyDown">
+            <section role="alertdialog" aria-modal="true" aria-labelledby="reset-mfa-title" aria-describedby="reset-mfa-description"
+                     class="w-full max-w-md rounded-xl border border-border bg-card shadow-xl"
+                     @onclick:stopPropagation="true">
+                <div class="flex flex-col gap-3 p-6">
+                    <h2 id="reset-mfa-title" class="text-lg font-semibold">@T["ResetMfaFor", resetMfaUser.UserName]</h2>
+                    <p id="reset-mfa-description" class="text-sm text-muted-foreground">@T["ResetMfaDescription"]</p>
+                </div>
+                <footer class="flex justify-end gap-3 border-t border-border px-6 py-4">
+                    <BbButton Variant="ButtonVariant.Outline" OnClick="CloseResetMfaDialog" Disabled="@_accountActionPending">@T["Cancel"]</BbButton>
+                    <BbButton Variant="ButtonVariant.Destructive" OnClick="ResetMfaAsync" Disabled="@_accountActionPending">
+                        @if (_accountActionPending)
+                        {
+                            <LucideIcon Name="loader-circle" Size="16" StrokeWidth="1.75" Class="animate-spin" />
+                        }
+                        <span>@(_accountActionPending ? T["ResettingMfa"] : T["ResetMfa"])</span>
+                    </BbButton>
+                </footer>
+            </section>
+        </div>
+    }
+</div>
+
+@code {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private const string SelectClass = "h-10 rounded-md border border-input bg-card px-3 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+    private const string CreateInputClass = "h-10 rounded-md border border-input bg-card px-3 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+    private IJSObjectReference? _module;
+    private UsersListResponse? _data;
+    private CancellationTokenSource? _searchDelay;
+    private string? _error;
+    private string _search = string.Empty;
+    private string _groupId = string.Empty;
+    private string _source = string.Empty;
+    private string _status = string.Empty;
+    private string _sortBy = "name";
+    private int _page = 1;
+    private int _pageSize = 25;
+    private long _requestNumber;
+    private bool _descending;
+    private bool _loading;
+    private bool _createDialogOpen;
+    private bool _creating;
+    private bool _createEnabled = true;
+    private bool _createMustChangePassword = true;
+    private bool _showCreatePassword;
+    private string? _createError;
+    private string _createFullName = string.Empty;
+    private string _createUserName = string.Empty;
+    private string _createEmail = string.Empty;
+    private string _createDescription = string.Empty;
+    private string _createGroupId = string.Empty;
+    private string _createPassword = string.Empty;
+    private string _createPasswordConfirmation = string.Empty;
+    private string CreatePasswordToggleLabel => _showCreatePassword ? T["HidePassword"].Value : T["ShowPassword"].Value;
+    private Guid? _currentUserId;
+    private bool _accountActionPending;
+    private UserListItemResponse? _resetUser;
+    private string _resetPassword = string.Empty;
+    private string _resetPasswordConfirmation = string.Empty;
+    private bool _resetMustChangePassword = true;
+    private bool _showResetPassword;
+    private string? _resetError;
+    private UserListItemResponse? _disableUser;
+    private string? _disableError;
+    private UserListItemResponse? _resetMfaUser;
+    private string ResetPasswordToggleLabel => _showResetPassword ? T["HidePassword"].Value : T["ShowPassword"].Value;
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    private bool PasswordMeetsMinimumLength(string password)
+        => _data?.PasswordPolicy.MinimumPasswordLength is not { } minimum || password.EnumerateRunes().Count() >= minimum;
+    private static bool PasswordHasUpperAndLower(string password)
+        => password.EnumerateRunes().Any(Rune.IsUpper) && password.EnumerateRunes().Any(Rune.IsLower);
+    private static bool PasswordHasNumber(string password) => password.EnumerateRunes().Any(Rune.IsDigit);
+    private static bool PasswordHasSymbol(string password)
+        => password.EnumerateRunes().Any(rune => Rune.IsPunctuation(rune) || Rune.IsSymbol(rune));
+    private bool PasswordMeetsPolicy(string password) => PasswordMeetsMinimumLength(password)
+        && (_data?.PasswordPolicy.RequireStrongPassword != true
+            || (PasswordHasUpperAndLower(password) && PasswordHasNumber(password) && PasswordHasSymbol(password)));
+
+    private RenderFragment PasswordRulesList(string password) => @<ul aria-label="@T["PasswordRequirements"]" class="grid gap-1 text-xs sm:grid-cols-2">
+        @if (_data?.PasswordPolicy.MinimumPasswordLength is { } minimumLength)
+        {
+            <li class="@PasswordRuleClass(PasswordMeetsMinimumLength(password))">
+                @(PasswordMeetsMinimumLength(password) ? "✓" : "○") @T["PasswordMinimumLength", minimumLength]
+            </li>
+        }
+        @if (_data?.PasswordPolicy.RequireStrongPassword == true)
+        {
+            <li class="@PasswordRuleClass(PasswordHasUpperAndLower(password))">
+                @(PasswordHasUpperAndLower(password) ? "✓" : "○") @T["PasswordUpperLower"]
+            </li>
+            <li class="@PasswordRuleClass(PasswordHasNumber(password))">
+                @(PasswordHasNumber(password) ? "✓" : "○") @T["PasswordNumber"]
+            </li>
+            <li class="@PasswordRuleClass(PasswordHasSymbol(password))">
+                @(PasswordHasSymbol(password) ? "✓" : "○") @T["PasswordSymbol"]
+            </li>
+        }
+    </ul>;
+
+    private bool HasFilters => !string.IsNullOrWhiteSpace(_search)
+        || !string.IsNullOrWhiteSpace(_groupId)
+        || !string.IsNullOrWhiteSpace(_source)
+        || !string.IsNullOrWhiteSpace(_status);
+    private int FirstRow => _data is null || _data.TotalCount == 0 ? 0 : ((_data.Page - 1) * _data.PageSize) + 1;
+    private int LastRow => _data is null ? 0 : Math.Min(_data.Page * _data.PageSize, _data.TotalCount);
+    private int TotalPages => _data is null || _data.TotalCount == 0
+        ? 1
+        : (int)Math.Ceiling((double)_data.TotalCount / _data.PageSize);
+
+    protected override void OnInitialized()
+    {
+        T.Changed += OnLanguageChanged;
+        var query = QueryHelpers.ParseQuery(Navigation.ToAbsoluteUri(Navigation.Uri).Query);
+        _search = GetQueryValue(query, "search") ?? string.Empty;
+        _groupId = GetQueryValue(query, "groupId") ?? string.Empty;
+        _source = GetQueryValue(query, "source") ?? string.Empty;
+        _status = GetQueryValue(query, "status") ?? string.Empty;
+        _sortBy = GetQueryValue(query, "sortBy") ?? "name";
+        _descending = bool.TryParse(GetQueryValue(query, "descending"), out var descending) && descending;
+        if (int.TryParse(GetQueryValue(query, "page"), CultureInfo.InvariantCulture, out var page))
+        {
+            _page = Math.Max(1, page);
+        }
+        if (int.TryParse(GetQueryValue(query, "pageSize"), CultureInfo.InvariantCulture, out var pageSize)
+            && pageSize is 10 or 25 or 50 or 100)
+        {
+            _pageSize = pageSize;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/users-list.js");
+        _currentUserId = await GetCurrentUserIdAsync();
+        await LoadUsersAsync();
+        StateHasChanged();
+    }
+
+    private async Task<Guid?> GetCurrentUserIdAsync()
+    {
+        if (AuthenticationState is null)
+        {
+            return null;
+        }
+
+        var user = (await AuthenticationState).User;
+        var subject = user.FindFirst("sub")?.Value ?? user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        return Guid.TryParse(subject, out var userId) ? userId : null;
+    }
+
+    private bool IsCurrentUser(UserListItemResponse user) => _currentUserId == user.Id;
+
+    private async Task SearchChangedAsync()
+    {
+        _page = 1;
+        UpdateUrl();
+        _searchDelay?.Cancel();
+        _searchDelay?.Dispose();
+        var searchDelay = new CancellationTokenSource();
+        _searchDelay = searchDelay;
+        try
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(300), searchDelay.Token);
+            await LoadUsersAsync();
+        }
+        catch (OperationCanceledException) when (searchDelay.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            searchDelay.Dispose();
+        }
+    }
+
+    private Task GroupChangedAsync(ChangeEventArgs args) => ChangeFilterAsync(() => _groupId = args.Value?.ToString() ?? string.Empty);
+    private Task SourceChangedAsync(ChangeEventArgs args) => ChangeFilterAsync(() => _source = args.Value?.ToString() ?? string.Empty);
+    private Task StatusChangedAsync(ChangeEventArgs args) => ChangeFilterAsync(() => _status = args.Value?.ToString() ?? string.Empty);
+
+    private async Task ChangeFilterAsync(Action change)
+    {
+        change();
+        _page = 1;
+        UpdateUrl();
+        await LoadUsersAsync();
+    }
+
+    private async Task ClearFiltersAsync()
+    {
+        _search = string.Empty;
+        _groupId = string.Empty;
+        _source = string.Empty;
+        _status = string.Empty;
+        _page = 1;
+        UpdateUrl();
+        await LoadUsersAsync();
+    }
+
+    private async Task PageSizeChangedAsync(ChangeEventArgs args)
+    {
+        if (int.TryParse(args.Value?.ToString(), CultureInfo.InvariantCulture, out var pageSize)
+            && pageSize is 10 or 25 or 50 or 100)
+        {
+            _pageSize = pageSize;
+            _page = 1;
+            UpdateUrl();
+            await LoadUsersAsync();
+        }
+    }
+
+    private Task PreviousPageAsync() => ChangePageAsync(Math.Max(1, _page - 1));
+    private Task NextPageAsync() => ChangePageAsync(Math.Min(TotalPages, _page + 1));
+
+    private async Task ChangePageAsync(int page)
+    {
+        _page = page;
+        UpdateUrl();
+        await LoadUsersAsync();
+    }
+
+    private async Task SortAsync(string sortBy)
+    {
+        _descending = _sortBy == sortBy && !_descending;
+        _sortBy = sortBy;
+        _page = 1;
+        UpdateUrl();
+        await LoadUsersAsync();
+    }
+
+    private async Task LoadUsersAsync()
+    {
+        if (_module is null)
+        {
+            return;
+        }
+
+        var requestNumber = Interlocked.Increment(ref _requestNumber);
+        _loading = true;
+        _error = null;
+        StateHasChanged();
+        var query = new Dictionary<string, string?>
+        {
+            ["search"] = NullIfWhiteSpace(_search),
+            ["groupId"] = NullIfWhiteSpace(_groupId),
+            ["source"] = NullIfWhiteSpace(_source),
+            ["status"] = NullIfWhiteSpace(_status),
+            ["page"] = _page.ToString(CultureInfo.InvariantCulture),
+            ["pageSize"] = _pageSize.ToString(CultureInfo.InvariantCulture),
+            ["sortBy"] = _sortBy,
+            ["descending"] = _descending ? "true" : "false",
+        };
+        var path = QueryHelpers.AddQueryString("api/users", query);
+
+        try
+        {
+            var response = await _module.InvokeAsync<BrowserResponse>("fetchUsers", path);
+            if (requestNumber != _requestNumber)
+            {
+                return;
+            }
+
+            if (response.Status == 401)
+            {
+                _error = T["SignInRequired"].Value;
+            }
+            else if (response.Status == 403)
+            {
+                _error = T["Forbidden"].Value;
+            }
+            else if (response.Status is < 200 or >= 300)
+            {
+                _error = T["LoadFailed"].Value;
+            }
+            else
+            {
+                var envelope = JsonSerializer.Deserialize<DefaultResponse<UsersListResponse>>(response.Payload, JsonOptions);
+                if (envelope?.Data is null)
+                {
+                    _error = T["LoadFailed"].Value;
+                }
+                else
+                {
+                    _data = envelope.Data;
+                }
+            }
+        }
+        catch (JSException)
+        {
+            if (requestNumber == _requestNumber)
+            {
+                _error = T["LoadFailed"].Value;
+            }
+        }
+        catch (JsonException)
+        {
+            if (requestNumber == _requestNumber)
+            {
+                _error = T["LoadFailed"].Value;
+            }
+        }
+        finally
+        {
+            if (requestNumber == _requestNumber)
+            {
+                _loading = false;
+            }
+        }
+    }
+
+    private void UpdateUrl()
+    {
+        var parameters = new Dictionary<string, object?>
+        {
+            ["search"] = NullIfWhiteSpace(_search),
+            ["groupId"] = NullIfWhiteSpace(_groupId),
+            ["source"] = NullIfWhiteSpace(_source),
+            ["status"] = NullIfWhiteSpace(_status),
+            ["page"] = _page == 1 ? null : _page,
+            ["pageSize"] = _pageSize == 25 ? null : _pageSize,
+            ["sortBy"] = _sortBy == "name" ? null : _sortBy,
+            ["descending"] = _descending ? "true" : null,
+        };
+        var uri = Navigation.GetUriWithQueryParameters(parameters);
+        if (!string.Equals(uri, Navigation.Uri, StringComparison.Ordinal))
+        {
+            Navigation.NavigateTo(uri, replace: true);
+        }
+    }
+
+    private string AriaSort(string column)
+        => _sortBy != column ? "none" : _descending ? "descending" : "ascending";
+
+    private RenderFragment SortIcon(string column) => builder =>
+    {
+        if (_sortBy == column)
+        {
+            builder.OpenComponent<LucideIcon>(0);
+            builder.AddAttribute(1, "Name", _descending ? "chevron-down" : "chevron-up");
+            builder.AddAttribute(2, "Size", 14);
+            builder.AddAttribute(3, "StrokeWidth", 1.75);
+            builder.CloseComponent();
+        }
+    };
+
+    private string StatusLabel(string status) => status switch
+    {
+        "active" => T["StatusActive"].Value,
+        "disabled" => T["StatusDisabled"].Value,
+        "locked" => T["StatusLocked"].Value,
+        "mustChangePassword" => T["StatusMustChangePassword"].Value,
+        _ => status,
+    };
+
+    private static BadgeVariant StatusVariant(string status) => status switch
+    {
+        "active" => BadgeVariant.SoftSuccess,
+        "locked" => BadgeVariant.SoftWarning,
+        "mustChangePassword" => BadgeVariant.SoftInfo,
+        _ => BadgeVariant.Secondary,
+    };
+
+    private string SourceLabel(string source) => source switch
+    {
+        "local" => T["Local"].Value,
+        "identityProvider" => T["IdentityProvider"].Value,
+        _ => source,
+    };
+
+    private string FormatLastSignIn(DateTime? lastSignIn)
+        => lastSignIn?.ToLocalTime().ToString("g", CultureInfo.GetCultureInfo(T.Language)) ?? T["Never"].Value;
+
+    private static string Initials(string value)
+    {
+        var parts = value.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return parts.Length switch
+        {
+            0 => "?",
+            1 => parts[0].Length > 1 ? parts[0][..2].ToUpperInvariant() : parts[0].ToUpperInvariant(),
+            _ => string.Concat(parts[0][..1], parts[^1][..1]).ToUpperInvariant(),
+        };
+    }
+
+    private static string? GetQueryValue(Dictionary<string, Microsoft.Extensions.Primitives.StringValues> query, string key)
+        => query.TryGetValue(key, out var value) ? value.ToString() : null;
+
+    private static string? NullIfWhiteSpace(string value) => string.IsNullOrWhiteSpace(value) ? null : value;
+
+    private void OpenCreateDialog()
+    {
+        ResetCreateForm();
+        _createError = null;
+        _createDialogOpen = true;
+    }
+
+    private void CloseCreateDialog()
+    {
+        if (_creating)
+        {
+            return;
+        }
+
+        _createDialogOpen = false;
+        ResetCreateForm();
+        _createError = null;
+    }
+
+    private void ResetCreateForm()
+    {
+        _createEnabled = true;
+        _createMustChangePassword = true;
+        _showCreatePassword = false;
+        _createFullName = string.Empty;
+        _createUserName = string.Empty;
+        _createEmail = string.Empty;
+        _createDescription = string.Empty;
+        _createGroupId = string.Empty;
+        _createPassword = string.Empty;
+        _createPasswordConfirmation = string.Empty;
+    }
+
+    private void ToggleCreatePasswordVisibility() => _showCreatePassword = !_showCreatePassword;
+
+    private void HandleCreateDialogKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape" && !_creating)
+        {
+            CloseCreateDialog();
+        }
+    }
+
+    private async Task GenerateTemporaryPasswordAsync()
+    {
+        if (await GeneratePasswordAsync() is not { } password)
+        {
+            return;
+        }
+
+        _createPassword = password;
+        _createPasswordConfirmation = password;
+        _createError = null;
+    }
+
+    private async Task<string?> GeneratePasswordAsync()
+    {
+        if (_module is null)
+        {
+            return null;
+        }
+
+        var minimumLength = _data?.PasswordPolicy.MinimumPasswordLength ?? 12;
+        return await _module.InvokeAsync<string>("generateTemporaryPassword", minimumLength);
+    }
+
+    private async Task CreateUserAsync()
+    {
+        _createError = null;
+        if (string.IsNullOrWhiteSpace(_createFullName)
+            || string.IsNullOrWhiteSpace(_createUserName)
+            || string.IsNullOrWhiteSpace(_createEmail)
+            || string.IsNullOrWhiteSpace(_createGroupId)
+            || string.IsNullOrWhiteSpace(_createPassword))
+        {
+            _createError = T["RequiredFields"].Value;
+            return;
+        }
+
+        var email = _createEmail.Trim();
+        if (!MailAddress.TryCreate(email, out var address) || address.Address != email)
+        {
+            _createError = T["InvalidEmail"].Value;
+            return;
+        }
+
+        if (!string.Equals(_createPassword, _createPasswordConfirmation, StringComparison.Ordinal))
+        {
+            _createError = T["PasswordsDoNotMatch"].Value;
+            return;
+        }
+
+        if (!PasswordMeetsPolicy(_createPassword))
+        {
+            _createError = T["PasswordPolicyError"].Value;
+            return;
+        }
+
+        if (_module is null)
+        {
+            _createError = T["CreateFailed"].Value;
+            return;
+        }
+
+        _creating = true;
+        try
+        {
+            var response = await _module.InvokeAsync<BrowserResponse>("createUser", "api/users", new
+            {
+                FullName = _createFullName.Trim(),
+                UserName = _createUserName.Trim(),
+                Email = _createEmail.Trim(),
+                Description = NullIfWhiteSpace(_createDescription),
+                GroupId = _createGroupId,
+                Password = _createPassword,
+                Enabled = _createEnabled,
+                MustChangePassword = _createMustChangePassword,
+            });
+
+            _createError = response.Status switch
+            {
+                StatusCodes.Status201Created => null,
+                StatusCodes.Status409Conflict => T["DuplicateUser"].Value,
+                StatusCodes.Status404NotFound => T["GroupNotFound"].Value,
+                StatusCodes.Status401Unauthorized => T["SignInRequired"].Value,
+                StatusCodes.Status403Forbidden => T["Forbidden"].Value,
+                _ => T["CreateFailed"].Value,
+            };
+            if (response.Status == StatusCodes.Status201Created)
+            {
+                _creating = false;
+                CloseCreateDialog();
+                Toasts.Success(T["CreateSucceeded"].Value, T["SuccessTitle"].Value);
+                await LoadUsersAsync();
+            }
+        }
+        catch (JSException)
+        {
+            _createError = T["CreateFailed"].Value;
+        }
+        finally
+        {
+            _creating = false;
+        }
+    }
+
+    private static string PasswordRuleClass(bool valid)
+        => valid ? "text-primary" : "text-muted-foreground";
+
+    private void OpenResetDialog(UserListItemResponse user)
+    {
+        _resetUser = user;
+        _resetPassword = string.Empty;
+        _resetPasswordConfirmation = string.Empty;
+        _resetMustChangePassword = true;
+        _showResetPassword = false;
+        _resetError = null;
+    }
+
+    private void CloseResetDialog()
+    {
+        if (_accountActionPending)
+        {
+            return;
+        }
+
+        _resetUser = null;
+        _resetPassword = string.Empty;
+        _resetPasswordConfirmation = string.Empty;
+        _resetError = null;
+    }
+
+    private void HandleResetDialogKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape")
+        {
+            CloseResetDialog();
+        }
+    }
+
+    private void ToggleResetPasswordVisibility() => _showResetPassword = !_showResetPassword;
+
+    private async Task GenerateResetPasswordAsync()
+    {
+        if (await GeneratePasswordAsync() is not { } password)
+        {
+            return;
+        }
+
+        _resetPassword = password;
+        _resetPasswordConfirmation = password;
+        _resetError = null;
+    }
+
+    private async Task ResetPasswordAsync()
+    {
+        if (_resetUser is not { } user || _accountActionPending)
+        {
+            return;
+        }
+
+        _resetError = null;
+        if (string.IsNullOrEmpty(_resetPassword))
+        {
+            _resetError = T["RequiredFields"].Value;
+            return;
+        }
+
+        if (!string.Equals(_resetPassword, _resetPasswordConfirmation, StringComparison.Ordinal))
+        {
+            _resetError = T["PasswordsDoNotMatch"].Value;
+            return;
+        }
+
+        if (!PasswordMeetsPolicy(_resetPassword))
+        {
+            _resetError = T["PasswordPolicyError"].Value;
+            return;
+        }
+
+        var response = await SendUserCommandAsync(user, "password", new
+        {
+            Password = _resetPassword,
+            MustChangePassword = _resetMustChangePassword,
+        });
+        if (response.Status != StatusCodes.Status204NoContent)
+        {
+            _resetError = CommandError(response, passwordCommand: true);
+            return;
+        }
+
+        CloseResetDialog();
+        Toasts.Success(T["ResetPasswordSucceeded", user.UserName].Value, T["SuccessTitle"].Value);
+        await LoadUsersAsync();
+    }
+
+    private void OpenDisableDialog(UserListItemResponse user)
+    {
+        _disableUser = user;
+        _disableError = null;
+    }
+
+    private void OpenResetMfaDialog(UserListItemResponse user) => _resetMfaUser = user;
+
+    private void CloseResetMfaDialog()
+    {
+        if (!_accountActionPending)
+            _resetMfaUser = null;
+    }
+
+    private void HandleResetMfaDialogKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape")
+            CloseResetMfaDialog();
+    }
+
+    private async Task ResetMfaAsync()
+    {
+        if (_resetMfaUser is not { } user || _accountActionPending)
+            return;
+
+        var response = await SendUserCommandAsync(user, "mfa-reset", null);
+        if (response.Status != StatusCodes.Status204NoContent)
+        {
+            Toasts.Error(CommandError(response), T["ErrorTitle"].Value);
+            return;
+        }
+
+        CloseResetMfaDialog();
+        Toasts.Success(T["ResetMfaSucceeded", user.UserName].Value, T["SuccessTitle"].Value);
+        await LoadUsersAsync();
+    }
+
+    private void CloseDisableDialog()
+    {
+        if (_accountActionPending)
+        {
+            return;
+        }
+
+        _disableUser = null;
+        _disableError = null;
+    }
+
+    private void HandleDisableDialogKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape")
+        {
+            CloseDisableDialog();
+        }
+    }
+
+    private async Task DisableUserAsync()
+    {
+        if (_disableUser is not { } user || _accountActionPending)
+        {
+            return;
+        }
+
+        _disableError = null;
+        var response = await SendUserCommandAsync(user, "disable", null);
+        if (response.Status != StatusCodes.Status204NoContent)
+        {
+            _disableError = CommandError(response);
+            return;
+        }
+
+        CloseDisableDialog();
+        Toasts.Success(T["DisableSucceeded", user.UserName].Value, T["SuccessTitle"].Value);
+        await LoadUsersAsync();
+    }
+
+    private Task EnableUserAsync(UserListItemResponse user)
+        => RunRowCommandAsync(user, "enable", T["EnableSucceeded", user.UserName].Value);
+
+    private Task UnlockUserAsync(UserListItemResponse user)
+        => RunRowCommandAsync(user, "unlock", T["UnlockSucceeded", user.UserName].Value);
+
+    private async Task RunRowCommandAsync(UserListItemResponse user, string command, string successMessage)
+    {
+        if (_accountActionPending)
+        {
+            return;
+        }
+
+        var response = await SendUserCommandAsync(user, command, null);
+        if (response.Status != StatusCodes.Status204NoContent)
+        {
+            Toasts.Error(CommandError(response), T["ErrorTitle"].Value);
+            return;
+        }
+
+        Toasts.Success(successMessage, T["SuccessTitle"].Value);
+        await LoadUsersAsync();
+    }
+
+    private async Task<BrowserResponse> SendUserCommandAsync(UserListItemResponse user, string command, object? payload)
+    {
+        if (_module is null)
+        {
+            return new BrowserResponse(0, string.Empty);
+        }
+
+        _accountActionPending = true;
+        try
+        {
+            return await _module.InvokeAsync<BrowserResponse>(
+                "sendUserCommand",
+                $"api/users/{user.Id:D}/{command}",
+                payload);
+        }
+        catch (JSException)
+        {
+            return new BrowserResponse(0, string.Empty);
+        }
+        finally
+        {
+            _accountActionPending = false;
+        }
+    }
+
+    private string CommandError(BrowserResponse response, bool passwordCommand = false)
+    {
+        var codes = ErrorCodes(response.Payload);
+        if (codes.Contains("Identity.Validation.PasswordReused"))
+        {
+            return T["PasswordReused"].Value;
+        }
+
+        if (codes.Contains("Identity.Conflict.CannotDisableSelf"))
+        {
+            return T["CannotDisableSelf"].Value;
+        }
+
+        if (codes.Contains("Identity.Conflict.LastActiveAdministrator"))
+        {
+            return T["LastActiveAdministrator"].Value;
+        }
+
+        return response.Status switch
+        {
+            StatusCodes.Status400BadRequest when passwordCommand && codes.Count > 0 => T["PasswordPolicyError"].Value,
+            StatusCodes.Status401Unauthorized => T["SignInRequired"].Value,
+            StatusCodes.Status403Forbidden => T["Forbidden"].Value,
+            StatusCodes.Status404NotFound => T["UserNotFound"].Value,
+            StatusCodes.Status409Conflict => T["UserChangedConflict"].Value,
+            _ => T["ActionFailed"].Value,
+        };
+    }
+
+    private static HashSet<string> ErrorCodes(string payload)
+    {
+        var codes = new HashSet<string>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(payload))
+        {
+            return codes;
+        }
+
+        try
+        {
+            var envelope = JsonSerializer.Deserialize<DefaultResponse<object>>(payload, JsonOptions);
+            AddCodes(envelope?.Errors, codes);
+        }
+        catch (JsonException)
+        {
+        }
+
+        return codes;
+
+        static void AddCodes(IReadOnlyList<ResponseMessage>? messages, HashSet<string> target)
+        {
+            foreach (var message in messages ?? [])
+            {
+                target.Add(message.Code);
+                AddCodes(message.Details, target);
+            }
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        T.Changed -= OnLanguageChanged;
+        _searchDelay?.Cancel();
+        _searchDelay?.Dispose();
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+
+    private void OnLanguageChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private sealed record BrowserResponse(int Status, string Payload);
+}

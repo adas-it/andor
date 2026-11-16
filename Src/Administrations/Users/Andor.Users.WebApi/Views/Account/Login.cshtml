@@ -1,29 +1,30 @@
-@model Andor.Users.WebApi.Controllers.LoginViewModel
+@model ProviderLoginViewModel
 @{
-    ViewData["Title"] = "Sign In";
-    Layout = "~/Views/Shared/_Layout.cshtml";
+    Layout = null;
 }
-
-<h2>Sign In</h2>
-
-@if (!ViewData.ModelState.IsValid)
-{
-    <div class="validation-summary-errors">
-        @Html.ValidationSummary(excludePropertyErrors: true)
-    </div>
-}
-
-<form method="post" action="/account/login">
-    @Html.AntiForgeryToken()
-    <input type="hidden" name="ReturnUrl" value="@Model.ReturnUrl" />
-
-    <label for="UserName">Username</label>
-    <input type="text" id="UserName" name="UserName" value="@Model.UserName" autocomplete="username" required />
-    @Html.ValidationMessage("UserName", new { @class = "field-validation-error" })
-
-    <label for="Password">Password</label>
-    <input type="password" id="Password" name="Password" autocomplete="current-password" required />
-    @Html.ValidationMessage("Password", new { @class = "field-validation-error" })
-
-    <button type="submit">Sign In</button>
-</form>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <base href="@Url.Content("~/")" />
+    <title>Sign in · Andor</title>
+    <link rel="stylesheet" href="@Url.Content("~/_content/BlazorBlueprint.Components/blazorblueprint.css")" />
+    <link rel="stylesheet" href="@Url.Content("~/_content/Andor.Admin.SharedUi/css/fonts.css")" />
+    <link rel="stylesheet" href="@Url.Content("~/css/app.css")" />
+    <link rel="icon" type="image/svg+xml" href="@Url.Content("~/_content/Andor.Admin.SharedUi/images/favicon.svg")" />
+</head>
+<body>
+    <component type="typeof(SignInScreen)"
+               render-mode="ServerPrerendered"
+               param-IsProviderForm="true"
+               param-SignInFailed="@Model.SignInFailed"
+               param-SubmitUrl="@Url.Content("~/account/login")"
+               param-ReturnUrl="@Model.ReturnUrl"
+               param-AntiForgeryToken="@Model.AntiForgeryToken"
+               param-InitialUsername="@Model.Username" />
+    <partial name="_ComponentProviders" />
+    <script src="@Url.Content("~/_framework/blazor.server.js")"></script>
+</body>
+</html>

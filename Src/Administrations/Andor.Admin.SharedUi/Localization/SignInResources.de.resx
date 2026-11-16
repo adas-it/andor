@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="App.LogoAlt" xml:space="preserve"><value>AdasIT Andor</value></data>
+  <data name="App.Copyright" xml:space="preserve"><value>©AdasIT alle Rechte vorbehalten · v{0}</value></data>
+  <data name="Common.SkipToContent" xml:space="preserve"><value>Zum Hauptinhalt springen</value></data>
+  <data name="Common.Help" xml:space="preserve"><value>Hilfe</value></data>
+  <data name="Common.Close" xml:space="preserve"><value>Schließen</value></data>
+  <data name="Common.Language" xml:space="preserve"><value>Sprache: Deutsch</value></data>
+  <data name="Common.LanguageName" xml:space="preserve"><value>Deutsch</value></data>
+  <data name="Common.English" xml:space="preserve"><value>Englisch</value></data>
+  <data name="Common.German" xml:space="preserve"><value>Deutsch</value></data>
+  <data name="Common.Portuguese" xml:space="preserve"><value>Português (Brasil)</value></data>
+  <data name="SignIn.PageTitle" xml:space="preserve"><value>Anmelden · Konfiguration · AdasIT</value></data>
+  <data name="SignIn.HelpTitle" xml:space="preserve"><value>Hilfe zur Anmeldung</value></data>
+  <data name="SignIn.HelpDescription" xml:space="preserve"><value>Wenden Sie sich an Ihren Administrator, wenn Sie Hilfe zu Ihrem Konto benötigen.</value></data>
+  <data name="SignIn.HeroLabel" xml:space="preserve"><value>Sicherer Zugriff auf die Andor-Administration</value></data>
+  <data name="SignIn.HeroEyebrow" xml:space="preserve"><value>Andor-Identität</value></data>
+  <data name="SignIn.HeroTitle" xml:space="preserve"><value>Schutz beginnt mit Vertrauen.</value></data>
+  <data name="SignIn.HeroDescription" xml:space="preserve"><value>Verwalten Sie Benutzer und Zugriffe der Andor-Plattform sicher.</value></data>
+  <data name="SignIn.IdentityTitle" xml:space="preserve"><value>Eine Identität. Autorisierter Zugriff.</value></data>
+  <data name="SignIn.IdentityDescription" xml:space="preserve"><value>Ihre Anmeldung wird vom Autorisierungsanbieter bereitgestellt.</value></data>
+  <data name="SignIn.SecurityTitle" xml:space="preserve"><value>Sicherheit bei jedem Schritt.</value></data>
+  <data name="SignIn.SecurityDescription" xml:space="preserve"><value>Sitzungen und Berechtigungen sind mit Ihrem Konto verknüpft.</value></data>
+  <data name="SignIn.HeroFooter" xml:space="preserve"><value>Plattform für persönliche Finanzen · Sicherer Zugriff für Administratoren.</value></data>
+  <data name="SignIn.Welcome" xml:space="preserve"><value>Willkommen zurück</value></data>
+  <data name="SignIn.Title" xml:space="preserve"><value>Bei Ihrem Konto anmelden</value></data>
+  <data name="SignIn.Description" xml:space="preserve"><value>Wählen Sie aus, wie Sie sich anmelden möchten.</value></data>
+  <data name="SignIn.PreviewNotice" xml:space="preserve"><value>Nur UI-Vorschau. Anmeldung und Passwortwiederherstellung sind noch nicht verfügbar. Geben Sie keine echten Anmeldedaten ein.</value></data>
+  <data name="SignIn.InvalidCredentials" xml:space="preserve"><value>E-Mail-Adresse/Benutzername oder Passwort ist falsch, oder das Konto ist vorübergehend nicht verfügbar.</value></data>
+  <data name="SignIn.Username" xml:space="preserve"><value>E-Mail-Adresse oder Benutzername</value></data>
+  <data name="SignIn.UsernamePlaceholder" xml:space="preserve"><value>z. B. j.silva</value></data>
+  <data name="SignIn.Password" xml:space="preserve"><value>Passwort</value></data>
+  <data name="SignIn.ForgotPassword" xml:space="preserve"><value>Passwort vergessen?</value></data>
+  <data name="SignIn.PasswordResetUnavailable" xml:space="preserve"><value>Die Passwortwiederherstellung ist in dieser Vorschau nicht verfügbar.</value></data>
+  <data name="SignIn.ShowPassword" xml:space="preserve"><value>Passwort anzeigen</value></data>
+  <data name="SignIn.HidePassword" xml:space="preserve"><value>Passwort ausblenden</value></data>
+  <data name="SignIn.Submit" xml:space="preserve"><value>Anmelden</value></data>
+  <data name="SignIn.OrContinueWith" xml:space="preserve"><value>oder fortfahren mit</value></data>
+  <data name="SignIn.Provider" xml:space="preserve"><value>Mit {0} anmelden</value></data>
+  <data name="SignIn.ExternalUnavailable" xml:space="preserve"><value>Die externe Anmeldung ist in dieser Vorschau nicht verfügbar.</value></data>
+  <data name="SignIn.Environment" xml:space="preserve"><value>Umgebung: {0} · {1}</value></data>
+  <data name="SignIn.Development" xml:space="preserve"><value>Entwicklung</value></data>
+  <data name="SignIn.Staging" xml:space="preserve"><value>Testumgebung</value></data>
+  <data name="SignIn.Production" xml:space="preserve"><value>Produktivumgebung</value></data>
+  <data name="SignIn.Protection" xml:space="preserve"><value>Geschützt durch HTTPS · OIDC + PKCE</value></data>
+  <data name="SignIn.ProtectionHint" xml:space="preserve"><value>Geplanter Schutz für den Anmeldevorgang; die Authentifizierung ist in dieser Vorschau nicht implementiert.</value></data>
+  <data name="Common.UnhandledError" xml:space="preserve"><value>Ein unerwarteter Fehler ist aufgetreten. Laden Sie die Seite erneut, um es noch einmal zu versuchen.</value></data>
+  <data name="Common.Reload" xml:space="preserve"><value>Neu laden</value></data>
+  <data name="ChangePassword.PageTitle" xml:space="preserve"><value>Passwort ändern · Konfiguration · AdasIT</value></data>
+  <data name="ChangePassword.Eyebrow" xml:space="preserve"><value>Kontosicherheit</value></data>
+  <data name="ChangePassword.Title" xml:space="preserve"><value>Passwort ändern</value></data>
+  <data name="ChangePassword.Description" xml:space="preserve"><value>Geben Sie Ihr aktuelles Passwort ein und wählen Sie ein neues. Ihre anderen Sitzungen werden abgemeldet.</value></data>
+  <data name="ChangePassword.ForcedTitle" xml:space="preserve"><value>Neues Passwort festlegen</value></data>
+  <data name="ChangePassword.ForcedDescription" xml:space="preserve"><value>Ihr Passwort ist temporär oder abgelaufen. Legen Sie ein neues Passwort fest, um fortzufahren.</value></data>
+  <data name="ChangePassword.CurrentPassword" xml:space="preserve"><value>Aktuelles Passwort</value></data>
+  <data name="ChangePassword.NewPassword" xml:space="preserve"><value>Neues Passwort</value></data>
+  <data name="ChangePassword.ConfirmPassword" xml:space="preserve"><value>Neues Passwort bestätigen</value></data>
+  <data name="ChangePassword.Requirements" xml:space="preserve"><value>Passwortanforderungen</value></data>
+  <data name="ChangePassword.RuleMinimumLength" xml:space="preserve"><value>Mindestens {0} Zeichen</value></data>
+  <data name="ChangePassword.RuleUpperLower" xml:space="preserve"><value>Groß- und Kleinbuchstaben</value></data>
+  <data name="ChangePassword.RuleNumber" xml:space="preserve"><value>Mindestens eine Zahl</value></data>
+  <data name="ChangePassword.RuleSymbol" xml:space="preserve"><value>Mindestens ein Sonderzeichen</value></data>
+  <data name="ChangePassword.RuleMatch" xml:space="preserve"><value>Beide neuen Passwörter stimmen überein</value></data>
+  <data name="ChangePassword.RuleHistory" xml:space="preserve"><value>Muss sich von Ihrem aktuellen und Ihren zuletzt verwendeten Passwörtern unterscheiden</value></data>
+  <data name="ChangePassword.Submit" xml:space="preserve"><value>Passwort ändern</value></data>
+  <data name="ChangePassword.Succeeded" xml:space="preserve"><value>Ihr Passwort wurde geändert. Verwenden Sie bei der nächsten Anmeldung das neue Passwort.</value></data>
+  <data name="ChangePassword.Continue" xml:space="preserve"><value>Weiter</value></data>
+  <data name="ChangePassword.CloseHint" xml:space="preserve"><value>Sie können diese Seite schließen.</value></data>
+  <data name="ChangePassword.Error.CurrentPasswordIncorrect" xml:space="preserve"><value>Das aktuelle Passwort ist falsch.</value></data>
+  <data name="ChangePassword.Error.AccountLocked" xml:space="preserve"><value>Das Konto wurde nach zu vielen fehlgeschlagenen Versuchen vorübergehend gesperrt. Versuchen Sie es später erneut.</value></data>
+  <data name="ChangePassword.Error.PasswordReused" xml:space="preserve"><value>Wählen Sie ein Passwort, das Sie noch nicht kürzlich verwendet haben.</value></data>
+  <data name="ChangePassword.Error.Policy" xml:space="preserve"><value>Das neue Passwort erfüllt die Passwortanforderungen nicht.</value></data>
+  <data name="ChangePassword.Error.PasswordRequired" xml:space="preserve"><value>Geben Sie ein neues Passwort ein.</value></data>
+  <data name="ChangePassword.Error.PasswordMismatch" xml:space="preserve"><value>Die neuen Passwörter stimmen nicht überein.</value></data>
+  <data name="ChangePassword.Error.Failed" xml:space="preserve"><value>Das Passwort konnte nicht geändert werden. Versuchen Sie es erneut.</value></data>
+  <data name="Mfa.PageTitle" xml:space="preserve"><value>Mehrstufige Authentifizierung · Konfiguration · AdasIT</value></data>
+  <data name="Mfa.Eyebrow" xml:space="preserve"><value>Zwei-Schritt-Verifizierung</value></data>
+  <data name="Mfa.BrandTagline" xml:space="preserve"><value>AdasIT</value></data>
+  <data name="Mfa.VerifyTitle" xml:space="preserve"><value>Code eingeben</value></data>
+  <data name="Mfa.VerifyDescription" xml:space="preserve"><value>Geben Sie den 6-stelligen Code aus Ihrer Authenticator-App ein.</value></data>
+  <data name="Mfa.CodeLabel" xml:space="preserve"><value>Authenticator-Code</value></data>
+  <data name="Mfa.DigitLabel" xml:space="preserve"><value>Ziffer {0} von 6</value></data>
+  <data name="Mfa.UseRecoveryCode" xml:space="preserve"><value>Wiederherstellungscode verwenden</value></data>
+  <data name="Mfa.UseAuthenticator" xml:space="preserve"><value>Authenticator-App verwenden</value></data>
+  <data name="Mfa.RecoveryCodeLabel" xml:space="preserve"><value>Wiederherstellungscode</value></data>
+  <data name="Mfa.RecoveryCodeDescription" xml:space="preserve"><value>Geben Sie einen Ihrer noch nicht verwendeten Wiederherstellungscodes ein.</value></data>
+  <data name="Mfa.VerifyButton" xml:space="preserve"><value>Verifizieren</value></data>
+  <data name="Mfa.Cancel" xml:space="preserve"><value>Zurück zur Anmeldung</value></data>
+  <data name="Mfa.InvalidCode" xml:space="preserve"><value>Der Code ist ungültig, abgelaufen oder wurde bereits verwendet, oder das Konto ist vorübergehend gesperrt.</value></data>
+  <data name="Mfa.SetupTitle" xml:space="preserve"><value>Authenticator einrichten</value></data>
+  <data name="Mfa.SetupDescription" xml:space="preserve"><value>Fügen Sie in einer Authenticator-App manuell ein Konto mit diesem Schlüssel hinzu. Er wird nur während der Einrichtung angezeigt.</value></data>
+  <data name="Mfa.SetupKey" xml:space="preserve"><value>Einrichtungsschlüssel</value></data>
+  <data name="Mfa.ProvisioningUri" xml:space="preserve"><value>Bereitstellungs-URI anzeigen</value></data>
+  <data name="Mfa.ConfirmDescription" xml:space="preserve"><value>Geben Sie den von der App generierten sechsstelligen Code ein, um die Einrichtung zu bestätigen. Dies ist erforderlich, bevor das Konto verwendet werden kann.</value></data>
+  <data name="Mfa.ConfirmButton" xml:space="preserve"><value>Authenticator bestätigen</value></data>
+  <data name="Mfa.EnrollmentInvalid" xml:space="preserve"><value>Der Code ist ungültig oder abgelaufen. Prüfen Sie die Uhrzeit auf Ihrem Gerät und versuchen Sie es erneut.</value></data>
+  <data name="Mfa.RecoveryTitle" xml:space="preserve"><value>Wiederherstellungscodes speichern</value></data>
+  <data name="Mfa.RecoveryDescription" xml:space="preserve"><value>Jeder Code kann einmal verwendet werden, falls Sie den Zugriff auf Ihren Authenticator verlieren. Bewahren Sie die Codes sicher auf; sie werden nicht erneut angezeigt.</value></data>
+  <data name="Mfa.Continue" xml:space="preserve"><value>Weiter</value></data>
+</root>

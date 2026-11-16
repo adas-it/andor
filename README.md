@@ -99,8 +99,10 @@ Andor.slnx
 Src/
   Administrations/
     Aspire/            # AppHost (local orchestration) + ServiceDefaults
+    Andor.Admin.Web/   # admin-web: Blazor admin console (users, client applications)
+    Andor.Admin.SharedUi/ # design system, sign-in UI and styles shared by admin-web and users-api
     Configurations/    # configurations-service
-    Users/             # users-api (WebApi)
+    Users/             # users-api (WebApi: OpenIddict provider, sign-in/MFA pages, admin API)
     ReverseProxy/      # YARP reverse proxy
   Assets/              # assets-service
   Budget/              # accounts-api
@@ -132,6 +134,19 @@ dotnet run --project Src/Administrations/Aspire/Andor.AppHost/Andor.AppHost.cspr
 
 This starts every service (configurations, users, assets, accounts, communications, onboarding) behind the YARP reverse proxy on `https://localhost:7000`, with the Aspire dashboard for logs, traces and metrics.
 
+### Admin console
+
+`admin-web` (`https://localhost:7158`) signs in through `users-api` (`https://localhost:7116`) with OIDC authorization code + PKCE. Only members of `Identity:AdministratorGroups` (default `Administrador`, `Administrador Senior`) get in, and they must use an authenticator app (TOTP).
+
+To create the first administrator locally, configure a bootstrap account for `users-api` (it is created only while no administrator exists and must change its password and enroll MFA at first sign-in):
+
+```bash
+cd Src/Administrations/Users/Andor.Users.WebApi
+dotnet user-secrets set "Identity:BootstrapAdministrator:UserName" "admin"
+dotnet user-secrets set "Identity:BootstrapAdministrator:Password" "<a strong temporary password>"
+```
+
+Design guidelines and tokens live in [`docs/design/DESIGN.md`](docs/design/DESIGN.md); stylesheets are built with the Tailwind standalone CLI, downloaded on first build into `.tools/` (see `build/Tailwind.targets`).
 ### Build
 
 ```bash

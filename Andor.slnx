@@ -7,6 +7,10 @@
   </Folder>
   <Folder Name="/Src/" />
   <Folder Name="/Src/Administrations/" />
+  <Folder Name="/Src/Administrations/Admin/">
+    <Project Path="Src/Administrations/Andor.Admin.SharedUi/Andor.Admin.SharedUi.csproj" />
+    <Project Path="Src/Administrations/Andor.Admin.Web/Andor.Admin.Web.csproj" />
+  </Folder>
   <Folder Name="/Src/Administrations/Aspire/">
     <Project Path="Src/Administrations/Aspire/Andor.AppHost/Andor.AppHost.csproj" Id="e15950d1-b5c2-448b-ac0f-d6602e7e9c36" />
     <Project Path="Src/Administrations/Aspire/Andor.ServiceDefaults/Andor.ServiceDefaults.csproj" Id="195dc22e-4981-4d2d-9270-8c75c3740a70" />
@@ -24,6 +28,7 @@
     <Project Path="Src/Administrations/ReverseProxy/Andor.Admin.ReverseProxy.Yarp/Andor.Admin.ReverseProxy.Yarp.csproj" Id="9a5cf5a7-6483-418e-8986-b8e9ad56a41f" />
   </Folder>
   <Folder Name="/Src/Administrations/Users/">
+    <Project Path="Src/Administrations/Users/Andor.Users.WebApi.Contracts/Andor.Users.WebApi.Contracts.csproj" />
     <Project Path="Src/Administrations/Users/Andor.Users.WebApi/Andor.Users.WebApi.csproj" Id="2b5d1776-fe05-4b7c-9adc-d35c65898f65" />
   </Folder>
   <Folder Name="/Src/Assets/">
@@ -113,6 +118,9 @@
   <Folder Name="/Tests/Administrations/Configurations/">
     <Project Path="Tests/Administrations/Configurations/Andor.Configurations.ComponentTests/Andor.Configurations.ComponentTests.csproj" />
     <Project Path="Tests/Administrations/Configurations/Andor.Configurations.Domain.Tests/Andor.Configurations.Domain.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Tests/Administrations/Users/">
+    <Project Path="Tests/Administrations/Users/Andor.Users.WebApi.Tests/Andor.Users.WebApi.Tests.csproj" />
   </Folder>
   <Folder Name="/Tests/Budget/">
     <Project Path="Tests/Budget/Andor.Accounts.ComponentTests/Andor.Accounts.ComponentTests.csproj" />

@@ -1,0 +1,63 @@
+<Project>
+  <!--
+    Tailwind CSS v4 standalone CLI integration (no Node.js required).
+
+    - Downloads the pinned standalone binary once into <repo>/.tools/tailwindcss/<version>/ (git-ignored).
+    - Compiles $(TailwindInput) → $(TailwindOutput) before every build (incremental: only when inputs change).
+    - Minifies in Release.
+
+    Overrides (e.g. air-gapped CI): /p:TailwindExe=C:\path\to\tailwindcss.exe  or  /p:TailwindVersion=4.x.y
+    Disable entirely:              /p:TailwindEnabled=false
+  -->
+  <PropertyGroup>
+    <TailwindEnabled Condition="'$(TailwindEnabled)' == ''">true</TailwindEnabled>
+    <TailwindVersion Condition="'$(TailwindVersion)' == ''">4.3.3</TailwindVersion>
+    <TailwindInput Condition="'$(TailwindInput)' == ''">$(MSBuildProjectDirectory)/Styles/app.css</TailwindInput>
+    <TailwindOutputRelative Condition="'$(TailwindOutputRelative)' == ''">wwwroot/css/app.css</TailwindOutputRelative>
+    <TailwindOutput>$(MSBuildProjectDirectory)/$(TailwindOutputRelative)</TailwindOutput>
+    <TailwindToolsDir Condition="'$(TailwindToolsDir)' == ''">$(RepoRoot).tools/tailwindcss/$(TailwindVersion)/</TailwindToolsDir>
+
+    <_TwArch>$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant())</_TwArch>
+    <_TwArch Condition="'$(_TwArch)' != 'arm64'">x64</_TwArch>
+    <_TwMusl Condition="Exists('/etc/alpine-release')">-musl</_TwMusl>
+    <TailwindAsset Condition="'$(TailwindAsset)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">tailwindcss-windows-x64.exe</TailwindAsset>
+    <TailwindAsset Condition="'$(TailwindAsset)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">tailwindcss-macos-$(_TwArch)</TailwindAsset>
+    <TailwindAsset Condition="'$(TailwindAsset)' == ''">tailwindcss-linux-$(_TwArch)$(_TwMusl)</TailwindAsset>
+    <TailwindExe Condition="'$(TailwindExe)' == ''">$(TailwindToolsDir)$(TailwindAsset)</TailwindExe>
+    <TailwindDownloadUrl Condition="'$(TailwindDownloadUrl)' == ''">https://github.com/tailwindlabs/tailwindcss/releases/download/v$(TailwindVersion)/$(TailwindAsset)</TailwindDownloadUrl>
+    <TailwindArgs Condition="'$(Configuration)' == 'Release'">--minify</TailwindArgs>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TailwindEnabled)' == 'true'">
+    <TailwindSource Include="Styles/**/*.css;Components/**/*.razor;Components/**/*.cs;$(RepoRoot)docs/design/tokens/tokens.css" />
+    <!-- Generated file: never track it as a regular source item before it exists. -->
+    <Content Remove="$(TailwindOutputRelative)" />
+  </ItemGroup>
+
+  <Target Name="TailwindEnsureCli" Condition="'$(TailwindEnabled)' == 'true' and !Exists('$(TailwindExe)')">
+    <Message Importance="high" Text="Tailwind: downloading $(TailwindAsset) v$(TailwindVersion)…" />
+    <DownloadFile SourceUrl="$(TailwindDownloadUrl)" DestinationFolder="$(TailwindToolsDir)" DestinationFileName="$(TailwindAsset)" Retries="3" />
+    <Exec Command="chmod +x &quot;$(TailwindExe)&quot;" Condition="!$([MSBuild]::IsOSPlatform('Windows'))" />
+  </Target>
+
+  <Target Name="TailwindBuild"
+          BeforeTargets="BeforeBuild;ResolveStaticWebAssetsInputs"
+          DependsOnTargets="TailwindEnsureCli"
+          Condition="'$(TailwindEnabled)' == 'true'"
+          Inputs="@(TailwindSource);$(MSBuildThisFileFullPath)"
+          Outputs="$(TailwindOutput)">
+    <Exec Command="&quot;$(TailwindExe)&quot; --input &quot;$(TailwindInput)&quot; --output &quot;$(TailwindOutput)&quot; $(TailwindArgs)"
+          WorkingDirectory="$(MSBuildProjectDirectory)"
+          StandardErrorImportance="low"
+          StandardOutputImportance="low" />
+    <Touch Files="$(TailwindOutput)" />
+  </Target>
+
+  <!-- Register the generated stylesheet as a static web asset (also on a clean first build). -->
+  <Target Name="TailwindIncludeOutput" AfterTargets="TailwindBuild" BeforeTargets="BeforeBuild;ResolveStaticWebAssetsInputs" Condition="'$(TailwindEnabled)' == 'true'">
+    <ItemGroup>
+      <Content Remove="$(TailwindOutputRelative)" />
+      <Content Include="$(TailwindOutputRelative)" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+</Project>

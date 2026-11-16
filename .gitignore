@@ -368,3 +368,8 @@ local.settings.json
 /Src/Tasks/Andor.Tasks.Service/appsettings.Development.json
 /Src/Users/Andor.Users.Service/appsettings.Development.json
 /Src/Goals/Andor.Goals.Service/appsettings.Development.json
+
+# Tailwind standalone CLI cache and generated stylesheets
+.tools/
+Src/Administrations/**/wwwroot/css/app.css
+!Src/Administrations/Andor.Admin.SharedUi/wwwroot/css/**

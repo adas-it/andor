@@ -1,0 +1,19 @@
+@page "/not-found"
+@layout MainLayout
+@implements IDisposable
+@inject WebText T
+
+<PageHeader Title="@T["Shell.PageNotFound"]" Description="@T["Shell.PageNotFoundDescription"]" />
+
+<BbButton Variant="ButtonVariant.Outline" Href="./">
+    <Icon><LucideIcon Name="layout-dashboard" Size="16" StrokeWidth="1.75" /></Icon>
+    <ChildContent>@T["Shell.GoToDashboard"]</ChildContent>
+</BbButton>
+
+@code {
+    protected override void OnInitialized() => T.Changed += OnTextChanged;
+
+    private void OnTextChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => T.Changed -= OnTextChanged;
+}

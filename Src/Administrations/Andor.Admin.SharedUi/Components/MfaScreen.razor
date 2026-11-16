@@ -1,0 +1,253 @@
+@implements IAsyncDisposable
+@using Andor.Admin.SharedUi.Localization
+@using Andor.Admin.SharedUi.SignIn
+@using Microsoft.Extensions.Options
+@inject SignInText T
+@inject IOptions<SignInOptions> SignIn
+@inject IWebHostEnvironment HostEnvironment
+@inject IJSRuntime JS
+
+<PageTitle>@T["Mfa.PageTitle"]</PageTitle>
+
+<div class="flex min-h-dvh flex-col">
+    <header class="bg-topbar text-topbar-foreground">
+        <div class="mx-auto flex min-h-[85px] flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-14">
+            <div class="flex flex-col gap-2">
+                <img src="_content/Andor.Admin.SharedUi/images/adasit-logo.svg"
+                     alt="@T["App.LogoAlt"]" class="h-10 w-auto self-start sm:h-12" />
+                <span class="text-xs text-topbar-foreground/80">@T["Mfa.BrandTagline"]</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <BbDialog>
+                    <BbDialogTrigger AsChild="true">
+                        <BbButton Variant="ButtonVariant.Link">@T["Common.Help"]</BbButton>
+                    </BbDialogTrigger>
+                    <BbDialogContent ShowClose="false">
+                        <BbDialogHeader>
+                            <BbDialogTitle>@T["SignIn.HelpTitle"]</BbDialogTitle>
+                            <BbDialogDescription>@T["SignIn.HelpDescription"]</BbDialogDescription>
+                        </BbDialogHeader>
+                        <BbDialogFooter>
+                            <BbDialogClose AsChild="true">
+                                <BbButton>@T["Common.Close"]</BbButton>
+                            </BbDialogClose>
+                        </BbDialogFooter>
+                    </BbDialogContent>
+                </BbDialog>
+                <span aria-hidden="true" class="text-muted-foreground">&middot;</span>
+                <SharedLanguageMenu />
+            </div>
+        </div>
+        <div class="accent-bar" aria-hidden="true"></div>
+    </header>
+
+    <main class="flex flex-1 items-center justify-center p-4 outline-none sm:p-8 lg:py-12">
+        <div class="grid w-full max-w-[1552px] overflow-hidden rounded-3xl border border-border bg-card shadow-login lg:min-h-[688px] lg:grid-cols-2">
+            <aside aria-label="@T["SignIn.HeroLabel"]"
+                   class="relative hidden flex-col bg-(image:--gradient-hero) p-14 text-primary-foreground lg:flex xl:p-[70px]">
+                <div class="spectral-line absolute inset-x-0 top-0 h-2" aria-hidden="true"></div>
+                <div class="flex flex-1 flex-col justify-center gap-6">
+                    <p class="type-eyebrow text-purple-light">@T["SignIn.HeroEyebrow"]</p>
+                    <p class="type-display text-4xl">@T["SignIn.HeroTitle"]</p>
+                    <p class="text-base text-sidebar-foreground">@T["SignIn.HeroDescription"]</p>
+                    <ul class="mt-6 flex flex-col gap-8 text-base">
+                        <li class="flex items-center gap-5">
+                            <span class="flex size-14 shrink-0 items-center justify-center rounded-full border border-purple-light/40 bg-purple-light/10 text-purple-light" aria-hidden="true">
+                                <LucideIcon Name="check" Size="20" StrokeWidth="1.75" />
+                            </span>
+                            <div class="space-y-1">
+                                <p class="font-semibold">@T["SignIn.IdentityTitle"]</p>
+                                <p class="text-sidebar-foreground">@T["SignIn.IdentityDescription"]</p>
+                            </div>
+                        </li>
+                        <li class="flex items-center gap-5">
+                            <span class="flex size-14 shrink-0 items-center justify-center rounded-full border border-purple-light/40 bg-purple-light/10 text-purple-light" aria-hidden="true">
+                                <LucideIcon Name="check" Size="20" StrokeWidth="1.75" />
+                            </span>
+                            <div class="space-y-1">
+                                <p class="font-semibold">@T["SignIn.SecurityTitle"]</p>
+                                <p class="text-sidebar-foreground">@T["SignIn.SecurityDescription"]</p>
+                            </div>
+                        </li>
+                    </ul>
+                </div>
+                <p class="mt-20 text-sm text-sidebar-muted-foreground">@T["SignIn.HeroFooter"]</p>
+            </aside>
+            <section aria-labelledby="mfa-title" class="flex min-w-0 flex-col gap-8 p-6 sm:p-10 lg:p-14 xl:px-[90px] xl:pt-[84px] xl:pb-10">
+            <div class="flex flex-1 flex-col">
+            @if (IsRecovery)
+            {
+                <div class="flex flex-col gap-6">
+                    <div class="space-y-3">
+                        <p class="type-eyebrow text-brand">@T["Mfa.Eyebrow"]</p>
+                        <h1 id="mfa-title" class="type-display text-2xl outline-none">@T["Mfa.RecoveryTitle"]</h1>
+                        <p class="text-muted-foreground">@T["Mfa.RecoveryDescription"]</p>
+                    </div>
+                    <ul class="grid grid-cols-2 gap-2" aria-label="@T["Mfa.RecoveryTitle"]">
+                        @foreach (var recoveryCode in RecoveryCodes)
+                        {
+                            <li><code>@recoveryCode</code></li>
+                        }
+                    </ul>
+                    <a href="@ReturnUrl" class="@($"{UiClasses.BrandButton} inline-flex h-12 w-full items-center justify-center gap-2 rounded-md text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring")">
+                        <span>@T["Mfa.Continue"]</span>
+                        <LucideIcon Name="arrow-right" Size="20" StrokeWidth="1.75" aria-hidden="true" />
+                    </a>
+                </div>
+            }
+            else if (IsEnrollment)
+            {
+                <div class="flex flex-col gap-6">
+                    <div class="space-y-3">
+                        <p class="type-eyebrow text-brand">@T["Mfa.Eyebrow"]</p>
+                        <h1 id="mfa-title" class="type-display text-2xl outline-none">@T["Mfa.SetupTitle"]</h1>
+                        <p class="text-muted-foreground">@T["Mfa.SetupDescription"]</p>
+                    </div>
+                    <div class="space-y-2">
+                        <p><strong>@T["Mfa.SetupKey"]:</strong></p>
+                        <code class="block break-all rounded-md border bg-muted p-3">@Secret</code>
+                        <details>
+                            <summary class="cursor-pointer">@T["Mfa.ProvisioningUri"]</summary>
+                            <code class="mt-2 block break-all">@ProvisioningUri</code>
+                        </details>
+                    </div>
+                    <p class="text-muted-foreground">@T["Mfa.ConfirmDescription"]</p>
+                    @if (ErrorCode is not null)
+                    {
+                        <p @ref="message" tabindex="-1" role="alert" class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-danger-text">
+                            @T["Mfa.EnrollmentInvalid"]
+                        </p>
+                    }
+                    <form method="post" action="@SubmitUrl" class="flex flex-col gap-4">
+                        <input type="hidden" name="__RequestVerificationToken" value="@AntiForgeryToken" />
+                        <MfaCodeInput />
+                        <button type="submit" class="@($"{UiClasses.BrandButton} h-12 w-full rounded-md text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring")">
+                            @T["Mfa.ConfirmButton"]
+                        </button>
+                    </form>
+                </div>
+            }
+            else
+            {
+                <div class="flex flex-col gap-7">
+                    <div class="space-y-5">
+                        <p class="type-eyebrow text-brand">@T["Mfa.Eyebrow"]</p>
+                        <h1 id="mfa-title" class="type-display text-2xl outline-none">@T["Mfa.VerifyTitle"]</h1>
+                        <p id="mfa-description" class="text-base text-muted-foreground">@T[useRecoveryCode ? "Mfa.RecoveryCodeDescription" : "Mfa.VerifyDescription"]</p>
+                    </div>
+                    @if (ErrorCode is not null)
+                    {
+                        <p id="mfa-error" @ref="message" tabindex="-1" role="alert" class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-danger-text">
+                            @T["Mfa.InvalidCode"]
+                        </p>
+                    }
+                    <form method="post" action="@SubmitUrl" class="flex flex-col gap-6"
+                          aria-describedby="@(ErrorCode is null ? "mfa-description" : "mfa-description mfa-error")">
+                        <input type="hidden" name="__RequestVerificationToken" value="@AntiForgeryToken" />
+                        @if (useRecoveryCode)
+                        {
+                            <label for="mfa-recovery-code" class="text-sm font-medium">@T["Mfa.RecoveryCodeLabel"]</label>
+                            <input id="mfa-recovery-code" @ref="recoveryCodeInput" name="code" autocomplete="off" required maxlength="32"
+                                   class="h-14 w-full rounded-xl border border-input bg-card px-3 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+                        }
+                        else
+                        {
+                            <MfaCodeInput />
+                        }
+                        <button type="submit" class="@($"{UiClasses.BrandButton} inline-flex h-16 w-full items-center justify-center gap-2 rounded-xl text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring")">
+                            <span>@T["Mfa.VerifyButton"]</span>
+                            <LucideIcon Name="arrow-right" Size="20" StrokeWidth="1.75" aria-hidden="true" />
+                        </button>
+                    </form>
+                    <div class="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
+                        <a href="@SignInUrl" class="inline-flex items-center gap-1 hover:underline">
+                            <LucideIcon Name="arrow-left" Size="16" StrokeWidth="1.75" aria-hidden="true" />
+                            <span>@T["Mfa.Cancel"]</span>
+                        </a>
+                        <button type="button" @onclick="ToggleRecoveryCode" class="underline underline-offset-4">
+                            @T[useRecoveryCode ? "Mfa.UseAuthenticator" : "Mfa.UseRecoveryCode"]
+                        </button>
+                    </div>
+                </div>
+            }
+            </div>
+            <footer class="mt-auto flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
+                <p class="flex items-center gap-2">
+                    <span class="size-2.5 shrink-0 rounded-full bg-success" aria-hidden="true"></span>
+                    <span>@T["SignIn.Environment", EnvironmentName, SignIn.Value.ServerName]</span>
+                </p>
+                <p title="@T["SignIn.ProtectionHint"]">@T["SignIn.Protection"]</p>
+            </footer>
+            </section>
+        </div>
+    </main>
+</div>
+
+@code {
+    [Parameter] public bool IsEnrollment { get; set; }
+    [Parameter] public bool IsRecovery { get; set; }
+    [Parameter] public string SubmitUrl { get; set; } = string.Empty;
+    [Parameter] public string AntiForgeryToken { get; set; } = string.Empty;
+    [Parameter] public string ReturnUrl { get; set; } = "/";
+    [Parameter] public string SignInUrl { get; set; } = "account/login";
+    [Parameter] public string? ErrorCode { get; set; }
+    [Parameter] public string Secret { get; set; } = string.Empty;
+    [Parameter] public string ProvisioningUri { get; set; } = string.Empty;
+    [Parameter] public IReadOnlyList<string> RecoveryCodes { get; set; } = [];
+
+    private IJSObjectReference? module;
+    private ElementReference message;
+    private bool useRecoveryCode;
+    private bool focusRecoveryCode;
+    private ElementReference recoveryCodeInput;
+    protected override void OnInitialized() => T.Changed += OnLanguageChanged;
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+
+    private string EnvironmentName => HostEnvironment.EnvironmentName switch
+    {
+        "Development" => T["SignIn.Development"],
+        "Staging" => T["SignIn.Staging"],
+        "Production" => T["SignIn.Production"],
+        _ => HostEnvironment.EnvironmentName
+    };
+
+    private void ToggleRecoveryCode()
+    {
+        useRecoveryCode = !useRecoveryCode;
+        focusRecoveryCode = useRecoveryCode;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusRecoveryCode)
+        {
+            focusRecoveryCode = false;
+            await recoveryCodeInput.FocusAsync();
+        }
+        if (!firstRender)
+            return;
+
+        module = await JS.InvokeAsync<IJSObjectReference>(
+            "import", "./_content/Andor.Admin.SharedUi/js/sign-in-language.js");
+        T.SetLanguage(await module.InvokeAsync<string>("restoreLanguage"));
+        if (ErrorCode is not null)
+            await message.FocusAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        T.Changed -= OnLanguageChanged;
+        if (module is null)
+            return;
+
+        try
+        {
+            await module.InvokeVoidAsync("resetDocumentLanguage");
+            await module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // The browser circuit is already gone.
+        }
+    }
+}

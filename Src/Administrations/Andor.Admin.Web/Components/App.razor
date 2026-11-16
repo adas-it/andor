@@ -1,0 +1,35 @@
+@inject IConfiguration Configuration
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <base href="/" />
+    <ResourcePreloader />
+    @* Order matters: BlazorBlueprint first (declares the cascade layers), then fonts, then our Tailwind build which overrides BB. *@
+    <link rel="stylesheet" href="@Assets["_content/BlazorBlueprint.Components/blazorblueprint.css"]" />
+    <link rel="stylesheet" href="@Assets["_content/Andor.Admin.SharedUi/css/fonts.css"]" />
+    <link rel="stylesheet" href="@Assets["css/app.css"]" />
+    <link rel="stylesheet" href="@Assets["Andor.Admin.Web.styles.css"]" />
+    <link rel="preload" href="_content/Andor.Admin.SharedUi/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="icon" type="image/svg+xml" href="@Assets["_content/Andor.Admin.SharedUi/images/favicon.svg"]" />
+    <ImportMap />
+    <HeadOutlet @rendermode="InteractiveServer" />
+</head>
+
+<body>
+    @if (Configuration.GetValue<bool>("Authentication:Enabled"))
+    {
+        <form id="session-logout-form" method="post" action="/authentication/logout" hidden>
+            <AntiforgeryToken />
+        </form>
+    }
+    <Routes @rendermode="InteractiveServer" />
+    <ReconnectModal />
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
+    <script type="module" src="@Assets["js/session-idle.js"]"></script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+@page "/"
+@implements IDisposable
+@inject WebText T
+
+<PageHeader Title="@T["Shell.Dashboard"]" Description="@T["Shell.DashboardDescription"]" />
+
+<div class="flex flex-col gap-6">
+    <div class="grid gap-6 xl:grid-cols-12">
+        <section aria-labelledby="about-preview" class="@UiClasses.Card xl:col-span-8">
+            <div class="@UiClasses.CardHeader">
+                <h2 id="about-preview" class="text-base font-semibold">@T["Shell.AboutThisPreview"]</h2>
+                <BbBadge Variant="BadgeVariant.Outline">POC</BbBadge>
+            </div>
+            <div class="flex flex-col gap-3 p-5 text-sm">
+                <p>
+                    @T["Shell.PreviewDescription"]
+                </p>
+                <p class="text-muted-foreground">
+                    @T["Shell.PreviewPlaceholderDescription"]
+                </p>
+            </div>
+        </section>
+
+        <section aria-labelledby="design-system" class="@UiClasses.Card xl:col-span-4">
+            <div class="@UiClasses.CardHeader">
+                <h2 id="design-system" class="text-base font-semibold">@T["Shell.DesignSystem"]</h2>
+            </div>
+            <div class="flex flex-col items-start gap-3 p-5 text-sm">
+                <p class="text-muted-foreground">@T["Shell.DesignSystemDescription"]</p>
+                <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" Href="design">
+                    @T["Shell.OpenComponentPreview"]
+                </BbButton>
+            </div>
+
+            @code {
+                protected override void OnInitialized() => T.Changed += OnTextChanged;
+
+                private void OnTextChanged() => InvokeAsync(StateHasChanged);
+
+                public void Dispose() => T.Changed -= OnTextChanged;
+            }
+        </section>
+    </div>
+</div>

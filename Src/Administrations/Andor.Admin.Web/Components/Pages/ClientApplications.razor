@@ -1,0 +1,310 @@
+@page "/client-applications"
+@implements IAsyncDisposable
+@using Andor.Users.WebApi.Contracts
+@inject IJSRuntime JS
+@inject WebText T
+@inject BlazorBlueprint.Components.ToastService Toasts
+
+<PageHeader Title="@T["Clients.Title"]" Description="@T["Clients.Description"]" />
+
+<section aria-labelledby="client-list-title" class="@UiClasses.Card overflow-hidden">
+    <h2 id="client-list-title" class="sr-only">@T["Clients.Title"]</h2>
+    <div class="flex flex-wrap items-center gap-3 border-b border-border p-5">
+        <div class="min-w-56 flex-1">
+            <label for="client-search" class="sr-only">@T["Clients.Search"]</label>
+            <input id="client-search" @bind="_search" @bind:event="oninput"
+                   placeholder="@T["Clients.Search"]"
+                   class="h-10 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+        </div>
+        @if (_data is not null)
+        {
+            <span class="text-sm text-muted-foreground">@T["Clients.Count", FilteredClients.Count]</span>
+        }
+    </div>
+
+    @if (_error is not null)
+    {
+        <div role="alert" class="m-5 rounded-lg border border-destructive bg-danger-soft p-4 text-sm text-danger-soft-foreground">
+            <p class="font-semibold">@_error</p>
+            <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" Class="mt-3" OnClick="LoadClientsAsync">
+                <LucideIcon Name="refresh-cw" Size="16" StrokeWidth="1.75" />
+                <span>@T["Clients.Retry"]</span>
+            </BbButton>
+        </div>
+    }
+    else if (_loading)
+    {
+        <div aria-live="polite" class="flex flex-col gap-3 p-5" aria-label="@T["Clients.Loading"]">
+            @for (var row = 0; row < 3; row++)
+            {
+                <div class="h-14 animate-pulse rounded-md bg-muted" aria-hidden="true"></div>
+            }
+        </div>
+    }
+    else if (_data is not null && _data.Items.Count == 0)
+    {
+        <div class="flex flex-col items-center gap-3 px-6 py-14 text-center">
+            <span class="flex size-12 items-center justify-center rounded-full bg-muted text-slate" aria-hidden="true">
+                <LucideIcon Name="key-round" Size="22" StrokeWidth="1.75" />
+            </span>
+            <h2 class="text-base font-semibold">@T["Clients.EmptyTitle"]</h2>
+            <p class="max-w-[60ch] text-sm text-muted-foreground">@T["Clients.EmptyDescription"]</p>
+        </div>
+    }
+    else if (FilteredClients.Count == 0)
+    {
+        <div class="flex flex-col items-center gap-3 px-6 py-14 text-center">
+            <span class="flex size-12 items-center justify-center rounded-full bg-muted text-slate" aria-hidden="true">
+                <LucideIcon Name="search" Size="22" StrokeWidth="1.75" />
+            </span>
+            <h2 class="text-base font-semibold">@T["Clients.NoMatchTitle"]</h2>
+            <p class="max-w-[60ch] text-sm text-muted-foreground">@T["Clients.NoMatchDescription"]</p>
+        </div>
+    }
+    else
+    {
+        <div class="overflow-x-auto">
+            <table class="w-full min-w-[980px] border-collapse text-left text-sm">
+                <thead class="bg-muted">
+                    <tr class="type-caps text-muted-foreground">
+                        <th scope="col" class="px-5 py-3">@T["Clients.ColumnApplication"]</th>
+                        <th scope="col" class="px-4 py-3">@T["Clients.ColumnClientId"]</th>
+                        <th scope="col" class="px-4 py-3">@T["Clients.ColumnType"]</th>
+                        <th scope="col" class="px-4 py-3">@T["Clients.ColumnGrants"]</th>
+                        <th scope="col" class="px-4 py-3">@T["Clients.ColumnAudience"]</th>
+                        <th scope="col" class="px-4 py-3">@T["Clients.ColumnDetails"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var client in FilteredClients)
+                    {
+                        <tr @key="client.ClientId" class="border-t border-border align-top hover:bg-accent/50">
+                            <th scope="row" class="px-5 py-4 font-normal">
+                                <span class="flex items-start gap-3">
+                                    <span class="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-slate" aria-hidden="true">
+                                        <LucideIcon Name="@(client.ApplicationType == "native" ? "monitor" : "panels-top-left")" Size="18" StrokeWidth="1.75" />
+                                    </span>
+                                    <span class="flex min-w-0 flex-col gap-1">
+                                        <span class="font-semibold text-foreground">@client.DisplayName</span>
+                                    </span>
+                                </span>
+                            </th>
+                            <td class="px-4 py-4">
+                                <span class="inline-flex items-center gap-2">
+                                    <code class="font-mono text-xs text-foreground">@client.ClientId</code>
+                                    <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon"
+                                              OnClick="() => CopyClientIdAsync(client.ClientId)"
+                                              AriaLabel="@T["Clients.CopyClientId", client.ClientId]"
+                                              title="@T["Clients.CopyClientId", client.ClientId]">
+                                        <LucideIcon Name="copy" Size="16" StrokeWidth="1.75" />
+                                    </BbButton>
+                                </span>
+                            </td>
+                            <td class="px-4 py-4">
+                                <span class="flex flex-col items-start gap-1">
+                                    <BbBadge Variant="BadgeVariant.Outline">@ClientTypeLabel(client)</BbBadge>
+                                    @if (client.UsesPkce)
+                                    {
+                                        <span class="text-xs text-muted-foreground">@T["Clients.Pkce"]</span>
+                                    }
+                                </span>
+                            </td>
+                            <td class="px-4 py-4">
+                                <span class="flex flex-col gap-1">
+                                    @if (client.GrantTypes.Count == 0)
+                                    {
+                                        <span class="text-muted-foreground">@T["Clients.None"]</span>
+                                    }
+                                    else
+                                    {
+                                        @foreach (var grant in client.GrantTypes)
+                                        {
+                                            <span class="text-foreground">@GrantTypeLabel(grant)</span>
+                                        }
+                                    }
+                                </span>
+                            </td>
+                            <td class="px-4 py-4">
+                                @if (string.IsNullOrWhiteSpace(client.Audience))
+                                {
+                                    <span class="text-muted-foreground">—</span>
+                                }
+                                else
+                                {
+                                    <code class="font-mono text-xs text-foreground">@client.Audience</code>
+                                }
+                            </td>
+                            <td class="px-4 py-4">
+                                <details class="max-w-72">
+                                    <summary class="cursor-pointer text-sm text-primary underline-offset-4 hover:underline">
+                                        @T["Clients.ViewDetails"]
+                                    </summary>
+                                    <dl class="mt-3 flex flex-col gap-3">
+                                        <div>
+                                            <dt class="text-xs font-medium text-muted-foreground">@T["Clients.Scopes"]</dt>
+                                            <dd class="mt-1 flex flex-wrap gap-1">
+                                                @if (client.Scopes.Count == 0)
+                                                {
+                                                    <span class="text-xs text-muted-foreground">@T["Clients.None"]</span>
+                                                }
+                                                else
+                                                {
+                                                    @foreach (var scope in client.Scopes)
+                                                    {
+                                                        <code class="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">@scope</code>
+                                                    }
+                                                }
+                                            </dd>
+                                        </div>
+                                        <div>
+                                            <dt class="text-xs font-medium text-muted-foreground">@T["Clients.RedirectUri"]</dt>
+                                            <dd class="mt-1 flex flex-col gap-1">
+                                                @foreach (var uri in client.RedirectUris)
+                                                {
+                                                    <code class="break-all font-mono text-xs">@uri</code>
+                                                }
+                                                @if (client.RedirectUris.Count == 0)
+                                                {
+                                                    <span class="text-xs text-muted-foreground">@T["Clients.None"]</span>
+                                                }
+                                            </dd>
+                                        </div>
+                                        @if (client.PostLogoutRedirectUris.Count > 0)
+                                        {
+                                            <div>
+                                                <dt class="text-xs font-medium text-muted-foreground">@T["Clients.PostLogoutRedirectUri"]</dt>
+                                                <dd class="mt-1 flex flex-col gap-1">
+                                                    @foreach (var uri in client.PostLogoutRedirectUris)
+                                                    {
+                                                        <code class="break-all font-mono text-xs">@uri</code>
+                                                    }
+                                                </dd>
+                                            </div>
+                                        }
+                                    </dl>
+                                </details>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    private IJSObjectReference? _module;
+    private ClientApplicationsResponse? _data;
+    private string? _error;
+    private string _search = string.Empty;
+    private bool _loading = true;
+
+    private IReadOnlyList<ClientApplicationResponse> FilteredClients
+    {
+        get
+        {
+            var query = _search.Trim();
+            return string.IsNullOrEmpty(query)
+                ? _data?.Items ?? []
+                : (_data?.Items ?? []).Where(client =>
+                    client.DisplayName.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+                    || client.ClientId.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+        }
+    }
+
+    protected override void OnInitialized() => T.Changed += OnTextChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadClientsAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task LoadClientsAsync()
+    {
+        _loading = true;
+        _error = null;
+
+        try
+        {
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/client-applications.js");
+            var result = await _module.InvokeAsync<BrowserResponse>("getClientApplications");
+            if (!result.Ok || result.Data is null)
+            {
+                _error = result.Status switch
+                {
+                    401 => T["Clients.SessionExpired"].Value,
+                    403 => T["Clients.AccessDenied"].Value,
+                    _ => T["Clients.LoadFailed"].Value
+                };
+                return;
+            }
+
+            _data = result.Data;
+        }
+        catch (JSException)
+        {
+            _error = T["Clients.LoadFailed"].Value;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private string ClientTypeLabel(ClientApplicationResponse client)
+    {
+        var type = client.ClientType switch
+        {
+            "public" => T["Clients.Public"].Value,
+            "confidential" => T["Clients.Confidential"].Value,
+            _ => client.ClientType
+        };
+        var applicationType = client.ApplicationType switch
+        {
+            "native" => T["Clients.Native"].Value,
+            "web" => T["Clients.Web"].Value,
+            _ => client.ApplicationType
+        };
+        return string.IsNullOrWhiteSpace(applicationType) ? type : $"{type} · {applicationType}";
+    }
+
+    private string GrantTypeLabel(string grantType) => grantType switch
+    {
+        "authorization_code" => T["Clients.AuthorizationCode"].Value,
+        "refresh_token" => T["Clients.RefreshToken"].Value,
+        "password" => T["Clients.PasswordGrant"].Value,
+        "client_credentials" => T["Clients.ClientCredentials"].Value,
+        _ => grantType.Replace('_', ' ')
+    };
+
+    private async Task CopyClientIdAsync(string clientId)
+    {
+        try
+        {
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/client-applications.js");
+            await _module.InvokeVoidAsync("copyText", clientId);
+            Toasts.Success(T["Clients.CopySucceeded"].Value, T["SuccessTitle"].Value);
+        }
+        catch (JSException)
+        {
+            Toasts.Error(T["Clients.CopyFailed"].Value, T["ErrorTitle"].Value);
+        }
+    }
+
+    private void OnTextChanged() => InvokeAsync(StateHasChanged);
+
+    public async ValueTask DisposeAsync()
+    {
+        T.Changed -= OnTextChanged;
+        if (_module is not null)
+        {
+            await _module.DisposeAsync();
+        }
+    }
+
+    private sealed record BrowserResponse(bool Ok, int Status, ClientApplicationsResponse? Data);
+}

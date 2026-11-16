@@ -1,0 +1,21 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject Andor.Admin.SharedUi.Localization.SignInText T
+
+@Body
+
+<BbPortalHost />
+<BbDialogProvider />
+
+<div id="blazor-error-ui" data-nosnippet role="alert">
+    @T["Common.UnhandledError"]
+    <a href="login" class="reload">@T["Common.Reload"]</a>
+</div>
+
+@code {
+    protected override void OnInitialized() => T.Changed += OnLanguageChanged;
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => T.Changed -= OnLanguageChanged;
+}

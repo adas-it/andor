@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <PropertyGroup>
+    <SignInLocalizationSources>$(MSBuildProjectDirectory)\Components\SignInScreen.razor;$(MSBuildProjectDirectory)\Components\ChangePasswordScreen.razor;$(MSBuildProjectDirectory)\Components\MfaScreen.razor;$(MSBuildProjectDirectory)\Components\MfaCodeInput.razor;$(MSBuildProjectDirectory)\Components\Layout\PublicLayout.razor</SignInLocalizationSources>
+  </PropertyGroup>
+
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BlazorBlueprint.Components" />
+    <PackageReference Include="BlazorBlueprint.Icons.Lucide" />
+  </ItemGroup>
+
+  <Import Project="$(RepoRoot)build\Localization.targets" />
+</Project>

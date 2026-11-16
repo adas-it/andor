@@ -1,13 +1,19 @@
+using Andor.Admin.SharedUi;
 using Andor.Users.WebApi;
+using Andor.Users.WebApi.Accounts;
+using Andor.Users.WebApi.Components;
 using Andor.Users.WebApi.Consumers;
+using Andor.Users.WebApi.Controllers;
 using Azure.Identity;
 using Azure.Messaging.ServiceBus;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
 using OpenIddict.Abstractions;
+using OpenIddict.Validation.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -21,6 +27,8 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 });
 
 builder.Services.AddControllersWithViews();
+builder.Services.AddSharedUi();
+builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
@@ -56,6 +64,14 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 builder.Services.AddScoped<IPasswordHasher<ApplicationUser>, PasswordHasher<ApplicationUser>>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddOptions<AccountOptions>().Bind(builder.Configuration.GetSection(AccountOptions.SectionName));
+builder.Services.AddDataProtection()
+    .SetApplicationName("Andor.Users.WebApi")
+    .PersistKeysToDbContext<AppDbContext>();
+builder.Services.AddSingleton<TotpMfaService>();
+builder.Services.AddScoped<AccountService>();
+builder.Services.AddScoped<UsersQuery>();
 
 builder.Services.AddDbContext<AppDbContext>(options =>
 {
@@ -78,6 +94,16 @@ builder.Services.AddOpenIddict()
 
         _ = opt.SetAuthorizationEndpointUris("/connect/authorize");
         _ = opt.SetTokenEndpointUris("/connect/token");
+        _ = opt.SetEndSessionEndpointUris("/connect/logout");
+
+        _ = opt.RegisterScopes(
+            OpenIddictConstants.Scopes.Email,
+            OpenIddictConstants.Scopes.Profile,
+            OpenIddictConstants.Scopes.Roles,
+            OpenIddictConstants.Scopes.OfflineAccess,
+            "users.write",
+            "communications.write",
+            AdministrationApi.Scope);
 
         _ = opt.AddDevelopmentEncryptionCertificate()
             .AddDevelopmentSigningCertificate();
@@ -86,7 +112,8 @@ builder.Services.AddOpenIddict()
 
         _ = opt.UseAspNetCore()
             .EnableAuthorizationEndpointPassthrough()
-            .EnableTokenEndpointPassthrough();
+            .EnableTokenEndpointPassthrough()
+            .EnableEndSessionEndpointPassthrough();
     })
     .AddValidation(opt =>
     {
@@ -94,17 +121,19 @@ builder.Services.AddOpenIddict()
         _ = opt.UseAspNetCore();
     });
 
-builder.Services.AddAuthentication(options =>
-{
-    options.DefaultScheme = "Cookie";
-    options.DefaultChallengeScheme = "Cookie";
-})
-.AddCookie("Cookie", options =>
-{
-    options.LoginPath = "/account/login";
-});
+builder.Services.AddAccountAuthentication();
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    // Bearer tokens issued to the administration portal: scope users.admin plus an administrator group.
+    var administratorGroups = builder.Configuration.GetSection($"{AccountOptions.SectionName}:AdministratorGroups").Get<string[]>()
+        ?? new AccountOptions().AdministratorGroups;
+    options.AddPolicy(AdministrationApi.Policy, policy => policy
+        .AddAuthenticationSchemes(OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme)
+        .RequireAuthenticatedUser()
+        .RequireAssertion(context => context.User.HasScope(AdministrationApi.Scope))
+        .RequireRole(administratorGroups));
+});
 
 builder.Services.AddCors(options =>
 {
@@ -149,7 +178,11 @@ builder.Services.AddSingleton(serviceProvider =>
         clientOptions);
 });
 
-builder.Services.AddHostedService<IdentityProvisioningConsumer>();
+// Without real queue settings (fresh local checkout) the consumer would fail at startup; sign-in and
+// administration still work without it.
+var provisioningQueue = builder.Configuration.GetSection(IdentityProvisioningQueueOptions.SectionName);
+if (IsConfigured(provisioningQueue["ConnectionString"]) || IsConfigured(provisioningQueue["FullyQualifiedNamespace"]))
+    builder.Services.AddHostedService<IdentityProvisioningConsumer>();
 
 var app = builder.Build();
 
@@ -232,6 +265,17 @@ using (var scope = app.Services.CreateScope())
             OpenIddictConstants.Permissions.Scopes.Profile
         ]);
 
+    var adminWebConfig = app.Configuration.GetSection("OpenIddictClients:AdminWeb");
+    await EnsureAdminWebClientAsync(
+        manager,
+        clientId: adminWebConfig["ClientId"] ?? "andor-admin-web",
+        clientSecret: adminWebConfig["ClientSecret"] ?? "dev-only-andor-admin-web-secret",
+        redirectUris: adminWebConfig.GetSection("RedirectUris").Get<string[]>() ?? ["https://localhost:7158/signin-oidc"],
+        postLogoutRedirectUris: adminWebConfig.GetSection("PostLogoutRedirectUris").Get<string[]>()
+            ?? ["https://localhost:7158/signout-callback-oidc"]);
+
+    await BootstrapAdministratorAsync(scope.ServiceProvider, app.Configuration);
+
     var kenobiConfig = app.Configuration.GetSection("OpenIddictClients:Kenobi");
     await EnsureSpaClientAsync(
         manager,
@@ -282,6 +326,81 @@ static async Task EnsureSpaClientAsync(
         await manager.UpdateAsync(existingClient, descriptor);
 }
 
+// Confidential client of the administration portal (Andor.Admin.Web): authorization code + PKCE, users.admin.
+static async Task EnsureAdminWebClientAsync(
+    IOpenIddictApplicationManager manager,
+    string clientId,
+    string clientSecret,
+    IReadOnlyCollection<string> redirectUris,
+    IReadOnlyCollection<string> postLogoutRedirectUris)
+{
+    var descriptor = new OpenIddictApplicationDescriptor
+    {
+        ClientId = clientId,
+        ClientSecret = clientSecret,
+        ClientType = OpenIddictConstants.ClientTypes.Confidential,
+        ConsentType = OpenIddictConstants.ConsentTypes.Implicit,
+        DisplayName = "Andor Administration",
+        Permissions =
+        {
+            OpenIddictConstants.Permissions.Endpoints.Authorization,
+            OpenIddictConstants.Permissions.Endpoints.Token,
+            OpenIddictConstants.Permissions.Endpoints.EndSession,
+            OpenIddictConstants.Permissions.GrantTypes.AuthorizationCode,
+            OpenIddictConstants.Permissions.ResponseTypes.Code,
+            OpenIddictConstants.Permissions.Scopes.Email,
+            OpenIddictConstants.Permissions.Scopes.Profile,
+            OpenIddictConstants.Permissions.Scopes.Roles,
+            OpenIddictConstants.Permissions.Prefixes.Scope + AdministrationApi.Scope,
+        },
+        Requirements = { OpenIddictConstants.Requirements.Features.ProofKeyForCodeExchange },
+    };
+    foreach (var uri in redirectUris)
+        _ = descriptor.RedirectUris.Add(new Uri(uri));
+    foreach (var uri in postLogoutRedirectUris)
+        _ = descriptor.PostLogoutRedirectUris.Add(new Uri(uri));
+
+    var existingClient = await manager.FindByClientIdAsync(clientId);
+    if (existingClient is null)
+        _ = await manager.CreateAsync(descriptor);
+    else
+        await manager.UpdateAsync(existingClient, descriptor);
+}
+
+// Creates the first administrator when none exists and Identity:BootstrapAdministrator is configured.
+// The account must change its password (and enroll MFA) at the first sign-in.
+static async Task BootstrapAdministratorAsync(IServiceProvider services, IConfiguration configuration)
+{
+    var section = configuration.GetSection("Identity:BootstrapAdministrator");
+    var userName = section["UserName"];
+    var password = section["Password"];
+    if (string.IsNullOrWhiteSpace(userName) || string.IsNullOrEmpty(password))
+        return;
+
+    var accounts = services.GetRequiredService<AccountService>();
+    var db = services.GetRequiredService<AppDbContext>();
+    var administratorGroups = accounts.Options.AdministratorGroups;
+    if (await db.Users.AnyAsync(user => administratorGroups.Contains(user.Group)))
+        return;
+
+    var (result, _) = await accounts.CreateUserAsync(
+        section["FullName"] ?? "Administrator",
+        userName,
+        section["Email"] ?? $"{userName}@localhost",
+        "Bootstrap administrator",
+        section["Group"] ?? administratorGroups[0],
+        password,
+        enabled: true,
+        mustChangePassword: true,
+        CancellationToken.None);
+    if (!result.Succeeded)
+        throw new InvalidOperationException(
+            $"Identity:BootstrapAdministrator could not be created: {string.Join(", ", result.Errors)}");
+}
+
+static bool IsConfigured(string? value)
+    => !string.IsNullOrWhiteSpace(value) && !value.Contains("REPLACE_WITH", StringComparison.Ordinal);
+
 if (app.Environment.IsDevelopment())
 {
     var clientId = app.Configuration.GetSection("OpenIddictClients:WebApp")["ClientId"] ?? "web-app";
@@ -307,8 +426,12 @@ app.UseCors("AllowSwaggerOrigins");
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseAntiforgery();
 
+app.MapStaticAssets();
 app.MapControllers();
 app.MapDefaultControllerRoute();
+app.MapRazorComponents<ProviderApp>()
+    .AddInteractiveServerRenderMode();
 
 app.Run();

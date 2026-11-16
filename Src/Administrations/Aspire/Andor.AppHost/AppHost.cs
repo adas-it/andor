@@ -52,6 +52,13 @@ builder.AddProject<Projects.Andor_Admin_ReverseProxy_Yarp>("reverse-proxy", laun
     .WaitFor(communicationsApi)
     .WaitFor(onboardingApi);
 
+// Admin console (Blazor). Signs in through Users.WebApi (OIDC authorization code + PKCE) and calls
+// its users/client-application admin APIs with the resulting access token.
+builder.AddProject<Projects.Andor_Admin_Web>("admin-web", launchProfileName: "https")
+    .WithEnvironment("Authentication__Authority", userIdentityApi.GetEndpoint("https"))
+    .WithReference(userIdentityApi)
+    .WaitFor(userIdentityApi);
+
 builder.AddProject<Projects.Andor_Goals_Service>("goals-service")
     .WithHttpHealthCheck("/health");
 

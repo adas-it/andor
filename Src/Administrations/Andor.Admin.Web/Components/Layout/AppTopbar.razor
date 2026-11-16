@@ -1,0 +1,68 @@
+@implements IDisposable
+@inject ShellState Shell
+@inject WebText T
+
+@* DESIGN.md §6.2 / §12.1 – purple topbar, 56 px, 2 px accent bar underneath. *@
+<header class="fixed inset-x-0 top-0 z-40 bg-topbar text-topbar-foreground">
+    <div class="flex h-(--topbar-height) items-center border-b border-border">
+        <a href="./" class="flex h-full min-w-(--sidebar-width) shrink-0 items-center gap-3 px-5">
+            <img src="_content/Andor.Admin.SharedUi/images/adasit-logo.svg" alt="AdasIT"
+                 width="104" height="38" class="h-[38px] w-auto" />
+            <span class="h-6 w-px bg-topbar-foreground/40" aria-hidden="true"></span>
+            <span class="text-sm font-semibold whitespace-nowrap">@T["Shell.Configuration"]</span>
+        </a>
+
+        <div class="flex min-w-0 flex-1 items-center gap-2 pr-4">
+            <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" OnClick="Shell.ToggleSidebar"
+                      AriaLabel="@(Shell.SidebarCollapsed ? T["Shell.ExpandNavigation"] : T["Shell.CollapseNavigation"])"
+                      aria-expanded="@(Shell.SidebarCollapsed ? "false" : "true")" aria-controls="app-sidebar">
+                <LucideIcon Name="panel-left" Size="20" StrokeWidth="1.75" />
+            </BbButton>
+
+            @* Global search (§11.23) – trigger only until the command palette exists. *@
+            <button type="button" aria-disabled="true" title="@T["Shell.SearchComingSoon"]"
+                    class="ml-1 flex h-9 w-full min-w-40 max-w-[480px] cursor-default items-center gap-2 rounded-md border border-input bg-card px-3 text-sm text-muted-foreground">
+                <LucideIcon Name="search" Size="16" StrokeWidth="1.75" Class="shrink-0" />
+                <span class="flex-1 truncate text-left">@T["Shell.Search"]</span>
+                <BbKbd Size="KbdSize.Small">Ctrl K</BbKbd>
+            </button>
+
+            <div class="flex-1"></div>
+
+            <PendingChangesGroup />
+
+            <BbSeparator Orientation="SeparatorOrientation.Vertical" Class="mx-2 h-6" />
+
+            @* System health – placeholder until the Config API reports server/service health. *@
+            <div class="flex items-center gap-2 px-1 text-xs text-muted-foreground" title="@T["Shell.AllServicesRunning"]">
+                <span class="size-2 shrink-0 rounded-full bg-success" aria-hidden="true"></span>
+                <span class="whitespace-nowrap max-xl:sr-only">@T["Shell.SystemHealthy"]</span>
+            </div>
+
+            <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" AriaLabel="@T["Shell.Notifications"]">
+                <LucideIcon Name="bell" Size="20" StrokeWidth="1.75" />
+            </BbButton>
+
+            <LanguageMenu />
+            <UserMenu />
+        </div>
+    </div>
+    <div class="accent-bar" aria-hidden="true"></div>
+</header>
+
+@code {
+    protected override void OnInitialized()
+    {
+        Shell.Changed += OnShellChanged;
+        T.Changed += OnTextChanged;
+    }
+
+    private void OnShellChanged() => InvokeAsync(StateHasChanged);
+    private void OnTextChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Shell.Changed -= OnShellChanged;
+        T.Changed -= OnTextChanged;
+    }
+}

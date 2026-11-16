@@ -1,0 +1,193 @@
+@page "/design"
+@implements IDisposable
+@inject InMemoryPendingChanges PendingChanges
+@inject Andor.Admin.SharedUi.Localization.SignInText T
+@inject WebText W
+@inject BlazorBlueprint.Components.ToastService Toasts
+
+<PageHeader Title="@W["Design.Title"]" Description="@W["Design.Description"]">
+    <Breadcrumb><a href="./" class="text-link hover:text-link-hover hover:underline">@W["Design.Dashboard"]</a> › @W["Design.Title"]</Breadcrumb>
+</PageHeader>
+
+<div class="flex flex-col gap-6">
+    <section aria-labelledby="colors" class="@UiClasses.Card">
+        <div class="@UiClasses.CardHeader"><h2 id="colors" class="text-base font-semibold">@W["Design.SemanticColors"]</h2></div>
+        <ul class="grid grid-cols-2 gap-3 p-5 md:grid-cols-4 xl:grid-cols-8">
+            @foreach (var (name, swatch) in Swatches)
+            {
+                <li class="flex flex-col gap-1.5">
+                    <span class="@($"h-12 rounded-md border border-border {swatch}")" aria-hidden="true"></span>
+                    <span class="font-mono text-2xs text-muted-foreground">@name</span>
+                </li>
+            }
+        </ul>
+    </section>
+
+    <div class="grid gap-6 xl:grid-cols-2">
+        <section aria-labelledby="typography" class="@UiClasses.Card">
+            <div class="@UiClasses.CardHeader"><h2 id="typography" class="text-base font-semibold">@W["Design.Typography"]</h2></div>
+            <div class="flex flex-col gap-3 p-5">
+                <p class="type-eyebrow text-muted-foreground">@W["Design.Eyebrow"] · Space Mono 11</p>
+                <p class="type-display text-2xl">@W["Design.PageTitleSample"]</p>
+                <p class="text-lg font-semibold">@W["Design.SectionTitleSample"] · Inter 18 semibold</p>
+                <p class="text-base">@W["Design.BodyLarge"] · Inter 16</p>
+                <p class="text-sm">@W["Design.Body"] · Inter 14</p>
+                <p class="text-xs text-muted-foreground">@W["Design.Caption"] · Inter 12</p>
+                <p class="type-caps text-muted-foreground">@W["Design.TableHeader"]</p>
+                <p class="font-mono text-sm">Mono · 192.168.10.21 · 00:1A:2B:3C:4D:5E</p>
+                <p class="text-sm">@W["Design.Inline"] <a href="design" class="text-link underline-offset-2 hover:text-link-hover hover:underline">@W["Design.Link"]</a></p>
+            </div>
+        </section>
+
+        <section aria-labelledby="buttons" class="@UiClasses.Card">
+            <div class="@UiClasses.CardHeader"><h2 id="buttons" class="text-base font-semibold">@W["Design.Buttons"]</h2></div>
+            <div class="flex flex-col gap-4 p-5">
+                <div class="flex flex-wrap items-center gap-2">
+                    <BbButton>@W["Design.Primary"]</BbButton>
+                    <BbButton Variant="ButtonVariant.Secondary">@W["Design.Secondary"]</BbButton>
+                    <BbButton Variant="ButtonVariant.Outline">@W["Design.Outline"]</BbButton>
+                    <BbButton Variant="ButtonVariant.Ghost">@W["Design.Ghost"]</BbButton>
+                    <BbButton Variant="ButtonVariant.Link">@W["Design.Link"]</BbButton>
+                    <BbButton Variant="ButtonVariant.Destructive">@W["Delete"]</BbButton>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <BbButton Class="@UiClasses.BrandButton">@W["Shell.Save"]</BbButton>
+                    <BbButton Class="@UiClasses.BrandButton" Disabled="true">@W["Shell.Save"]</BbButton>
+                    <BbButton Size="ButtonSize.Small" Variant="ButtonVariant.Outline">
+                        <Icon><LucideIcon Name="save" Size="16" StrokeWidth="1.75" /></Icon>
+                        <ChildContent>@W["Design.SmallWithIcon"]</ChildContent>
+                    </BbButton>
+                    <BbButton Loading="true">@W["Design.Saving"]</BbButton>
+                </div>
+                <p class="text-xs text-muted-foreground">
+                    @W["Design.BrandNote"]
+                </p>
+                <div>
+                    <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="() => PendingChanges.Track(3)">
+                        @W["Design.SimulatePendingChanges"]
+                    </BbButton>
+                </div>
+            </div>
+        </section>
+
+        <section aria-labelledby="forms" class="@UiClasses.Card">
+            <div class="@UiClasses.CardHeader"><h2 id="forms" class="text-base font-semibold">@W["Design.Forms"]</h2></div>
+            <div class="flex max-w-md flex-col gap-4 p-5">
+                <div class="flex flex-col gap-1.5">
+                    <BbLabel For="server">@W["Design.ServerAddress"]</BbLabel>
+                    <BbInput Id="server" Placeholder="@W["Design.ServerPlaceholder"]" @bind-Value="serverAddress" />
+                    <p class="text-xs text-muted-foreground">@W["Design.ServerHelp"]</p>
+                </div>
+                <div class="flex flex-col gap-1.5">
+                    <BbLabel For="design-password">@T["SignIn.Password"]</BbLabel>
+                    <div class="relative">
+                        <BbInput Id="design-password" @bind-Value="password"
+                                 Type="@(showPassword ? InputType.Text : InputType.Password)"
+                                 UpdateTiming="UpdateTiming.Immediate" autocomplete="off"
+                                 Class="h-11 bg-card pe-12" />
+                        <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon"
+                                  Disabled="@(!interactive)"
+                                  OnClick="() => showPassword = !showPassword"
+                                  AriaLabel="@PasswordToggleLabel" title="@PasswordToggleLabel"
+                                  aria-controls="design-password" aria-pressed="@(showPassword ? "true" : "false")"
+                                  Class="absolute end-1 top-1 h-9 w-9">
+                            <LucideIcon Name="@(showPassword ? "eye-off" : "eye")"
+                                        Size="20" StrokeWidth="1.75" aria-hidden="true" />
+                        </BbButton>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <BbCheckbox Id="anr" @bind-Checked="anr" />
+                    <BbLabel For="anr">@W["Design.NetworkReplenishment"]</BbLabel>
+                </div>
+                <div class="flex items-center gap-2">
+                    <BbSwitch Id="recording" @bind-Checked="recording" />
+                    <BbLabel For="recording">@W["Design.RecordingEnabled"]</BbLabel>
+                </div>
+            </div>
+        </section>
+
+        <section aria-labelledby="feedback" class="@UiClasses.Card">
+            <div class="@UiClasses.CardHeader"><h2 id="feedback" class="text-base font-semibold">@W["Design.Feedback"]</h2></div>
+            <div class="flex flex-col gap-4 p-5">
+                <div class="flex flex-wrap items-center gap-2">
+                    <BbBadge>@W["Design.Default"]</BbBadge>
+                    <BbBadge Variant="BadgeVariant.Secondary">@W["Design.Secondary"]</BbBadge>
+                    <BbBadge Variant="BadgeVariant.Outline">@W["Design.Outline"]</BbBadge>
+                    <BbBadge Variant="BadgeVariant.Destructive">@W["Delete"]</BbBadge>
+                    <BbBadge Variant="BadgeVariant.SoftSuccess">@W["Design.Online"]</BbBadge>
+                    <BbBadge Variant="BadgeVariant.SoftWarning">@W["Design.Degraded"]</BbBadge>
+                    <BbBadge Variant="BadgeVariant.SoftInfo">@W["Design.Info"]</BbBadge>
+                </div>
+                <BbAlert Variant="AlertVariant.Warning">
+                    <Icon><LucideIcon Name="triangle-alert" Size="16" StrokeWidth="1.75" /></Icon>
+                    <ChildContent>
+                        <BbAlertTitle>@W["Design.StorageAlmostFull"]</BbAlertTitle>
+                        <BbAlertDescription>@W["Design.RecordingPool"]</BbAlertDescription>
+                    </ChildContent>
+                </BbAlert>
+                <BbProgress Value="57" Class="h-1.5" IndicatorClass="bg-brand" />
+                <div class="border-t border-border pt-4">
+                    <h3 class="text-sm font-semibold">@W["Design.ToastNotifications"]</h3>
+                    <p class="mt-1 text-xs text-muted-foreground">@W["Design.ToastDescription"]</p>
+                    <div class="mt-3 flex flex-wrap gap-2">
+                        <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="ShowSuccessToast">@W["Design.SuccessToast"]</BbButton>
+                        <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="ShowInfoToast">@W["Design.InfoToast"]</BbButton>
+                        <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="ShowWarningToast">@W["Design.WarningToast"]</BbButton>
+                        <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="ShowErrorToast">@W["Design.ErrorToast"]</BbButton>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+
+@code {
+    private string? serverAddress;
+    private string? password;
+    private bool showPassword;
+    private bool interactive;
+    private string PasswordToggleLabel => showPassword ? T["SignIn.HidePassword"] : T["SignIn.ShowPassword"];
+    private bool anr = true;
+    private bool recording;
+
+    private void ShowSuccessToast() => Toasts.Success(W["Design.SuccessMessage"].Value, W["Design.Success"].Value);
+    private void ShowInfoToast() => Toasts.Info(W["Design.InfoMessage"].Value, W["Design.Information"].Value);
+    private void ShowWarningToast() => Toasts.Warning(W["Design.WarningMessage"].Value, W["Design.Careful"].Value);
+    private void ShowErrorToast() => Toasts.Error(W["Design.ErrorMessage"].Value, W["ErrorTitle"].Value);
+
+    protected override void OnInitialized() => W.Changed += OnTextChanged;
+
+    private void OnTextChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => W.Changed -= OnTextChanged;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            interactive = true;
+            StateHasChanged();
+        }
+    }
+
+    private static readonly (string Name, string Swatch)[] Swatches =
+    [
+        ("background", "bg-background"),
+        ("card", "bg-card"),
+        ("primary", "bg-primary"),
+        ("brand", "bg-brand"),
+        ("muted", "bg-muted"),
+        ("accent", "bg-accent"),
+        ("sidebar", "bg-sidebar"),
+        ("border", "bg-border"),
+        ("success", "bg-success"),
+        ("warning", "bg-warning"),
+        ("info", "bg-info"),
+        ("destructive", "bg-destructive"),
+        ("purple-light", "bg-purple-light"),
+        ("slate", "bg-slate"),
+        ("neutral-brand", "bg-neutral-brand"),
+        ("ring", "bg-ring"),
+    ];
+}

@@ -1,0 +1,246 @@
+@implements IAsyncDisposable
+@using Andor.Admin.SharedUi.Localization
+@using Andor.Admin.SharedUi.SignIn
+@using Microsoft.Extensions.Options
+@inject SignInText T
+@inject IOptions<SignInOptions> SignIn
+@inject IWebHostEnvironment HostEnvironment
+@inject IJSRuntime JS
+
+<PageTitle>@T["SignIn.PageTitle"]</PageTitle>
+
+<div class="flex min-h-dvh flex-col" data-login-ready="@(ready ? "true" : "false")">
+    <button type="button" @onclick="SkipToContentAsync"
+            class="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:shadow-popover">
+        @T["Common.SkipToContent"]
+    </button>
+
+    <header class="bg-topbar text-topbar-foreground">
+        <div class="mx-auto flex min-h-16 max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-8">
+            <img src="_content/Andor.Admin.SharedUi/images/adasit-logo.svg" alt="@T["App.LogoAlt"]"
+                 width="131" height="48" class="h-12 w-auto max-w-full" />
+            <div class="flex items-center gap-2">
+                <BbDialog>
+                    <BbDialogTrigger AsChild="true">
+                        <BbButton Variant="ButtonVariant.Link">@T["Common.Help"]</BbButton>
+                    </BbDialogTrigger>
+                    <BbDialogContent ShowClose="false">
+                        <BbDialogHeader>
+                            <BbDialogTitle>@T["SignIn.HelpTitle"]</BbDialogTitle>
+                            <BbDialogDescription>@T["SignIn.HelpDescription"]</BbDialogDescription>
+                        </BbDialogHeader>
+                        <BbDialogFooter>
+                            <BbDialogClose AsChild="true">
+                                <BbButton>@T["Common.Close"]</BbButton>
+                            </BbDialogClose>
+                        </BbDialogFooter>
+                    </BbDialogContent>
+                </BbDialog>
+                <SharedLanguageMenu />
+            </div>
+        </div>
+        <div class="accent-bar" aria-hidden="true"></div>
+    </header>
+
+    <main id="main-content" tabindex="-1" @ref="main"
+          class="flex flex-1 items-center justify-center p-4 outline-none sm:p-8">
+        <div class="grid w-full max-w-[1120px] overflow-hidden rounded-3xl bg-card shadow-login lg:min-h-[640px] lg:grid-cols-2">
+            <aside aria-label="@T["SignIn.HeroLabel"]"
+                   class="relative hidden flex-col bg-(image:--gradient-hero) p-14 text-primary-foreground lg:flex">
+                <div class="spectral-line absolute inset-x-0 top-0" aria-hidden="true"></div>
+                <div class="flex flex-1 flex-col justify-center gap-6">
+                    <p class="type-eyebrow text-purple-light">@T["SignIn.HeroEyebrow"]</p>
+                    <p class="type-display text-4xl">@T["SignIn.HeroTitle"]</p>
+                    <p class="text-base text-sidebar-foreground">@T["SignIn.HeroDescription"]</p>
+                    <ul class="mt-4 flex flex-col gap-6">
+                        <li class="flex gap-3">
+                            <span class="flex size-9 shrink-0 items-center justify-center rounded-full border border-purple-light/40 text-purple-light" aria-hidden="true">
+                                <LucideIcon Name="check" Size="20" StrokeWidth="1.75" />
+                            </span>
+                            <div class="space-y-1">
+                                <p class="font-semibold">@T["SignIn.IdentityTitle"]</p>
+                                <p class="text-sidebar-foreground">@T["SignIn.IdentityDescription"]</p>
+                            </div>
+                        </li>
+                        <li class="flex gap-3">
+                            <span class="flex size-9 shrink-0 items-center justify-center rounded-full border border-purple-light/40 text-purple-light" aria-hidden="true">
+                                <LucideIcon Name="check" Size="20" StrokeWidth="1.75" />
+                            </span>
+                            <div class="space-y-1">
+                                <p class="font-semibold">@T["SignIn.SecurityTitle"]</p>
+                                <p class="text-sidebar-foreground">@T["SignIn.SecurityDescription"]</p>
+                            </div>
+                        </li>
+                    </ul>
+                </div>
+                <p class="mt-12 text-xs text-sidebar-muted-foreground">@T["SignIn.HeroFooter"]</p>
+            </aside>
+
+            <section aria-labelledby="sign-in-title" class="flex min-w-0 flex-col gap-6 p-6 sm:p-10 lg:p-14">
+                <div class="mx-auto flex w-full max-w-[420px] flex-1 flex-col gap-6">
+                    <div class="space-y-3">
+                        <p class="type-eyebrow text-brand">@T["SignIn.Welcome"]</p>
+                        <h1 id="sign-in-title" class="type-display text-2xl">@T["SignIn.Title"]</h1>
+                        <p class="text-muted-foreground">@T["SignIn.Description"]</p>
+                    </div>
+
+                    @if (!IsProviderForm)
+                    {
+                        <p id="preview-notice" role="status" class="rounded-md border border-border bg-muted p-3 text-xs text-muted-foreground">
+                            @T["SignIn.PreviewNotice"]
+                        </p>
+                    }
+
+                    @if (SignInFailed)
+                    {
+                        <p id="sign-in-error" tabindex="-1" role="alert"
+                           class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
+                            @T["SignIn.InvalidCredentials"]
+                        </p>
+                    }
+
+                    <form method="@(IsProviderForm ? "post" : null)"
+                          action="@(IsProviderForm ? SubmitUrl : null)"
+                          @onsubmit:preventDefault="@(!IsProviderForm)"
+                          aria-describedby="@(SignInFailed ? "sign-in-error" : IsProviderForm ? null : "preview-notice")"
+                          class="flex flex-col gap-4">
+                        @if (IsProviderForm)
+                        {
+                            <input type="hidden" name="__RequestVerificationToken" value="@AntiForgeryToken" />
+                            <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+                        }
+                        <div class="space-y-1.5">
+                            <BbLabel For="sign-in-username">@T["SignIn.Username"]</BbLabel>
+                            <BbInput Id="sign-in-username" name="username" @bind-Value="username" UpdateTiming="UpdateTiming.Immediate" Class="h-11 bg-card"
+                                     autocomplete="username" Placeholder="@T["SignIn.UsernamePlaceholder"]" />
+                        </div>
+                        <div class="space-y-1.5">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <BbLabel For="sign-in-password">@T["SignIn.Password"]</BbLabel>
+                                <BbButton Variant="ButtonVariant.Link" Disabled="true" Class="h-auto p-0 text-xs"
+                                          title="@T["SignIn.PasswordResetUnavailable"]">@T["SignIn.ForgotPassword"]</BbButton>
+                            </div>
+                            <div class="relative">
+                                <BbInput Id="sign-in-password" name="password" @bind-Value="password"
+                                         UpdateTiming="UpdateTiming.Immediate"
+                                         Type="@(showPassword ? InputType.Text : InputType.Password)"
+                                         Class="h-11 bg-card pe-12" autocomplete="current-password" />
+                                <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon"
+                                          OnClick="TogglePassword" AriaLabel="@PasswordToggleLabel"
+                                          title="@PasswordToggleLabel"
+                                          aria-controls="sign-in-password" aria-pressed="@(showPassword ? "true" : "false")"
+                                          Class="absolute end-1 top-1 h-9 w-9">
+                                    <LucideIcon Name="@(showPassword ? "eye-off" : "eye")" Size="20" StrokeWidth="1.75" aria-hidden="true" />
+                                </BbButton>
+                            </div>
+                        </div>
+                        <BbButton Disabled="@(!IsProviderForm)" Type="ButtonType.Submit"
+                                  Class="@($"{UiClasses.BrandButton} h-12 w-full")"
+                                  aria-describedby="@(SignInFailed ? "sign-in-error" : IsProviderForm ? null : "preview-notice")">
+                            <span>@T["SignIn.Submit"]</span>
+                            <LucideIcon Name="arrow-right" Size="20" StrokeWidth="1.75" aria-hidden="true" />
+                        </BbButton>
+                    </form>
+
+                    @if (SignIn.Value.IdentityProviders.Length > 0)
+                    {
+                        <div class="flex items-center gap-3 text-xs text-muted-foreground">
+                            <span class="h-px flex-1 bg-border" aria-hidden="true"></span>
+                            <span>@T["SignIn.OrContinueWith"]</span>
+                            <span class="h-px flex-1 bg-border" aria-hidden="true"></span>
+                        </div>
+                        <div class="flex flex-col gap-3">
+                            @foreach (var provider in SignIn.Value.IdentityProviders)
+                            {
+                                <BbButton Variant="ButtonVariant.Outline" Disabled="true" Class="h-auto min-h-11 w-full whitespace-normal"
+                                          title="@T["SignIn.ExternalUnavailable"]">
+                                    <LucideIcon Name="id-card" Size="20" StrokeWidth="1.75" Class="shrink-0" aria-hidden="true" />
+                                    <span>@T["SignIn.Provider", provider]</span>
+                                </BbButton>
+                            }
+                        </div>
+                    }
+
+                    <footer class="mt-auto flex flex-col gap-3 border-t border-border pt-5 text-xs text-muted-foreground">
+                        <p class="flex items-start gap-2">
+                            <LucideIcon Name="server" Size="16" StrokeWidth="1.75" Class="shrink-0" aria-hidden="true" />
+                            <span>@T["SignIn.Environment", EnvironmentName, SignIn.Value.ServerName]</span>
+                        </p>
+                        <p class="flex items-start gap-2" title="@T["SignIn.ProtectionHint"]">
+                            <LucideIcon Name="shield-check" Size="16" StrokeWidth="1.75" Class="shrink-0" aria-hidden="true" />
+                            <span>@T["SignIn.Protection"]</span>
+                        </p>
+                        <p>@T["App.Copyright", Version]</p>
+                    </footer>
+                </div>
+            </section>
+        </div>
+    </main>
+</div>
+
+@code {
+    private static readonly string Version = typeof(SignInScreen).Assembly.GetName().Version!.ToString(3);
+    private ElementReference main;
+    private IJSObjectReference? module;
+    private string? username;
+    private string? password;
+    private bool showPassword;
+    private bool ready;
+    private string PasswordToggleLabel => showPassword ? T["SignIn.HidePassword"] : T["SignIn.ShowPassword"];
+
+    [Parameter] public bool IsProviderForm { get; set; }
+    [Parameter] public bool SignInFailed { get; set; }
+    [Parameter] public string? SubmitUrl { get; set; }
+    [Parameter] public string? ReturnUrl { get; set; }
+    [Parameter] public string? AntiForgeryToken { get; set; }
+    [Parameter] public string? InitialUsername { get; set; }
+
+    protected override void OnInitialized()
+    {
+        username = InitialUsername;
+        T.Changed += OnLanguageChanged;
+    }
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    private string EnvironmentName => HostEnvironment.EnvironmentName switch
+    {
+        "Development" => T["SignIn.Development"],
+        "Staging" => T["SignIn.Staging"],
+        "Production" => T["SignIn.Production"],
+        _ => HostEnvironment.EnvironmentName
+    };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/Andor.Admin.SharedUi/js/sign-in-language.js");
+        T.SetLanguage(await module.InvokeAsync<string>("restoreLanguage"));
+        if (SignInFailed)
+            await module.InvokeVoidAsync("focusSignInError");
+        ready = true;
+        StateHasChanged();
+    }
+
+    private void TogglePassword() => showPassword = !showPassword;
+
+    private async Task SkipToContentAsync() => await main.FocusAsync();
+
+    public async ValueTask DisposeAsync()
+    {
+        T.Changed -= OnLanguageChanged;
+        if (module is null)
+            return;
+
+        try
+        {
+            await module.InvokeVoidAsync("resetDocumentLanguage");
+            await module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // The browser circuit is already gone.
+        }
+    }
+}

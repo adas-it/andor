@@ -1,76 +1,383 @@
 namespace Andor.Users.WebApi.Controllers;
 
 using System.Security.Claims;
+using Andor.Users.WebApi.Accounts;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.IdentityModel.Tokens;
+using OpenIddict.Abstractions;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
-public class AccountController : Controller
+/// <summary>
+/// Interactive sign-in: password, then (as configured) TOTP challenge, forced password change and TOTP enrollment.
+/// Each intermediate step lives in its own short-lived cookie; only the final step issues the session cookie
+/// that <see cref="ConnectController"/> turns into OpenID Connect tokens.
+/// </summary>
+[Route("account")]
+[AllowAnonymous]
+public sealed class AccountController(
+    AccountService accounts,
+    TotpMfaService mfa,
+    IAntiforgery antiforgery,
+    IOpenIddictApplicationManager applications,
+    IConfiguration configuration) : Controller
 {
-    private readonly AppDbContext _db;
-    private readonly IPasswordHasher<ApplicationUser> _hasher;
+    private const int MaximumFormSize = 16_384;
 
-    public AccountController(AppDbContext db, IPasswordHasher<ApplicationUser> hasher)
+    [HttpGet("login")]
+    public IActionResult Login([FromQuery] string? returnUrl)
     {
-        _db = db;
-        _hasher = hasher;
+        var safeReturnUrl = Url.IsLocalUrl(returnUrl) ? returnUrl! : Url.Content("~/");
+        if (User.Identity?.IsAuthenticated == true)
+            return LocalRedirect(safeReturnUrl);
+
+        return View(new ProviderLoginViewModel(safeReturnUrl, AntiForgeryToken(), false, null));
     }
 
-    [HttpGet("/account/login")]
-    public IActionResult Login(string? returnUrl)
-    {
-        return View(new LoginViewModel { ReturnUrl = returnUrl });
-    }
-
-    [HttpPost("/account/login")]
+    [HttpPost("login")]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Login(LoginViewModel model)
+    [RequestSizeLimit(MaximumFormSize)]
+    public async Task<IActionResult> Login(
+        [FromForm] string? username,
+        [FromForm] string? password,
+        [FromForm] string? returnUrl,
+        CancellationToken cancellationToken)
     {
-        if (!ModelState.IsValid)
-            return View(model);
+        if (!Url.IsLocalUrl(returnUrl))
+            return BadRequest();
 
-        var user = _db.Users.SingleOrDefault(u => u.UserName == model.UserName);
+        var (status, user) = await accounts.CheckPasswordAsync(username, password, cancellationToken);
+        if (status != PasswordCheckStatus.Succeeded || user is null)
+        {
+            Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return View("Login", new ProviderLoginViewModel(returnUrl!, AntiForgeryToken(), true, username));
+        }
+
+        return await ContinueSignInAsync(user, returnUrl!, mfaVerified: false, cancellationToken);
+    }
+
+    [HttpGet("mfa")]
+    public async Task<IActionResult> VerifyMfa(CancellationToken cancellationToken)
+    {
+        var (principal, user) = await GetPendingAsync(AccountAuthentication.MfaPendingScheme, cancellationToken);
+        if (principal is null || user is null)
+            return RedirectToLogin();
+        if (!user.MfaEnabled)
+            return RedirectToAction(nameof(EnrollMfa));
+
+        NoStore();
+        return View("Mfa", new ProviderMfaViewModel(AntiForgeryToken(), ReturnUrlOf(principal), null));
+    }
+
+    [HttpPost("mfa")]
+    [ValidateAntiForgeryToken]
+    [RequestSizeLimit(MaximumFormSize)]
+    public async Task<IActionResult> VerifyMfa([FromForm] string? code, CancellationToken cancellationToken)
+    {
+        var (principal, user) = await GetPendingAsync(AccountAuthentication.MfaPendingScheme, cancellationToken);
+        if (principal is null || user is null || !user.MfaEnabled)
+            return RedirectToLogin();
+
+        if (!mfa.Verify(user, code))
+        {
+            await accounts.RecordFailureAsync(user, cancellationToken);
+            if (!AccountAuthentication.IsCurrent(user, principal.FindFirst(AccountAuthentication.SecurityStampClaim)?.Value))
+                return await AbandonPendingAsync(AccountAuthentication.MfaPendingScheme);
+
+            Response.StatusCode = StatusCodes.Status400BadRequest;
+            NoStore();
+            return View("Mfa", new ProviderMfaViewModel(AntiForgeryToken(), ReturnUrlOf(principal), "InvalidCode"));
+        }
+
+        await accounts.SaveAsync(cancellationToken);
+        await HttpContext.SignOutAsync(AccountAuthentication.MfaPendingScheme);
+        return await ContinueSignInAsync(user, ReturnUrlOf(principal), mfaVerified: true, cancellationToken);
+    }
+
+    [HttpGet("mfa/enroll")]
+    public async Task<IActionResult> EnrollMfa(CancellationToken cancellationToken)
+    {
+        var (principal, user) = await GetPendingAsync(AccountAuthentication.MfaPendingScheme, cancellationToken);
+        if (principal is null || user is null)
+            return RedirectToLogin();
+        if (user.MfaEnabled)
+            return RedirectToAction(nameof(VerifyMfa));
+
+        var enrollment = mfa.BeginEnrollment(user)!;
+        await accounts.SaveAsync(cancellationToken);
+        NoStore();
+        return View("MfaEnroll", CreateEnrollmentModel(principal, enrollment, null));
+    }
+
+    [HttpPost("mfa/enroll")]
+    [ValidateAntiForgeryToken]
+    [RequestSizeLimit(MaximumFormSize)]
+    public async Task<IActionResult> EnrollMfa([FromForm] string? code, CancellationToken cancellationToken)
+    {
+        var (principal, user) = await GetPendingAsync(AccountAuthentication.MfaPendingScheme, cancellationToken);
+        if (principal is null || user is null || user.MfaEnabled)
+            return RedirectToLogin();
+
+        var recoveryCodes = mfa.CompleteEnrollment(user, code);
+        if (recoveryCodes is null)
+        {
+            await accounts.RecordFailureAsync(user, cancellationToken);
+            var enrollment = mfa.GetPendingEnrollment(user);
+            if (enrollment is null
+                || !AccountAuthentication.IsCurrent(user, principal.FindFirst(AccountAuthentication.SecurityStampClaim)?.Value))
+                return await AbandonPendingAsync(AccountAuthentication.MfaPendingScheme);
+
+            Response.StatusCode = StatusCodes.Status400BadRequest;
+            NoStore();
+            return View("MfaEnroll", CreateEnrollmentModel(principal, enrollment, "InvalidCode"));
+        }
+
+        await accounts.SaveAsync(cancellationToken);
+        await HttpContext.SignOutAsync(AccountAuthentication.MfaPendingScheme);
+        await SignInSessionAsync(user, mfaVerified: true, cancellationToken);
+        NoStore();
+        return View("MfaRecoveryCodes", new ProviderMfaRecoveryCodesViewModel(recoveryCodes, ReturnUrlOf(principal)));
+    }
+
+    [HttpGet("change-password")]
+    public async Task<IActionResult> ChangePassword([FromQuery] string? returnUrl, CancellationToken cancellationToken)
+    {
+        var (pending, _) = await GetPendingAsync(AccountAuthentication.PasswordChangeScheme, cancellationToken);
+        if (pending is not null)
+            return View(CreateChangePasswordModel(true, ReturnUrlOf(pending), null, false));
+
+        if (User.Identity?.IsAuthenticated != true)
+            return RedirectToLogin();
+
+        return View(CreateChangePasswordModel(
+            false, await SafeVoluntaryReturnUrlAsync(returnUrl, cancellationToken), null, false));
+    }
+
+    [HttpPost("change-password")]
+    [ValidateAntiForgeryToken]
+    [RequestSizeLimit(MaximumFormSize)]
+    public async Task<IActionResult> ChangePassword(
+        [FromForm] string? currentPassword,
+        [FromForm] string? newPassword,
+        [FromForm] string? confirmPassword,
+        [FromForm] string? returnUrl,
+        CancellationToken cancellationToken)
+    {
+        var (pending, pendingUser) = await GetPendingAsync(AccountAuthentication.PasswordChangeScheme, cancellationToken);
+        var forced = pending is not null;
+        ApplicationUser? user;
+        string? safeReturnUrl;
+        bool mfaVerified;
+        if (forced)
+        {
+            user = pendingUser;
+            safeReturnUrl = ReturnUrlOf(pending!);
+            mfaVerified = pending!.HasClaim(AccountAuthentication.AuthenticationMethodClaim, "mfa");
+        }
+        else
+        {
+            if (User.Identity?.IsAuthenticated != true)
+                return RedirectToLogin();
+
+            user = Guid.TryParse(User.FindFirst(Claims.Subject)?.Value, out var userId)
+                ? await accounts.FindByIdAsync(userId, cancellationToken)
+                : null;
+            safeReturnUrl = await SafeVoluntaryReturnUrlAsync(returnUrl, cancellationToken);
+            mfaVerified = User.HasClaim(AccountAuthentication.AuthenticationMethodClaim, "mfa");
+        }
 
         if (user is null)
+            return await AbandonPendingAsync(AccountAuthentication.PasswordChangeScheme);
+
+        if (!string.Equals(newPassword, confirmPassword, StringComparison.Ordinal))
+            return ChangePasswordFailed(forced, safeReturnUrl, ChangePasswordErrors.PasswordMismatch);
+
+        var result = await accounts.ChangeOwnPasswordAsync(user, currentPassword, newPassword, forced, cancellationToken);
+        if (!result.Succeeded)
+            return ChangePasswordFailed(forced, safeReturnUrl, ChangePasswordErrors.From(result.Errors));
+
+        // The new password rotated the security stamp: this browser continues, every other session ends.
+        await HttpContext.SignOutAsync(AccountAuthentication.PasswordChangeScheme);
+        if (forced)
+            return await ContinueSignInAsync(user, safeReturnUrl!, mfaVerified, cancellationToken);
+
+        await SignInSessionAsync(user, mfaVerified, cancellationToken);
+        return View(new ProviderChangePasswordViewModel(false, safeReturnUrl, string.Empty, 0, false, null, true));
+    }
+
+    /// <summary>Moves a password-verified user to the next required step, or completes the sign-in.</summary>
+    private async Task<IActionResult> ContinueSignInAsync(
+        ApplicationUser user, string returnUrl, bool mfaVerified, CancellationToken cancellationToken)
+    {
+        if (user.MfaEnabled && !mfaVerified)
         {
-            ModelState.AddModelError(string.Empty, "Invalid username or password.");
-            return View(model);
+            await SignInPendingAsync(AccountAuthentication.MfaPendingScheme, user, returnUrl, mfaVerified);
+            return RedirectToAction(nameof(VerifyMfa));
         }
 
-        var verification = _hasher.VerifyHashedPassword(user, user.PasswordHash!, model.Password!);
-
-        if (verification == PasswordVerificationResult.Failed)
+        if (user.MustChangePassword)
         {
-            ModelState.AddModelError(string.Empty, "Invalid username or password.");
-            return View(model);
+            await SignInPendingAsync(AccountAuthentication.PasswordChangeScheme, user, returnUrl, mfaVerified);
+            return RedirectToAction(nameof(ChangePassword));
         }
 
-        // Sign in with a cookie so ConnectController can detect the session.
-        var identity = new ClaimsIdentity(
-            authenticationType: TokenValidationParameters.DefaultAuthenticationType,
-            nameType: Claims.Name,
-            roleType: Claims.Role);
+        if (!user.MfaEnabled && accounts.Options.IsMfaRequired(user))
+        {
+            await SignInPendingAsync(AccountAuthentication.MfaPendingScheme, user, returnUrl, mfaVerified);
+            return RedirectToAction(nameof(EnrollMfa));
+        }
 
-        identity.AddClaim(new Claim(Claims.Subject, user.Id.ToString()));
-        identity.AddClaim(new Claim(Claims.Name, user.UserName!));
+        await SignInSessionAsync(user, mfaVerified, cancellationToken);
+        return LocalRedirect(returnUrl);
+    }
 
-        var principal = new ClaimsPrincipal(identity);
-        await HttpContext.SignInAsync("Cookie", principal);
+    private async Task SignInSessionAsync(ApplicationUser user, bool mfaVerified, CancellationToken cancellationToken)
+    {
+        await accounts.CompleteSignInAsync(user, cancellationToken);
+        await HttpContext.SignOutAsync(AccountAuthentication.PasswordChangeScheme);
+        await HttpContext.SignOutAsync(AccountAuthentication.MfaPendingScheme);
+        await HttpContext.SignInAsync(
+            AccountAuthentication.SessionScheme,
+            AccountAuthentication.CreateSessionPrincipal(user, mfaVerified),
+            new AuthenticationProperties { IsPersistent = false, AllowRefresh = true });
+    }
 
-        // Redirect back to the original /connect/authorize?... URL.
-        var returnUrl = model.ReturnUrl;
-        if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
-            return Redirect(returnUrl);
+    private async Task SignInPendingAsync(string scheme, ApplicationUser user, string returnUrl, bool mfaVerified)
+    {
+        await HttpContext.SignOutAsync(AccountAuthentication.SessionScheme);
+        await HttpContext.SignOutAsync(scheme == AccountAuthentication.MfaPendingScheme
+            ? AccountAuthentication.PasswordChangeScheme
+            : AccountAuthentication.MfaPendingScheme);
+        await HttpContext.SignInAsync(
+            scheme,
+            AccountAuthentication.CreatePendingPrincipal(scheme, user, returnUrl, mfaVerified),
+            new AuthenticationProperties { IsPersistent = false, AllowRefresh = false });
+    }
 
-        return Redirect("/");
+    /// <summary>Reads a pending step and re-checks the account; an outdated step is signed out.</summary>
+    private async Task<(ClaimsPrincipal? Principal, ApplicationUser? User)> GetPendingAsync(
+        string scheme, CancellationToken cancellationToken)
+    {
+        var result = await HttpContext.AuthenticateAsync(scheme);
+        if (!result.Succeeded
+            || !Guid.TryParse(result.Principal.FindFirst(Claims.Subject)?.Value, out var userId)
+            || !Url.IsLocalUrl(result.Principal.FindFirst(AccountAuthentication.ReturnUrlClaim)?.Value))
+            return (null, null);
+
+        var user = await accounts.FindByIdAsync(userId, cancellationToken);
+        if (!AccountAuthentication.IsCurrent(user, result.Principal.FindFirst(AccountAuthentication.SecurityStampClaim)?.Value))
+        {
+            await HttpContext.SignOutAsync(scheme);
+            return (null, null);
+        }
+
+        return (result.Principal, user);
+    }
+
+    private async Task<IActionResult> AbandonPendingAsync(string scheme)
+    {
+        await HttpContext.SignOutAsync(scheme);
+        return RedirectToLogin();
+    }
+
+    private static string ReturnUrlOf(ClaimsPrincipal principal)
+        => principal.FindFirst(AccountAuthentication.ReturnUrlClaim)!.Value;
+
+    private string AntiForgeryToken() => antiforgery.GetAndStoreTokens(HttpContext).RequestToken!;
+
+    private void NoStore() => Response.Headers.CacheControl = "no-store";
+
+    private RedirectToActionResult RedirectToLogin() => RedirectToAction(nameof(Login));
+
+    private ProviderMfaEnrollmentViewModel CreateEnrollmentModel(
+        ClaimsPrincipal pending, MfaEnrollment enrollment, string? errorCode)
+        => new(AntiForgeryToken(), enrollment.Secret, enrollment.ProvisioningUri, ReturnUrlOf(pending), errorCode);
+
+    private ProviderChangePasswordViewModel CreateChangePasswordModel(
+        bool forced, string? returnUrl, string? errorCode, bool succeeded)
+    {
+        var policy = accounts.Options.PasswordPolicy;
+        return new ProviderChangePasswordViewModel(
+            forced, returnUrl, AntiForgeryToken(), policy.MinimumLength, policy.RequireStrongPassword, errorCode, succeeded);
+    }
+
+    private ViewResult ChangePasswordFailed(bool forced, string? returnUrl, string errorCode)
+    {
+        Response.StatusCode = StatusCodes.Status400BadRequest;
+        return View(nameof(ChangePassword), CreateChangePasswordModel(forced, returnUrl, errorCode, false));
+    }
+
+    /// <summary>
+    /// The voluntary change is opened from the administration portal, so besides local URLs it may return to the
+    /// portal's registered origin. Anything else gets no continue link.
+    /// </summary>
+    private async Task<string?> SafeVoluntaryReturnUrlAsync(string? returnUrl, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(returnUrl))
+            return null;
+        if (Url.IsLocalUrl(returnUrl))
+            return returnUrl;
+        if (!Uri.TryCreate(returnUrl, UriKind.Absolute, out var target) || target.Scheme != Uri.UriSchemeHttps)
+            return null;
+
+        var clientId = configuration["OpenIddictClients:AdminWeb:ClientId"] ?? "andor-admin-web";
+        var portal = await applications.FindByClientIdAsync(clientId, cancellationToken);
+        if (portal is null)
+            return null;
+
+        var redirectUris = await applications.GetRedirectUrisAsync(portal, cancellationToken);
+        var postLogoutRedirectUris = await applications.GetPostLogoutRedirectUrisAsync(portal, cancellationToken);
+        return redirectUris.Concat(postLogoutRedirectUris)
+            .Select(uri => Uri.TryCreate(uri, UriKind.Absolute, out var allowed) ? allowed : null)
+            .OfType<Uri>()
+            .Any(allowed => Uri.Compare(
+                allowed, target, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0)
+            ? target.AbsoluteUri
+            : null;
     }
 }
 
-public class LoginViewModel
+public sealed record ProviderLoginViewModel(string ReturnUrl, string AntiForgeryToken, bool SignInFailed, string? Username);
+
+public sealed record ProviderMfaViewModel(string AntiForgeryToken, string ReturnUrl, string? ErrorCode);
+
+public sealed record ProviderMfaEnrollmentViewModel(
+    string AntiForgeryToken, string Secret, string ProvisioningUri, string ReturnUrl, string? ErrorCode);
+
+public sealed record ProviderMfaRecoveryCodesViewModel(IReadOnlyList<string> RecoveryCodes, string ReturnUrl);
+
+public sealed record ProviderChangePasswordViewModel(
+    bool Forced,
+    string? ReturnUrl,
+    string AntiForgeryToken,
+    int MinimumPasswordLength,
+    bool RequireStrongPassword,
+    string? ErrorCode,
+    bool Succeeded);
+
+/// <summary>Stable error codes the change-password screen maps to localized messages.</summary>
+public static class ChangePasswordErrors
 {
-    public string? UserName { get; set; }
-    public string? Password { get; set; }
-    public string? ReturnUrl { get; set; }
+    public const string CurrentPasswordIncorrect = "CurrentPasswordIncorrect";
+    public const string AccountLocked = "AccountLocked";
+    public const string PasswordReused = "PasswordReused";
+    public const string Policy = "Policy";
+    public const string PasswordRequired = "PasswordRequired";
+    public const string PasswordMismatch = "PasswordMismatch";
+    public const string Failed = "Failed";
+
+    public static string From(IReadOnlyList<string> errors)
+    {
+        ArgumentNullException.ThrowIfNull(errors);
+        return errors.FirstOrDefault() switch
+        {
+            AccountErrors.CurrentPasswordIncorrect => CurrentPasswordIncorrect,
+            AccountErrors.AccountLocked => AccountLocked,
+            AccountErrors.PasswordReused => PasswordReused,
+            AccountErrors.PasswordRequired => PasswordRequired,
+            AccountErrors.PasswordTooShort or AccountErrors.PasswordNotStrong => Policy,
+            _ => Failed,
+        };
+    }
 }

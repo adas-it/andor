@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="App.LogoAlt" xml:space="preserve"><value>AdasIT Andor</value></data>
+  <data name="App.Copyright" xml:space="preserve"><value>©AdasIT todos os direitos reservados · v{0}</value></data>
+  <data name="Common.SkipToContent" xml:space="preserve"><value>Ir para o conteúdo principal</value></data>
+  <data name="Common.Help" xml:space="preserve"><value>Ajuda</value></data>
+  <data name="Common.Close" xml:space="preserve"><value>Fechar</value></data>
+  <data name="Common.Language" xml:space="preserve"><value>Idioma: Português (Brasil)</value></data>
+  <data name="Common.LanguageName" xml:space="preserve"><value>Português (Brasil)</value></data>
+  <data name="Common.English" xml:space="preserve"><value>English</value></data>
+  <data name="Common.Portuguese" xml:space="preserve"><value>Português (Brasil)</value></data>
+  <data name="Common.German" xml:space="preserve"><value>Deutsch</value></data>
+  <data name="SignIn.PageTitle" xml:space="preserve"><value>Entrar · Configuração · AdasIT</value></data>
+  <data name="SignIn.HelpTitle" xml:space="preserve"><value>Ajuda para entrar</value></data>
+  <data name="SignIn.HelpDescription" xml:space="preserve"><value>Entre em contato com o administrador para obter ajuda com sua conta.</value></data>
+  <data name="SignIn.HeroLabel" xml:space="preserve"><value>Acesso seguro à administração do Andor</value></data>
+  <data name="SignIn.HeroEyebrow" xml:space="preserve"><value>Identidade Andor</value></data>
+  <data name="SignIn.HeroTitle" xml:space="preserve"><value>A proteção começa com confiança.</value></data>
+  <data name="SignIn.HeroDescription" xml:space="preserve"><value>Gerencie usuários e acessos da plataforma Andor com segurança.</value></data>
+  <data name="SignIn.IdentityTitle" xml:space="preserve"><value>Uma identidade. Acesso autorizado.</value></data>
+  <data name="SignIn.IdentityDescription" xml:space="preserve"><value>Seu acesso é emitido pelo Provedor de Autorização.</value></data>
+  <data name="SignIn.SecurityTitle" xml:space="preserve"><value>Segurança em cada etapa.</value></data>
+  <data name="SignIn.SecurityDescription" xml:space="preserve"><value>As sessões e permissões estão vinculadas à sua conta.</value></data>
+  <data name="SignIn.HeroFooter" xml:space="preserve"><value>Plataforma de finanças pessoais · Acesso seguro para administradores.</value></data>
+  <data name="SignIn.Welcome" xml:space="preserve"><value>Boas-vindas</value></data>
+  <data name="SignIn.Title" xml:space="preserve"><value>Entre na sua conta</value></data>
+  <data name="SignIn.Description" xml:space="preserve"><value>Escolha como deseja entrar.</value></data>
+  <data name="SignIn.PreviewNotice" xml:space="preserve"><value>Prévia da interface. A autenticação e a recuperação de senha ainda não estão disponíveis. Não informe credenciais reais.</value></data>
+  <data name="SignIn.InvalidCredentials" xml:space="preserve"><value>O e-mail/nome de usuário ou a senha está incorreto, ou a conta está temporariamente indisponível.</value></data>
+  <data name="SignIn.Username" xml:space="preserve"><value>E-mail ou nome de usuário</value></data>
+  <data name="SignIn.UsernamePlaceholder" xml:space="preserve"><value>ex.: j.silva</value></data>
+  <data name="SignIn.Password" xml:space="preserve"><value>Senha</value></data>
+  <data name="SignIn.ForgotPassword" xml:space="preserve"><value>Esqueceu a senha?</value></data>
+  <data name="SignIn.PasswordResetUnavailable" xml:space="preserve"><value>A recuperação de senha não está disponível nesta prévia.</value></data>
+  <data name="SignIn.ShowPassword" xml:space="preserve"><value>Mostrar senha</value></data>
+  <data name="SignIn.HidePassword" xml:space="preserve"><value>Ocultar senha</value></data>
+  <data name="SignIn.Submit" xml:space="preserve"><value>Entrar</value></data>
+  <data name="SignIn.OrContinueWith" xml:space="preserve"><value>ou continue com</value></data>
+  <data name="SignIn.Provider" xml:space="preserve"><value>Entrar com {0}</value></data>
+  <data name="SignIn.ExternalUnavailable" xml:space="preserve"><value>O acesso externo não está disponível nesta prévia.</value></data>
+  <data name="SignIn.Environment" xml:space="preserve"><value>Ambiente: {0} · {1}</value></data>
+  <data name="SignIn.Development" xml:space="preserve"><value>Desenvolvimento</value></data>
+  <data name="SignIn.Staging" xml:space="preserve"><value>Homologação</value></data>
+  <data name="SignIn.Production" xml:space="preserve"><value>Produção</value></data>
+  <data name="SignIn.Protection" xml:space="preserve"><value>Protegido por HTTPS · OIDC + PKCE</value></data>
+  <data name="SignIn.ProtectionHint" xml:space="preserve"><value>Proteção planejada para o acesso; a autenticação não está implementada nesta prévia.</value></data>
+  <data name="Common.UnhandledError" xml:space="preserve"><value>Ocorreu um erro inesperado. Recarregue a página para tentar novamente.</value></data>
+  <data name="Common.Reload" xml:space="preserve"><value>Recarregar</value></data>
+  <data name="ChangePassword.PageTitle" xml:space="preserve"><value>Alterar senha · Configuração · AdasIT</value></data>
+  <data name="ChangePassword.Eyebrow" xml:space="preserve"><value>Segurança da conta</value></data>
+  <data name="ChangePassword.Title" xml:space="preserve"><value>Alterar sua senha</value></data>
+  <data name="ChangePassword.Description" xml:space="preserve"><value>Informe sua senha atual e escolha uma nova. Suas outras sessões serão encerradas.</value></data>
+  <data name="ChangePassword.ForcedTitle" xml:space="preserve"><value>Defina uma nova senha</value></data>
+  <data name="ChangePassword.ForcedDescription" xml:space="preserve"><value>Sua senha é temporária ou expirou. Escolha uma nova senha para continuar.</value></data>
+  <data name="ChangePassword.CurrentPassword" xml:space="preserve"><value>Senha atual</value></data>
+  <data name="ChangePassword.NewPassword" xml:space="preserve"><value>Nova senha</value></data>
+  <data name="ChangePassword.ConfirmPassword" xml:space="preserve"><value>Confirme a nova senha</value></data>
+  <data name="ChangePassword.Requirements" xml:space="preserve"><value>Requisitos da senha</value></data>
+  <data name="ChangePassword.RuleMinimumLength" xml:space="preserve"><value>Pelo menos {0} caracteres</value></data>
+  <data name="ChangePassword.RuleUpperLower" xml:space="preserve"><value>Letras maiúsculas e minúsculas</value></data>
+  <data name="ChangePassword.RuleNumber" xml:space="preserve"><value>Pelo menos um número</value></data>
+  <data name="ChangePassword.RuleSymbol" xml:space="preserve"><value>Pelo menos um símbolo</value></data>
+  <data name="ChangePassword.RuleMatch" xml:space="preserve"><value>As duas novas senhas coincidem</value></data>
+  <data name="ChangePassword.RuleHistory" xml:space="preserve"><value>Deve ser diferente da senha atual e das senhas recentes</value></data>
+  <data name="ChangePassword.Submit" xml:space="preserve"><value>Alterar senha</value></data>
+  <data name="ChangePassword.Succeeded" xml:space="preserve"><value>Sua senha foi alterada. Use a nova senha no próximo acesso.</value></data>
+  <data name="ChangePassword.Continue" xml:space="preserve"><value>Continuar</value></data>
+  <data name="ChangePassword.CloseHint" xml:space="preserve"><value>Você pode fechar esta página.</value></data>
+  <data name="ChangePassword.Error.CurrentPasswordIncorrect" xml:space="preserve"><value>A senha atual está incorreta.</value></data>
+  <data name="ChangePassword.Error.AccountLocked" xml:space="preserve"><value>A conta está temporariamente bloqueada após muitas tentativas sem sucesso. Tente novamente mais tarde.</value></data>
+  <data name="ChangePassword.Error.PasswordReused" xml:space="preserve"><value>Escolha uma senha que você não tenha usado recentemente.</value></data>
+  <data name="ChangePassword.Error.Policy" xml:space="preserve"><value>A nova senha não atende aos requisitos de senha.</value></data>
+  <data name="ChangePassword.Error.PasswordRequired" xml:space="preserve"><value>Informe uma nova senha.</value></data>
+  <data name="ChangePassword.Error.PasswordMismatch" xml:space="preserve"><value>As novas senhas não coincidem.</value></data>
+  <data name="ChangePassword.Error.Failed" xml:space="preserve"><value>Não foi possível alterar a senha. Tente novamente.</value></data>
+  <data name="Mfa.PageTitle" xml:space="preserve"><value>Autenticação multifator · Configuração · AdasIT</value></data>
+  <data name="Mfa.Eyebrow" xml:space="preserve"><value>Verificação em duas etapas</value></data>
+  <data name="Mfa.BrandTagline" xml:space="preserve"><value>AdasIT</value></data>
+  <data name="Mfa.VerifyTitle" xml:space="preserve"><value>Digite seu código</value></data>
+  <data name="Mfa.VerifyDescription" xml:space="preserve"><value>Informe o código de 6 dígitos do aplicativo autenticador.</value></data>
+  <data name="Mfa.CodeLabel" xml:space="preserve"><value>Código do autenticador</value></data>
+  <data name="Mfa.DigitLabel" xml:space="preserve"><value>Dígito {0} de 6</value></data>
+  <data name="Mfa.UseRecoveryCode" xml:space="preserve"><value>Usar código de recuperação</value></data>
+  <data name="Mfa.UseAuthenticator" xml:space="preserve"><value>Usar aplicativo autenticador</value></data>
+  <data name="Mfa.RecoveryCodeLabel" xml:space="preserve"><value>Código de recuperação</value></data>
+  <data name="Mfa.RecoveryCodeDescription" xml:space="preserve"><value>Informe um dos seus códigos de recuperação ainda não utilizados.</value></data>
+  <data name="Mfa.VerifyButton" xml:space="preserve"><value>Verificar</value></data>
+  <data name="Mfa.Cancel" xml:space="preserve"><value>Voltar para entrar</value></data>
+  <data name="Mfa.InvalidCode" xml:space="preserve"><value>Código inválido, expirado ou já utilizado, ou a conta está temporariamente bloqueada.</value></data>
+  <data name="Mfa.SetupTitle" xml:space="preserve"><value>Configure um autenticador</value></data>
+  <data name="Mfa.SetupDescription" xml:space="preserve"><value>No aplicativo autenticador, adicione uma conta manualmente usando esta chave. Ela será exibida somente durante a configuração.</value></data>
+  <data name="Mfa.SetupKey" xml:space="preserve"><value>Chave de configuração</value></data>
+  <data name="Mfa.ProvisioningUri" xml:space="preserve"><value>Mostrar URI de configuração</value></data>
+  <data name="Mfa.ConfirmDescription" xml:space="preserve"><value>Informe o código de seis dígitos gerado pelo aplicativo para confirmar a configuração. Isso é obrigatório antes de usar a conta.</value></data>
+  <data name="Mfa.ConfirmButton" xml:space="preserve"><value>Confirmar autenticador</value></data>
+  <data name="Mfa.EnrollmentInvalid" xml:space="preserve"><value>Código inválido ou expirado. Verifique o horário do dispositivo e tente novamente.</value></data>
+  <data name="Mfa.RecoveryTitle" xml:space="preserve"><value>Guarde seus códigos de recuperação</value></data>
+  <data name="Mfa.RecoveryDescription" xml:space="preserve"><value>Cada código pode ser usado uma vez se você perder o acesso ao autenticador. Guarde-os em um local seguro; eles não serão exibidos novamente.</value></data>
+  <data name="Mfa.Continue" xml:space="preserve"><value>Continuar</value></data>
+</root>

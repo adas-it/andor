@@ -1,0 +1,266 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Title" xml:space="preserve"><value>Usuários</value></data>
+  <data name="Description" xml:space="preserve"><value>Consulte contas de usuário, grupos atribuídos e status de acesso.</value></data>
+  <data name="SummaryUsers" xml:space="preserve"><value>Usuários</value></data>
+  <data name="SummaryActive" xml:space="preserve"><value>Ativos</value></data>
+  <data name="SummaryMustChangePassword" xml:space="preserve"><value>Devem trocar a senha</value></data>
+  <data name="SummaryDisabledOrLocked" xml:space="preserve"><value>Desativados ou bloqueados</value></data>
+  <data name="Search" xml:space="preserve"><value>Buscar nome, usuário ou e-mail</value></data>
+  <data name="AllGroups" xml:space="preserve"><value>Todos os grupos</value></data>
+  <data name="AllSources" xml:space="preserve"><value>Todas as origens</value></data>
+  <data name="AllStatuses" xml:space="preserve"><value>Todos os status</value></data>
+  <data name="Local" xml:space="preserve"><value>Local</value></data>
+  <data name="IdentityProvider" xml:space="preserve"><value>Provedor de identidade</value></data>
+  <data name="StatusActive" xml:space="preserve"><value>Ativo</value></data>
+  <data name="StatusDisabled" xml:space="preserve"><value>Desativado</value></data>
+  <data name="StatusLocked" xml:space="preserve"><value>Bloqueado</value></data>
+  <data name="StatusMustChangePassword" xml:space="preserve"><value>Deve trocar a senha</value></data>
+  <data name="ClearFilters" xml:space="preserve"><value>Limpar filtros</value></data>
+  <data name="ColumnUser" xml:space="preserve"><value>Usuário</value></data>
+  <data name="ColumnSource" xml:space="preserve"><value>Origem</value></data>
+  <data name="ColumnGroup" xml:space="preserve"><value>Grupo de usuários</value></data>
+  <data name="ColumnStatus" xml:space="preserve"><value>Status</value></data>
+  <data name="ColumnLastSignIn" xml:space="preserve"><value>Último acesso</value></data>
+  <data name="ColumnActions" xml:space="preserve"><value>Ações</value></data>
+  <data name="ActionsFor" xml:space="preserve"><value>Ações de {0}</value></data>
+  <data name="Never" xml:space="preserve"><value>Nunca</value></data>
+  <data name="Edit" xml:space="preserve"><value>Editar</value></data>
+  <data name="EnableOrDisable" xml:space="preserve"><value>Ativar ou desativar</value></data>
+  <data name="Unlock" xml:space="preserve"><value>Desbloquear</value></data>
+  <data name="Delete" xml:space="preserve"><value>Excluir</value></data>
+  <data name="FutureAction" xml:space="preserve"><value>Disponível em uma versão futura</value></data>
+  <data name="EditUser" xml:space="preserve"><value>Editar {0}</value></data>
+  <data name="UnlockUser" xml:space="preserve"><value>Desbloquear {0}</value></data>
+  <data name="DeleteUser" xml:space="preserve"><value>Excluir {0}</value></data>
+  <data name="Loading" xml:space="preserve"><value>Carregando usuários</value></data>
+  <data name="Retry" xml:space="preserve"><value>Tentar novamente</value></data>
+  <data name="LoadFailed" xml:space="preserve"><value>Não foi possível carregar os usuários. Tente novamente.</value></data>
+  <data name="SignInRequired" xml:space="preserve"><value>Sua sessão expirou. Entre novamente para consultar os usuários.</value></data>
+  <data name="Forbidden" xml:space="preserve"><value>Sua conta não tem permissão para consultar usuários.</value></data>
+  <data name="EmptyTitle" xml:space="preserve"><value>Nenhum usuário encontrado</value></data>
+  <data name="EmptyDescription" xml:space="preserve"><value>Tente alterar a busca ou os filtros.</value></data>
+  <data name="NoUsersDescription" xml:space="preserve"><value>As contas criadas nesta aplicação aparecerão aqui.</value></data>
+  <data name="RowsPerPage" xml:space="preserve"><value>Linhas por página</value></data>
+  <data name="ShowingRange" xml:space="preserve"><value>Exibindo {0}–{1} de {2}</value></data>
+  <data name="PreviousPage" xml:space="preserve"><value>Página anterior</value></data>
+  <data name="NextPage" xml:space="preserve"><value>Próxima página</value></data>
+  <data name="UsersFootnote" xml:space="preserve"><value>As contas são gerenciadas nesta aplicação. Os grupos de usuários são gerenciados nesta aplicação.</value></data>
+  <data name="AddUser" xml:space="preserve"><value>Adicionar usuário</value></data>
+  <data name="SuccessTitle" xml:space="preserve"><value>Sucesso</value></data>
+  <data name="CreateSucceeded" xml:space="preserve"><value>Usuário criado com sucesso.</value></data>
+  <data name="CreateUserDescription" xml:space="preserve"><value>Crie uma conta local e atribua-a a um grupo de permissões.</value></data>
+  <data name="CloseDialog" xml:space="preserve"><value>Fechar diálogo</value></data>
+  <data name="AccountEnabled" xml:space="preserve"><value>Conta ativa</value></data>
+  <data name="FullName" xml:space="preserve"><value>Nome completo</value></data>
+  <data name="UserName" xml:space="preserve"><value>Nome de usuário</value></data>
+  <data name="Email" xml:space="preserve"><value>E-mail</value></data>
+  <data name="UserGroup" xml:space="preserve"><value>Grupo de usuários</value></data>
+  <data name="SelectUserGroup" xml:space="preserve"><value>Selecione um grupo de usuários…</value></data>
+  <data name="UserDescription" xml:space="preserve"><value>Descrição</value></data>
+  <data name="TemporaryPassword" xml:space="preserve"><value>Senha temporária</value></data>
+  <data name="TemporaryPasswordDescription" xml:space="preserve"><value>Defina uma senha inicial ou gere uma. Você pode exigir que o usuário a altere no próximo acesso.</value></data>
+  <data name="Password" xml:space="preserve"><value>Senha</value></data>
+  <data name="ConfirmPassword" xml:space="preserve"><value>Confirme a senha</value></data>
+  <data name="PasswordRequirements" xml:space="preserve"><value>Requisitos da senha</value></data>
+  <data name="PasswordMinimumLength" xml:space="preserve"><value>No mínimo {0} caracteres</value></data>
+  <data name="PasswordUpperLower" xml:space="preserve"><value>Letras maiúsculas e minúsculas</value></data>
+  <data name="PasswordNumber" xml:space="preserve"><value>Pelo menos um número</value></data>
+  <data name="PasswordSymbol" xml:space="preserve"><value>Pelo menos um símbolo</value></data>
+  <data name="GeneratePassword" xml:space="preserve"><value>Gerar senha temporária</value></data>
+  <data name="ShowPassword" xml:space="preserve"><value>Mostrar senha</value></data>
+  <data name="HidePassword" xml:space="preserve"><value>Ocultar senha</value></data>
+  <data name="MustChangePasswordNextSignIn" xml:space="preserve"><value>O usuário deve alterar a senha no próximo acesso</value></data>
+  <data name="PasswordStorageNote" xml:space="preserve"><value>As senhas são gerenciadas por esta aplicação e armazenadas apenas como hashes com salt, nunca em texto puro.</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Cancelar</value></data>
+  <data name="CreatingUser" xml:space="preserve"><value>Criando…</value></data>
+  <data name="CreateUser" xml:space="preserve"><value>Criar usuário</value></data>
+  <data name="RequiredFields" xml:space="preserve"><value>Preencha todos os campos obrigatórios.</value></data>
+  <data name="InvalidEmail" xml:space="preserve"><value>Informe um endereço de e-mail válido.</value></data>
+  <data name="PasswordsDoNotMatch" xml:space="preserve"><value>As senhas não correspondem.</value></data>
+  <data name="PasswordPolicyError" xml:space="preserve"><value>A senha não atende à política de senhas atual.</value></data>
+  <data name="CreateFailed" xml:space="preserve"><value>Não foi possível criar o usuário. Verifique os dados e tente novamente.</value></data>
+  <data name="DuplicateUser" xml:space="preserve"><value>Esse nome de usuário ou e-mail já está em uso.</value></data>
+  <data name="GroupNotFound" xml:space="preserve"><value>O grupo de permissões selecionado não está mais disponível. Atualize e tente novamente.</value></data>
+  <data name="UseChangePassword" xml:space="preserve"><value>Use Alterar senha no menu do usuário para alterar a sua própria senha.</value></data>
+  <data name="ResetPassword" xml:space="preserve"><value>Redefinir senha</value></data>
+  <data name="ResetPasswordFor" xml:space="preserve"><value>Redefinir senha de {0}</value></data>
+  <data name="ResetPasswordDescription" xml:space="preserve"><value>Defina uma nova senha para esta conta local. Ela vale a partir do próximo acesso.</value></data>
+  <data name="NewPassword" xml:space="preserve"><value>Nova senha</value></data>
+  <data name="ResetPasswordNote" xml:space="preserve"><value>A nova senha não pode ser igual à atual nem às senhas recentes guardadas pela política de senhas. Sessões já abertas continuam válidas até expirarem (até 15 minutos).</value></data>
+  <data name="ResettingPassword" xml:space="preserve"><value>Redefinindo…</value></data>
+  <data name="ResetPasswordSucceeded" xml:space="preserve"><value>A senha de {0} foi redefinida.</value></data>
+  <data name="ResetMfa" xml:space="preserve"><value>Redefinir MFA</value></data>
+  <data name="ResetMfaFor" xml:space="preserve"><value>Redefinir MFA de {0}</value></data>
+  <data name="ResetMfaDescription" xml:space="preserve"><value>Isso apagará o autenticador e os códigos de recuperação do usuário, invalidará as sessões existentes e exigirá uma troca de senha e um novo cadastro de MFA no próximo acesso.</value></data>
+  <data name="ResettingMfa" xml:space="preserve"><value>Redefinindo MFA…</value></data>
+  <data name="ResetMfaSucceeded" xml:space="preserve"><value>O MFA de {0} foi redefinido.</value></data>
+  <data name="EnableAccount" xml:space="preserve"><value>Ativar conta</value></data>
+  <data name="EnableUser" xml:space="preserve"><value>Ativar {0}</value></data>
+  <data name="EnableSucceeded" xml:space="preserve"><value>{0} foi ativado.</value></data>
+  <data name="DisableAccount" xml:space="preserve"><value>Desativar conta</value></data>
+  <data name="DisableUser" xml:space="preserve"><value>Desativar {0}</value></data>
+  <data name="DisableUserTitle" xml:space="preserve"><value>Desativar {0}?</value></data>
+  <data name="DisableUserDescription" xml:space="preserve"><value>O usuário não poderá mais entrar. Sessões já abertas continuam válidas até expirarem (até 15 minutos). Você pode ativar a conta novamente a qualquer momento.</value></data>
+  <data name="DisablingAccount" xml:space="preserve"><value>Desativando…</value></data>
+  <data name="DisableSucceeded" xml:space="preserve"><value>{0} foi desativado.</value></data>
+  <data name="UnlockSucceeded" xml:space="preserve"><value>{0} foi desbloqueado.</value></data>
+  <data name="CannotDisableSelf" xml:space="preserve"><value>Você não pode desativar a sua própria conta.</value></data>
+  <data name="LastActiveAdministrator" xml:space="preserve"><value>Este é o último administrador ativo. Habilite outro administrador primeiro.</value></data>
+  <data name="PasswordReused" xml:space="preserve"><value>Esta senha foi usada recentemente. Escolha outra senha.</value></data>
+  <data name="UserNotFound" xml:space="preserve"><value>O usuário não existe mais. Atualize a lista.</value></data>
+  <data name="UserChangedConflict" xml:space="preserve"><value>O usuário foi alterado ao mesmo tempo. Atualize e tente novamente.</value></data>
+  <data name="ActionFailed" xml:space="preserve"><value>Não foi possível concluir a ação. Tente novamente.</value></data>
+  <data name="ErrorTitle" xml:space="preserve"><value>Erro</value></data>
+  <data name="Shell.Configuration" xml:space="preserve"><value>Configuração</value></data>
+  <data name="Shell.Overview" xml:space="preserve"><value>Visão geral</value></data>
+  <data name="Shell.Identity" xml:space="preserve"><value>Identidade</value></data>
+  <data name="Shell.SystemConfiguration" xml:space="preserve"><value>Configuração do sistema</value></data>
+  <data name="Shell.Dashboard" xml:space="preserve"><value>Painel</value></data>
+  <data name="Shell.DashboardDescription" xml:space="preserve"><value>Visão geral do sistema.</value></data>
+  <data name="Shell.Users" xml:space="preserve"><value>Usuários</value></data>
+  <data name="Shell.UsersDescription" xml:space="preserve"><value>Gerencie contas de usuário locais.</value></data>
+  <data name="Shell.IdentityProviders" xml:space="preserve"><value>Provedores de identidade</value></data>
+  <data name="Shell.IdentityProvidersDescription" xml:space="preserve"><value>Configure provedores de identidade externos para entrar.</value></data>
+  <data name="Shell.GroupMapping" xml:space="preserve"><value>Mapeamento de grupos</value></data>
+  <data name="Shell.GroupMappingDescription" xml:space="preserve"><value>Associe grupos de diretórios e provedores de identidade a grupos de usuários.</value></data>
+  <data name="Shell.ClientApplications" xml:space="preserve"><value>Aplicativos cliente</value></data>
+  <data name="Shell.ClientApplicationsDescription" xml:space="preserve"><value>Registre aplicativos cliente que acessam as APIs do sistema.</value></data>
+  <data name="Shell.Audit" xml:space="preserve"><value>Auditoria</value></data>
+  <data name="Shell.AuditDescription" xml:space="preserve"><value>Consulte alterações de configuração e ações administrativas.</value></data>
+  <data name="Shell.MainNavigation" xml:space="preserve"><value>Principal</value></data>
+  <data name="Shell.ExpandNavigation" xml:space="preserve"><value>Expandir navegação</value></data>
+  <data name="Shell.CollapseNavigation" xml:space="preserve"><value>Recolher navegação</value></data>
+  <data name="Shell.SearchComingSoon" xml:space="preserve"><value>Busca – em breve</value></data>
+  <data name="Shell.Search" xml:space="preserve"><value>Buscar…</value></data>
+  <data name="Shell.AllServicesRunning" xml:space="preserve"><value>Todos os serviços estão em execução</value></data>
+  <data name="Shell.SystemHealthy" xml:space="preserve"><value>Sistema saudável</value></data>
+  <data name="Shell.Notifications" xml:space="preserve"><value>Notificações</value></data>
+  <data name="Shell.AllChangesSaved" xml:space="preserve"><value>Todas as alterações foram salvas</value></data>
+  <data name="Shell.PendingChange" xml:space="preserve"><value>alteração pendente</value></data>
+  <data name="Shell.PendingChanges" xml:space="preserve"><value>alterações pendentes</value></data>
+  <data name="Shell.Undo" xml:space="preserve"><value>Desfazer</value></data>
+  <data name="Shell.Save" xml:space="preserve"><value>Salvar</value></data>
+  <data name="Shell.ChangePassword" xml:space="preserve"><value>Alterar senha</value></data>
+  <data name="Shell.AboutPreview" xml:space="preserve"><value>Sobre esta prévia</value></data>
+  <data name="Shell.SignOut" xml:space="preserve"><value>Sair</value></data>
+  <data name="Shell.UserMenu" xml:space="preserve"><value>Menu do usuário</value></data>
+  <data name="Shell.Breadcrumb" xml:space="preserve"><value>Trilha de navegação</value></data>
+  <data name="Shell.SkipToMain" xml:space="preserve"><value>Ir para o conteúdo principal</value></data>
+  <data name="Shell.UnhandledError" xml:space="preserve"><value>Ocorreu um erro não tratado.</value></data>
+  <data name="Shell.Reload" xml:space="preserve"><value>Recarregar</value></data>
+  <data name="Shell.Dismiss" xml:space="preserve"><value>Dispensar</value></data>
+  <data name="Shell.AboutThisPreview" xml:space="preserve"><value>Sobre esta prévia</value></data>
+  <data name="Shell.PreviewDescription" xml:space="preserve"><value>O Andor é o cliente web de configuração da AdasIT. Esta versão contém apenas o shell da aplicação: navegação, barra superior, modelo de alterações pendentes e o design system AdasIT.</value></data>
+  <data name="Shell.PreviewPlaceholderDescription" xml:space="preserve"><value>As páginas de configuração são espaços reservados. O progresso da configuração, a integridade do sistema e o usuário conectado são dados de exemplo até a criação da API de configuração.</value></data>
+  <data name="Shell.DesignSystem" xml:space="preserve"><value>Design system</value></data>
+  <data name="Shell.DesignSystemDescription" xml:space="preserve"><value>Tokens, tipografia e componentes BlazorBlueprint com o tema AdasIT.</value></data>
+  <data name="Shell.OpenComponentPreview" xml:space="preserve"><value>Abrir prévia dos componentes</value></data>
+  <data name="Shell.NotBuiltYet" xml:space="preserve"><value>Ainda não implementado</value></data>
+  <data name="Shell.PlaceholderDescription" xml:space="preserve"><value>Esta página é um espaço reservado na prévia do Andor. A cópia, adaptação ou reescrita da tela WPF legada é decidida por funcionalidade (consulte docs/legacy).</value></data>
+  <data name="Shell.PageNotFound" xml:space="preserve"><value>Página não encontrada</value></data>
+  <data name="Shell.PageNotFoundDescription" xml:space="preserve"><value>A página que você procura não existe ou foi movida.</value></data>
+  <data name="Shell.GoToDashboard" xml:space="preserve"><value>Ir para o painel</value></data>
+  <data name="Shell.SomethingWentWrong" xml:space="preserve"><value>Algo deu errado</value></data>
+  <data name="Shell.RequestErrorDescription" xml:space="preserve"><value>Ocorreu um erro ao processar sua solicitação.</value></data>
+  <data name="Shell.RequestId" xml:space="preserve"><value>ID da solicitação:</value></data>
+  <data name="Shell.RetryContactAdmin" xml:space="preserve"><value>Tente novamente. Se o problema persistir, entre em contato com o administrador do sistema e informe o ID da solicitação.</value></data>
+  <data name="Reconnect.Rejoining" xml:space="preserve"><value>Reconectando ao servidor...</value></data>
+  <data name="Reconnect.RejoinFailedPrefix" xml:space="preserve"><value>Falha ao reconectar... tentando novamente em </value></data>
+  <data name="Reconnect.RejoinFailedSuffix" xml:space="preserve"><value> segundos.</value></data>
+  <data name="Reconnect.FailedToRejoin" xml:space="preserve"><value>Não foi possível reconectar.</value></data>
+  <data name="Reconnect.RetryOrReload" xml:space="preserve"><value>Tente novamente ou recarregue a página.</value></data>
+  <data name="Reconnect.Retry" xml:space="preserve"><value>Tentar novamente</value></data>
+  <data name="Reconnect.Paused" xml:space="preserve"><value>A sessão foi pausada pelo servidor.</value></data>
+  <data name="Reconnect.ResumeFailed" xml:space="preserve"><value>Não foi possível retomar a sessão.</value></data>
+  <data name="Reconnect.Resume" xml:space="preserve"><value>Retomar</value></data>
+  <data name="Design.Title" xml:space="preserve"><value>Design system</value></data>
+  <data name="Design.Description" xml:space="preserve"><value>Tokens AdasIT aplicados aos componentes BlazorBlueprint. Referência: docs/design/DESIGN.md.</value></data>
+  <data name="Design.Dashboard" xml:space="preserve"><value>Painel</value></data>
+  <data name="Design.SemanticColors" xml:space="preserve"><value>Cores semânticas</value></data>
+  <data name="Design.Typography" xml:space="preserve"><value>Tipografia</value></data>
+  <data name="Design.Buttons" xml:space="preserve"><value>Botões</value></data>
+  <data name="Design.Forms" xml:space="preserve"><value>Controles de formulário</value></data>
+  <data name="Design.Feedback" xml:space="preserve"><value>Status e feedback</value></data>
+  <data name="Design.Eyebrow" xml:space="preserve"><value>Texto auxiliar</value></data>
+  <data name="Design.PageTitleSample" xml:space="preserve"><value>Título da página</value></data>
+  <data name="Design.SectionTitleSample" xml:space="preserve"><value>Título da seção</value></data>
+  <data name="Design.BodyLarge" xml:space="preserve"><value>Texto principal ampliado – descrições abaixo dos títulos</value></data>
+  <data name="Design.Body" xml:space="preserve"><value>Texto principal – padrão para interface, tabelas e formulários</value></data>
+  <data name="Design.Caption" xml:space="preserve"><value>Legenda – texto auxiliar e metadados</value></data>
+  <data name="Design.TableHeader" xml:space="preserve"><value>Cabeçalho de tabela em maiúsculas</value></data>
+  <data name="Design.Inline" xml:space="preserve"><value>Texto corrido com</value></data>
+  <data name="Design.Link" xml:space="preserve"><value>link</value></data>
+  <data name="Design.Primary" xml:space="preserve"><value>Primário</value></data>
+  <data name="Design.Secondary" xml:space="preserve"><value>Secundário</value></data>
+  <data name="Design.Outline" xml:space="preserve"><value>Contorno</value></data>
+  <data name="Design.Ghost" xml:space="preserve"><value>Transparente</value></data>
+  <data name="Design.SmallWithIcon" xml:space="preserve"><value>Pequeno com ícone</value></data>
+  <data name="Design.Saving" xml:space="preserve"><value>Salvando</value></data>
+  <data name="Design.BrandNote" xml:space="preserve"><value>A cor da marca (roxo) é reservada para Entrar e Salvar. Experimente o fluxo de alterações pendentes:</value></data>
+  <data name="Design.SimulatePendingChanges" xml:space="preserve"><value>Simular 3 alterações pendentes</value></data>
+  <data name="Design.ServerAddress" xml:space="preserve"><value>Endereço do servidor</value></data>
+  <data name="Design.ServerPlaceholder" xml:space="preserve"><value>ex.: 10.0.0.12</value></data>
+  <data name="Design.ServerHelp" xml:space="preserve"><value>Nome do host ou endereço IP do servidor de gerenciamento.</value></data>
+  <data name="Design.NetworkReplenishment" xml:space="preserve"><value>Reposição automática pela rede</value></data>
+  <data name="Design.RecordingEnabled" xml:space="preserve"><value>Gravação ativada</value></data>
+  <data name="Design.Default" xml:space="preserve"><value>Padrão</value></data>
+  <data name="Design.Online" xml:space="preserve"><value>Online</value></data>
+  <data name="Design.Degraded" xml:space="preserve"><value>Degradado</value></data>
+  <data name="Design.Info" xml:space="preserve"><value>Informação</value></data>
+  <data name="Design.StorageAlmostFull" xml:space="preserve"><value>Armazenamento quase cheio</value></data>
+  <data name="Design.RecordingPool" xml:space="preserve"><value>O pool de gravação "iSCSI-01" está com 86% de uso.</value></data>
+  <data name="Design.ToastNotifications" xml:space="preserve"><value>Notificações toast</value></data>
+  <data name="Design.ToastDescription" xml:space="preserve"><value>Veja cada estilo de notificação semântica e sua cor de status.</value></data>
+  <data name="Design.SuccessToast" xml:space="preserve"><value>Notificação de sucesso</value></data>
+  <data name="Design.InfoToast" xml:space="preserve"><value>Notificação informativa (azul)</value></data>
+  <data name="Design.WarningToast" xml:space="preserve"><value>Notificação de aviso</value></data>
+  <data name="Design.ErrorToast" xml:space="preserve"><value>Notificação de erro</value></data>
+  <data name="Design.SuccessMessage" xml:space="preserve"><value>Suas alterações foram salvas.</value></data>
+  <data name="Design.Success" xml:space="preserve"><value>Sucesso</value></data>
+  <data name="Design.InfoMessage" xml:space="preserve"><value>Esta é uma mensagem informativa.</value></data>
+  <data name="Design.Information" xml:space="preserve"><value>Informação</value></data>
+  <data name="Design.WarningMessage" xml:space="preserve"><value>As alterações de rascunho ainda não foram publicadas.</value></data>
+  <data name="Design.Careful" xml:space="preserve"><value>Atenção</value></data>
+  <data name="Design.ErrorMessage" xml:space="preserve"><value>Não foi possível conectar ao servidor.</value></data>
+  <data name="Clients.Title" xml:space="preserve"><value>Aplicativos cliente</value></data>
+  <data name="Clients.Description" xml:space="preserve"><value>Aplicativos registrados no provedor de identidade. Os dados são lidos do OpenIddict.</value></data>
+  <data name="Clients.Search" xml:space="preserve"><value>Buscar aplicativos ou IDs de cliente</value></data>
+  <data name="Clients.Count" xml:space="preserve"><value>{0} clientes</value></data>
+  <data name="Clients.ColumnApplication" xml:space="preserve"><value>Aplicativo</value></data>
+  <data name="Clients.ColumnClientId" xml:space="preserve"><value>ID do cliente</value></data>
+  <data name="Clients.ColumnType" xml:space="preserve"><value>Tipo de cliente</value></data>
+  <data name="Clients.ColumnGrants" xml:space="preserve"><value>Tipos de concessão</value></data>
+  <data name="Clients.ColumnAudience" xml:space="preserve"><value>Audience</value></data>
+  <data name="Clients.ColumnDetails" xml:space="preserve"><value>Detalhes</value></data>
+  <data name="Clients.Public" xml:space="preserve"><value>Público</value></data>
+  <data name="Clients.Confidential" xml:space="preserve"><value>Confidencial</value></data>
+  <data name="Clients.Native" xml:space="preserve"><value>Nativo</value></data>
+  <data name="Clients.Web" xml:space="preserve"><value>Web</value></data>
+  <data name="Clients.Pkce" xml:space="preserve"><value>PKCE obrigatório</value></data>
+  <data name="Clients.AuthorizationCode" xml:space="preserve"><value>Código de autorização</value></data>
+  <data name="Clients.RefreshToken" xml:space="preserve"><value>Token de atualização</value></data>
+  <data name="Clients.PasswordGrant" xml:space="preserve"><value>Senha</value></data>
+  <data name="Clients.ClientCredentials" xml:space="preserve"><value>Credenciais do cliente</value></data>
+  <data name="Clients.None" xml:space="preserve"><value>Nenhum</value></data>
+  <data name="Clients.ViewDetails" xml:space="preserve"><value>Ver detalhes</value></data>
+  <data name="Clients.Loading" xml:space="preserve"><value>Carregando aplicativos cliente</value></data>
+  <data name="Clients.Retry" xml:space="preserve"><value>Tentar novamente</value></data>
+  <data name="Clients.LoadFailed" xml:space="preserve"><value>Não foi possível carregar os aplicativos cliente. Verifique o serviço Identity e tente novamente.</value></data>
+  <data name="Clients.SessionExpired" xml:space="preserve"><value>Sua sessão expirou. Entre novamente para visualizar os aplicativos cliente.</value></data>
+  <data name="Clients.AccessDenied" xml:space="preserve"><value>Você não tem permissão para visualizar os aplicativos cliente.</value></data>
+  <data name="Clients.CopyClientId" xml:space="preserve"><value>Copiar ID do cliente {0}</value></data>
+  <data name="Clients.EmptyTitle" xml:space="preserve"><value>Nenhum aplicativo cliente registrado</value></data>
+  <data name="Clients.EmptyDescription" xml:space="preserve"><value>O banco de dados OpenIddict não contém registros de aplicativos cliente.</value></data>
+  <data name="Clients.NoMatchTitle" xml:space="preserve"><value>Nenhum cliente correspondente</value></data>
+  <data name="Clients.NoMatchDescription" xml:space="preserve"><value>Tente outro nome de aplicativo ou ID de cliente.</value></data>
+  <data name="Clients.Scopes" xml:space="preserve"><value>Scopes permitidos</value></data>
+  <data name="Clients.RedirectUri" xml:space="preserve"><value>URIs de redirecionamento</value></data>
+  <data name="Clients.PostLogoutRedirectUri" xml:space="preserve"><value>URIs após o logout</value></data>
+  <data name="Clients.CopySucceeded" xml:space="preserve"><value>ID do cliente copiado.</value></data>
+  <data name="Clients.CopyFailed" xml:space="preserve"><value>Não foi possível copiar o ID do cliente. Verifique o acesso à área de transferência e tente novamente.</value></data>
+</root>

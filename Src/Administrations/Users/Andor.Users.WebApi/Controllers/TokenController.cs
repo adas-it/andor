@@ -1,9 +1,9 @@
-﻿namespace Andor.Users.WebApi.Controllers;
+namespace Andor.Users.WebApi.Controllers;
 
 using System.Security.Claims;
+using Andor.Users.WebApi.Accounts;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
 using OpenIddict.Abstractions;
@@ -13,15 +13,12 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 [ApiController]
 public class TokenController : ControllerBase
 {
-    private readonly AppDbContext _db;
-    private readonly IPasswordHasher<ApplicationUser> _hasher;
+    private readonly AccountService _accounts;
     private readonly IOpenIddictApplicationManager _applicationManager;
 
-    public TokenController(AppDbContext db, IPasswordHasher<ApplicationUser> hasher,
-        IOpenIddictApplicationManager applicationManager)
+    public TokenController(AccountService accounts, IOpenIddictApplicationManager applicationManager)
     {
-        _db = db;
-        _hasher = hasher;
+        _accounts = accounts;
         _applicationManager = applicationManager;
     }
 
@@ -34,7 +31,7 @@ public class TokenController : ControllerBase
         if (request.IsPasswordGrantType())
             return await HandlePasswordFlow(request);
 
-        if (request.IsAuthorizationCodeGrantType())
+        if (request.IsAuthorizationCodeGrantType() || request.IsRefreshTokenGrantType())
             return await HandleAuthorizationCodeFlow();
 
         if (request.IsClientCredentialsGrantType())
@@ -45,15 +42,18 @@ public class TokenController : ControllerBase
 
     private async Task<IActionResult> HandlePasswordFlow(OpenIddictRequest request)
     {
-        var user = _db.Users.SingleOrDefault(u => u.UserName == request.Username);
+        var (status, user) = await _accounts.CheckPasswordAsync(request.Username, request.Password, HttpContext.RequestAborted);
+        if (status != PasswordCheckStatus.Succeeded || user is null)
+            return BadRequest(new { error = "invalid_grant", error_description = "The user name or password is invalid." });
 
-        if (user is null)
-            return BadRequest(new { error = "invalid_grant", error_description = "User not found." });
+        // This grant cannot carry the interactive steps; those users must sign in through /connect/authorize.
+        if (user.MustChangePassword)
+            return BadRequest(new { error = "invalid_grant", error_description = "The password must be changed before signing in." });
 
-        var result = _hasher.VerifyHashedPassword(user, user.PasswordHash!, request.Password);
+        if (user.MfaEnabled && _accounts.Options.Mfa.BlockPasswordGrantWhenEnabled)
+            return BadRequest(new { error = "invalid_grant", error_description = "Multi-factor authentication is required." });
 
-        if (result == PasswordVerificationResult.Failed)
-            return BadRequest(new { error = "invalid_grant", error_description = "Invalid password." });
+        await _accounts.CompleteSignInAsync(user, HttpContext.RequestAborted);
 
         var identity = new ClaimsIdentity(
             authenticationType: TokenValidationParameters.DefaultAuthenticationType,
@@ -88,6 +88,13 @@ public class TokenController : ControllerBase
             return BadRequest(new { error = "invalid_grant", error_description = "The authorization code is invalid." });
 
         var principal = result.Principal!;
+
+        // The account may have been disabled or locked since the code or refresh token was issued.
+        var user = Guid.TryParse(principal.GetClaim(Claims.Subject), out var userId)
+            ? await _accounts.FindByIdAsync(userId, HttpContext.RequestAborted)
+            : null;
+        if (user is null || !user.Enabled || user.IsLockedOut(DateTime.UtcNow))
+            return BadRequest(new { error = "invalid_grant", error_description = "The account is no longer active." });
 
         return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }

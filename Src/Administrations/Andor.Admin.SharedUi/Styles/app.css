@@ -1,0 +1,42 @@
+/*
+ * Shared Tailwind CSS v4 foundation for Andor hosts.
+ *
+ * Host stylesheet load order (establishes cascade layers):
+ *   1. _content/BlazorBlueprint.Components/blazorblueprint.css   (BB components, `bb:` prefixed utilities)
+ *   2. _content/Andor.Admin.SharedUi/css/fonts.css          (self-hosted @font-face)
+ *   3. css/app.css   ← this file                                 (tokens + our unprefixed utilities win over BB's)
+ *   4. Host scoped styles bundle
+ *
+ * Do NOT put colors/radii/fonts here – they belong to docs/design/tokens/tokens.css (single source of truth).
+ */
+
+/* Scan this project's sources for class names (bin/obj/wwwroot output are git-ignored and skipped). */
+@import "tailwindcss" source("..");
+
+/* AdasIT design tokens – DESIGN.md §4–§10 (shadcn/BlazorBlueprint variable contract). */
+@import "../../../../docs/design/tokens/tokens.css";
+
+/* ───────────────────────── Shell layout (derived from tokens) ───────────────────────── */
+:root {
+  /* Topbar + accent bar: where the sidebar and the content start. */
+  --shell-offset: calc(var(--topbar-height) + var(--accent-bar-height));
+}
+
+/* ───────────────────────── App-level base ───────────────────────── */
+@layer base {
+  /* Blazor's built-in error banner. */
+  #blazor-error-ui {
+    display: none;
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 1000;
+    padding: 0.75rem 1.25rem;
+    background: var(--destructive);
+    color: var(--destructive-foreground);
+    font-size: var(--text-sm);
+    box-shadow: var(--shadow-lg);
+  }
+  #blazor-error-ui .reload { text-decoration: underline; margin-inline: 0.5rem; }
+  #blazor-error-ui .dismiss { cursor: pointer; position: absolute; inset-inline-end: 1rem; }
+}

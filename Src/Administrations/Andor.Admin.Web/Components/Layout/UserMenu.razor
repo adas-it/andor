@@ -1,0 +1,116 @@
+@inject ShellUser User
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IConfiguration Configuration
+@inject NavigationManager Navigation
+@inject WebText T
+@implements IDisposable
+
+@* DESIGN.md §12.1 – avatar + name + secondary line. Actions are enabled once authentication (BFF) exists. *@
+<BbDropdownMenu>
+    <BbDropdownMenuTrigger AsChild="true">
+        <BbButton Variant="ButtonVariant.Ghost" Class="h-10 gap-2 px-2 text-left" AriaLabel="@($"{T["Shell.UserMenu"]}: {DisplayName}")">
+            <BbAvatar Size="AvatarSize.Small">
+                <BbAvatarFallback Class="bg-primary text-xs font-semibold text-primary-foreground">@Initials</BbAvatarFallback>
+            </BbAvatar>
+            <span class="flex flex-col leading-tight max-xl:hidden">
+                <span class="text-sm font-semibold">@DisplayName</span>
+                <span class="text-xs font-normal text-muted-foreground">@User.Server</span>
+            </span>
+            <LucideIcon Name="chevron-down" Size="16" StrokeWidth="1.75" Class="text-muted-foreground" />
+        </BbButton>
+    </BbDropdownMenuTrigger>
+    <BbDropdownMenuContent Align="PopoverAlign.End" Class="w-60">
+        <BbDropdownMenuLabel>
+            <span class="block text-sm font-semibold">@DisplayName</span>
+            <span class="block text-xs font-normal text-muted-foreground">@User.Server</span>
+        </BbDropdownMenuLabel>
+        <BbDropdownMenuSeparator />
+        @if (ChangePasswordUrl is { } changePasswordUrl)
+        {
+            <BbDropdownMenuItem Href="@changePasswordUrl">
+                <Icon><LucideIcon Name="lock-keyhole" Size="16" StrokeWidth="1.75" /></Icon>
+                <ChildContent>@T["Shell.ChangePassword"]</ChildContent>
+            </BbDropdownMenuItem>
+        }
+        else
+        {
+            <BbDropdownMenuItem Disabled="true">
+                <Icon><LucideIcon Name="lock-keyhole" Size="16" StrokeWidth="1.75" /></Icon>
+                <ChildContent>@T["Shell.ChangePassword"]</ChildContent>
+            </BbDropdownMenuItem>
+        }
+        <BbDropdownMenuItem Href="design">
+            <Icon><LucideIcon Name="info" Size="16" StrokeWidth="1.75" /></Icon>
+            <ChildContent>@T["Shell.AboutPreview"]</ChildContent>
+        </BbDropdownMenuItem>
+        <BbDropdownMenuSeparator />
+        @if (Configuration.GetValue<bool>("Authentication:Enabled"))
+        {
+            <form method="post" action="/authentication/logout">
+                <AntiforgeryToken />
+                <button type="submit" class="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground">
+                    <LucideIcon Name="log-out" Size="16" StrokeWidth="1.75" />
+                    <span>@T["Shell.SignOut"]</span>
+                </button>
+            </form>
+        }
+        else
+        {
+            <BbDropdownMenuItem Disabled="true">
+                <Icon><LucideIcon Name="log-out" Size="16" StrokeWidth="1.75" /></Icon>
+                <ChildContent>@T["Shell.SignOut"]</ChildContent>
+            </BbDropdownMenuItem>
+        }
+    </BbDropdownMenuContent>
+</BbDropdownMenu>
+
+@code {
+    private string? authenticatedDisplayName;
+
+    // The Provider owns credentials (ADR-0016); the portal only links to its change-password page.
+    private string? ChangePasswordUrl
+    {
+        get
+        {
+            if (!Configuration.GetValue<bool>("Authentication:Enabled")
+                || !Uri.TryCreate(Configuration["Authentication:Authority"], UriKind.Absolute, out var authority)
+                || authority.Scheme != Uri.UriSchemeHttps)
+            {
+                return null;
+            }
+
+            return $"{authority.AbsoluteUri.TrimEnd('/')}/account/change-password?returnUrl={Uri.EscapeDataString(Navigation.Uri)}";
+        }
+    }
+
+    private string DisplayName => string.IsNullOrWhiteSpace(authenticatedDisplayName)
+        ? User.DisplayName
+        : authenticatedDisplayName;
+
+    private string Initials => string.Join(
+        string.Empty,
+        DisplayName.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Take(2)
+            .Select(part => char.ToUpperInvariant(part[0])));
+
+    protected override async Task OnInitializedAsync()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+        T.Changed += OnTextChanged;
+        var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated == true)
+            authenticatedDisplayName = state.User.Identity.Name;
+    }
+
+    // The layout persists across interactive navigations, so the change-password return URL must follow the page.
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs args)
+        => _ = InvokeAsync(StateHasChanged);
+
+    private void OnTextChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+        T.Changed -= OnTextChanged;
+    }
+}
