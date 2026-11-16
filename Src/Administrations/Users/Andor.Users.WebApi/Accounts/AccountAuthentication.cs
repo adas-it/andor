@@ -90,7 +90,8 @@ public static class AccountAuthentication
             && !user.IsLockedOut(DateTime.UtcNow)
             && string.Equals(user.SecurityStamp, stamp, StringComparison.Ordinal);
 
-    public static ClaimsPrincipal CreateSessionPrincipal(ApplicationUser user, bool mfaVerified)
+    public static ClaimsPrincipal CreateSessionPrincipal(
+        ApplicationUser user, bool mfaVerified, string? authenticationMethod = null)
     {
         ArgumentNullException.ThrowIfNull(user);
         var identity = new ClaimsIdentity(SessionScheme, Claims.Name, Claims.Role);
@@ -102,7 +103,7 @@ public static class AccountAuthentication
         identity.AddClaim(new Claim(Claims.Role, user.Group));
         identity.AddClaim(new Claim(GroupIdClaim, user.Group));
         identity.AddClaim(new Claim(GroupNameClaim, user.Group));
-        identity.AddClaim(new Claim(AuthenticationMethodClaim, mfaVerified ? "mfa" : "pwd"));
+        identity.AddClaim(new Claim(AuthenticationMethodClaim, authenticationMethod ?? (mfaVerified ? "mfa" : "pwd")));
         identity.AddClaim(new Claim(SecurityStampClaim, user.SecurityStamp));
         return new ClaimsPrincipal(identity);
     }

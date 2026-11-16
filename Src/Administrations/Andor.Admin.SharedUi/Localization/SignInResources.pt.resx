@@ -101,4 +101,5 @@
   <data name="Mfa.RecoveryTitle" xml:space="preserve"><value>Guarde seus códigos de recuperação</value></data>
   <data name="Mfa.RecoveryDescription" xml:space="preserve"><value>Cada código pode ser usado uma vez se você perder o acesso ao autenticador. Guarde-os em um local seguro; eles não serão exibidos novamente.</value></data>
   <data name="Mfa.Continue" xml:space="preserve"><value>Continuar</value></data>
+  <data name="SignIn.ExternalFailed" xml:space="preserve"><value>O acesso externo falhou. Sua conta pode não ter permissão ou o provedor recusou a solicitação.</value></data>
 </root>

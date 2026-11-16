@@ -2,6 +2,7 @@ namespace Andor.Users.WebApi.Controllers;
 
 using System.Security.Claims;
 using Andor.Users.WebApi.Accounts;
+using Andor.Admin.SharedUi.SignIn;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -21,18 +22,20 @@ public sealed class AccountController(
     TotpMfaService mfa,
     IAntiforgery antiforgery,
     IOpenIddictApplicationManager applications,
+    ExternalSignInService externalSignIn,
     IConfiguration configuration) : Controller
 {
     private const int MaximumFormSize = 16_384;
 
     [HttpGet("login")]
-    public IActionResult Login([FromQuery] string? returnUrl)
+    public async Task<IActionResult> Login(
+        [FromQuery] string? returnUrl, [FromQuery] bool externalError, CancellationToken cancellationToken)
     {
         var safeReturnUrl = Url.IsLocalUrl(returnUrl) ? returnUrl! : Url.Content("~/");
         if (User.Identity?.IsAuthenticated == true)
             return LocalRedirect(safeReturnUrl);
 
-        return View(new ProviderLoginViewModel(safeReturnUrl, AntiForgeryToken(), false, null));
+        return View(await LoginModelAsync(safeReturnUrl, false, null, externalError, cancellationToken));
     }
 
     [HttpPost("login")]
@@ -51,7 +54,7 @@ public sealed class AccountController(
         if (status != PasswordCheckStatus.Succeeded || user is null)
         {
             Response.StatusCode = StatusCodes.Status401Unauthorized;
-            return View("Login", new ProviderLoginViewModel(returnUrl!, AntiForgeryToken(), true, username));
+            return View("Login", await LoginModelAsync(returnUrl!, true, username, false, cancellationToken));
         }
 
         return await ContinueSignInAsync(user, returnUrl!, mfaVerified: false, cancellationToken);
@@ -286,6 +289,17 @@ public sealed class AccountController(
 
     private string AntiForgeryToken() => antiforgery.GetAndStoreTokens(HttpContext).RequestToken!;
 
+    private async Task<ProviderLoginViewModel> LoginModelAsync(
+        string returnUrl, bool signInFailed, string? username, bool externalSignInFailed, CancellationToken cancellationToken)
+    {
+        var enabled = await externalSignIn.EnabledProvidersAsync(cancellationToken);
+        var providers = ExternalProviders.List(configuration)
+            .Where(provider => enabled.Contains(provider.Key))
+            .Select(provider => new SignInProvider { Key = provider.Key, Name = provider.Name })
+            .ToArray();
+        return new ProviderLoginViewModel(returnUrl, AntiForgeryToken(), signInFailed, username, externalSignInFailed, providers);
+    }
+
     private void NoStore() => Response.Headers.CacheControl = "no-store";
 
     private RedirectToActionResult RedirectToLogin() => RedirectToAction(nameof(Login));
@@ -338,7 +352,13 @@ public sealed class AccountController(
     }
 }
 
-public sealed record ProviderLoginViewModel(string ReturnUrl, string AntiForgeryToken, bool SignInFailed, string? Username);
+public sealed record ProviderLoginViewModel(
+    string ReturnUrl,
+    string AntiForgeryToken,
+    bool SignInFailed,
+    string? Username,
+    bool ExternalSignInFailed,
+    IReadOnlyList<SignInProvider> ExternalProviders);
 
 public sealed record ProviderMfaViewModel(string AntiForgeryToken, string ReturnUrl, string? ErrorCode);
 

@@ -326,6 +326,20 @@ if (authenticationEnabled)
             response.Content.Headers.ContentType?.ToString() ?? "application/json",
             statusCode: (int)response.StatusCode);
     }).RequireAuthorization();
+
+    var externalProviders = app.MapGroup("/api/external-providers").RequireAuthorization();
+    externalProviders.MapGet("/", (HttpContext context, IHttpClientFactory clients, IAntiforgery antiforgery, CancellationToken cancellationToken)
+        => ForwardToIdentityAsync(context, clients, antiforgery, HttpMethod.Get, "v1/external-providers", cancellationToken));
+    externalProviders.MapPut("/{provider}", (string provider, HttpContext context, IHttpClientFactory clients, IAntiforgery antiforgery, CancellationToken cancellationToken)
+        => ForwardToIdentityAsync(context, clients, antiforgery, HttpMethod.Put, $"v1/external-providers/{Uri.EscapeDataString(provider)}", cancellationToken));
+    externalProviders.MapGet("/{provider}/mappings", (string provider, HttpContext context, IHttpClientFactory clients, IAntiforgery antiforgery, CancellationToken cancellationToken)
+        => ForwardToIdentityAsync(context, clients, antiforgery, HttpMethod.Get, $"v1/external-providers/{Uri.EscapeDataString(provider)}/mappings", cancellationToken));
+    externalProviders.MapPost("/{provider}/mappings", (string provider, HttpContext context, IHttpClientFactory clients, IAntiforgery antiforgery, CancellationToken cancellationToken)
+        => ForwardToIdentityAsync(context, clients, antiforgery, HttpMethod.Post, $"v1/external-providers/{Uri.EscapeDataString(provider)}/mappings", cancellationToken));
+    externalProviders.MapPut("/{provider}/mappings/{id:guid}", (string provider, Guid id, HttpContext context, IHttpClientFactory clients, IAntiforgery antiforgery, CancellationToken cancellationToken)
+        => ForwardToIdentityAsync(context, clients, antiforgery, HttpMethod.Put, $"v1/external-providers/{Uri.EscapeDataString(provider)}/mappings/{id:D}", cancellationToken));
+    externalProviders.MapDelete("/{provider}/mappings/{id:guid}", (string provider, Guid id, HttpContext context, IHttpClientFactory clients, IAntiforgery antiforgery, CancellationToken cancellationToken)
+        => ForwardToIdentityAsync(context, clients, antiforgery, HttpMethod.Delete, $"v1/external-providers/{Uri.EscapeDataString(provider)}/mappings/{id:D}", cancellationToken));
 }
 
 var razorComponents = app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
@@ -335,6 +349,61 @@ if (authenticationEnabled)
 app.MapDefaultEndpoints();
 
 app.Run();
+
+static async Task<IResult> ForwardToIdentityAsync(
+    HttpContext context,
+    IHttpClientFactory clients,
+    IAntiforgery antiforgery,
+    HttpMethod method,
+    string path,
+    CancellationToken cancellationToken)
+{
+    var hasBody = method == HttpMethod.Post || method == HttpMethod.Put;
+    if (method != HttpMethod.Get)
+    {
+        try
+        {
+            await antiforgery.ValidateRequestAsync(context).ConfigureAwait(false);
+        }
+        catch (AntiforgeryValidationException)
+        {
+            return Results.BadRequest();
+        }
+
+        if (hasBody && !context.Request.HasJsonContentType())
+        {
+            return Results.BadRequest();
+        }
+    }
+
+    var accessToken = await context.GetTokenAsync("access_token").ConfigureAwait(false);
+    if (string.IsNullOrWhiteSpace(accessToken))
+    {
+        return Results.Unauthorized();
+    }
+
+    using var request = new HttpRequestMessage(method, path);
+    if (hasBody)
+    {
+        request.Content = new StreamContent(context.Request.Body);
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+    }
+
+    request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+    using var response = await clients.CreateClient("IdentityApi")
+        .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+        .ConfigureAwait(false);
+    if (response.StatusCode == System.Net.HttpStatusCode.NoContent)
+    {
+        return Results.NoContent();
+    }
+
+    var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+    return Results.Content(
+        body,
+        response.Content.Headers.ContentType?.ToString() ?? "application/json",
+        statusCode: (int)response.StatusCode);
+}
 
 static bool IsLocalReturnUrl(string? value) =>
     !string.IsNullOrWhiteSpace(value)

@@ -59,13 +59,27 @@ public sealed class IdentityProvisioningConsumer : BackgroundService
     {
         var message = args.Message.Body.ToObjectFromJson<IdentityProvisioningRequestedMessage>();
 
+        if (message is null)
+        {
+            await args.DeadLetterMessageAsync(args.Message, "Invalid identity provisioning payload", cancellationToken: args.CancellationToken);
+            return;
+        }
+
         using var scope = _scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, args.CancellationToken);
         var exists = await db.Users.AnyAsync(u => u.Id == message.UserId, args.CancellationToken);
 
         if (!exists)
         {
+            if (await db.Users.AnyAsync(user => user.UserName == message.Email, args.CancellationToken))
+            {
+                await transaction.RollbackAsync(args.CancellationToken);
+                await args.DeadLetterMessageAsync(args.Message, "Username already belongs to another account", cancellationToken: args.CancellationToken);
+                return;
+            }
+
             _ = db.Users.Add(new ApplicationUser
             {
                 Id = message.UserId,
@@ -77,6 +91,7 @@ public sealed class IdentityProvisioningConsumer : BackgroundService
             _ = await db.SaveChangesAsync(args.CancellationToken);
         }
 
+        await transaction.CommitAsync(args.CancellationToken);
         await args.CompleteMessageAsync(args.Message, args.CancellationToken);
     }
 

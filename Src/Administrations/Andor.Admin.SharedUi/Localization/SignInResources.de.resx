@@ -101,4 +101,5 @@
   <data name="Mfa.RecoveryTitle" xml:space="preserve"><value>Wiederherstellungscodes speichern</value></data>
   <data name="Mfa.RecoveryDescription" xml:space="preserve"><value>Jeder Code kann einmal verwendet werden, falls Sie den Zugriff auf Ihren Authenticator verlieren. Bewahren Sie die Codes sicher auf; sie werden nicht erneut angezeigt.</value></data>
   <data name="Mfa.Continue" xml:space="preserve"><value>Weiter</value></data>
+  <data name="SignIn.ExternalFailed" xml:space="preserve"><value>Die externe Anmeldung ist fehlgeschlagen. Ihr Konto ist möglicherweise nicht berechtigt, oder der Anbieter hat die Anfrage abgelehnt.</value></data>
 </root>

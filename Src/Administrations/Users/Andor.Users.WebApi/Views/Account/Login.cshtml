@@ -23,7 +23,10 @@
                param-SubmitUrl="@Url.Content("~/account/login")"
                param-ReturnUrl="@Model.ReturnUrl"
                param-AntiForgeryToken="@Model.AntiForgeryToken"
-               param-InitialUsername="@Model.Username" />
+               param-InitialUsername="@Model.Username"
+               param-ExternalSignInFailed="@Model.ExternalSignInFailed"
+               param-ExternalSubmitUrl="@Url.Content("~/account/external")"
+               param-ExternalProviders="@Model.ExternalProviders" />
     <partial name="_ComponentProviders" />
     <script src="@Url.Content("~/_framework/blazor.server.js")"></script>
 </body>

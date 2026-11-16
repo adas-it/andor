@@ -72,6 +72,7 @@ builder.Services.AddDataProtection()
 builder.Services.AddSingleton<TotpMfaService>();
 builder.Services.AddScoped<AccountService>();
 builder.Services.AddScoped<UsersQuery>();
+builder.Services.AddScoped<ExternalSignInService>();
 
 builder.Services.AddDbContext<AppDbContext>(options =>
 {
@@ -121,7 +122,7 @@ builder.Services.AddOpenIddict()
         _ = opt.UseAspNetCore();
     });
 
-builder.Services.AddAccountAuthentication();
+builder.Services.AddAccountAuthentication().AddExternalProviders(builder.Configuration);
 
 builder.Services.AddAuthorization(options =>
 {

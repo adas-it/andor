@@ -26,6 +26,7 @@ public sealed class UsersQuery(
             UserName = user.UserName,
             Email = user.Email,
             Group = user.Group,
+            Source = user.ExternalKey != null ? "identityProvider" : "local",
             Status = user.LockoutEnd != null && user.LockoutEnd > now
                 ? "locked"
                 : !user.Enabled
@@ -48,9 +49,13 @@ public sealed class UsersQuery(
         if (!string.IsNullOrWhiteSpace(request.GroupId))
             users = users.Where(user => user.Group == request.GroupId);
 
-        // Every account is local until external identity providers exist.
-        if (!string.IsNullOrWhiteSpace(request.Source) && !string.Equals(request.Source, "local", StringComparison.OrdinalIgnoreCase))
-            users = users.Where(_ => false);
+        if (!string.IsNullOrWhiteSpace(request.Source))
+        {
+            var source = string.Equals(request.Source, "identityProvider", StringComparison.OrdinalIgnoreCase)
+                ? "identityProvider"
+                : "local";
+            users = users.Where(user => user.Source == source);
+        }
 
         if (!string.IsNullOrWhiteSpace(request.Status))
             users = users.Where(user => user.Status == request.Status);
@@ -76,7 +81,7 @@ public sealed class UsersQuery(
                 user.FullName,
                 user.UserName,
                 user.Email,
-                "local",
+                user.Source,
                 user.Group,
                 user.Group,
                 user.Status,
@@ -101,8 +106,10 @@ public sealed class UsersQuery(
             ("status", true) => users.OrderByDescending(user => user.Status),
             ("lastsignin", false) => users.OrderBy(user => user.LastSignIn),
             ("lastsignin", true) => users.OrderByDescending(user => user.LastSignIn),
-            ("username" or "source", false) => users.OrderBy(user => user.UserName),
-            ("username" or "source", true) => users.OrderByDescending(user => user.UserName),
+            ("source", false) => users.OrderBy(user => user.Source).ThenBy(user => user.UserName),
+            ("source", true) => users.OrderByDescending(user => user.Source).ThenByDescending(user => user.UserName),
+            ("username", false) => users.OrderBy(user => user.UserName),
+            ("username", true) => users.OrderByDescending(user => user.UserName),
             ("name", true) => users.OrderByDescending(user => user.FullName),
             _ => users.OrderBy(user => user.FullName),
         };
@@ -122,6 +129,7 @@ public sealed class UsersQuery(
         public string UserName { get; init; } = null!;
         public string? Email { get; init; }
         public string Group { get; init; } = null!;
+        public string Source { get; init; } = null!;
         public string Status { get; init; } = null!;
         public DateTime? LastSignIn { get; init; }
     }

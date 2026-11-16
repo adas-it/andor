@@ -46,7 +46,15 @@ public class ApplicationUser
 
     public DateTime? MfaEnabledAt { get; set; }
 
+    /// <summary>Configured key of the external identity provider that owns this account; null for local accounts.</summary>
+    public string? ExternalProvider { get; set; }
+
+    /// <summary>SHA-256 of provider, issuer and subject: the stable identity of an external account.</summary>
+    public string? ExternalKey { get; set; }
+
     public bool MfaEnabled => MfaSecret is not null;
+
+    public bool IsExternal => ExternalKey is not null;
 
     public bool IsLockedOut(DateTime utcNow) => LockoutEnd is { } end && end > utcNow;
 }

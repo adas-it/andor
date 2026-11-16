@@ -1,0 +1,349 @@
+@page "/group-mapping"
+@implements IAsyncDisposable
+@using Andor.Users.WebApi.Contracts
+@inject IJSRuntime JS
+@inject WebText T
+@inject BlazorBlueprint.Components.ToastService Toasts
+
+<PageHeader Title="@T["Shell.GroupMapping"]" Description="@T["Shell.GroupMappingDescription"]" />
+
+@if (_error is not null)
+{
+    <div role="alert" class="@UiClasses.Card rounded-lg border border-destructive bg-danger-soft p-4 text-sm text-danger-soft-foreground">
+        <p class="font-semibold">@_error</p>
+        <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" Class="mt-3" OnClick="LoadProvidersAsync">
+            <LucideIcon Name="refresh-cw" Size="16" StrokeWidth="1.75" />
+            <span>@T["Clients.Retry"]</span>
+        </BbButton>
+    </div>
+}
+else if (_loading)
+{
+    <div aria-live="polite" class="@UiClasses.Card flex flex-col gap-3 p-5" aria-label="@T["Mappings.Loading"]">
+        @for (var row = 0; row < 3; row++)
+        {
+            <div class="h-12 animate-pulse rounded-md bg-muted" aria-hidden="true"></div>
+        }
+    </div>
+}
+else if (_providers.Count == 0)
+{
+    <section class="@UiClasses.Card flex flex-col items-center gap-3 px-6 py-14 text-center">
+        <span class="flex size-12 items-center justify-center rounded-full bg-muted text-slate" aria-hidden="true">
+            <LucideIcon Name="link" Size="22" StrokeWidth="1.75" />
+        </span>
+        <h2 class="text-base font-semibold">@T["Providers.EmptyTitle"]</h2>
+        <p class="max-w-[60ch] text-sm text-muted-foreground">@T["Providers.EmptyDescription"]</p>
+    </section>
+}
+else
+{
+    <div class="flex flex-col gap-6">
+        <section aria-labelledby="mapping-form-title" class="@UiClasses.Card p-5">
+            <div class="flex flex-wrap items-end gap-4">
+                <div class="flex min-w-56 flex-col gap-1.5">
+                    <label for="mapping-provider" class="text-sm font-medium">@T["Mappings.Provider"]</label>
+                    <select id="mapping-provider" value="@_provider" @onchange="ProviderChangedAsync" class="@InputClass">
+                        @foreach (var provider in _providers)
+                        {
+                            <option value="@provider.Key">@provider.Name@(provider.Enabled ? "" : $" ({T["Providers.Disabled"]})")</option>
+                        }
+                    </select>
+                </div>
+            </div>
+
+            <h2 id="mapping-form-title" class="mt-6 text-base font-semibold">
+                @(_editing is null ? T["Mappings.AddTitle"] : T["Mappings.EditTitle"])
+            </h2>
+            <form class="mt-3 grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_8rem_auto] sm:items-end" @onsubmit="SaveAsync">
+                <div class="flex flex-col gap-1.5">
+                    <label for="mapping-external" class="text-sm font-medium">@T["Mappings.ExternalGroup"]</label>
+                    <input id="mapping-external" @bind="_externalGroup" maxlength="256" required class="@InputClass"
+                           placeholder="@T["Mappings.ExternalGroupPlaceholder"]" />
+                </div>
+                <div class="flex flex-col gap-1.5">
+                    <label for="mapping-group" class="text-sm font-medium">@T["Mappings.AndorGroup"]</label>
+                    <select id="mapping-group" @bind="_andorGroup" required class="@InputClass">
+                        <option value="">@T["Mappings.SelectGroup"]</option>
+                        @foreach (var group in _groups)
+                        {
+                            <option value="@group.Id">@group.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="flex flex-col gap-1.5">
+                    <label for="mapping-priority" class="text-sm font-medium">@T["Mappings.Priority"]</label>
+                    <input id="mapping-priority" type="number" min="0" max="10000" @bind="_priority" class="@InputClass" />
+                </div>
+                <div class="flex gap-2">
+                    <BbButton Type="ButtonType.Submit" Disabled="_saving" Class="@UiClasses.BrandButton">
+                        <LucideIcon Name="@(_editing is null ? "plus" : "check")" Size="16" StrokeWidth="1.75" />
+                        <span>@(_editing is null ? T["Mappings.Add"] : T["Mappings.Save"])</span>
+                    </BbButton>
+                    @if (_editing is not null)
+                    {
+                        <BbButton Variant="ButtonVariant.Outline" OnClick="ResetForm">@T["Mappings.Cancel"]</BbButton>
+                    }
+                </div>
+            </form>
+            <p class="mt-3 text-xs text-muted-foreground">@T["Mappings.Hint"]</p>
+        </section>
+
+        <section aria-labelledby="mapping-list-title" class="@UiClasses.Card overflow-hidden">
+            <h2 id="mapping-list-title" class="border-b border-border p-5 text-base font-semibold">@T["Mappings.ListTitle"]</h2>
+            @if (_mappings.Count == 0)
+            {
+                <p class="px-6 py-10 text-center text-sm text-muted-foreground">@T["Mappings.Empty"]</p>
+            }
+            else
+            {
+                <div class="overflow-x-auto">
+                    <table class="w-full min-w-[640px] border-collapse text-left text-sm">
+                        <thead class="bg-muted">
+                            <tr class="type-caps text-muted-foreground">
+                                <th scope="col" class="px-5 py-3">@T["Mappings.Priority"]</th>
+                                <th scope="col" class="px-4 py-3">@T["Mappings.ExternalGroup"]</th>
+                                <th scope="col" class="px-4 py-3">@T["Mappings.AndorGroup"]</th>
+                                <th scope="col" class="px-4 py-3"><span class="sr-only">@T["Providers.ColumnActions"]</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var mapping in _mappings)
+                            {
+                                <tr @key="mapping.Id" class="border-t border-border align-middle hover:bg-accent/50">
+                                    <td class="px-5 py-3 tabular-nums">@mapping.Priority</td>
+                                    <th scope="row" class="px-4 py-3 font-normal"><code class="break-all font-mono text-xs">@mapping.ExternalGroup</code></th>
+                                    <td class="px-4 py-3"><BbBadge Variant="BadgeVariant.Outline">@mapping.AndorGroup</BbBadge></td>
+                                    <td class="px-4 py-3">
+                                        <span class="flex justify-end gap-2">
+                                            <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" OnClick="() => Edit(mapping)">
+                                                <LucideIcon Name="pencil" Size="16" StrokeWidth="1.75" />
+                                                <span>@T["Mappings.Edit"]</span>
+                                            </BbButton>
+                                            @if (_confirmDelete == mapping.Id)
+                                            {
+                                                <BbButton Variant="ButtonVariant.Destructive" Size="ButtonSize.Small" Disabled="_saving"
+                                                          OnClick="() => DeleteAsync(mapping)">@T["Mappings.ConfirmDelete"]</BbButton>
+                                            }
+                                            else
+                                            {
+                                                <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" OnClick="() => _confirmDelete = mapping.Id">
+                                                    <LucideIcon Name="trash-2" Size="16" StrokeWidth="1.75" />
+                                                    <span>@T["Mappings.Delete"]</span>
+                                                </BbButton>
+                                            }
+                                        </span>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    </div>
+}
+
+@code {
+    private const string InputClass = "h-10 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+    private IJSObjectReference? _module;
+    private IReadOnlyList<ExternalProviderResponse> _providers = [];
+    private IReadOnlyList<ExternalGroupMappingResponse> _mappings = [];
+    private IReadOnlyList<UsersListGroupResponse> _groups = [];
+    private string? _provider;
+    private string? _error;
+    private bool _loading = true;
+    private bool _saving;
+    private Guid? _editing;
+    private Guid? _confirmDelete;
+    private string _externalGroup = "";
+    private string _andorGroup = "";
+    private int _priority = 100;
+
+    protected override void OnInitialized() => T.Changed += OnTextChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadProvidersAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task<IJSObjectReference> ModuleAsync()
+        => _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/external-providers.js");
+
+    private async Task LoadProvidersAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            var result = await (await ModuleAsync()).InvokeAsync<BrowserResponse<List<ExternalProviderResponse>>>("getJson", "api/external-providers");
+            if (!result.Ok || result.Data is null)
+            {
+                _error = ErrorFor(result.Status);
+                return;
+            }
+
+            _providers = result.Data;
+            _provider = _providers.FirstOrDefault()?.Key;
+            if (_provider is not null)
+                await LoadMappingsAsync();
+        }
+        catch (JSException)
+        {
+            _error = T["Mappings.LoadFailed"].Value;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task LoadMappingsAsync()
+    {
+        var result = await (await ModuleAsync()).InvokeAsync<BrowserResponse<ExternalGroupMappingsResponse>>(
+            "getJson", $"api/external-providers/{Uri.EscapeDataString(_provider!)}/mappings");
+        if (!result.Ok || result.Data is null)
+        {
+            _error = ErrorFor(result.Status);
+            return;
+        }
+
+        _mappings = result.Data.Mappings;
+        _groups = result.Data.Groups;
+    }
+
+    private async Task ProviderChangedAsync(ChangeEventArgs args)
+    {
+        _provider = args.Value?.ToString();
+        ResetForm();
+        try
+        {
+            await LoadMappingsAsync();
+        }
+        catch (JSException)
+        {
+            _error = T["Mappings.LoadFailed"].Value;
+        }
+    }
+
+    private void Edit(ExternalGroupMappingResponse mapping)
+    {
+        _editing = mapping.Id;
+        _confirmDelete = null;
+        _externalGroup = mapping.ExternalGroup;
+        _andorGroup = mapping.AndorGroup;
+        _priority = mapping.Priority;
+    }
+
+    private void ResetForm()
+    {
+        _editing = null;
+        _confirmDelete = null;
+        _externalGroup = "";
+        _andorGroup = "";
+        _priority = 100;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_provider is null || string.IsNullOrWhiteSpace(_externalGroup) || string.IsNullOrWhiteSpace(_andorGroup))
+            return;
+
+        _saving = true;
+        try
+        {
+            var request = new ExternalGroupMappingRequest { ExternalGroup = _externalGroup.Trim(), AndorGroup = _andorGroup, Priority = _priority };
+            var path = $"api/external-providers/{Uri.EscapeDataString(_provider)}/mappings";
+            var result = _editing is { } id
+                ? await (await ModuleAsync()).InvokeAsync<BrowserResponse<object>>("sendJson", $"{path}/{id:D}", "PUT", request)
+                : await (await ModuleAsync()).InvokeAsync<BrowserResponse<object>>("sendJson", path, "POST", request);
+            if (!result.Ok)
+            {
+                Toasts.Error(MutationError(result), T["ErrorTitle"].Value);
+                return;
+            }
+
+            Toasts.Success(T["Mappings.Saved"].Value, T["SuccessTitle"].Value);
+            ResetForm();
+            await LoadMappingsAsync();
+        }
+        catch (JSException)
+        {
+            Toasts.Error(T["Mappings.SaveFailed"].Value, T["ErrorTitle"].Value);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task DeleteAsync(ExternalGroupMappingResponse mapping)
+    {
+        _saving = true;
+        try
+        {
+            var result = await (await ModuleAsync()).InvokeAsync<BrowserResponse<object>>(
+                "sendJson", $"api/external-providers/{Uri.EscapeDataString(_provider!)}/mappings/{mapping.Id:D}", "DELETE", null);
+            if (!result.Ok)
+            {
+                Toasts.Error(MutationError(result), T["ErrorTitle"].Value);
+                return;
+            }
+
+            Toasts.Success(T["Mappings.Deleted"].Value, T["SuccessTitle"].Value);
+            if (_editing == mapping.Id)
+                ResetForm();
+            _confirmDelete = null;
+            await LoadMappingsAsync();
+        }
+        catch (JSException)
+        {
+            Toasts.Error(T["Mappings.SaveFailed"].Value, T["ErrorTitle"].Value);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private string MutationError(BrowserResponse<object> result)
+    {
+        var errors = result.Errors ?? [];
+        if (errors.Contains("Identity.Conflict.DuplicateMapping"))
+            return T["Mappings.Duplicate"].Value;
+        if (errors.Contains("Identity.Validation.InvalidMappingGroup"))
+            return T["Mappings.InvalidGroup"].Value;
+        return result.Status is 401 or 403 or 404 ? ErrorFor(result.Status) : T["Mappings.SaveFailed"].Value;
+    }
+
+    private string ErrorFor(int status) => status switch
+    {
+        401 => T["Clients.SessionExpired"].Value,
+        403 => T["Clients.AccessDenied"].Value,
+        404 => T["Providers.NotFound"].Value,
+        _ => T["Mappings.LoadFailed"].Value
+    };
+
+    private void OnTextChanged() => InvokeAsync(StateHasChanged);
+
+    public async ValueTask DisposeAsync()
+    {
+        T.Changed -= OnTextChanged;
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+
+    private sealed record BrowserResponse<TData>(bool Ok, int Status, TData? Data, string[]? Errors);
+}

@@ -263,4 +263,48 @@
   <data name="Clients.PostLogoutRedirectUri" xml:space="preserve"><value>Post-logout redirect URIs</value></data>
   <data name="Clients.CopySucceeded" xml:space="preserve"><value>Client ID copied to the clipboard.</value></data>
   <data name="Clients.CopyFailed" xml:space="preserve"><value>Could not copy the client ID. Check clipboard access and try again.</value></data>
+  <data name="Providers.ListTitle" xml:space="preserve"><value>Configured providers</value></data>
+  <data name="Providers.ManageMappings" xml:space="preserve"><value>Manage group mappings</value></data>
+  <data name="Providers.Loading" xml:space="preserve"><value>Loading identity providers</value></data>
+  <data name="Providers.EmptyTitle" xml:space="preserve"><value>No external providers configured</value></data>
+  <data name="Providers.EmptyDescription" xml:space="preserve"><value>Add an OpenID Connect provider under ExternalProviders in the identity service configuration, then enable it here.</value></data>
+  <data name="Providers.ColumnProvider" xml:space="preserve"><value>Provider</value></data>
+  <data name="Providers.ColumnAuthority" xml:space="preserve"><value>Authority</value></data>
+  <data name="Providers.ColumnGroupClaim" xml:space="preserve"><value>Group claim</value></data>
+  <data name="Providers.ColumnStatus" xml:space="preserve"><value>Status</value></data>
+  <data name="Providers.ColumnActions" xml:space="preserve"><value>Actions</value></data>
+  <data name="Providers.Enabled" xml:space="preserve"><value>Enabled</value></data>
+  <data name="Providers.Disabled" xml:space="preserve"><value>Disabled</value></data>
+  <data name="Providers.Enable" xml:space="preserve"><value>Enable</value></data>
+  <data name="Providers.Disable" xml:space="preserve"><value>Disable</value></data>
+  <data name="Providers.Footnote" xml:space="preserve"><value>Disabling a provider ends the sessions of its users. Administrator groups cannot sign in through external providers.</value></data>
+  <data name="Providers.EnabledToast" xml:space="preserve"><value>{0} is enabled for sign-in.</value></data>
+  <data name="Providers.DisabledToast" xml:space="preserve"><value>{0} is disabled and its sessions were ended.</value></data>
+  <data name="Providers.SaveFailed" xml:space="preserve"><value>Could not update the provider. Try again.</value></data>
+  <data name="Providers.NotFound" xml:space="preserve"><value>The provider or mapping no longer exists.</value></data>
+  <data name="Providers.LoadFailed" xml:space="preserve"><value>Could not load identity providers.</value></data>
+  <data name="Mappings.Loading" xml:space="preserve"><value>Loading group mappings</value></data>
+  <data name="Mappings.Provider" xml:space="preserve"><value>Provider</value></data>
+  <data name="Mappings.AddTitle" xml:space="preserve"><value>Add mapping rule</value></data>
+  <data name="Mappings.EditTitle" xml:space="preserve"><value>Edit mapping rule</value></data>
+  <data name="Mappings.ExternalGroup" xml:space="preserve"><value>External group</value></data>
+  <data name="Mappings.ExternalGroupPlaceholder" xml:space="preserve"><value>Group name or ID sent by the provider</value></data>
+  <data name="Mappings.AndorGroup" xml:space="preserve"><value>Andor group</value></data>
+  <data name="Mappings.SelectGroup" xml:space="preserve"><value>Select a group</value></data>
+  <data name="Mappings.Priority" xml:space="preserve"><value>Priority</value></data>
+  <data name="Mappings.Add" xml:space="preserve"><value>Add rule</value></data>
+  <data name="Mappings.Save" xml:space="preserve"><value>Save rule</value></data>
+  <data name="Mappings.Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Mappings.Hint" xml:space="preserve"><value>The lowest priority number wins when a user belongs to several mapped groups. Sign-in is denied when no rule matches. Every change ends the provider's sessions.</value></data>
+  <data name="Mappings.ListTitle" xml:space="preserve"><value>Mapping rules</value></data>
+  <data name="Mappings.Empty" xml:space="preserve"><value>No rules yet. Users of this provider cannot sign in until a rule matches one of their groups.</value></data>
+  <data name="Mappings.Edit" xml:space="preserve"><value>Edit</value></data>
+  <data name="Mappings.Delete" xml:space="preserve"><value>Delete</value></data>
+  <data name="Mappings.ConfirmDelete" xml:space="preserve"><value>Confirm delete</value></data>
+  <data name="Mappings.LoadFailed" xml:space="preserve"><value>Could not load group mappings.</value></data>
+  <data name="Mappings.Saved" xml:space="preserve"><value>Mapping rule saved.</value></data>
+  <data name="Mappings.Deleted" xml:space="preserve"><value>Mapping rule deleted.</value></data>
+  <data name="Mappings.SaveFailed" xml:space="preserve"><value>Could not save the mapping rule. Try again.</value></data>
+  <data name="Mappings.Duplicate" xml:space="preserve"><value>A rule for this external group already exists.</value></data>
+  <data name="Mappings.InvalidGroup" xml:space="preserve"><value>Choose an existing group that is not an administrator group.</value></data>
 </root>

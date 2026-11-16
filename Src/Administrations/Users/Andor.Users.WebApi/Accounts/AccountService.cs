@@ -61,7 +61,7 @@ public sealed class AccountService(
             return (PasswordCheckStatus.Failed, null);
 
         var user = await db.Users.SingleOrDefaultAsync(u => u.UserName == userName.Trim(), cancellationToken);
-        if (user is null)
+        if (user is null || user.IsExternal)
         {
             hasher.VerifyHashedPassword(TimingDummy, TimingDummyHash, password);
             return (PasswordCheckStatus.Failed, null);
@@ -188,6 +188,8 @@ public sealed class AccountService(
         var user = await FindByIdAsync(id, cancellationToken);
         if (user is null)
             return AccountResult.NotFound;
+        if (user.IsExternal)
+            return AccountResult.Conflict(AccountErrors.ExternalAccount);
 
         var errors = ValidateNewPassword(user, password);
         if (errors.Count > 0)
@@ -227,13 +229,20 @@ public sealed class AccountService(
         }, cancellationToken);
 
     /// <summary>Clears lost TOTP credentials; the user changes the password and enrolls again at the next sign-in.</summary>
-    public Task<AccountResult> ResetMfaAsync(Guid id, CancellationToken cancellationToken)
-        => UpdateAsync(id, user =>
-        {
-            TotpMfaService.Reset(user);
-            user.MustChangePassword = true;
-            user.SecurityStamp = NewStamp();
-        }, cancellationToken);
+    public async Task<AccountResult> ResetMfaAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var user = await FindByIdAsync(id, cancellationToken);
+        if (user is null)
+            return AccountResult.NotFound;
+        if (user.IsExternal)
+            return AccountResult.Conflict(AccountErrors.ExternalAccount);
+
+        TotpMfaService.Reset(user);
+        user.MustChangePassword = true;
+        user.SecurityStamp = NewStamp();
+        await db.SaveChangesAsync(cancellationToken);
+        return AccountResult.Ok;
+    }
 
     /// <summary>Known groups: the configured ones plus any group already assigned to a user.</summary>
     public async Task<IReadOnlyList<string>> GetGroupsAsync(CancellationToken cancellationToken)

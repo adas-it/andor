@@ -263,4 +263,48 @@
   <data name="Clients.PostLogoutRedirectUri" xml:space="preserve"><value>URIs após o logout</value></data>
   <data name="Clients.CopySucceeded" xml:space="preserve"><value>ID do cliente copiado.</value></data>
   <data name="Clients.CopyFailed" xml:space="preserve"><value>Não foi possível copiar o ID do cliente. Verifique o acesso à área de transferência e tente novamente.</value></data>
+  <data name="Providers.ListTitle" xml:space="preserve"><value>Provedores configurados</value></data>
+  <data name="Providers.ManageMappings" xml:space="preserve"><value>Gerenciar mapeamento de grupos</value></data>
+  <data name="Providers.Loading" xml:space="preserve"><value>Carregando provedores de identidade</value></data>
+  <data name="Providers.EmptyTitle" xml:space="preserve"><value>Nenhum provedor externo configurado</value></data>
+  <data name="Providers.EmptyDescription" xml:space="preserve"><value>Adicione um provedor OpenID Connect em ExternalProviders na configura??o do servi?o de identidade e habilite-o aqui.</value></data>
+  <data name="Providers.ColumnProvider" xml:space="preserve"><value>Provedor</value></data>
+  <data name="Providers.ColumnAuthority" xml:space="preserve"><value>Autoridade</value></data>
+  <data name="Providers.ColumnGroupClaim" xml:space="preserve"><value>Claim de grupo</value></data>
+  <data name="Providers.ColumnStatus" xml:space="preserve"><value>Status</value></data>
+  <data name="Providers.ColumnActions" xml:space="preserve"><value>A??es</value></data>
+  <data name="Providers.Enabled" xml:space="preserve"><value>Habilitado</value></data>
+  <data name="Providers.Disabled" xml:space="preserve"><value>Desabilitado</value></data>
+  <data name="Providers.Enable" xml:space="preserve"><value>Habilitar</value></data>
+  <data name="Providers.Disable" xml:space="preserve"><value>Desabilitar</value></data>
+  <data name="Providers.Footnote" xml:space="preserve"><value>Desabilitar um provedor encerra as sess?es dos seus usu?rios. Grupos de administradores n?o podem entrar por provedores externos.</value></data>
+  <data name="Providers.EnabledToast" xml:space="preserve"><value>{0} est? habilitado para acesso.</value></data>
+  <data name="Providers.DisabledToast" xml:space="preserve"><value>{0} foi desabilitado e suas sess?es foram encerradas.</value></data>
+  <data name="Providers.SaveFailed" xml:space="preserve"><value>N?o foi poss?vel atualizar o provedor. Tente novamente.</value></data>
+  <data name="Providers.NotFound" xml:space="preserve"><value>O provedor ou mapeamento n?o existe mais.</value></data>
+  <data name="Providers.LoadFailed" xml:space="preserve"><value>N?o foi poss?vel carregar os provedores de identidade.</value></data>
+  <data name="Mappings.Loading" xml:space="preserve"><value>Carregando mapeamentos de grupos</value></data>
+  <data name="Mappings.Provider" xml:space="preserve"><value>Provedor</value></data>
+  <data name="Mappings.AddTitle" xml:space="preserve"><value>Adicionar regra de mapeamento</value></data>
+  <data name="Mappings.EditTitle" xml:space="preserve"><value>Editar regra de mapeamento</value></data>
+  <data name="Mappings.ExternalGroup" xml:space="preserve"><value>Grupo externo</value></data>
+  <data name="Mappings.ExternalGroupPlaceholder" xml:space="preserve"><value>Nome ou ID do grupo enviado pelo provedor</value></data>
+  <data name="Mappings.AndorGroup" xml:space="preserve"><value>Grupo Andor</value></data>
+  <data name="Mappings.SelectGroup" xml:space="preserve"><value>Selecione um grupo</value></data>
+  <data name="Mappings.Priority" xml:space="preserve"><value>Prioridade</value></data>
+  <data name="Mappings.Add" xml:space="preserve"><value>Adicionar regra</value></data>
+  <data name="Mappings.Save" xml:space="preserve"><value>Salvar regra</value></data>
+  <data name="Mappings.Cancel" xml:space="preserve"><value>Cancelar</value></data>
+  <data name="Mappings.Hint" xml:space="preserve"><value>O menor n?mero de prioridade vence quando o usu?rio pertence a v?rios grupos mapeados. O acesso ? negado quando nenhuma regra corresponde. Cada altera??o encerra as sess?es do provedor.</value></data>
+  <data name="Mappings.ListTitle" xml:space="preserve"><value>Regras de mapeamento</value></data>
+  <data name="Mappings.Empty" xml:space="preserve"><value>Nenhuma regra ainda. Usu?rios deste provedor n?o conseguem entrar at? que uma regra corresponda a um dos seus grupos.</value></data>
+  <data name="Mappings.Edit" xml:space="preserve"><value>Editar</value></data>
+  <data name="Mappings.Delete" xml:space="preserve"><value>Excluir</value></data>
+  <data name="Mappings.ConfirmDelete" xml:space="preserve"><value>Confirmar exclus?o</value></data>
+  <data name="Mappings.LoadFailed" xml:space="preserve"><value>N?o foi poss?vel carregar os mapeamentos de grupos.</value></data>
+  <data name="Mappings.Saved" xml:space="preserve"><value>Regra de mapeamento salva.</value></data>
+  <data name="Mappings.Deleted" xml:space="preserve"><value>Regra de mapeamento exclu?da.</value></data>
+  <data name="Mappings.SaveFailed" xml:space="preserve"><value>N?o foi poss?vel salvar a regra de mapeamento. Tente novamente.</value></data>
+  <data name="Mappings.Duplicate" xml:space="preserve"><value>J? existe uma regra para este grupo externo.</value></data>
+  <data name="Mappings.InvalidGroup" xml:space="preserve"><value>Escolha um grupo existente que n?o seja de administradores.</value></data>
 </root>

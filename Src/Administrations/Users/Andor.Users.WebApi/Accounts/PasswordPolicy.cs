@@ -16,6 +16,11 @@ public static class AccountErrors
     public const string CannotDisableSelf = "Identity.Conflict.CannotDisableSelf";
     public const string LastActiveAdministrator = "Identity.Conflict.LastActiveAdministrator";
     public const string UserNotFound = "Identity.NotFound.User";
+    public const string ExternalAccount = "Identity.Conflict.ExternalAccount";
+    public const string InvalidMappingGroup = "Identity.Validation.InvalidMappingGroup";
+    public const string DuplicateMapping = "Identity.Conflict.DuplicateMapping";
+    public const string ProviderNotFound = "Identity.NotFound.ExternalProvider";
+    public const string MappingNotFound = "Identity.NotFound.GroupMapping";
 }
 
 public static class PasswordPolicy

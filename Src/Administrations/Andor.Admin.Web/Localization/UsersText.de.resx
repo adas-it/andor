@@ -263,4 +263,48 @@
   <data name="Clients.PostLogoutRedirectUri" xml:space="preserve"><value>Redirect-URIs nach der Abmeldung</value></data>
   <data name="Clients.CopySucceeded" xml:space="preserve"><value>Client-ID in die Zwischenablage kopiert.</value></data>
   <data name="Clients.CopyFailed" xml:space="preserve"><value>Client-ID konnte nicht kopiert werden. Prüfen Sie den Zwischenablagezugriff und versuchen Sie es erneut.</value></data>
+  <data name="Providers.ListTitle" xml:space="preserve"><value>Konfigurierte Anbieter</value></data>
+  <data name="Providers.ManageMappings" xml:space="preserve"><value>Gruppenzuordnungen verwalten</value></data>
+  <data name="Providers.Loading" xml:space="preserve"><value>Identit?tsanbieter werden geladen</value></data>
+  <data name="Providers.EmptyTitle" xml:space="preserve"><value>Keine externen Anbieter konfiguriert</value></data>
+  <data name="Providers.EmptyDescription" xml:space="preserve"><value>F?gen Sie in der Konfiguration des Identit?tsdienstes unter ExternalProviders einen OpenID-Connect-Anbieter hinzu und aktivieren Sie ihn hier.</value></data>
+  <data name="Providers.ColumnProvider" xml:space="preserve"><value>Anbieter</value></data>
+  <data name="Providers.ColumnAuthority" xml:space="preserve"><value>Autorit?t</value></data>
+  <data name="Providers.ColumnGroupClaim" xml:space="preserve"><value>Gruppen-Claim</value></data>
+  <data name="Providers.ColumnStatus" xml:space="preserve"><value>Status</value></data>
+  <data name="Providers.ColumnActions" xml:space="preserve"><value>Aktionen</value></data>
+  <data name="Providers.Enabled" xml:space="preserve"><value>Aktiviert</value></data>
+  <data name="Providers.Disabled" xml:space="preserve"><value>Deaktiviert</value></data>
+  <data name="Providers.Enable" xml:space="preserve"><value>Aktivieren</value></data>
+  <data name="Providers.Disable" xml:space="preserve"><value>Deaktivieren</value></data>
+  <data name="Providers.Footnote" xml:space="preserve"><value>Das Deaktivieren eines Anbieters beendet die Sitzungen seiner Benutzer. Administratorgruppen k?nnen sich nicht ?ber externe Anbieter anmelden.</value></data>
+  <data name="Providers.EnabledToast" xml:space="preserve"><value>{0} ist f?r die Anmeldung aktiviert.</value></data>
+  <data name="Providers.DisabledToast" xml:space="preserve"><value>{0} ist deaktiviert und seine Sitzungen wurden beendet.</value></data>
+  <data name="Providers.SaveFailed" xml:space="preserve"><value>Der Anbieter konnte nicht aktualisiert werden. Versuchen Sie es erneut.</value></data>
+  <data name="Providers.NotFound" xml:space="preserve"><value>Der Anbieter oder die Zuordnung existiert nicht mehr.</value></data>
+  <data name="Providers.LoadFailed" xml:space="preserve"><value>Identit?tsanbieter konnten nicht geladen werden.</value></data>
+  <data name="Mappings.Loading" xml:space="preserve"><value>Gruppenzuordnungen werden geladen</value></data>
+  <data name="Mappings.Provider" xml:space="preserve"><value>Anbieter</value></data>
+  <data name="Mappings.AddTitle" xml:space="preserve"><value>Zuordnungsregel hinzuf?gen</value></data>
+  <data name="Mappings.EditTitle" xml:space="preserve"><value>Zuordnungsregel bearbeiten</value></data>
+  <data name="Mappings.ExternalGroup" xml:space="preserve"><value>Externe Gruppe</value></data>
+  <data name="Mappings.ExternalGroupPlaceholder" xml:space="preserve"><value>Vom Anbieter gesendeter Gruppenname oder ID</value></data>
+  <data name="Mappings.AndorGroup" xml:space="preserve"><value>Andor-Gruppe</value></data>
+  <data name="Mappings.SelectGroup" xml:space="preserve"><value>Gruppe ausw?hlen</value></data>
+  <data name="Mappings.Priority" xml:space="preserve"><value>Priorit?t</value></data>
+  <data name="Mappings.Add" xml:space="preserve"><value>Regel hinzuf?gen</value></data>
+  <data name="Mappings.Save" xml:space="preserve"><value>Regel speichern</value></data>
+  <data name="Mappings.Cancel" xml:space="preserve"><value>Abbrechen</value></data>
+  <data name="Mappings.Hint" xml:space="preserve"><value>Die niedrigste Priorit?tszahl gewinnt, wenn ein Benutzer mehreren zugeordneten Gruppen angeh?rt. Ohne passende Regel wird die Anmeldung verweigert. Jede ?nderung beendet die Sitzungen des Anbieters.</value></data>
+  <data name="Mappings.ListTitle" xml:space="preserve"><value>Zuordnungsregeln</value></data>
+  <data name="Mappings.Empty" xml:space="preserve"><value>Noch keine Regeln. Benutzer dieses Anbieters k?nnen sich erst anmelden, wenn eine Regel zu einer ihrer Gruppen passt.</value></data>
+  <data name="Mappings.Edit" xml:space="preserve"><value>Bearbeiten</value></data>
+  <data name="Mappings.Delete" xml:space="preserve"><value>L?schen</value></data>
+  <data name="Mappings.ConfirmDelete" xml:space="preserve"><value>L?schen best?tigen</value></data>
+  <data name="Mappings.LoadFailed" xml:space="preserve"><value>Gruppenzuordnungen konnten nicht geladen werden.</value></data>
+  <data name="Mappings.Saved" xml:space="preserve"><value>Zuordnungsregel gespeichert.</value></data>
+  <data name="Mappings.Deleted" xml:space="preserve"><value>Zuordnungsregel gel?scht.</value></data>
+  <data name="Mappings.SaveFailed" xml:space="preserve"><value>Die Zuordnungsregel konnte nicht gespeichert werden. Versuchen Sie es erneut.</value></data>
+  <data name="Mappings.Duplicate" xml:space="preserve"><value>F?r diese externe Gruppe existiert bereits eine Regel.</value></data>
+  <data name="Mappings.InvalidGroup" xml:space="preserve"><value>W?hlen Sie eine vorhandene Gruppe, die keine Administratorgruppe ist.</value></data>
 </root>
