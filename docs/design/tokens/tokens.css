@@ -26,6 +26,7 @@
   --andor-slate: #57576e;   
   --andor-neutral: #e6e6e6;    /* Warm Gray 2C  – primary */
   --andor-purple-mid: #7f4fc3;
+  --andor-purple-deep: #3b2266;  /* bottom of the sidebar gradient */
   --andor-purple-dark: #4f2c80;  /* AdasIT dark */
   --andor-purple-light: #9b75d0;   
   --andor-info: #1d4ed8;      
@@ -125,8 +126,9 @@
   --chart-5: var(--andor-violet-300);
   --chart-6: var(--andor-neutral);
 
-  /* Shell – sidebar is always dark (Dark Purple) */
-  --sidebar: var(--andor-purple-dark);
+  /* Shell – sidebar is always dark: Ink at the top (joins the topbar) fading to deep purple */
+  --sidebar: var(--andor-ink);
+  --sidebar-background: var(--gradient-sidebar);
   --sidebar-foreground: #f2f2f2;
   --sidebar-muted-foreground: #cdbbe9;
   --sidebar-primary: rgb(255 255 255 / 0.16);   /* active item bg */
@@ -145,6 +147,7 @@
   --gradient-accent-bar: linear-gradient(90deg, #9b75d0 0%, #6639a6 50%, #4f2c80 100%);
   --gradient-spectral-line: linear-gradient(90deg, #9b75d0 0%, #6639a6 15%, #ffffff 45%, #ffffff 55%, #6639a6 85%, #9b75d0 100%);
   --gradient-hero: linear-gradient(135deg, #1f1530 0%, #1f1530 30%, #6639a6 100%);
+  --gradient-sidebar: linear-gradient(180deg, var(--andor-ink) 0%, var(--andor-purple-deep) 100%);
   --gradient-stat: linear-gradient(90deg, #e6e6e6 0%, #9b75d0 100%);  /* dark surfaces only */
 
   /* Typography (runtime variables; component libraries such as BlazorBlueprint read --font-sans / --font-mono) */
@@ -210,6 +213,7 @@
   --input: rgb(255 255 255 / 0.28);
   --ring: var(--andor-purple-light);
   --sidebar: var(--andor-ink-950);
+  --sidebar-background: linear-gradient(var(--sidebar), var(--sidebar));
   --topbar: var(--andor-purple-dark);
   --topbar-foreground: #ffffff;
 }

@@ -8,11 +8,11 @@
         @switch (Changes.State)
         {
             case ChangeState.NoChanges:
-                <span class="text-muted-foreground max-xl:sr-only">@T["Shell.AllChangesSaved"]</span>
+                <span class="text-topbar-foreground/80 max-xl:sr-only">@T["Shell.AllChangesSaved"]</span>
                 break;
             case ChangeState.Unsaved:
                 <span class="size-2 rounded-full bg-warning" aria-hidden="true"></span>
-                <span class="font-medium text-foreground">@Changes.PendingCount @(Changes.PendingCount == 1 ? T["Shell.PendingChange"] : T["Shell.PendingChanges"])</span>
+                <span class="font-medium text-topbar-foreground">@Changes.PendingCount @(Changes.PendingCount == 1 ? T["Shell.PendingChange"] : T["Shell.PendingChanges"])</span>
                 break;
         }
     </span>

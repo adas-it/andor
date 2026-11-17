@@ -62,7 +62,7 @@
 | R10 | **No hard-coded UI strings.** All copy lives in i18n resources (English source). Uppercase is applied with CSS (`.type-display`, `.type-eyebrow`, `.type-caps`), never typed in caps (§15, §17). |
 | R11 | **Secrets are write-only.** Passwords, client secrets and bind credentials are never displayed or returned after saving (§13.5). |
 | R12 | **Destructive actions need confirmation** with an `AlertDialog` that names the object and its consequences (§13.4). |
-| R13 | **Light theme is the default.** The sidebar is always dark (Dark Purple). A dark theme is provisional (§4.7). |
+| R13 | **Light theme is the default.** The sidebar is always dark (`--gradient-sidebar`, Ink to Deep Purple). A dark theme is provisional (§4.7). |
 | R14 | **One look for everything.** Same page header, same table, same dialog footer, same status badges on every screen. Consistency wins over local optimization. |
 
 ---
@@ -140,7 +140,8 @@ AdasIT positions itself as precise, trustworthy and technical, with a calm confi
 | `--andor-purple` | **AdasIT Purple** | `#6639A6` | Topbar, primary and brand actions, links, focus ring, selection |
 | `--andor-purple-light` | **Light Purple** | `#9B75D0` | Accents on dark surfaces, gradient stops |
 | `--andor-purple-mid` | **Mid Purple** | `#7F4FC3` | Hover and secondary accents |
-| `--andor-purple-dark` | **Dark Purple** | `#4F2C80` | Sidebar, hover states, accent bar end |
+| `--andor-purple-deep` | **Deep Purple** | `#3B2266` | Bottom stop of the sidebar gradient only |
+| `--andor-purple-dark` | **Dark Purple** | `#4F2C80` | Hover states, accent bar end |
 | `--andor-neutral` | **Neutral** | `#E6E6E6` | Dividers, sidebar text, chart "other" |
 | `--andor-slate` | **Slate** | `#57576E` | Secondary text, icons, chart series |
 | `--andor-info` | **Info Blue** | `#1D4ED8` | Info status, chart series |
@@ -202,7 +203,8 @@ Components MUST use these names. They follow shadcn/ui conventions plus AdasIT a
 | `border` | `#E5E4EA` | Card borders, dividers, table row lines |
 | `input` | `#8C8BA0` | Borders of inputs, selects, checkboxes, radios |
 | `ring` | `#6639A6` | Focus ring on light surfaces |
-| `sidebar` / `sidebar-foreground` | `#4F2C80` / `#E6E6E6` | Navigation background and item text |
+| `sidebar` / `sidebar-foreground` | `#1F1530` (solid fallback) / `#F2F2F2` | Navigation background and item text |
+| `sidebar-background` | `--gradient-sidebar` (light) / solid `sidebar` (dark) | Background image painted over `bg-sidebar` |
 | `sidebar-muted-foreground` | `#CDBBE9` | Sidebar group labels, secondary sidebar text |
 | `sidebar-primary` | violet 35% on Ink | Active nav item background |
 | `sidebar-indicator` | `#E6E6E6` | 3 px inset bar on the active nav item |
@@ -266,8 +268,9 @@ A `.dark` token set exists in `tokens.css` so components are built theme-ready. 
 | `#4F2C80` on `#F3EDFA` (brand-soft) | 9.1 | AAA |
 | Ink on warning `#F59E0B` | 7.3 | AAA |
 | White on warning `#F59E0B` | 2.2 | ✗ **never** |
-| Sidebar text `#E6E6E6` on Dark Purple `#4F2C80` | 8.4 | AAA |
-| Sidebar label `#CDBBE9` on Dark Purple | 5.9 | AA |
+| Sidebar text `#F2F2F2` on Deep Purple `#3B2266` (gradient end, worst case) | 11.7 | AAA |
+| Sidebar label `#CDBBE9` on Deep Purple `#3B2266` (worst case) | 7.4 | AAA |
+| Sidebar label `#CDBBE9` on Ink `#1F1530` (gradient start) | 9.8 | AAA |
 | White on Dark Purple | 10.5 | AAA |
 | Light Purple `#9B75D0` on Dark Purple | 2.9 | ✗ decorative only, never text, icons or focus rings |
 | Light Purple on white | 2.9 | ✗ **never as text or icon on light** |
@@ -383,7 +386,7 @@ Rules:
 | Region | Spec |
 |---|---|
 | Topbar | Height **56 px**, `bg-topbar` (ink `#1F1530`), full width, fixed. Logo left inside a 256 px zone that aligns with the sidebar. 1 px `border` bottom, then the **2 px accent bar** (§8) across the full width. |
-| Sidebar | Width **256 px**; collapsed rail **64 px** (icons + tooltips). `bg-sidebar`. Scrolls independently. |
+| Sidebar | Width **256 px**; collapsed rail **64 px** (icons + tooltips). `bg-sidebar bg-(image:--sidebar-background)`: a vertical `--gradient-sidebar` that starts at ink, so it joins the topbar with no seam, and ends at Deep Purple. Scrolls independently. |
 | Content | Fluid width. Scrolls independently. Forms and settings max width **960 px**; tables use full width. |
 | z-index | content 0 · sticky table header 10 · sidebar 30 · topbar 40 · popover/menu 50 · dialog/sheet 60 · toast 70 · tooltip 80 |
 
@@ -468,6 +471,7 @@ Gradients are part of the AdasIT identity. They MUST be implemented in CSS (toke
 | `--gradient-accent-bar` | `90deg: #9B75D0 0% → #6639A6 50% → #4F2C80 100%` | **2 px bar under the topbar** (full width); 4 px top edge of the sign-in card; top edge of the *About* dialog | Buttons, text, borders of cards, progress bars, more than once per viewport |
 | `--gradient-spectral-line` | `90deg: #9B75D0 0% → #6639A6 15% → #FFF 45% → #FFF 55% → #6639A6 85% → #9B75D0 100%` | 1 px dividers **on dark surfaces** (sign-in hero, dark footer) | Light surfaces (the white centre disappears) |
 | `--gradient-hero` | `135deg: #1F1530 0% → #1F1530 30% → #6639A6 100%` | Sign-in hero panel, empty-state hero banner (first run), *About* header | Page backgrounds, cards, sidebar |
+| `--gradient-sidebar` | `180deg: #1F1530 0% → #3B2266 100%` (`--andor-ink` → `--andor-purple-deep`) | Admin.Web sidebar (light theme, via `--sidebar-background`) | Anything else |
 | `--gradient-stat` | `90deg: #9B75D0 → #9B75D0` (text via `bg-clip-text`) | Big numbers **on dark** surfaces (sign-in hero, About) | Light surfaces, body text |
 
 Other purple gradients (e.g. `#1F1530 → #6639A6 → #E6E6E6`) MAY be used for future illustrations and marketing-like empty states, after design review.
@@ -1170,7 +1174,7 @@ The mockups are **valuable for information architecture, flows and copy**. Their
 | ID | Decision | Rationale | Sources | Status |
 |---|---|---|---|---|
 | D-02 | `primary` and `brand` are AdasIT Purple; `brand` only for *Sign in* and *Save* | Keeps the brand CTA special and the UI calm | — | **Proposed** (Q1) |
-| D-03 | Dark Purple for the sidebar and the accent bar end; functional red `#DC2626` for errors and destructive actions | Errors must not read as brand | — | Accepted |
+| D-03 | Ink → Deep Purple gradient for the sidebar, Dark Purple for the accent bar end; functional red `#DC2626` for errors and destructive actions | Errors must not read as brand | — | Accepted |
 | D-06 | Light theme default; sidebar always dark; dark theme tokens provisional | Admin tool used in offices; matches the mockups | — | Accepted |
 | D-08 | Accent bar (light purple → purple → dark purple), as CSS | Brand accent bar | — | Accepted |
 | D-09 | shadcn/ui + Tailwind v4 + Radix as the component baseline | shadcn/ui is the baseline stack | — | Accepted |

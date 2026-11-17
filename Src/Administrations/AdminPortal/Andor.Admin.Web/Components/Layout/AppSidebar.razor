@@ -36,7 +36,7 @@
     private NavItem? current;
 
     private string NavClass =>
-        "fixed bottom-0 left-0 top-(--shell-offset) z-30 flex flex-col bg-sidebar text-sidebar-foreground transition-[width] duration-(--duration-base) ease-standard "
+        "fixed bottom-0 left-0 top-(--shell-offset) z-30 flex flex-col bg-sidebar bg-(image:--sidebar-background) text-sidebar-foreground transition-[width] duration-(--duration-base) ease-standard "
         + (Shell.SidebarCollapsed ? "w-(--sidebar-width-rail)" : "w-(--sidebar-width)");
 
     protected override void OnInitialized()
