@@ -50,7 +50,7 @@
 
 | # | Rule |
 |---|------|
-| R1 | **AdasIT branding.** The product is **Andor** by **AdasIT**. Use only the white AdasIT logo (`adasit-logo.svg`) on the purple topbar and sign-in header (§3.2). |
+| R1 | **AdasIT branding.** The product is **Andor** by **AdasIT**. Use only the white AdasIT logo (`adasit-logo.svg`) on the ink topbar and sign-in header (§3.2). |
 | R2 | **Deep Purple `#4F2C80` is for the accent bar end and dark surfaces.** Errors and destructive actions use the functional red `--destructive` `#DC2626` (§4.4). |
 | R3 | **Default primary action = AdasIT Purple** (`bg-primary`). **Brand CTA** (`bg-brand`) is reserved for *Sign in* and *Save* (§11.1). |
 | R4 | **Fonts.** Inter for all UI text. Space Mono (uppercase, tracked) for display text only: page titles, eyebrows, KPI values, sidebar group labels (§5). No other brand fonts or system fonts. Fonts MUST be self-hosted. |
@@ -86,7 +86,7 @@
 
 ### 2.3 Key branding rules for software
 
-- The GUI shows the white **AdasIT logo** (`adasit-logo.svg`) on the purple topbar and sign-in header.
+- The GUI shows the white **AdasIT logo** (`adasit-logo.svg`) on the ink topbar and sign-in header.
 - Use **AdasIT brand colors** for screens and buttons.
 - Gradients are **built in code**, not embedded as images.
 - Andor is a web product and uses Inter, Space Mono and Lucide.
@@ -111,7 +111,7 @@ AdasIT positions itself as precise, trustworthy and technical, with a calm confi
 | Rule | Spec |
 |---|---|
 | Allowed variant | The **white (reversed)** AdasIT logo, `assets/logo/adasit-logo.svg`, for dark or purple surfaces. |
-| Surfaces | Only on the purple topbar (`bg-topbar`), the sign-in and MFA headers and other dark/purple surfaces. Never on white. |
+| Surfaces | Only on the ink topbar (`bg-topbar`), the sign-in and MFA headers and other dark/purple surfaces. Never on white. |
 | Clear space | At least the **height of the letter "A"** on all sides. Nothing intrudes: no text, borders or the accent bar. |
 | Minimum size (screen) | Height **≥ 24 px**. Default in the topbar: **38 px**. Sign-in header: **48 px**. |
 | Don'ts | Do not recolor, stretch, rotate, outline, add effects or shadows, animate, or place it on busy imagery. Do not rebuild the logo with a font. |
@@ -252,7 +252,7 @@ A `.dark` token set exists in `tokens.css` so components are built theme-ready. 
 |---|---|---|
 | Ink `#1F1530` on white | 17.4 | AAA |
 | Ink on canvas `#F6F4F9` | 15.9 | AAA |
-| White on AdasIT Purple `#6639A6` (topbar, buttons) | 7.8 | AAA |
+| White on AdasIT Purple `#6639A6` (buttons) | 7.8 | AAA |
 | AdasIT Purple text/link on white | 7.8 | AAA |
 | Slate `#57576E` on white | 7.0 | AAA |
 | Muted `#6B6B80` on white / on muted `#F3F2EE` | 5.2 / 4.6 | AA |
@@ -382,7 +382,7 @@ Rules:
 
 | Region | Spec |
 |---|---|
-| Topbar | Height **56 px**, `bg-topbar`, full width, fixed. Logo left inside a 256 px zone that aligns with the sidebar. 1 px `border` bottom, then the **2 px accent bar** (§8) across the full width. |
+| Topbar | Height **56 px**, `bg-topbar` (ink `#1F1530`), full width, fixed. Logo left inside a 256 px zone that aligns with the sidebar. 1 px `border` bottom, then the **2 px accent bar** (§8) across the full width. |
 | Sidebar | Width **256 px**; collapsed rail **64 px** (icons + tooltips). `bg-sidebar`. Scrolls independently. |
 | Content | Fluid width. Scrolls independently. Forms and settings max width **960 px**; tables use full width. |
 | z-index | content 0 · sticky table header 10 · sidebar 30 · topbar 40 · popover/menu 50 · dialog/sheet 60 · toast 70 · tooltip 80 |
@@ -884,7 +884,7 @@ Passwords, client secrets and private keys:
 
 ### 14.1 Layout
 
-- **Page:** `bg-background`. **Header:** purple (`bg-topbar`), 64 px, white logo at 48 px height on the left; on the right *Help* (`link`) and the language menu. The 2 px **accent bar** runs under the header across the full width.
+- **Page:** `bg-background`. **Header:** ink (`bg-topbar`, `#1F1530`, the dark start of `--gradient-hero`), 64 px, white logo at 48 px height on the left; on the right *Help* (`link`) and the language menu. The 2 px **accent bar** runs under the header across the full width.
 - **Card:** centered, max width **1120 px**, min height 640 px, `rounded-3xl`, `shadow-login`, `overflow-hidden`, with two equal columns (≥ 1024 px). Below 1024 px the hero column is hidden.
 - **Hero column (left):** `--gradient-hero`, padding 56 px, white text, a 1 px `spectral-line` at the top edge.
   - Eyebrow (Light Purple, `eyebrow`): **"VMS IDENTITY"** (text pending product naming, Q2).
