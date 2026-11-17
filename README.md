@@ -137,12 +137,14 @@ This starts every service (configurations, users, assets, accounts, communicatio
 
 `admin-web` (`https://localhost:7158`) signs in through `users-api` (`https://localhost:7116`) with OIDC authorization code + PKCE. Only members of `Identity:AdministratorGroups` (default `Administrador`, `Administrador Senior`) get in, and they must use an authenticator app (TOTP).
 
-To create the first administrator locally, configure a bootstrap account for `users-api` (it is created only while no administrator exists and must change its password and enroll MFA at first sign-in):
+On first start, while no member of an administrator group exists, `users-api` creates the bootstrap administrator **`Admin` / `changeme`** in every environment, with no configuration needed. The policy-violating default password is accepted only for this bootstrap account. At the first sign-in it must be changed to a password that satisfies the password policy, and the account must enroll MFA. Once any administrator exists it is never recreated.
+
+Optional overrides (`Identity:BootstrapAdministrator:UserName`, `Password`, `FullName`, `Email`, `Group`), for example:
 
 ```bash
 cd Src/Administrations/Identity/Andor.Identity.Service
 dotnet user-secrets set "Identity:BootstrapAdministrator:UserName" "admin"
-dotnet user-secrets set "Identity:BootstrapAdministrator:Password" "<a strong temporary password>"
+dotnet user-secrets set "Identity:BootstrapAdministrator:Password" "<a temporary password>"
 ```
 
 Design guidelines and tokens live in [`docs/design/DESIGN.md`](docs/design/DESIGN.md); stylesheets are built with the Tailwind standalone CLI, downloaded on first build into `.tools/` (see `build/Tailwind.targets`).

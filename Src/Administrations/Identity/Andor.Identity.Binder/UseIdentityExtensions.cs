@@ -344,35 +344,21 @@ public static class UseIdentityExtensions
             await manager.UpdateAsync(existingClient, descriptor);
     }
 
-    // Creates the first administrator when none exists and Identity:BootstrapAdministrator is configured.
-    // The account must change its password (and enroll MFA) at the first sign-in.
+    // Creates the first administrator ("Admin" / "changeme" unless Identity:BootstrapAdministrator overrides it) when
+    // none exists. The account must change its password (and enroll MFA) at the first sign-in.
     private static async Task BootstrapAdministratorAsync(IServiceProvider services, IConfiguration configuration)
     {
-        var section = configuration.GetSection("Identity:BootstrapAdministrator");
-        var userName = section["UserName"];
-        var password = section["Password"];
-        if (string.IsNullOrWhiteSpace(userName) || string.IsNullOrEmpty(password))
-            return;
-
         var accounts = services.GetRequiredService<AccountService>();
-        var db = services.GetRequiredService<AppDbContext>();
-        var administratorGroups = accounts.Options.AdministratorGroups;
-        if (await db.Users.AnyAsync(user => administratorGroups.Contains(user.Group)))
-            return;
+        var settings = configuration.GetSection(BootstrapAdministrator.SectionName).Get<BootstrapAdministrator>();
+        var (result, user) = await accounts.EnsureBootstrapAdministratorAsync(settings, CancellationToken.None);
 
-        var (result, _) = await accounts.CreateUserAsync(
-            section["FullName"] ?? "Administrator",
-            userName,
-            section["Email"] ?? $"{userName}@localhost",
-            "Bootstrap administrator",
-            section["Group"] ?? administratorGroups[0],
-            password,
-            enabled: true,
-            mustChangePassword: true,
-            CancellationToken.None);
+        var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("Andor.Identity.BootstrapAdministrator");
         if (!result.Succeeded)
-            throw new InvalidOperationException(
-                $"Identity:BootstrapAdministrator could not be created: {string.Join(", ", result.Errors)}");
+            logger.LogError("Bootstrap administrator could not be created: {Errors}", string.Join(", ", result.Errors));
+        else if (user is not null)
+            logger.LogWarning(
+                "Created bootstrap administrator '{UserName}'; change its password and enroll MFA at first sign-in.",
+                user.UserName);
     }
 
     private static bool IsConfigured(string? value)

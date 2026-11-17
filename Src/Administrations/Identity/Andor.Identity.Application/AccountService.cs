@@ -151,15 +151,50 @@ public sealed class AccountService(
         return IsReused(user, newPassword!) ? [AccountErrors.PasswordReused] : [];
     }
 
-    public async Task<(AccountResult Result, ApplicationUser? User)> CreateUserAsync(
+    public Task<(AccountResult Result, ApplicationUser? User)> CreateUserAsync(
         string fullName, string userName, string email, string? description, string group, string password,
         bool enabled, bool mustChangePassword, CancellationToken cancellationToken)
+        => CreateUserCoreAsync(
+            fullName, userName, email, description, group, password, enabled, mustChangePassword,
+            enforcePasswordPolicy: true, cancellationToken);
+
+    /// <summary>
+    /// Creates the first administrator when no member of an administrator group exists; returns a null user otherwise.
+    /// The password policy is skipped only here so the well-known default (<see cref="BootstrapAdministrator.DefaultPassword"/>)
+    /// works out of the box; the account must change it at first sign-in, where the policy is enforced, and administrator
+    /// groups require MFA enrollment.
+    /// </summary>
+    public async Task<(AccountResult Result, ApplicationUser? User)> EnsureBootstrapAdministratorAsync(
+        BootstrapAdministrator? settings, CancellationToken cancellationToken)
+    {
+        var administratorGroups = Options.AdministratorGroups;
+        if (await db.Users.AnyAsync(user => administratorGroups.Contains(user.Group), cancellationToken))
+            return (AccountResult.Ok, null);
+
+        settings ??= new BootstrapAdministrator();
+        var userName = string.IsNullOrWhiteSpace(settings.UserName) ? BootstrapAdministrator.DefaultUserName : settings.UserName;
+        return await CreateUserCoreAsync(
+            string.IsNullOrWhiteSpace(settings.FullName) ? "Administrator" : settings.FullName,
+            userName,
+            string.IsNullOrWhiteSpace(settings.Email) ? $"{userName.Trim()}@localhost" : settings.Email,
+            "Bootstrap administrator",
+            string.IsNullOrWhiteSpace(settings.Group) ? administratorGroups[0] : settings.Group,
+            string.IsNullOrEmpty(settings.Password) ? BootstrapAdministrator.DefaultPassword : settings.Password,
+            enabled: true,
+            mustChangePassword: true,
+            enforcePasswordPolicy: false,
+            cancellationToken);
+    }
+
+    private async Task<(AccountResult Result, ApplicationUser? User)> CreateUserCoreAsync(
+        string fullName, string userName, string email, string? description, string group, string password,
+        bool enabled, bool mustChangePassword, bool enforcePasswordPolicy, CancellationToken cancellationToken)
     {
         userName = userName.Trim();
         if (!await IsKnownGroupAsync(group, cancellationToken))
             return (new AccountResult(AccountOutcome.NotFound, [AccountErrors.InvalidGroup]), null);
 
-        var errors = PasswordPolicy.Validate(password, Options.PasswordPolicy);
+        IReadOnlyList<string> errors = enforcePasswordPolicy ? PasswordPolicy.Validate(password, Options.PasswordPolicy) : [];
         if (errors.Count > 0)
             return (AccountResult.Invalid(errors), null);
 
