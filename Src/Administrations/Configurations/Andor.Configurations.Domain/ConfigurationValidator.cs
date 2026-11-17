@@ -1,4 +1,4 @@
-﻿using Andor.Configurations.Domain.Errors;
+using Andor.Configurations.Domain.Errors;
 using Andor.Configurations.Domain.Repositories;
 using Andor.Configurations.Domain.ValueObjects;
 using Andor.Domain.Common.ValuesObjects;
@@ -30,6 +30,14 @@ public class ConfigurationValidator(ICommandsConfigurationRepository query)
         }
 
         await DefaultValidationsAsync(entity, notifications, cancellationToken);
+
+        var sameName = await query.GetByNameAndStatesAsync(entity.Name, [], cancellationToken);
+        if (sameName.Exists(x => (Guid)x.Id != entity.Id.Value && x.ValueType != entity.ValueType))
+        {
+            AddNotification(new Notification(nameof(entity.ValueType),
+                $"Other configurations named '{entity.Name.Value}' have a different value type. Every version of a name must have the same value type.",
+                ConfigurationsErrorCodes.ValueTypeMismatch), notifications);
+        }
 
         return notifications;
     }
@@ -64,6 +72,20 @@ public class ConfigurationValidator(ICommandsConfigurationRepository query)
                 ConfigurationsErrorCodes.ErrorOnChangeName), notifications);
         }
 
+        if (existing.State.Equals(ConfigurationState.Awaiting) && StartDateHasChanges
+            && startDate < DateTime.UtcNow.AddSeconds(-5))
+        {
+            AddNotification(new(nameof(existing.StartDate), "StartDate must not be in the past.",
+                ConfigurationsErrorCodes.StartDateInPast), notifications);
+        }
+
+        if (expireDate.HasValue && expireDate < startDate)
+        {
+            AddNotification(new Notification(nameof(existing.ExpireDate),
+                DefaultsErrorsMessages.Date0CannotBeBeforeDate1.GetMessage(nameof(existing.ExpireDate),
+                    nameof(existing.StartDate)), CommonErrorCodes.Validation), notifications);
+        }
+
         await DefaultValidationsAsync(existing.Id.Value, existing.Name, value, description, startDate, expireDate,
             notifications, cancellationToken);
 
@@ -91,25 +113,18 @@ public class ConfigurationValidator(ICommandsConfigurationRepository query)
         var listWithSameName = await query.GetByNameAndStatesAsync(
             name, [ConfigurationState.Active, ConfigurationState.Awaiting], cancellationToken);
 
-        if (listWithSameName is not null && listWithSameName.Exists(x => (Guid)x.Id != id))
-        {
-            if (listWithSameName.Exists(x => x.StartDate <= startDate
-                    && (x.ExpireDate == null || (x.ExpireDate != null && x.ExpireDate >= startDate))
-                    && (Guid)x.Id != id))
-            {
-                AddNotification(
-                    new Notification("", ConfigurationsErrorCodes.ThereWillCurrentConfigurationStartDate)
-                    , notifications);
-            }
+        var overlaps = listWithSameName?.Exists(x =>
+            (Guid)x.Id != id
+            && startDate < (x.ExpireDate ?? DateTime.MaxValue)
+            && x.StartDate < (expireDate ?? DateTime.MaxValue)) ?? false;
 
-            if (listWithSameName.Exists(x => x.StartDate <= expireDate
-                    && (x.ExpireDate == null || (x.ExpireDate != null && x.ExpireDate >= expireDate))
-                    && (Guid)x.Id != id))
-            {
-                AddNotification(
-                    new Notification("", ConfigurationsErrorCodes.ThereWillCurrentConfigurationStartDate)
-                    , notifications);
-            }
+        if (overlaps)
+        {
+            AddNotification(
+                new Notification("",
+                    "Another active or awaiting configuration with the same name overlaps this period.",
+                    ConfigurationsErrorCodes.ThereWillCurrentConfigurationStartDate),
+                notifications);
         }
     }
 }

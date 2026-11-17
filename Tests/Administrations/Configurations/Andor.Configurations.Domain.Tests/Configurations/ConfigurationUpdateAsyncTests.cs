@@ -27,7 +27,7 @@ public class ConfigurationUpdateAsyncTests
 
         // Act
         var result = await configuration!.UpdateAsync(
-            newValue, newDescription, newStartDate, newExpireDate, Guid.NewGuid(),
+            newValue, newDescription, newStartDate, newExpireDate, null, Guid.NewGuid(),
             _validatorMock.Object, CancellationToken.None);
 
         // Assert
@@ -48,7 +48,7 @@ public class ConfigurationUpdateAsyncTests
         // Act
         var result = await configuration!.UpdateAsync(
             GeneralFixture.GetValidValue(), GeneralFixture.GetValidDescription(),
-            DateTime.UtcNow.AddMinutes(-10), null, userId, _validatorMock.Object, CancellationToken.None);
+            DateTime.UtcNow.AddMinutes(-10), null, null, userId, _validatorMock.Object, CancellationToken.None);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -75,7 +75,7 @@ public class ConfigurationUpdateAsyncTests
         // Act
         var result = await configuration.UpdateAsync(
             GeneralFixture.GetValidValue(), GeneralFixture.GetValidDescription(),
-            DateTime.UtcNow.AddDays(1), null, Guid.NewGuid(), _validatorMock.Object, CancellationToken.None);
+            DateTime.UtcNow.AddDays(1), null, null, Guid.NewGuid(), _validatorMock.Object, CancellationToken.None);
 
         // Assert
         Assert.True(result.IsFailure);

@@ -33,7 +33,7 @@ public class ConfigurationNewAsyncTests
         // Act
         var (result, configuration) = await Configuration.NewAsync(
             id, name, value, description, startDate, null, ConfigurationType.Generic,
-            skipValidations: false, userId, _validatorMock.Object, CancellationToken.None);
+            ConfigurationValueType.String, hide: false, skipValidations: false, userId, _validatorMock.Object, CancellationToken.None);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -58,7 +58,7 @@ public class ConfigurationNewAsyncTests
         var (result, configuration) = await Configuration.NewAsync(
             id, name, GeneralFixture.GetValidValue(), GeneralFixture.GetValidDescription(),
             DateTime.UtcNow.AddMinutes(-5), null, ConfigurationType.Generic,
-            skipValidations: false, Guid.NewGuid(), _validatorMock.Object, CancellationToken.None);
+            ConfigurationValueType.String, hide: false, skipValidations: false, Guid.NewGuid(), _validatorMock.Object, CancellationToken.None);
 
         // Assert
         Assert.True(result.IsSuccess);

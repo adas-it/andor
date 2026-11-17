@@ -26,4 +26,14 @@ public record ConfigurationsErrorCodes
     public static readonly DomainErrorCode ThereWillCurrentConfigurationStartDate = DomainErrorCode.New(2_011);
     public static readonly DomainErrorCode ThereWillCurrentConfigurationEndDate = DomainErrorCode.New(2_012);
     public static readonly DomainErrorCode SkippedValidations = DomainErrorCode.New(2_013);
+
+    // Value type errors
+    public static readonly DomainErrorCode InvalidValueType = DomainErrorCode.New(2_014);
+    public static readonly DomainErrorCode InvalidInt = DomainErrorCode.New(2_015);
+    public static readonly DomainErrorCode InvalidUrl = DomainErrorCode.New(2_016);
+    public static readonly DomainErrorCode InvalidJson = DomainErrorCode.New(2_017);
+    public static readonly DomainErrorCode JsonNotObject = DomainErrorCode.New(2_018);
+    public static readonly DomainErrorCode JsonComplexList = DomainErrorCode.New(2_019);
+    public static readonly DomainErrorCode ValueTypeMismatch = DomainErrorCode.New(2_020);
+    public static readonly DomainErrorCode StartDateInPast = DomainErrorCode.New(2_021);
 }

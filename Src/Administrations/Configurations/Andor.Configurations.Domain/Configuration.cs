@@ -1,4 +1,4 @@
-﻿using Andor.Configurations.Domain.Errors;
+using Andor.Configurations.Domain.Errors;
 using Andor.Configurations.Domain.Events;
 using Andor.Configurations.Domain.ValueObjects;
 using Andor.Foundation.Domain;
@@ -43,6 +43,29 @@ public class Configuration : AggregateRoot<ConfigurationId>, ISoftDeletableEntit
     public ConfigurationType Type { get; private set; }
 
     /// <summary>
+    /// Gets the type of the value. It never changes, and every version of a name has the same value type.
+    /// </summary>
+    public ConfigurationValueType ValueType { get; private set; } = ConfigurationValueType.String;
+
+    /// <summary>
+    /// Gets a value indicating whether front ends should mask the value. The API still returns it, so this is
+    /// not a secret store.
+    /// </summary>
+    public bool Hide { get; private set; }
+
+    /// <summary>Gets the identifier of the user who created the configuration.</summary>
+    public Guid CreatedBy { get; private set; }
+
+    /// <summary>Gets when the configuration was created (UTC).</summary>
+    public DateTime CreatedAt { get; private set; }
+
+    /// <summary>Gets the identifier of the user who last changed the configuration.</summary>
+    public Guid UpdatedBy { get; private set; }
+
+    /// <summary>Gets when the configuration was last changed (UTC).</summary>
+    public DateTime UpdatedAt { get; private set; }
+
+    /// <summary>
     /// Gets a value indicating whether the configuration has been soft deleted.
     /// </summary>
     public bool IsDeleted { get; private set; }
@@ -75,6 +98,9 @@ public class Configuration : AggregateRoot<ConfigurationId>, ISoftDeletableEntit
     /// <param name="startDate">The date when the configuration becomes active.</param>
     /// <param name="expireDate">The optional date when the configuration expires.</param>
     /// <param name="type">The type of the configuration.</param>
+    /// <param name="valueType">The type of the value.</param>
+    /// <param name="hide">Whether front ends should mask the value.</param>
+    /// <param name="userId">The user creating the configuration.</param>
     private Configuration(
             ConfigurationId id,
             Name name,
@@ -82,7 +108,10 @@ public class Configuration : AggregateRoot<ConfigurationId>, ISoftDeletableEntit
             Description description,
             DateTime startDate,
             DateTime? expireDate,
-            ConfigurationType type)
+            ConfigurationType type,
+            ConfigurationValueType valueType,
+            bool hide,
+            Guid userId)
     {
         Id = id;
         Name = name.ToString().ToLower();
@@ -91,6 +120,10 @@ public class Configuration : AggregateRoot<ConfigurationId>, ISoftDeletableEntit
         StartDate = startDate;
         ExpireDate = expireDate;
         Type = type;
+        ValueType = valueType;
+        Hide = hide;
+        CreatedBy = UpdatedBy = userId;
+        CreatedAt = UpdatedAt = DateTime.UtcNow;
     }
 
     /// <summary>
@@ -103,6 +136,8 @@ public class Configuration : AggregateRoot<ConfigurationId>, ISoftDeletableEntit
     /// <param name="startDate">The date when the configuration becomes active.</param>
     /// <param name="expireDate">The optional date when the configuration expires.</param>
     /// <param name="type">The type of the configuration.</param>
+    /// <param name="valueType">The type of the value; the value must match it even when validations are skipped.</param>
+    /// <param name="hide">Whether front ends should mask the value.</param>
     /// <param name="skipValidations">If true, skips validation rules.</param>
     /// <param name="userId">The identifier of the user creating the configuration.</param>
     /// <param name="validator">The validator to use for validation.</param>
@@ -116,6 +151,8 @@ public class Configuration : AggregateRoot<ConfigurationId>, ISoftDeletableEntit
         DateTime startDate,
         DateTime? expireDate,
         ConfigurationType type,
+        ConfigurationValueType valueType,
+        bool hide,
         bool skipValidations,
         Guid userId,
         IConfigurationValidator validator,
@@ -131,7 +168,16 @@ public class Configuration : AggregateRoot<ConfigurationId>, ISoftDeletableEntit
             description,
             startDate,
             expireDate,
-            type);
+            type,
+            valueType,
+            hide,
+            userId);
+
+        var valueError = ConfigurationValueRules.Validate(valueType, value);
+        if (valueError is not null)
+        {
+            return (DomainResult.Failure(errors: [valueError]), entity);
+        }
 
         if (skipValidations)
         {
@@ -183,14 +229,20 @@ public class Configuration : AggregateRoot<ConfigurationId>, ISoftDeletableEntit
     /// <param name="newDescription">The new description for the configuration.</param>
     /// <param name="newStartDate">The new start date for the configuration.</param>
     /// <param name="newExpireDate">The new optional expiration date for the configuration.</param>
+    /// <param name="newHide">Whether front ends should mask the value; null keeps the current setting.</param>
     /// <param name="userId">The identifier of the user performing the update.</param>
     /// <param name="configurationValidator">The validator to use for validation.</param>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
     /// <returns>A <see cref="DomainResult"/> indicating success or failure.</returns>
     public async Task<DomainResult> UpdateAsync(Value newValue, Description newDescription,
-        DateTime newStartDate, DateTime? newExpireDate, Guid userId, IConfigurationValidator configurationValidator,
-        CancellationToken cancellationToken)
+        DateTime newStartDate, DateTime? newExpireDate, bool? newHide, Guid userId,
+        IConfigurationValidator configurationValidator, CancellationToken cancellationToken)
     {
+        if (!Value.Equals(newValue))
+        {
+            AddNotification(ConfigurationValueRules.Validate(ValueType, newValue));
+        }
+
         var notifications = await configurationValidator.ValidateUpdateAsync(this, newValue, newDescription,
             newStartDate, newExpireDate, cancellationToken);
 
@@ -207,6 +259,8 @@ public class Configuration : AggregateRoot<ConfigurationId>, ISoftDeletableEntit
         Description = newDescription;
         StartDate = newStartDate;
         ExpireDate = newExpireDate;
+        Hide = newHide ?? Hide;
+        Touch(userId);
 
         RaiseDomainEvent(ConfigurationUpdated.FromConfiguration(this, userId));
 
@@ -251,8 +305,8 @@ public class Configuration : AggregateRoot<ConfigurationId>, ISoftDeletableEntit
 
         if (State == ConfigurationState.Active)
         {
-            await UpdateAsync(Value, Description, StartDate, DateTime.UtcNow, userId, configurationValidator,
-                cancellationToken);
+            await UpdateAsync(Value, Description, StartDate, DateTime.UtcNow, null, userId,
+                configurationValidator, cancellationToken);
 
             AddInformation(nameof(ExpireDate),
                 "expire date set to now",
@@ -298,10 +352,17 @@ public class Configuration : AggregateRoot<ConfigurationId>, ISoftDeletableEntit
         {
             IsDeleted = true;
             DeletedDate = DateTime.UtcNow;
+            Touch(userId);
 
             RaiseDomainEvent(ConfigurationDeleted.FromConfiguration(this, userId));
         }
 
         return Task.FromResult(Validate());
+    }
+
+    private void Touch(Guid userId)
+    {
+        UpdatedBy = userId;
+        UpdatedAt = DateTime.UtcNow;
     }
 }

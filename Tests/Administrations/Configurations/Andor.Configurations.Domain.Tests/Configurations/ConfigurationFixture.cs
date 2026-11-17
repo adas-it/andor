@@ -23,6 +23,8 @@ internal static class ConfigurationFixture
         DateTime? startDate = null,
         DateTime? expireDate = null,
         ConfigurationType? type = null,
+        ConfigurationValueType? valueType = null,
+        bool hide = false,
         bool skipValidations = false,
         Guid? userId = null,
         CancellationToken cancellationToken = default)
@@ -37,6 +39,8 @@ internal static class ConfigurationFixture
             startDate ?? DateTime.UtcNow.AddMinutes(-5),
             expireDate,
             type ?? ConfigurationType.Generic,
+            valueType ?? ConfigurationValueType.String,
+            hide,
             skipValidations,
             userId ?? Guid.NewGuid(),
             validator.Object,

@@ -1,4 +1,4 @@
-﻿using Akka.Actor;
+using Akka.Actor;
 using Andor.Authorizations.Application;
 using Andor.Authorizations.Domain;
 using Andor.Configurations.Application.Commands;
@@ -100,6 +100,19 @@ public class ConfigurationActor : ReceiveActor, IWithUnboundedStash
 
         var user = currentUser.GetCurrentUser();
 
+        var valueType = ConfigurationValueType.FromKey(cmd.ValueType);
+        if (valueType is null)
+        {
+            var invalid = DomainResult.Failure(errors: new[]
+            {
+                new Notification(nameof(cmd.ValueType), $"Unknown value type '{cmd.ValueType}'.",
+                    ConfigurationsErrorCodes.InvalidValueType)
+            });
+            Sender.Tell((invalid, (Configuration?)null));
+            userContext.CurrentUser = null;
+            return;
+        }
+
         var (domainResult, config) = await Configuration.NewAsync(
             _id,
             cmd.Name,
@@ -108,13 +121,17 @@ public class ConfigurationActor : ReceiveActor, IWithUnboundedStash
             cmd.StartDate,
             cmd.ExpireDate,
             ConfigurationType.Generic,
+            valueType,
+            cmd.Hide,
             cmd.Force,
             user.UserId,
             validator,
             cmd.CancellationToken);
 
-        if (config?.Events.Count > 0)
+        if (domainResult.IsSuccess && config?.Events.Count > 0)
             await repo.PersistAsync(config, cmd.CancellationToken);
+        else
+            config = domainResult.IsSuccess ? config : null;
 
         _configuration = config;
         Sender.Tell((domainResult, config));
@@ -132,7 +149,7 @@ public class ConfigurationActor : ReceiveActor, IWithUnboundedStash
     {
         ReceiveAsync<ChangeConfigurationCommand>(cmd =>
             HandleUpdateAsync(cmd, (v, c, userId, ct) =>
-                c.UpdateAsync(cmd.Value, cmd.Description, cmd.StartDate, cmd.ExpireDate, userId, v, ct)));
+                c.UpdateAsync(cmd.Value, cmd.Description, cmd.StartDate, cmd.ExpireDate, cmd.Hide, userId, v, ct)));
 
         ReceiveAsync<DeactivateConfigurationCommand>(cmd =>
             HandleUpdateAsync(cmd, (v, c, userId, ct) =>

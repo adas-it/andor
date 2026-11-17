@@ -1,4 +1,4 @@
-﻿using System.Net.Mime;
+using System.Net.Mime;
 using Andor.Authorizations.Domain;
 using Andor.Configurations.Application.Commands;
 using Andor.Configurations.Application.Interfaces;
@@ -96,7 +96,7 @@ public class ConfigurationsController(
 
         var command = new CreateConfigurationCommand(ConfigurationId.New(),
             input.Name, input.Value, input.Description, input.StartDate, input.ExpireDate, input.Force,
-            currentUserService.GetCurrentUser(), cancellationToken);
+            (int)input.ValueType, input.Hide, currentUserService.GetCurrentUser(), cancellationToken);
 
         var output = await configurationCommands.CreateConfigurationAsync(command);
 
@@ -119,7 +119,7 @@ public class ConfigurationsController(
         }
 
         var command = new ChangeConfigurationCommand(id,
-            input.Value, input.Description, input.StartDate, input.ExpireDate,
+            input.Value, input.Description, input.StartDate, input.ExpireDate, input.Hide,
             currentUserService.GetCurrentUser(), cancellationToken);
 
         var output = await configurationCommands.ChangeConfigurationAsync(command);

@@ -1,4 +1,4 @@
-﻿using Andor.Foundation.Contracts.Results;
+using Andor.Foundation.Contracts.Results;
 
 namespace Andor.Configurations.Contracts.Responses;
 
@@ -22,6 +22,10 @@ internal sealed record ConfigurationErrorCodes : ApplicationErrorCode
     public static readonly ConfigurationErrorCodes TheMinimumDurationIsOneHour = new(11_011);
     public static readonly ConfigurationErrorCodes ConfigurationInCourse = new(11_012);
     public static readonly ConfigurationErrorCodes ThisCannotBeDoneOnClosedConfiguration = new(11_013);
+    public static readonly ConfigurationErrorCodes InvalidValueType = new(11_014);
+    public static readonly ConfigurationErrorCodes ValueDoesNotMatchType = new(11_015);
+    public static readonly ConfigurationErrorCodes ValueTypeMismatch = new(11_016);
+    public static readonly ConfigurationErrorCodes StartDateInPast = new(11_017);
 }
 
 public record ConfigurationErrors
@@ -39,5 +43,9 @@ public record ConfigurationErrors
     public static ErrorModel ItsNotAllowedToChangeName() => new(ConfigurationErrorCodes.ItsNotAllowedToChangeName, "It's not allowed to change name on configurations in course.");
     public static ErrorModel TheMinimumDurationIsOneHour() => new(ConfigurationErrorCodes.TheMinimumDurationIsOneHour, "The minimum duration is one hour.");
     public static ErrorModel ConfigurationInCourse() => new(ConfigurationErrorCodes.ConfigurationInCourse, "This configuration already initiated, so the can't be deleted.");
+    public static ErrorModel InvalidValueType() => new(ConfigurationErrorCodes.InvalidValueType, "Unknown value type.");
+    public static ErrorModel ValueDoesNotMatchType() => new(ConfigurationErrorCodes.ValueDoesNotMatchType, "The value does not match the value type.");
+    public static ErrorModel ValueTypeMismatch() => new(ConfigurationErrorCodes.ValueTypeMismatch, "Every version of a name must have the same value type.");
+    public static ErrorModel StartDateInPast() => new(ConfigurationErrorCodes.StartDateInPast, "The start date must not be in the past.");
     public static ErrorModel ThisCannotBeDoneOnClosedConfiguration() => new(ConfigurationErrorCodes.ThisCannotBeDoneOnClosedConfiguration, "This cannot be done on closed configuration.");
 }
