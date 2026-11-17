@@ -24,7 +24,7 @@ public static class JwtAuthenticationMiddleware
         services.AddOpenIddict()
             .AddValidation(options =>
             {
-                // Resolve tokens issued by the OpenIddict server hosted in Andor.Users.WebApi.
+                // Resolve tokens issued by the OpenIddict server hosted in Andor.Identity.Service.
                 options.SetIssuer(new Uri(authOptions.Authority!));
 
                 // Retrieve the server metadata and signing keys over HTTP.

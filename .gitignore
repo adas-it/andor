@@ -352,7 +352,7 @@ MigrationBackup/
 # Ionide (cross platform F# VS Code tools) working folder
 .ionide/
 
-/Src/Administrations/Users/Andor.Users.WebApi/appsettings.Development.json
+/Src/Administrations/Identity/Andor.Identity.Service/appsettings.Development.json
 /Src/Assets/Andor.Assets.Service/appsettings.Development.json
 /Src/Administrations/Configurations/Andor.Configurations.Service/appsettings.Development.json
 /Src/Onboarding/Andor.Onboarding.Service/appsettings.Development.json

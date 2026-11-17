@@ -102,7 +102,7 @@ Src/
     Andor.Admin.Web/   # admin-web: Blazor admin console (users, client applications)
     Andor.Admin.SharedUi/ # design system, sign-in UI and styles shared by admin-web and users-api
     Configurations/    # configurations-service
-    Users/             # users-api (WebApi: OpenIddict provider, sign-in/MFA pages, admin API)
+    Identity/          # users-api (OpenIddict provider, sign-in/MFA pages, admin API): Domain/Application/Contracts/Infrastructure/RestApi/Binder/Service
     ReverseProxy/      # YARP reverse proxy
   Assets/              # assets-service
   Budget/              # accounts-api
@@ -141,7 +141,7 @@ This starts every service (configurations, users, assets, accounts, communicatio
 To create the first administrator locally, configure a bootstrap account for `users-api` (it is created only while no administrator exists and must change its password and enroll MFA at first sign-in):
 
 ```bash
-cd Src/Administrations/Users/Andor.Users.WebApi
+cd Src/Administrations/Identity/Andor.Identity.Service
 dotnet user-secrets set "Identity:BootstrapAdministrator:UserName" "admin"
 dotnet user-secrets set "Identity:BootstrapAdministrator:Password" "<a strong temporary password>"
 ```
@@ -160,7 +160,7 @@ Tests are scoped per module — run the ones for the module you touched:
 ```bash
 dotnet test Tests/Budget/Andor.Accounts.Domain.Tests/Andor.Accounts.Domain.Tests.csproj
 dotnet test Tests/Assets/Andor.Assets.Domain.Tests/Andor.Assets.Domain.Tests.csproj
-dotnet test Tests/Administrations/Users/Andor.Users.Domain.Tests/Andor.Users.Domain.Tests.csproj
+dotnet test Tests/Administrations/Identity/Andor.Identity.Tests/Andor.Identity.Tests.csproj
 ```
 
 Run a single test by name:

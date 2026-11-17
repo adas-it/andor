@@ -15,7 +15,7 @@ dotnet build Andor.slnx
 # Run a single module's tests (pattern used by CI, per module)
 dotnet test Tests/Budget/Andor.Accounts.Domain.Tests/Andor.Accounts.Domain.Tests.csproj
 dotnet test Tests/Assets/Andor.Assets.Domain.Tests/Andor.Assets.Domain.Tests.csproj
-dotnet test Tests/Administrations/Users/Andor.Users.Domain.Tests/Andor.Users.Domain.Tests.csproj
+dotnet test Tests/Administrations/Identity/Andor.Identity.Tests/Andor.Identity.Tests.csproj
 
 # Run a single test by name (xUnit)
 dotnet test Tests/Budget/Andor.Accounts.Domain.Tests/Andor.Accounts.Domain.Tests.csproj --filter "FullyQualifiedName~AccountNewAsyncTests"

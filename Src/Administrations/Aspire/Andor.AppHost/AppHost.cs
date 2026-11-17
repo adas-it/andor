@@ -3,7 +3,7 @@ var builder = DistributedApplication.CreateBuilder(args);
 var configurationsApi = builder.AddProject<Projects.Andor_Configurations_Service>("configurations-service")
     .WithHttpHealthCheck("/health");
 
-var userIdentityApi = builder.AddProject<Projects.Andor_Users_WebApi>("user-identity");
+var userIdentityApi = builder.AddProject<Projects.Andor_Identity_Service>("user-identity");
 
 var userServiceApi = builder.AddProject<Projects.Andor_Users_Service>("user-service")
     .WithHttpHealthCheck("/health");
@@ -20,7 +20,7 @@ var communicationsApi = builder.AddProject<Projects.Andor_Communications_Service
 var onboardingApi = builder.AddProject<Projects.Andor_Onboarding_Service>("onboarding-api")
     .WithHttpHealthCheck("/health")
     // Verify calls Users.Service synchronously (POST /v1/users) and gets its client-credentials
-    // token from Users.WebApi — both are now hard dependencies of signup verification, not just
+    // token from Identity.Service — both are now hard dependencies of signup verification, not just
     // choreographed reactions to it. Communications.Service is a softer dependency (notification
     // requests), referenced here too since Onboarding now calls its HTTP endpoint instead of
     // publishing to the queue directly.
@@ -52,7 +52,7 @@ builder.AddProject<Projects.Andor_Admin_ReverseProxy_Yarp>("reverse-proxy", laun
     .WaitFor(communicationsApi)
     .WaitFor(onboardingApi);
 
-// Admin console (Blazor). Signs in through Users.WebApi (OIDC authorization code + PKCE) and calls
+// Admin console (Blazor). Signs in through Identity.Service (OIDC authorization code + PKCE) and calls
 // its users/client-application admin APIs with the resulting access token.
 builder.AddProject<Projects.Andor_Admin_Web>("admin-web", launchProfileName: "https")
     .WithEnvironment("Authentication__Authority", userIdentityApi.GetEndpoint("https"))

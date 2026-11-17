@@ -27,9 +27,14 @@
   <Folder Name="/Src/Administrations/ReverseProxy/">
     <Project Path="Src/Administrations/ReverseProxy/Andor.Admin.ReverseProxy.Yarp/Andor.Admin.ReverseProxy.Yarp.csproj" Id="9a5cf5a7-6483-418e-8986-b8e9ad56a41f" />
   </Folder>
-  <Folder Name="/Src/Administrations/Users/">
-    <Project Path="Src/Administrations/Users/Andor.Users.WebApi.Contracts/Andor.Users.WebApi.Contracts.csproj" />
-    <Project Path="Src/Administrations/Users/Andor.Users.WebApi/Andor.Users.WebApi.csproj" Id="2b5d1776-fe05-4b7c-9adc-d35c65898f65" />
+  <Folder Name="/Src/Administrations/Identity/">
+    <Project Path="Src/Administrations/Identity/Andor.Identity.Application/Andor.Identity.Application.csproj" />
+    <Project Path="Src/Administrations/Identity/Andor.Identity.Binder/Andor.Identity.Binder.csproj" />
+    <Project Path="Src/Administrations/Identity/Andor.Identity.Contracts/Andor.Identity.Contracts.csproj" />
+    <Project Path="Src/Administrations/Identity/Andor.Identity.Domain/Andor.Identity.Domain.csproj" />
+    <Project Path="Src/Administrations/Identity/Andor.Identity.Infrastructure/Andor.Identity.Infrastructure.csproj" />
+    <Project Path="Src/Administrations/Identity/Andor.Identity.RestApi/Andor.Identity.RestApi.csproj" />
+    <Project Path="Src/Administrations/Identity/Andor.Identity.Service/Andor.Identity.Service.csproj" Id="2b5d1776-fe05-4b7c-9adc-d35c65898f65" />
   </Folder>
   <Folder Name="/Src/Assets/">
     <Project Path="Src/Assets/Andor.Assets.Application/Andor.Assets.Application.csproj" />
@@ -119,8 +124,8 @@
     <Project Path="Tests/Administrations/Configurations/Andor.Configurations.ComponentTests/Andor.Configurations.ComponentTests.csproj" />
     <Project Path="Tests/Administrations/Configurations/Andor.Configurations.Domain.Tests/Andor.Configurations.Domain.Tests.csproj" />
   </Folder>
-  <Folder Name="/Tests/Administrations/Users/">
-    <Project Path="Tests/Administrations/Users/Andor.Users.WebApi.Tests/Andor.Users.WebApi.Tests.csproj" />
+  <Folder Name="/Tests/Administrations/Identity/">
+    <Project Path="Tests/Administrations/Identity/Andor.Identity.Tests/Andor.Identity.Tests.csproj" />
   </Folder>
   <Folder Name="/Tests/Budget/">
     <Project Path="Tests/Budget/Andor.Accounts.ComponentTests/Andor.Accounts.ComponentTests.csproj" />

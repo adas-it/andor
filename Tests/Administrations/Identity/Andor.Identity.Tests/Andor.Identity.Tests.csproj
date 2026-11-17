@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Src\Administrations\Identity\Andor.Identity.Infrastructure\Andor.Identity.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

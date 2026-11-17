@@ -33,7 +33,7 @@ internal class CurrentUserService(
                                ?? user.FindFirst("organization")?.Value
                                ?? "TenantA";
 
-                // "role" is the short claim name OpenIddict issues (see Andor.Users.WebApi's
+                // "role" is the short claim name OpenIddict issues (see Andor.Identity's
                 // TokenController); ClaimTypes.Role is populated instead when the principal comes
                 // from an external IdP via ClaimsTransformer. Check both so either path works.
                 var groupName = user.FindFirst("role")?.Value

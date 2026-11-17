@@ -10,7 +10,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Andor.Admin.SharedUi\Andor.Admin.SharedUi.csproj" />
     <ProjectReference Include="..\Aspire\Andor.ServiceDefaults\Andor.ServiceDefaults.csproj" />
-    <ProjectReference Include="..\Users\Andor.Users.WebApi.Contracts\Andor.Users.WebApi.Contracts.csproj" />
+    <ProjectReference Include="..\Identity\Andor.Identity.Contracts\Andor.Identity.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>
