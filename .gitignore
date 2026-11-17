@@ -372,4 +372,4 @@ local.settings.json
 # Tailwind standalone CLI cache and generated stylesheets
 .tools/
 Src/Administrations/**/wwwroot/css/app.css
-!Src/Administrations/Andor.Admin.SharedUi/wwwroot/css/**
+!Src/Administrations/AdminPortal/Andor.Admin.SharedUi/wwwroot/css/**

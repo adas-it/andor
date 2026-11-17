@@ -14,7 +14,7 @@
 @import "tailwindcss" source("..");
 
 /* AdasIT design tokens – DESIGN.md §4–§10 (shadcn/BlazorBlueprint variable contract). */
-@import "../../../../docs/design/tokens/tokens.css";
+@import "../../../../../docs/design/tokens/tokens.css";
 
 /* ───────────────────────── Shell layout (derived from tokens) ───────────────────────── */
 :root {

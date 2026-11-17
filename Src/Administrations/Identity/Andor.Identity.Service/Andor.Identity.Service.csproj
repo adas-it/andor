@@ -19,7 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\Andor.Admin.SharedUi\Andor.Admin.SharedUi.csproj" />
+    <ProjectReference Include="..\..\AdminPortal\Andor.Admin.SharedUi\Andor.Admin.SharedUi.csproj" />
     <ProjectReference Include="..\Andor.Identity.Binder\Andor.Identity.Binder.csproj" />
   </ItemGroup>
 
@@ -34,7 +34,7 @@
 
   <Import Project="$(RepoRoot)build\Tailwind.targets" />
   <ItemGroup>
-    <TailwindSource Include="Views\**\*.cshtml;..\..\Andor.Admin.SharedUi\Components\**\*.razor;..\..\Andor.Admin.SharedUi\Components\**\*.cs;..\..\Andor.Admin.SharedUi\Styles\**\*.css" />
+    <TailwindSource Include="Views\**\*.cshtml;..\..\AdminPortal\Andor.Admin.SharedUi\Components\**\*.razor;..\..\AdminPortal\Andor.Admin.SharedUi\Components\**\*.cs;..\..\AdminPortal\Andor.Admin.SharedUi\Styles\**\*.css" />
   </ItemGroup>
 
 </Project>

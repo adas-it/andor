@@ -7,9 +7,9 @@
   </Folder>
   <Folder Name="/Src/" />
   <Folder Name="/Src/Administrations/" />
-  <Folder Name="/Src/Administrations/Admin/">
-    <Project Path="Src/Administrations/Andor.Admin.SharedUi/Andor.Admin.SharedUi.csproj" />
-    <Project Path="Src/Administrations/Andor.Admin.Web/Andor.Admin.Web.csproj" />
+  <Folder Name="/Src/Administrations/AdminPortal/">
+    <Project Path="Src/Administrations/AdminPortal/Andor.Admin.SharedUi/Andor.Admin.SharedUi.csproj" />
+    <Project Path="Src/Administrations/AdminPortal/Andor.Admin.Web/Andor.Admin.Web.csproj" />
   </Folder>
   <Folder Name="/Src/Administrations/Aspire/">
     <Project Path="Src/Administrations/Aspire/Andor.AppHost/Andor.AppHost.csproj" Id="e15950d1-b5c2-448b-ac0f-d6602e7e9c36" />

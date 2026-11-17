@@ -16,7 +16,7 @@
     <ProjectReference Include="..\..\..\Communications\Andor.Communications.Service\Andor.Communications.Service.csproj" />
     <ProjectReference Include="..\..\..\Goals\Andor.Goals.Service\Andor.Goals.Service.csproj" />
     <ProjectReference Include="..\..\..\Onboarding\Andor.Onboarding.Service\Andor.Onboarding.Service.csproj" />
-    <ProjectReference Include="..\..\Andor.Admin.Web\Andor.Admin.Web.csproj" />
+    <ProjectReference Include="..\..\AdminPortal\Andor.Admin.Web\Andor.Admin.Web.csproj" />
     <ProjectReference Include="..\..\Configurations\Andor.Configurations.Service\Andor.Configurations.Service.csproj" />
     <ProjectReference Include="..\..\ReverseProxy\Andor.Admin.ReverseProxy.Yarp\Andor.Admin.ReverseProxy.Yarp.csproj" />
     <ProjectReference Include="..\..\Identity\Andor.Identity.Service\Andor.Identity.Service.csproj" />

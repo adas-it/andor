@@ -99,8 +99,7 @@ Andor.slnx
 Src/
   Administrations/
     Aspire/            # AppHost (local orchestration) + ServiceDefaults
-    Andor.Admin.Web/   # admin-web: Blazor admin console (users, client applications)
-    Andor.Admin.SharedUi/ # design system, sign-in UI and styles shared by admin-web and users-api
+    AdminPortal/       # admin-web (Andor.Admin.Web: Blazor admin console) + Andor.Admin.SharedUi (design system, sign-in UI and styles shared with users-api)
     Configurations/    # configurations-service
     Identity/          # users-api (OpenIddict provider, sign-in/MFA pages, admin API): Domain/Application/Contracts/Infrastructure/RestApi/Binder/Service
     ReverseProxy/      # YARP reverse proxy
