@@ -1,4 +1,4 @@
-using Andor.Communications.Binder.Application;
+﻿using Andor.Communications.Binder.Application;
 using Andor.Communications.Binder.Infrastructure;
 using Andor.Communications.RestApi;
 using Microsoft.AspNetCore.Builder;
@@ -12,7 +12,7 @@ public static class CommunicationExtensions
     public static WebApplicationBuilder UseCommunications(this WebApplicationBuilder builder, IConfiguration configuration)
     {
         _ = builder.Services.UseApi()
-            .WithCommunicationApplication()
+            .WithCommunicationApplication(configuration)
             .WithCommunicationInfrastructure(configuration);
 
         return builder;

@@ -1,6 +1,7 @@
 using Andor.Authentication.Jwt;
 using Andor.Authorizations.Application;
 using Andor.Communications.Binder;
+using Andor.Communications.Service;
 using Andor.Communications.Service.Consumers;
 using Andor.Documentation.Swagger;
 using Andor.Foundation.Binder;
@@ -31,6 +32,8 @@ builder.UseAkkaModules("AndorCommunicationsSystem");
 builder.UseCommunications(builder.Configuration);
 
 builder.Services.UseAuthorizations();
+
+builder.Services.AddCommunicationPolicies(builder.Configuration);
 
 builder.Services.AddOptions<RecipientSyncSubscriptionOptions>()
     .Bind(builder.Configuration.GetSection(RecipientSyncSubscriptionOptions.SectionName));

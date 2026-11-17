@@ -1,9 +1,10 @@
-using Andor.Application.Common;
+﻿using Andor.Application.Common;
 using Andor.Application.Communications.Interfaces;
-using Andor.Application.Communications.Services.Manager;
-using Andor.Application.Communications.Services.PartnerHandler;
+using Andor.Communications.Application;
+using Andor.Communications.Application.Channels;
+using Andor.Communications.Application.Interfaces;
+using Andor.Communications.Application.Notifications;
 using Andor.Communications.Domain.Repositories;
-using Andor.Communications.Domain.ValueObjects;
 using Andor.Communications.Infrastructure;
 using Andor.Communications.Infrastructure.Context;
 using Andor.Infrastructure.Communication.Gateway;
@@ -13,6 +14,7 @@ using Microsoft.Azure.Functions.Worker.Builder;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 
 var builder = FunctionsApplication.CreateBuilder(args);
@@ -33,11 +35,25 @@ builder.Services.AddDbContext<CommunicationContext>(options =>
 builder.Services.AddOptions<ApplicationSettings>()
     .Bind(builder.Configuration.GetSection("ApplicationSettings"));
 
+// This host is the delivery side of the queue, so it always dispatches in process.
+builder.Services.AddOptions<NotificationOptions>()
+    .Configure(o => o.DispatchMode = NotificationDispatchMode.InProcess);
+
+builder.Services.TryAddSingleton(TimeProvider.System);
+
 builder.Services.AddScoped<ISMTP, Smtp>();
-builder.Services.AddScoped<ICommandsRuleRepository, CommandsRuleRepository>();
+builder.Services.AddScoped<ICommandsNotificationTypeRepository, CommandsNotificationTypeRepository>();
+builder.Services.AddScoped<ICommandsNotificationRepository, CommandsNotificationRepository>();
+builder.Services.AddScoped<ICommandsRecipientRepository, CommandsRecipientRepository>();
 builder.Services.AddScoped<ICommandsMessageRepository, CommandsMessageRepository>();
-builder.Services.AddKeyedScoped<IPartner, InHousePartner>(Partner.InHouse.Key);
-builder.Services.AddKeyedScoped<IPartner, PushPartner>(Partner.Push.Key);
-builder.Services.AddScoped<IPartnerManager, PartnerManager>();
+
+builder.Services.TryAddSingleton<IPushProvider, NotConfiguredPushProvider>();
+builder.Services.AddScoped<INotificationChannelSender, EmailChannelSender>();
+builder.Services.AddScoped<INotificationChannelSender, PushChannelSender>();
+builder.Services.AddScoped<INotificationChannelSender, InAppChannelSender>();
+
+builder.Services.AddScoped<INotificationDispatcher, NotificationDispatcher>();
+builder.Services.AddScoped<INotificationRequestService, NotificationRequestService>();
+builder.Services.AddScoped<IRequestCommunicationService, RequestCommunicationService>();
 
 builder.Build().Run();

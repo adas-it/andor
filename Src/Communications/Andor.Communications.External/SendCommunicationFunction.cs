@@ -1,8 +1,6 @@
-using Andor.Application.Communications.Services.Manager;
+﻿using System.Text.Json;
+using Andor.Communications.Application.Interfaces;
 using Andor.Communications.Contracts.Requests;
-using Andor.Communications.Domain.Repositories;
-using Andor.Communications.Domain.Users.ValueObjects;
-using Andor.Communications.Domain.ValueObjects;
 using Azure.Messaging.ServiceBus;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Caching.Memory;
@@ -11,16 +9,20 @@ using Microsoft.Extensions.Logging;
 namespace Andor.Communications.External;
 
 /// <summary>
-/// Reads the Rule/Template requested by a "send-communication" message and dispatches it
-/// through the Partner strategy directly, bypassing the Rules actor system: SendNotification
-/// never mutates the Rule aggregate, so it doesn't need the Manager/Actor/Stash write path.
-/// "send-communication" is only ever published by Communications.Service's
-/// RequestCommunicationConsumer, after it has enriched/consent-gated the original
-/// "request-communication" request — nothing else is sanctioned to publish onto this queue.
+/// Delivery side of the "send-communication" queue. Two payloads are accepted:
+/// <list type="bullet">
+/// <item>The current one, <c>{ "NotificationId": ... }</c>, raised by
+/// <c>NotificationDispatchRequested</c> through the Communications outbox. The stored notification
+/// is dispatched; only its pending or failed channel deliveries are attempted, so a redelivered or
+/// abandoned message never repeats a channel that was already sent.</item>
+/// <item>The legacy <see cref="SendNotificationInput"/> (RuleId/TemplateTitle) still in flight from
+/// before the Notification model. It is turned into a notification keyed by the Service Bus
+/// MessageId, which makes redeliveries idempotent as well.</item>
+/// </list>
 /// </summary>
 public class SendCommunicationFunction(
-    ICommandsRuleRepository ruleRepository,
-    IPartnerManager partnerManager,
+    INotificationDispatcher dispatcher,
+    IRequestCommunicationService requestCommunicationService,
     IMemoryCache cache,
     ILogger<SendCommunicationFunction> logger)
 {
@@ -40,29 +42,17 @@ public class SendCommunicationFunction(
             return;
         }
 
-        var input = message.Body.ToObjectFromJson<SendNotificationInput>();
-
         try
         {
-            var rule = await ruleRepository.GetByIdAsync(RuleId.Load(input.RuleId), cancellationToken);
+            var succeeded = TryReadNotificationId(message.Body, out var notificationId)
+                ? await DispatchAsync(notificationId, cancellationToken)
+                : await SendLegacyAsync(message, cancellationToken);
 
-            var template = rule?.Templates.FirstOrDefault(x =>
-                x.Title == input.TemplateTitle && x.ContentLanguage == input.ContentLanguage);
-
-            if (template is null)
+            if (!succeeded)
             {
-                logger.LogError(
-                    "Template '{TemplateTitle}'/'{ContentLanguage}' not found for rule '{RuleId}'.",
-                    input.TemplateTitle, input.ContentLanguage, input.RuleId);
                 await messageActions.AbandonMessageAsync(message, cancellationToken: cancellationToken);
                 return;
             }
-
-            var partner = partnerManager.GetPartnerHandler(template.Partner);
-
-            var recipientId = input.RecipientId is { } id ? RecipientId.Load(id) : (RecipientId?)null;
-
-            await partner.SendAsync(recipientId, input.RecipientEmail, template, input.Values, cancellationToken);
         }
         catch (Exception ex)
         {
@@ -74,5 +64,55 @@ public class SendCommunicationFunction(
         cache.Set(dedupeKey, true, TimeSpan.FromHours(1));
 
         await messageActions.CompleteMessageAsync(message, cancellationToken);
+    }
+
+    private async Task<bool> DispatchAsync(Guid notificationId, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.DispatchAsync(notificationId, cancellationToken);
+        if (result.IsSuccess)
+        {
+            return true;
+        }
+
+        logger.LogError("Notification {NotificationId} not fully delivered: {Errors}.",
+            notificationId, string.Join("; ", result.Errors.Select(e => e.Message)));
+        return false;
+    }
+
+    private async Task<bool> SendLegacyAsync(ServiceBusReceivedMessage message, CancellationToken cancellationToken)
+    {
+        var input = message.Body.ToObjectFromJson<SendNotificationInput>()!;
+        var result = await requestCommunicationService.SendAsync(input, $"legacy:{message.MessageId}", cancellationToken);
+        if (result.IsSuccess)
+        {
+            return true;
+        }
+
+        logger.LogError("Legacy communication {MessageId} for rule {RuleId} not delivered: {Errors}.",
+            message.MessageId, input.RuleId, string.Join("; ", result.Errors.Select(e => e.Message)));
+        return false;
+    }
+
+    internal static bool TryReadNotificationId(BinaryData body, out Guid notificationId)
+    {
+        notificationId = Guid.Empty;
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            foreach (var property in document.RootElement.EnumerateObject())
+            {
+                if (string.Equals(property.Name, "NotificationId", StringComparison.OrdinalIgnoreCase)
+                    && property.Value.ValueKind == JsonValueKind.String
+                    && property.Value.TryGetGuid(out notificationId))
+                {
+                    return true;
+                }
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        return false;
     }
 }

@@ -1,13 +1,10 @@
-using System.Net.Mime;
+﻿using System.Net.Mime;
 using Andor.Authorizations.Domain;
-using Andor.Communications.Application.Commands;
 using Andor.Communications.Application.Interfaces;
 using Andor.Communications.Contracts.Requests;
 using Andor.Communications.Contracts.Responses;
-using Andor.Communications.Domain.ValueObjects;
 using Andor.Foundation.Api;
 using Andor.Foundation.Contracts.Results;
-using Andor.Foundation.Domain;
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -21,10 +18,14 @@ namespace Andor.Communications.RestApi;
 [Route("v{version:apiVersion}/[controller]")]
 [Produces(MediaTypeNames.Application.Json)]
 [Consumes(MediaTypeNames.Application.Json)]
-public class CommunicationsController(IRuleCommandsService commandsService,
+public class CommunicationsController(IRequestCommunicationService requestCommunicationService,
     IMessageQueriesService messageQueriesService,
     ICurrentUserService currentUserService) : BaseController
 {
+    /// <summary>
+    /// Legacy route kept for existing callers: creates a notification type (formerly a "rule")
+    /// with its templates. New callers should use <c>POST v1/notification-types</c>.
+    /// </summary>
     [HttpPost("rules")]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<RuleOutput>), StatusCodes.Status200OK)]
@@ -32,24 +33,16 @@ public class CommunicationsController(IRuleCommandsService commandsService,
     public async Task<IActionResult> CreateRuleAsync([FromBody] CreateRuleInput input,
         CancellationToken cancellationToken)
     {
-        var templates = input.Templates
-            .Select(t => new CreateRuleTemplateInput(t.Value, t.ContentLanguage, t.Title,
-                Enumeration<int>.GetByKey<Partner>(t.Partner)))
-            .ToList();
-
-        var command = new CreateRuleCommand(RuleId.New(),
-            input.Name,
-            Enumeration<int>.GetByKey<Andor.Communications.Domain.ValueObjects.Type>(input.Type),
-            templates,
-            input.Force,
-            currentUserService.GetCurrentUser(),
-            cancellationToken);
-
-        var output = await commandsService.CreateRuleAsync(command);
+        var output = await requestCommunicationService.CreateRuleAsync(input,
+            currentUserService.GetCurrentUser(), cancellationToken);
 
         return Result<RuleOutput?>(output);
     }
 
+    /// <summary>
+    /// Legacy synchronous send: delivers immediately and answers 204 on success. New callers
+    /// should use <c>POST v1/notifications</c>.
+    /// </summary>
     [HttpPost("notifications")]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status200OK)]
@@ -57,17 +50,7 @@ public class CommunicationsController(IRuleCommandsService commandsService,
     public async Task<IActionResult> SendNotificationAsync([FromBody] SendNotificationInput input,
         CancellationToken cancellationToken)
     {
-        var command = new SendNotificationCommand(
-            Id: RuleId.Load(input.RuleId),
-            RecipientEmail: input.RecipientEmail,
-            TemplateTitle: input.TemplateTitle,
-            ContentLanguage: input.ContentLanguage,
-            Values: input.Values,
-            CurrentUser: currentUserService.GetCurrentUser(),
-            CancellationToken: cancellationToken,
-            RecipientId: input.RecipientId);
-
-        var output = await commandsService.SendNotificationAsync(command);
+        var output = await requestCommunicationService.SendAsync(input, null, cancellationToken);
 
         return Result<object?>(output);
     }

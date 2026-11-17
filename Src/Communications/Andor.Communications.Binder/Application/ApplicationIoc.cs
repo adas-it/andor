@@ -1,28 +1,52 @@
-using Andor.Application.Communications.Interfaces;
-using Andor.Application.Communications.Services.Manager;
-using Andor.Application.Communications.Services.PartnerHandler;
-using Andor.Communications.Application;
+﻿using Andor.Communications.Application;
+using Andor.Communications.Application.Channels;
 using Andor.Communications.Application.Interfaces;
-using Andor.Communications.Domain;
-using Andor.Communications.Domain.ValueObjects;
+using Andor.Communications.Application.Notifications;
+using Andor.Communications.Application.NotificationTypes;
+using Andor.Communications.Domain.NotificationTypes;
 using Andor.Foundation.Binder;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Andor.Communications.Binder.Application;
 
-internal static class ApplicationIoc
+public static class ApplicationIoc
 {
-    public static IServiceCollection WithCommunicationApplication(this IServiceCollection services)
+    public static IServiceCollection WithCommunicationApplication(this IServiceCollection services,
+        IConfiguration configuration)
     {
         services.AddSingleton<IAkkaModule, ApplicationAkkaModule>();
 
-        services.AddScoped<IRuleValidator, RuleValidator>();
+        return services.WithNotificationServices(configuration);
+    }
 
-        services.AddKeyedScoped<IPartner, InHousePartner>(Partner.InHouse.Key);
-        services.AddKeyedScoped<IPartner, PushPartner>(Partner.Push.Key);
-        services.AddScoped<IPartnerManager, PartnerManager>();
+    /// <summary>
+    /// Notification pipeline without the actor system: request, dispatch, channel senders and
+    /// queries. Shared by the API host and the Service Bus function host.
+    /// </summary>
+    public static IServiceCollection WithNotificationServices(this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        services.AddOptions<NotificationOptions>()
+            .Bind(configuration.GetSection(NotificationOptions.SectionName));
 
-        services.AddScoped<IRuleCommandsService, RuleCommandsService>();
+        services.TryAddSingleton(TimeProvider.System);
+
+        services.AddScoped<INotificationTypeValidator, NotificationTypeValidator>();
+
+        services.TryAddSingleton<IPushProvider, NotConfiguredPushProvider>();
+        services.AddScoped<INotificationChannelSender, EmailChannelSender>();
+        services.AddScoped<INotificationChannelSender, PushChannelSender>();
+        services.AddScoped<INotificationChannelSender, InAppChannelSender>();
+
+        services.AddScoped<INotificationDispatcher, NotificationDispatcher>();
+        services.AddScoped<INotificationRequestService, NotificationRequestService>();
+        services.AddScoped<INotificationCommandsService, NotificationCommandsService>();
+        services.AddScoped<INotificationQueriesService, NotificationQueriesService>();
+
+        services.AddScoped<INotificationTypeCommandsService, NotificationTypeCommandsService>();
+        services.AddScoped<INotificationTypeQueriesService, NotificationTypeQueriesService>();
 
         services.AddScoped<IRequestCommunicationService, RequestCommunicationService>();
 
