@@ -52,6 +52,9 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
         return Task.FromResult(entity);
     }
 
+    public Task<bool> UserHasAnyAccountAsync(Guid userId, CancellationToken cancellationToken)
+        => context.Set<AccountUser>().AnyAsync(x => x.UserId == userId, cancellationToken);
+
     public async Task UpsertFinancialMovement(FinancialMovement entity, CancellationToken cancellationToken)
     {
         // SubCategory/PaymentMethod/Account (and everything reachable from them, e.g.

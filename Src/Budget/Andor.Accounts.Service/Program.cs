@@ -53,6 +53,7 @@ builder.Services.Configure<EntitlementsSyncSubscriptionOptions>(
 
 builder.Services.AddHostedService<EntitlementsSyncConsumer>();
 
+builder.Services.AddScoped<AccountProvisioningHandler>();
 builder.Services.AddOptions<AccountProvisioningQueueOptions>()
     .Bind(builder.Configuration.GetSection(AccountProvisioningQueueOptions.SectionName));
 
