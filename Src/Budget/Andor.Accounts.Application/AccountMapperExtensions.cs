@@ -36,7 +36,10 @@ internal static class AccountMapperExtensions
                     PermissionType = new PermissionTypeOutput(m.PermissionType.Key, m.PermissionType.Name)
 
                 })
-                .ToList()
+                .ToList(),
+            StartMonth = entity is { StartYear: { } year, StartMonth: { } month }
+                ? new AccountStartMonthOutput(year.Value, month.Value)
+                : null,
         };
     }
 

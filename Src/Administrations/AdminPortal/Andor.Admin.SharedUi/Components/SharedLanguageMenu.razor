@@ -1,0 +1,85 @@
+@implements IAsyncDisposable
+@inject Andor.Admin.SharedUi.Localization.SignInText Text
+@inject IJSRuntime JS
+
+<BbDropdownMenu>
+    <BbDropdownMenuTrigger AsChild="true">
+        <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small"
+                  AriaLabel="@Text["Common.Language"]" Disabled="@(!ready)" Class="gap-1.5 px-2">
+            <LucideIcon Name="languages" Size="20" StrokeWidth="1.75" aria-hidden="true" />
+            <span class="text-xs font-semibold">@LanguageCode</span>
+        </BbButton>
+    </BbDropdownMenuTrigger>
+    <BbDropdownMenuContent Align="PopoverAlign.End" Class="w-44">
+        <BbDropdownMenuItem OnClick='() => ChangeLanguageAsync("en")'>
+            <Icon><LucideIcon Name="@(Text.Language == "en" ? "check" : "minus")" Size="16" StrokeWidth="1.75" aria-hidden="true" /></Icon>
+            <ChildContent><span lang="en">English</span></ChildContent>
+        </BbDropdownMenuItem>
+        <BbDropdownMenuItem OnClick='() => ChangeLanguageAsync("pt-BR")'>
+            <Icon><LucideIcon Name="@(Text.Language == "pt-BR" ? "check" : "minus")" Size="16" StrokeWidth="1.75" aria-hidden="true" /></Icon>
+            <ChildContent><span lang="pt-BR">Português (Brasil)</span></ChildContent>
+        </BbDropdownMenuItem>
+        <BbDropdownMenuItem OnClick='() => ChangeLanguageAsync("de")'>
+            <Icon><LucideIcon Name="@(Text.Language == "de" ? "check" : "minus")" Size="16" StrokeWidth="1.75" aria-hidden="true" /></Icon>
+            <ChildContent><span lang="de">Deutsch</span></ChildContent>
+        </BbDropdownMenuItem>
+    </BbDropdownMenuContent>
+</BbDropdownMenu>
+
+@code {
+    private IJSObjectReference? module;
+    private bool ready;
+
+    private string LanguageCode => Text.Language switch
+    {
+        "pt-BR" => "PT",
+        "de" => "DE",
+        _ => "EN"
+    };
+
+    protected override void OnInitialized() => Text.Changed += OnLanguageChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        module = await JS.InvokeAsync<IJSObjectReference>(
+            "import", "./_content/Andor.Admin.SharedUi/js/sign-in-language.js");
+        Text.SetLanguage(await module.InvokeAsync<string>("restoreLanguage"));
+        ready = true;
+        StateHasChanged();
+    }
+
+    private async Task ChangeLanguageAsync(string language)
+    {
+        if (module is null)
+        {
+            return;
+        }
+
+        await module.InvokeVoidAsync("saveLanguage", language);
+        Text.SetLanguage(language);
+    }
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+
+    public async ValueTask DisposeAsync()
+    {
+        Text.Changed -= OnLanguageChanged;
+        if (module is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+}

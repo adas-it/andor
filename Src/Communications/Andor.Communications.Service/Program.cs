@@ -1,14 +1,20 @@
 using Andor.Authentication.Jwt;
 using Andor.Authorizations.Application;
 using Andor.Communications.Binder;
+using Andor.Communications.Service;
 using Andor.Communications.Service.Consumers;
 using Andor.Documentation.Swagger;
 using Andor.Foundation.Binder;
 using Andor.Foundation.ServerServices;
 using Andor.ServiceDefaults;
 using Asp.Versioning.ApiExplorer;
+using Andor.ConfigVault.Client;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Secrets (connection strings, Service Bus keys, client secrets) come from ConfigVault. Must run before
+// anything reads configuration. Bootstrap settings: ConfigVault:Url + ConfigVault:Token (supplied by Aspire).
+await builder.Configuration.AddConfigVaultAsync();
 
 // Add service defaults & Aspire client integrations.
 builder.AddServiceDefaults();
@@ -31,6 +37,8 @@ builder.UseAkkaModules("AndorCommunicationsSystem");
 builder.UseCommunications(builder.Configuration);
 
 builder.Services.UseAuthorizations();
+
+builder.Services.AddCommunicationPolicies(builder.Configuration);
 
 builder.Services.AddOptions<RecipientSyncSubscriptionOptions>()
     .Bind(builder.Configuration.GetSection(RecipientSyncSubscriptionOptions.SectionName));

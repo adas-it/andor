@@ -24,6 +24,9 @@ public class CommandsCurrencyRepository(AccountsContext context) : ICommandsCurr
         return Task.FromResult(entity);
     }
 
+    public async Task<IReadOnlyList<Currency>> GetAllAsync(CancellationToken cancellationToken)
+        => await DbSet.AsNoTracking().OrderBy(x => x.Iso).ToListAsync(cancellationToken);
+
     public async Task PersistAsync(Currency entity, CancellationToken cancellationToken)
     {
         context.Upsert<Currency, CurrencyId>(entity);

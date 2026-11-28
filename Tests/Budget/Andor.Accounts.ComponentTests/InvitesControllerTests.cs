@@ -42,7 +42,7 @@ public sealed class InvitesControllerTests : IClassFixture<AccountsApiFactory>
     }
 
     [Fact]
-    public async Task CreateInvite_WithoutOwnerPermission_ReturnsBadRequest()
+    public async Task CreateInvite_ByANonMember_ReturnsNotFound()
     {
         var (accountId, ownerClient) = await CreateAccountAsync();
         using var owner = ownerClient;
@@ -51,7 +51,7 @@ public sealed class InvitesControllerTests : IClassFixture<AccountsApiFactory>
         var input = new InviteInput("newuser@example.com", null, PermissionType.Editor.Key);
         var response = await outsider.PostAsJsonAsync($"v1/account/{accountId}/invites", input, ComponentTestJson.Options);
 
-        _ = response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        _ = response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]

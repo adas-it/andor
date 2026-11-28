@@ -69,7 +69,7 @@ public sealed class RequestCommunicationConsumer : BackgroundService
         using var scope = _scopeFactory.CreateScope();
         var requestCommunicationService = scope.ServiceProvider.GetRequiredService<IRequestCommunicationService>();
 
-        var result = await requestCommunicationService.RequestAsync(input, args.CancellationToken);
+        var result = await requestCommunicationService.RequestAsync(input, $"request-communication:{args.Message.MessageId}", args.CancellationToken);
 
         if (result.IsSuccess)
         {

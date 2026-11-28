@@ -45,7 +45,7 @@ public sealed class CategoriesPaymentMethodsControllerTests : IClassFixture<Acco
     }
 
     [Fact]
-    public async Task CreateCategory_WithoutMembership_ReturnsBadRequest()
+    public async Task CreateCategory_WithoutMembership_ReturnsNotFound()
     {
         var (accountId, ownerClient) = await CreateAccountAsync();
         using var owner = ownerClient;
@@ -54,7 +54,7 @@ public sealed class CategoriesPaymentMethodsControllerTests : IClassFixture<Acco
         var input = new CreateCategoryInput { Name = "Groceries", Description = "Food shopping", TypeId = MovementType.MoneySpending.Key };
         var response = await outsider.PostAsJsonAsync($"v1/account/{accountId}/category", input, ComponentTestJson.Options);
 
-        _ = response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        _ = response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]

@@ -1,0 +1,65 @@
+@implements IDisposable
+@inject ShellState Shell
+@inject NavigationManager Nav
+@inject WebText T
+
+@* DESIGN.md §12.3 – always dark; 256 px, collapsed rail 64 px. *@
+<nav id="app-sidebar" aria-label="@T["Shell.MainNavigation"]" class="@NavClass">
+    <div class="flex-1 overflow-x-hidden overflow-y-auto pb-4">
+        @foreach (var (group, index) in NavCatalog.Groups.Select((g, i) => (g, i)))
+        {
+            var labelId = $"nav-group-{index}";
+            @if (Shell.SidebarCollapsed)
+            {
+                <div class="@(index == 0 ? "h-3" : "mx-4 my-3 h-px bg-sidebar-border")" aria-hidden="true"></div>
+                <span id="@labelId" class="sr-only">@T.Get($"Shell.{NavLocalization.GroupKey(group)}")</span>
+            }
+            else
+            {
+                <p id="@labelId" class="type-eyebrow px-5 pt-5 pb-2 text-sidebar-muted-foreground">@T.Get($"Shell.{NavLocalization.GroupKey(group)}")</p>
+            }
+            <ul class="flex flex-col gap-0.5" aria-labelledby="@labelId">
+                @foreach (var item in group.Items)
+                {
+                    <li>
+                        <SidebarNavItem Item="item" Active="@(item == current)" Collapsed="Shell.SidebarCollapsed"
+                                        Title="@T.Get($"Shell.{NavLocalization.ItemKey(item)}")" />
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+
+</nav>
+
+@code {
+    private NavItem? current;
+
+    private string NavClass =>
+        "fixed bottom-0 left-0 top-(--shell-offset) z-30 flex flex-col bg-sidebar bg-(image:--sidebar-background) text-sidebar-foreground transition-[width] duration-(--duration-base) ease-standard "
+        + (Shell.SidebarCollapsed ? "w-(--sidebar-width-rail)" : "w-(--sidebar-width)");
+
+    protected override void OnInitialized()
+    {
+        current = NavCatalog.Find(Nav.ToBaseRelativePath(Nav.Uri));
+        Nav.LocationChanged += OnLocationChanged;
+        Shell.Changed += OnShellChanged;
+        T.Changed += OnTextChanged;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        current = NavCatalog.Find(Nav.ToBaseRelativePath(e.Location));
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void OnShellChanged() => InvokeAsync(StateHasChanged);
+    private void OnTextChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Nav.LocationChanged -= OnLocationChanged;
+        Shell.Changed -= OnShellChanged;
+        T.Changed -= OnTextChanged;
+    }
+}

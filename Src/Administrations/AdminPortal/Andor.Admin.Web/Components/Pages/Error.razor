@@ -1,0 +1,35 @@
+@page "/Error"
+@implements IDisposable
+@using System.Diagnostics
+@inject WebText T
+
+<PageHeader Title="@T["Shell.SomethingWentWrong"]" Description="@T["Shell.RequestErrorDescription"]" />
+
+<section class="@UiClasses.Card flex flex-col gap-3 p-5 text-sm">
+    @if (ShowRequestId)
+    {
+        <p><span class="font-semibold">@T["Shell.RequestId"]</span> <code class="font-mono text-xs">@RequestId</code></p>
+    }
+    <p class="text-muted-foreground">
+        @T["Shell.RetryContactAdmin"]
+    </p>
+</section>
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private string? RequestId { get; set; }
+
+    private bool ShowRequestId => !string.IsNullOrEmpty(RequestId);
+
+    protected override void OnInitialized()
+    {
+        RequestId = Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
+        T.Changed += OnTextChanged;
+    }
+
+    private void OnTextChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => T.Changed -= OnTextChanged;
+}

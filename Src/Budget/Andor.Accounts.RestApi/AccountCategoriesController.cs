@@ -1,3 +1,4 @@
+using Andor.Authorizations.Domain.Permissions;
 using System.Net.Mime;
 using Andor.Accounts.Application.Commands.Contracts;
 using Andor.Accounts.Application.Commands.Interfaces;
@@ -32,6 +33,7 @@ public class AccountCategoriesController(IAccountCategoriesQueriesService servic
     private readonly IAccountCategoriesQueriesService _service = service;
 
     [HttpPost("{accountId:guid}/category")]
+    [Authorize(Policy = AccountOperations.CategoriesCreate)]
     [MapToApiVersion("1.0")]
     [Authorize]
     [ProducesResponseType(typeof(DefaultResponse<AccountOutput>), StatusCodes.Status200OK)]
@@ -67,6 +69,7 @@ public class AccountCategoriesController(IAccountCategoriesQueriesService servic
     }
 
     [HttpGet("{accountId:guid}/category/{categoryId:guid}")]
+    [Authorize(Policy = AccountOperations.CategoriesView)]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<CategoryOutput?>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
@@ -82,6 +85,7 @@ public class AccountCategoriesController(IAccountCategoriesQueriesService servic
     }
 
     [HttpGet("{accountId:guid}/category")]
+    [Authorize(Policy = AccountOperations.CategoriesView)]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<ListCategoriesOutput>), StatusCodes.Status200OK)]
     public async Task<IActionResult> List(

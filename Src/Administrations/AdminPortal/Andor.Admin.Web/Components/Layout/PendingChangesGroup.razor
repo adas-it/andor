@@ -1,0 +1,54 @@
+@implements IDisposable
+@inject IPendingChanges Changes
+@inject WebText T
+
+@* DESIGN.md §12.2 – pending → saved; saving applies the changes immediately. *@
+<div class="flex items-center gap-2">
+    <span class="flex items-center gap-2 text-xs whitespace-nowrap" aria-live="polite">
+        @switch (Changes.State)
+        {
+            case ChangeState.NoChanges:
+                <span class="text-topbar-foreground/80 max-xl:sr-only">@T["Shell.AllChangesSaved"]</span>
+                break;
+            case ChangeState.Unsaved:
+                <span class="size-2 rounded-full bg-warning" aria-hidden="true"></span>
+                <span class="font-medium text-topbar-foreground">@Changes.PendingCount @(Changes.PendingCount == 1 ? T["Shell.PendingChange"] : T["Shell.PendingChanges"])</span>
+                break;
+        }
+    </span>
+
+    @if (Changes.State is ChangeState.Unsaved)
+    {
+        <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="UndoAsync">
+            <Icon><LucideIcon Name="undo-2" Size="16" StrokeWidth="1.75" /></Icon>
+            <ChildContent>@T["Shell.Undo"]</ChildContent>
+        </BbButton>
+    }
+
+    <BbButton Size="ButtonSize.Small" Class="@UiClasses.BrandButton" OnClick="SaveAsync"
+              Disabled="@(Changes.State is ChangeState.NoChanges)">
+        <Icon><LucideIcon Name="save" Size="16" StrokeWidth="1.75" /></Icon>
+        <ChildContent>@T["Shell.Save"]</ChildContent>
+    </BbButton>
+</div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        Changes.Changed += OnChanged;
+        T.Changed += OnTextChanged;
+    }
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+    private void OnTextChanged() => InvokeAsync(StateHasChanged);
+
+    private Task UndoAsync() => Changes.UndoAsync();
+
+    private Task SaveAsync() => Changes.SaveAsync();
+
+    public void Dispose()
+    {
+        Changes.Changed -= OnChanged;
+        T.Changed -= OnTextChanged;
+    }
+}

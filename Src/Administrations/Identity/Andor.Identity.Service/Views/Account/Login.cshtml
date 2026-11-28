@@ -1,0 +1,33 @@
+@model ProviderLoginViewModel
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <base href="@Url.Content("~/")" />
+    <title>Sign in · Andor</title>
+    <link rel="stylesheet" href="@Url.Content("~/_content/BlazorBlueprint.Components/blazorblueprint.css")" />
+    <link rel="stylesheet" href="@Url.Content("~/_content/Andor.Admin.SharedUi/css/fonts.css")" />
+    <link rel="stylesheet" href="@Url.Content("~/css/app.css")" />
+    <link rel="icon" type="image/svg+xml" href="@Url.Content("~/_content/Andor.Admin.SharedUi/images/favicon.svg")" />
+</head>
+<body>
+    <component type="typeof(SignInScreen)"
+               render-mode="ServerPrerendered"
+               param-IsProviderForm="true"
+               param-SignInFailed="@Model.SignInFailed"
+               param-SubmitUrl="@Url.Content("~/account/login")"
+               param-ReturnUrl="@Model.ReturnUrl"
+               param-AntiForgeryToken="@Model.AntiForgeryToken"
+               param-InitialUsername="@Model.Username"
+               param-ExternalSignInFailed="@Model.ExternalSignInFailed"
+               param-ExternalSubmitUrl="@Url.Content("~/account/external")"
+               param-ExternalProviders="@Model.ExternalProviders" />
+    <partial name="_ComponentProviders" />
+    <script src="@Url.Content("~/_framework/blazor.server.js")"></script>
+</body>
+</html>

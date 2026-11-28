@@ -18,6 +18,16 @@ public static class ComponentTestAuthentication
         services.AddAuthentication()
             .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { });
 
+        // Named policies without an explicit scheme (e.g. scope + group policies) authenticate with the default scheme,
+        // so make the test handler the default too; the real policies then run unchanged against test identities.
+        services.PostConfigure<AuthenticationOptions>(options =>
+        {
+            options.DefaultScheme = TestAuthHandler.SchemeName;
+            options.DefaultAuthenticateScheme = TestAuthHandler.SchemeName;
+            options.DefaultChallengeScheme = TestAuthHandler.SchemeName;
+            options.DefaultForbidScheme = TestAuthHandler.SchemeName;
+        });
+
         services.PostConfigure<AuthorizationOptions>(options =>
         {
             var policy = new AuthorizationPolicyBuilder(TestAuthHandler.SchemeName)

@@ -14,6 +14,8 @@ public record CreateUserCommand(
     bool TermsAndConditionsAccepted,
     bool PrivacyPolicyAccepted,
     // Not persisted on User (that's Identity's own concern) — carried only so CreateUserAsync
-    // can hand it off on the "request-identity-user" queue after the User is provisioned.
-    string PasswordHash,
+    // can hand it off on the "request-identity-user" queue after the User is provisioned. It is the
+    // hash of the one-time password setup ticket, never a password.
+    string? PasswordSetupTicketHash,
+    DateTime? PasswordSetupTicketExpiresAt,
     CancellationToken CancellationToken);

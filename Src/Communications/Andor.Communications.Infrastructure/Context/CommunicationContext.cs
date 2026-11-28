@@ -1,5 +1,6 @@
-using System.Reflection;
-using Andor.Communications.Domain;
+﻿using System.Reflection;
+using Andor.Communications.Domain.Notifications;
+using Andor.Communications.Domain.NotificationTypes;
 using Andor.Communications.Domain.Messages;
 using Andor.Communications.Domain.Users;
 using Andor.Foundation.Application;
@@ -36,9 +37,15 @@ public class CommunicationContext : PrincipalContext
         _ = modelBuilder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());
     }
 
-    public DbSet<Rule> Rule => Set<Rule>();
+    public DbSet<NotificationType> NotificationType => Set<NotificationType>();
 
-    public DbSet<Template> Template => Set<Template>();
+    public DbSet<NotificationTemplate> NotificationTemplate => Set<NotificationTemplate>();
+
+    public DbSet<TemplateSelectionRule> TemplateSelectionRule => Set<TemplateSelectionRule>();
+
+    public DbSet<Notification> Notification => Set<Notification>();
+
+    public DbSet<NotificationDelivery> NotificationDelivery => Set<NotificationDelivery>();
 
     public DbSet<Recipient> Recipient => Set<Recipient>();
 

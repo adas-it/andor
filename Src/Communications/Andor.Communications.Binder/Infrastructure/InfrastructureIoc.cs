@@ -1,4 +1,4 @@
-using Andor.Application.Common;
+﻿using Andor.Application.Common;
 using Andor.Application.Communications.Interfaces;
 using Andor.Communications.Application.Interfaces;
 using Andor.Communications.Binder.Outbox;
@@ -29,7 +29,9 @@ internal static class InfrastructureIoc
 
         services.AddScoped<ISMTP, Smtp>();
 
-        services.AddScoped<ICommandsRuleRepository, CommandsRuleRepository>();
+        services.AddScoped<ICommandsNotificationTypeRepository, CommandsNotificationTypeRepository>();
+
+        services.AddScoped<ICommandsNotificationRepository, CommandsNotificationRepository>();
 
         services.AddScoped<ICommandsRecipientRepository, CommandsRecipientRepository>();
 

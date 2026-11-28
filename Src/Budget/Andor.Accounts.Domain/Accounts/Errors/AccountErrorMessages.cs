@@ -51,4 +51,7 @@ internal static class AccountErrorMessages
     public const string FinancialMovementPaymentMethodNotInAccount = "The financial movement's payment method must belong to this account.";
     public const string FinancialMovementCategoryNotInAccount = "The financial movement's category must belong to this account.";
     public const string FinancialMovementPaymentMethodTypeMismatch = "The payment method type must match the category type.";
+
+    // Start month
+    public const string InvalidStartMonth = "The start month must be a valid month of a recent or the next year.";
 }

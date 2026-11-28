@@ -1,0 +1,44 @@
+@implements IDisposable
+@inject NavigationManager Nav
+@inject WebText T
+
+@if (item is not null)
+{
+    <PageHeader Title="@T.Get($"Shell.{NavLocalization.ItemKey(item)}")"
+                Description="@T.Get($"Shell.{NavLocalization.ItemKey(item)}Description")" />
+
+    <section class="@UiClasses.Card flex flex-col items-center gap-3 px-6 py-16 text-center">
+        <span class="flex size-12 items-center justify-center rounded-full bg-muted text-slate" aria-hidden="true">
+            <LucideIcon Name="@item.Icon" Size="24" StrokeWidth="1.75" />
+        </span>
+        <h2 class="text-base font-semibold">@T["Shell.NotBuiltYet"]</h2>
+        <p class="max-w-[60ch] text-sm text-muted-foreground">
+            @T["Shell.PlaceholderDescription"]
+        </p>
+    </section>
+}
+
+@code {
+    private NavItem? item;
+
+    protected override void OnInitialized()
+    {
+        item = NavCatalog.Find(Nav.ToBaseRelativePath(Nav.Uri));
+        Nav.LocationChanged += OnLocationChanged;
+        T.Changed += OnTextChanged;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        item = NavCatalog.Find(Nav.ToBaseRelativePath(e.Location));
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void OnTextChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Nav.LocationChanged -= OnLocationChanged;
+        T.Changed -= OnTextChanged;
+    }
+}

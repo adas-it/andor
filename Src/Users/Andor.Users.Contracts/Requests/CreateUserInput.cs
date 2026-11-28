@@ -5,7 +5,8 @@ public record CreateUserInput(
     string Email,
     string FirstName,
     string LastName,
-    string PasswordHash,
+    string? PasswordSetupTicketHash,
+    DateTime? PasswordSetupTicketExpiresAt,
     bool MarketingOptIn,
     bool TermsAndConditionsAccepted,
     bool PrivacyPolicyAccepted);

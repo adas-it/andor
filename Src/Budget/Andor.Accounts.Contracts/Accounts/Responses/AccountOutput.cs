@@ -10,12 +10,18 @@ public record AccountOutput
     public DateTime? FirstMovement { get; set; }
     public DateTime? LastMovement { get; set; }
     public List<ParticipantOutput> Participants { get; set; }
+
+    /// <summary>First month the budget is planned for; null until chosen at onboarding.</summary>
+    public AccountStartMonthOutput? StartMonth { get; set; }
 }
+
+public record AccountStartMonthOutput(int Year, int Month);
 
 public record CurrencyOutput(
     string Id,
     string Name,
-    string Iso
+    string Iso,
+    string? Symbol = null
 );
 
 public record ParticipantOutput

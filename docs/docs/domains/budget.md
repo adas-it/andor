@@ -107,15 +107,42 @@ One row per `account × year × month` (`PeriodKey = year*100 + month`). Maintai
 
 ## Permissions
 
-Every mutating method on `Account` takes the acting `userId` and checks membership:
+Authorization follows [ADR-0010](../architecture/adr/0010-plans-entitlements-and-account-permissions.md):
+`Allowed = member ∧ role permission ∧ plan feature` (plus limits where resources are created, phase 3).
 
-| Capability | Minimum role |
-|---|---|
-| Read | any member (`Viewer`) |
-| Add/create categories, sub-categories, payment methods; add/edit/remove financial movements | `Editor` or `Owner` |
-| Link/remove members, invite, respond to invites on behalf of the account, soft-delete the account | `Owner` |
+- **Endpoints** declare an operation: `[Authorize(Policy = AccountOperations.TransactionsCreate)]`. The shared
+  `AccountOperationHandler` (`Andor.Authorizations.Application`) reads the budget id from the route
+  (`{accountId}`/`{id}`) or `?accountId=`, then checks membership (`IAccountAccessResolver`, never cached), the role's
+  permission (`IPermissionService`) and, when the operation has one, the plan feature (`IEntitlementService`).
+  Not a member → **404**; missing permission → **403** code `16002`; missing plan feature → **403** code `16003`.
+- **Role → permission matrix** (`Accounts.AccountRolePermission`) is configured in the Admin Portal
+  (`GET`/`PUT v1/account-roles/{role}`, policy `accounts.admin`, audited in `Accounts.AccountRoleChange`). `Owner` is
+  locked to every permission; the seed keeps the former behavior (editors write movements, categories and payment
+  methods; only owners manage members, billing and settings).
+- **Aggregate invariants** stay in `Account`: the actor must be a member (`UserNotMember`), only an Owner grants or
+  removes the Owner role (`OnlyOwnerCanInviteMembers`), and at least one Owner remains (`AccountShouldHaveOneOwner`).
+- **Billing owner**: `Account.BillingOwnerUserId` (the creator) is the paying user whose plan applies to the budget.
+  The plan comes from local copies (`BillingOwnerSubscription`, `PlanEntitlementsSnapshot`) kept by
+  `EntitlementsSyncConsumer` from the Subscriptions topic.
+- `GET v1/me/entitlements?accountId=` returns the caller's role and permissions, the plan, features, limits (`null` =
+  unlimited) and usage of that budget.
 
-An account must always keep **at least one Owner** (`AccountShouldHaveOneOwner`, 3002).
+### Plan limits
+
+Checked where the resource is created, with the plan of the budget's billing owner; refused with `PlanLimitReached`
+(domain 3700, API 400 code `16004`, the inner message names the limit). Being over a limit after a downgrade is valid:
+nothing is removed, only new resources are refused.
+
+| Limit | Counted in | Checked by |
+|---|---|---|
+| `budgets.max` | the owner's budgets that are not deleted | `Account.NewAsync`; concurrent creations of one owner are serialized in the process (`BillingOwnerGate`) and across replicas by `Accounts.BillingOwnerQuota` (concurrency token read before the count, retried up to 5 times) |
+| `members.max` | members + pending invites | `InviteMemberByEmail`, `InviteMemberByUser`, `LinkMember` |
+| `categories.custom.max` | custom (non-template) categories | `CreateCustomCategory` |
+| `transactions.monthly.max` | movements dated in the same calendar month as the new one | `AddFinancialMovement` |
+
+Commands of one budget run one at a time in its `AccountActor`, which also resets the aggregate's notifications at the
+start of every message (a refused command no longer makes later commands fail). Until the plans have arrived from
+Subscriptions, limits are not enforced and features are off.
 
 ## Write model (actor flow)
 

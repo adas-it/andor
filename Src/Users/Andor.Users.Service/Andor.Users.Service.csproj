@@ -21,4 +21,8 @@
       <InternalsVisibleTo Include="Andor.Users.ComponentTests" />
     </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\..\Administrations\Configurations\Andor.ConfigVault.Client\Andor.ConfigVault.Client.csproj" />
+  </ItemGroup>
+
 </Project>

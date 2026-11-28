@@ -254,7 +254,7 @@ public class AccountAddTemplateSubCategoryTests
     }
 
     [Fact]
-    public async Task AddTemplateSubCategory_WithViewerPermission_ShouldFail()
+    public async Task AddTemplateSubCategory_ByAViewer_IsLeftToTheRoleMatrix()
     {
         // Arrange
         var (account, viewerUserId) = await CreateAccountWithAdditionalMember(PermissionType.Viewer);
@@ -268,11 +268,8 @@ public class AccountAddTemplateSubCategoryTests
         var result = account.AddTemplateSubCategory(subCategory, viewerUserId);
 
         // Assert
-        Assert.False(result.IsSuccess);
-        Assert.Contains(result.Errors, n =>
-            n.FieldName == "userId" &&
-            n.Error == AccountErrorCode.InsufficientPermissions);
-        Assert.Empty(account.SubCategories);
+        // ADR-0010: the role permission matrix is enforced before the aggregate; any member passes here.
+        Assert.True(result.IsSuccess);
     }
 
     [Fact]

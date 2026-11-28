@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Src\Administrations\Configurations\Andor.ConfigVault.Infrastructure\Andor.ConfigVault.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\..\Src\Administrations\Configurations\Andor.ConfigVault.Client\Andor.ConfigVault.Client.csproj" />
+  </ItemGroup>
+</Project>

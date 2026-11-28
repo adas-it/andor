@@ -1,8 +1,3 @@
-using Andor.Accounts.Application.Commands.Contracts;
-using Andor.Accounts.Application.Commands.Interfaces;
-using Andor.Accounts.Domain.Accounts.ValueObjects;
-using Andor.Accounts.Domain.Currencies.Repositories;
-using Andor.Authorizations.Domain;
 using Azure.Messaging.ServiceBus;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -30,7 +25,8 @@ public sealed class AccountProvisioningQueueOptions
 /// <c>Andor.Users.Service</c> right after it provisions a User — and auto-creates a personal
 /// Account for the newly verified user. Replaces the old "user-verified-events" topic
 /// subscription: this queue is single-purpose, so there's no envelope/event-name gate to check
-/// before deserializing.
+/// before deserializing. Failures are never swallowed: see <see cref="AccountProvisioningOutcome"/> for when a message
+/// is completed, retried (abandoned) or dead-lettered.
 /// </summary>
 public sealed class AccountProvisioningConsumer : BackgroundService
 {
@@ -54,7 +50,8 @@ public sealed class AccountProvisioningConsumer : BackgroundService
             throw new InvalidOperationException("AccountProvisioningQueue:QueueName must be configured.");
         }
 
-        _processor = client.CreateProcessor(options.Value.QueueName);
+        // Settled explicitly in ProcessMessageAsync; an unhandled exception abandons the message (retry).
+        _processor = client.CreateProcessor(options.Value.QueueName, new ServiceBusProcessorOptions { AutoCompleteMessages = false });
         _processor.ProcessMessageAsync += ProcessMessageAsync;
         _processor.ProcessErrorAsync += ProcessErrorAsync;
     }
@@ -78,35 +75,37 @@ public sealed class AccountProvisioningConsumer : BackgroundService
 
     private async Task ProcessMessageAsync(ProcessMessageEventArgs args)
     {
-        var message = args.Message.Body.ToObjectFromJson<AccountProvisioningRequestedMessage>();
-
-        using var scope = _scopeFactory.CreateScope();
-        var currencyRepository = scope.ServiceProvider.GetRequiredService<ICommandsCurrencyRepository>();
-        var commandsService = scope.ServiceProvider.GetRequiredService<IAccountCommandsService>();
-
-        var currency = await currencyRepository.GetByIsoAsync("BRL", args.CancellationToken);
-
-        if (currency == null)
+        AccountProvisioningRequestedMessage? message;
+        try
         {
-            _logger.LogError(
-                "Default currency 'BRL' has not been seeded yet; cannot auto-create an account for user {UserId}.",
-                message.UserId);
-            return;
+            message = args.Message.Body.ToObjectFromJson<AccountProvisioningRequestedMessage>();
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            message = null;
         }
 
-        var currentUser = new ApplicationUser(message.UserId, "User", true, "TenantA");
+        using var scope = _scopeFactory.CreateScope();
+        var handler = scope.ServiceProvider.GetRequiredService<AccountProvisioningHandler>();
+        var result = await handler.HandleAsync(message, args.CancellationToken);
 
-        var command = new CreateAccountCommand(
-            AccountId.New(),
-            $"Conta de {message.Name}",
-            "Conta pessoal criada automaticamente no cadastro",
-            currency.Id,
-            currentUser,
-            args.CancellationToken);
-
-        _ = await commandsService.CreateAccountAsync(command);
-
-        await args.CompleteMessageAsync(args.Message, args.CancellationToken);
+        switch (result.Outcome)
+        {
+            case AccountProvisioningOutcome.Created:
+            case AccountProvisioningOutcome.AlreadyProvisioned:
+                await args.CompleteMessageAsync(args.Message, args.CancellationToken);
+                break;
+            case AccountProvisioningOutcome.Retry:
+                _logger.LogWarning("Account provisioning will be retried (delivery {Count}): {Reason}",
+                    args.Message.DeliveryCount, result.Reason);
+                await args.AbandonMessageAsync(args.Message, cancellationToken: args.CancellationToken);
+                break;
+            default:
+                _logger.LogError("Account provisioning message dead-lettered: {Reason}", result.Reason);
+                await args.DeadLetterMessageAsync(args.Message, "Account provisioning failed", result.Reason,
+                    args.CancellationToken);
+                break;
+        }
     }
 
     private Task ProcessErrorAsync(ProcessErrorEventArgs args)

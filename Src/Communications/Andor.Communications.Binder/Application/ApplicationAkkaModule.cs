@@ -1,4 +1,4 @@
-using Akka.DependencyInjection;
+﻿using Akka.DependencyInjection;
 using Akka.Hosting;
 using Andor.Communications.Application.Actors;
 using Andor.Foundation.Binder;
@@ -12,10 +12,10 @@ internal class ApplicationAkkaModule : IAkkaModule
         builder.WithActors((system, registry) =>
         {
             var props = DependencyResolver.For(system)
-                            .Props<RuleManagerActor>();
+                            .Props<NotificationTypeManagerActor>();
 
-            var actorRef = system.ActorOf(props, nameof(RuleManagerActor));
-            registry.Register<RuleManagerActor>(actorRef);
+            var actorRef = system.ActorOf(props, nameof(NotificationTypeManagerActor));
+            registry.Register<NotificationTypeManagerActor>(actorRef);
         });
     }
 }

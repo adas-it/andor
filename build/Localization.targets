@@ -1,0 +1,78 @@
+<Project>
+  <UsingTask TaskName="ValidateSignInResources" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <ResourceFiles ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <SourceFiles ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Linq" />
+      <Using Namespace="System.Collections.Generic" />
+      <Using Namespace="System.Text.RegularExpressions" />
+      <Using Namespace="System.Xml.Linq" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var resources = new Dictionary<string, Dictionary<string, string>>();
+        foreach (var file in ResourceFiles)
+        {
+            var values = new Dictionary<string, string>();
+            foreach (var entry in XDocument.Load(file.ItemSpec).Root.Elements("data"))
+            {
+                var key = (string)entry.Attribute("name");
+                var value = (string)entry.Element("value");
+                if (string.IsNullOrWhiteSpace(value))
+                    Log.LogError("{0}: resource '{1}' is empty.", file.ItemSpec, key);
+                if (values.ContainsKey(key))
+                    Log.LogError("{0}: duplicate resource '{1}'.", file.ItemSpec, key);
+                else
+                    values.Add(key, value);
+            }
+            resources.Add(file.ItemSpec, values);
+        }
+        var allKeys = new HashSet<string>(resources.Values.SelectMany(values => values.Keys));
+        foreach (var source in SourceFiles)
+        {
+            var content = File.ReadAllText(source.ItemSpec);
+            foreach (Match match in Regex.Matches(content, @"T\[""([^""]+)"""))
+                allKeys.Add(match.Groups[1].Value);
+            var markup = content.Split(new[] { "@code" }, StringSplitOptions.None)[0];
+            if (Regex.IsMatch(markup, @">\s*[\p{L}\p{N}][^<@\r\n]*<"))
+                Log.LogError("{0}: user-visible text must use a resource lookup.", source.ItemSpec);
+            foreach (Match match in Regex.Matches(markup, @"(?:AriaLabel|Placeholder|title|alt)\s*=\s*""([^""@\r\n]+)"""))
+                Log.LogError("{0}: user-visible attribute '{1}' must use a resource lookup.", source.ItemSpec, match.Value);
+        }
+        foreach (var resource in resources)
+        {
+            foreach (var key in allKeys)
+            {
+                if (!resource.Value.ContainsKey(key))
+                    Log.LogError("{0}: missing resource '{1}'.", resource.Key, key);
+            }
+        }
+        // Composite format arguments must also survive translation.
+        var baseline = resources.First().Value;
+        foreach (var resource in resources)
+        {
+            foreach (var entry in baseline)
+            {
+                string translated;
+                if (!resource.Value.TryGetValue(entry.Key, out translated))
+                    continue;
+                var expected = Regex.Matches(entry.Value ?? "", @"\{\d+(?:[^{}]*)\}").Cast<Match>()
+                    .Select(match => match.Value).OrderBy(value => value);
+                var actual = Regex.Matches(translated ?? "", @"\{\d+(?:[^{}]*)\}").Cast<Match>()
+                    .Select(match => match.Value).OrderBy(value => value);
+                if (!expected.SequenceEqual(actual))
+                    Log.LogError("{0}: format arguments differ for '{1}'.", resource.Key, entry.Key);
+            }
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="CheckSignInLocalization" BeforeTargets="CoreCompile">
+    <ValidateSignInResources
+      ResourceFiles="$(MSBuildProjectDirectory)\Localization\SignInResources.resx;$(MSBuildProjectDirectory)\Localization\SignInResources.pt.resx;$(MSBuildProjectDirectory)\Localization\SignInResources.de.resx"
+      SourceFiles="$(SignInLocalizationSources)" />
+  </Target>
+</Project>

@@ -22,7 +22,7 @@ public class SignupRequestVerifyTests
         var code = signupRequest!.VerificationCode;
 
         // Act
-        var result = signupRequest.Verify(code, "hashed-password", Guid.NewGuid(), "en", null, true, true, true);
+        var result = signupRequest.Verify(code, Guid.NewGuid(), "ticket-hash", DateTime.UtcNow.AddMinutes(30), "en", true, true, true);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -37,7 +37,7 @@ public class SignupRequestVerifyTests
         var code = signupRequest!.VerificationCode;
 
         // Act
-        var result = signupRequest.Verify(code, "hashed-password", Guid.NewGuid(), "br", null, true, true, false);
+        var result = signupRequest.Verify(code, Guid.NewGuid(), "ticket-hash", DateTime.UtcNow.AddMinutes(30), "br", true, true, false);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -45,11 +45,21 @@ public class SignupRequestVerifyTests
         Assert.NotEqual(Guid.Empty, domainEvent.UserId);
         Assert.Equal(signupRequest.Name.Value, domainEvent.Name);
         Assert.Equal(signupRequest.Email, domainEvent.Email);
-        Assert.Equal("hashed-password", domainEvent.PasswordHash);
+        Assert.Equal("ticket-hash", domainEvent.PasswordSetupTicketHash);
+        Assert.True(domainEvent.PasswordSetupTicketExpiresAt > DateTime.UtcNow);
+        Assert.Null(domainEvent.PreferredCurrencyId);
         Assert.Equal(Language.GetByISO("br").Id, domainEvent.PreferredLanguageId);
         Assert.True(domainEvent.MarketingOptIn);
         Assert.True(domainEvent.TermsAndConditionsAccepted);
         Assert.False(domainEvent.PrivacyPolicyAccepted);
+    }
+
+    [Fact]
+    public void Verified_event_has_no_password_member()
+    {
+        Assert.DoesNotContain(typeof(SignupVerifiedDomainEvent).GetProperties(),
+            property => property.Name.Contains("Password", StringComparison.Ordinal)
+                && !property.Name.StartsWith("PasswordSetupTicket", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -59,7 +69,7 @@ public class SignupRequestVerifyTests
         var (_, signupRequest) = await SignupRequestFixture.CreateValidSignupRequestAsync(_validatorMock);
 
         // Act
-        var result = signupRequest!.Verify("0000000000", "hashed-password", Guid.NewGuid(), "en", null, true, true, true);
+        var result = signupRequest!.Verify("0000000000", Guid.NewGuid(), "ticket-hash", DateTime.UtcNow.AddMinutes(30), "en", true, true, true);
 
         // Assert
         Assert.True(result.IsFailure);
@@ -74,7 +84,7 @@ public class SignupRequestVerifyTests
         var (_, signupRequest) = await SignupRequestFixture.CreateValidSignupRequestAsync(_validatorMock);
 
         // Act
-        var result = signupRequest!.Verify("0000000000", "hashed-password", Guid.NewGuid(), "en", null, true, true, true);
+        var result = signupRequest!.Verify("0000000000", Guid.NewGuid(), "ticket-hash", DateTime.UtcNow.AddMinutes(30), "en", true, true, true);
 
         // Assert
         Assert.True(result.IsFailure);
@@ -87,10 +97,10 @@ public class SignupRequestVerifyTests
         // Arrange
         var (_, signupRequest) = await SignupRequestFixture.CreateValidSignupRequestAsync(_validatorMock);
         var code = signupRequest!.VerificationCode;
-        _ = signupRequest.Verify(code, "hashed-password", Guid.NewGuid(), "en", null, true, true, true);
+        _ = signupRequest.Verify(code, Guid.NewGuid(), "ticket-hash", DateTime.UtcNow.AddMinutes(30), "en", true, true, true);
 
         // Act - verify again with the same (still correct) code
-        var result = signupRequest.Verify(code, "hashed-password", Guid.NewGuid(), "en", null, true, true, true);
+        var result = signupRequest.Verify(code, Guid.NewGuid(), "ticket-hash", DateTime.UtcNow.AddMinutes(30), "en", true, true, true);
 
         // Assert
         Assert.True(result.IsFailure);

@@ -1,0 +1,606 @@
+@page "/vault"
+@implements IAsyncDisposable
+@using Andor.Admin.Web.Communications
+@using Andor.ConfigVault.Contracts
+@inject IJSRuntime JS
+@inject WebText T
+@inject BlazorBlueprint.Components.ToastService Toasts
+
+@* Installer-owned catalog: values are write-only, services read them only at startup, tokens are shown once. *@
+<PageHeader Title="@T["Vault.Title"]" Description="@T["Vault.Description"]">
+    <Breadcrumb>@T["Shell.SystemConfiguration"]</Breadcrumb>
+    <Actions>
+        <BbButton Variant="ButtonVariant.Outline" OnClick="LoadAsync" Disabled="@(_busy || _loading)">
+            <LucideIcon Name="refresh-cw" Size="16" StrokeWidth="1.75" />
+            <span>@T["Vault.Refresh"]</span>
+        </BbButton>
+    </Actions>
+</PageHeader>
+
+<div role="note" class="mb-6 flex items-start gap-3 rounded-lg border border-border bg-muted p-4 text-sm">
+    <LucideIcon Name="info" Size="18" StrokeWidth="1.75" />
+    <p><span class="font-semibold">@T["Vault.StartupOnly"]</span> @T["Vault.RestartHelp"]</p>
+</div>
+
+@if (_error is not null)
+{
+    <div role="alert" class="mb-6 rounded-lg border border-destructive bg-danger-soft p-4 text-sm text-danger-soft-foreground">
+        <p class="font-semibold">@_error</p>
+        <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" Class="mt-3" OnClick="LoadAsync">@T["Clients.Retry"]</BbButton>
+    </div>
+}
+else if (_loading && _view is null)
+{
+    <div aria-live="polite" class="flex flex-col gap-3" aria-label="@T["Vault.Loading"]">
+        @for (var row = 0; row < 4; row++)
+        {
+            <div class="h-14 animate-pulse rounded-md bg-muted" aria-hidden="true"></div>
+        }
+    </div>
+}
+else if (_view is not null)
+{
+    <nav class="mb-4 flex flex-wrap items-center gap-2" aria-label="@T["Vault.Views"]">
+        <BbButton Variant="@(_tab == "secrets" ? ButtonVariant.Default : ButtonVariant.Ghost)" OnClick="@(() => ShowTab("secrets"))"
+                  aria-pressed="@(_tab == "secrets" ? "true" : "false")">
+            <LucideIcon Name="key-round" Size="16" StrokeWidth="1.75" /><span>@T["Vault.Secrets"] (@_view.Secrets.Count)</span>
+        </BbButton>
+        <BbButton Variant="@(_tab == "services" ? ButtonVariant.Default : ButtonVariant.Ghost)" OnClick="@(() => ShowTab("services"))"
+                  aria-pressed="@(_tab == "services" ? "true" : "false")">
+            <LucideIcon Name="server" Size="16" StrokeWidth="1.75" /><span>@T["Vault.Services"] (@_view.Services.Count)</span>
+        </BbButton>
+        <div class="ms-auto w-full sm:w-72">
+            <label for="vault-search" class="sr-only">@T["Vault.Search"]</label>
+            <input id="vault-search" @bind="_search" @bind:event="oninput" placeholder="@T["Vault.Search"]" class="@InputClass" />
+        </div>
+    </nav>
+
+    <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
+        <section class="@UiClasses.Card min-w-0 overflow-hidden" aria-labelledby="vault-list-title" aria-busy="@(_busy ? "true" : "false")">
+            <h2 id="vault-list-title" class="sr-only">@T[_tab == "secrets" ? "Vault.Secrets" : "Vault.Services"]</h2>
+            <div class="overflow-x-auto">
+                @if (_tab == "secrets")
+                {
+                    <table class="w-full min-w-[720px] border-collapse text-left text-sm">
+                        <thead class="bg-muted">
+                            <tr class="type-caps text-muted-foreground">
+                                <th scope="col" class="px-5 py-3">@T["Vault.Secret"]</th>
+                                <th scope="col" class="px-4 py-3">@T["Vault.Kind"]</th>
+                                <th scope="col" class="px-4 py-3">@T["Vault.Status"]</th>
+                                <th scope="col" class="px-4 py-3">@T["Vault.AllowedServices"]</th>
+                                <th scope="col" class="px-4 py-3"><span class="sr-only">@T["Vault.Actions"]</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var secret in FilteredSecrets)
+                            {
+                                <tr @key="secret.Name" class="@RowClass(secret.Name)">
+                                    <th scope="row" class="px-5 py-3 font-normal">
+                                        <span class="block font-medium text-foreground">@secret.Description</span>
+                                        <code class="text-xs text-muted-foreground">@secret.Name</code>
+                                    </th>
+                                    <td class="px-4 py-3"><BbBadge Variant="BadgeVariant.Outline">@KindLabel(secret.Kind)</BbBadge></td>
+                                    <td class="px-4 py-3">
+                                        @if (secret.VersionId is null)
+                                        {
+                                            <span class="text-danger-text">@T["Vault.NoValue"]</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-success">@T["Vault.ValueSet"]</span>
+                                            <span class="block text-xs text-muted-foreground">@FormatWhen(secret.UpdatedAt) · @secret.UpdatedBy</span>
+                                        }
+                                    </td>
+                                    <td class="px-4 py-3">
+                                        <span class="flex flex-wrap gap-1">
+                                            @foreach (var grant in secret.Grants)
+                                            {
+                                                <BbBadge Variant="BadgeVariant.Secondary">@ServiceName(grant.Service)</BbBadge>
+                                            }
+                                        </span>
+                                    </td>
+                                    <td class="px-4 py-3 text-right">
+                                        <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" OnClick="@(() => Select(secret.Name))"
+                                                  AriaLabel="@T["Vault.ManageNamed", secret.Description]">@T["Vault.Manage"]</BbButton>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                else
+                {
+                    <table class="w-full min-w-[640px] border-collapse text-left text-sm">
+                        <thead class="bg-muted">
+                            <tr class="type-caps text-muted-foreground">
+                                <th scope="col" class="px-5 py-3">@T["Vault.Service"]</th>
+                                <th scope="col" class="px-4 py-3">@T["Vault.Token"]</th>
+                                <th scope="col" class="px-4 py-3">@T["Vault.AssignedSecrets"]</th>
+                                <th scope="col" class="px-4 py-3">@T["Vault.LastBootstrap"]</th>
+                                <th scope="col" class="px-4 py-3"><span class="sr-only">@T["Vault.Actions"]</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var service in FilteredServices)
+                            {
+                                var active = Tokens(service.Id).Where(IsActive).ToList();
+                                <tr @key="service.Id" class="@RowClass(service.Id)">
+                                    <th scope="row" class="px-5 py-3 font-normal">
+                                        <span class="block font-medium text-foreground">@service.Name</span>
+                                        <code class="text-xs text-muted-foreground">@service.Id</code>
+                                    </th>
+                                    <td class="px-4 py-3">
+                                        @if (active.Count == 0)
+                                        {
+                                            <span class="text-danger-text">@T["Vault.NoActiveToken"]</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-success">@T["Vault.TokenActive"]</span>
+                                            <span class="block text-xs text-muted-foreground">@T["Vault.ExpiresOn", FormatWhen(active.Max(t => t.ExpiresAt))]</span>
+                                        }
+                                    </td>
+                                    <td class="px-4 py-3">@AssignedTo(service.Id).Count()</td>
+                                    <td class="px-4 py-3">@FormatWhen(Tokens(service.Id).Max(t => t.LastUsedAt))</td>
+                                    <td class="px-4 py-3 text-right">
+                                        <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" OnClick="@(() => Select(service.Id))"
+                                                  AriaLabel="@T["Vault.ManageNamed", service.Name]">@T["Vault.Manage"]</BbButton>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+        </section>
+
+        @if (_tab == "secrets" && _view.Secrets.FirstOrDefault(s => s.Name == _selected) is { } selected)
+        {
+            <section class="@UiClasses.Card min-w-0" aria-labelledby="vault-secret-title">
+                <div class="@UiClasses.CardHeader">
+                    <div class="min-w-0">
+                        <h2 id="vault-secret-title" class="break-words text-base font-semibold">@selected.Description</h2>
+                        <code class="break-all text-xs text-muted-foreground">@selected.Name</code>
+                    </div>
+                    <BbBadge Variant="BadgeVariant.Outline">@KindLabel(selected.Kind)</BbBadge>
+                </div>
+                <div class="flex flex-col gap-6 p-5">
+                    <form class="flex flex-col gap-2" @onsubmit="SetValueAsync" autocomplete="off">
+                        <h3 class="font-semibold">@T["Vault.NewValue"]</h3>
+                        <p class="text-xs text-muted-foreground">@T["Vault.WriteOnly"]</p>
+                        <label for="vault-value" class="sr-only">@T["Vault.NewValue"]</label>
+                        <input id="vault-value" type="password" @bind="_newValue" @bind:event="oninput" autocomplete="new-password"
+                               spellcheck="false" maxlength="16384" class="@InputClass font-mono" disabled="@_busy" />
+                        <p class="text-xs text-muted-foreground">@KindHelp(selected.Kind)</p>
+                        <div class="flex justify-end">
+                            <BbButton Type="ButtonType.Submit" Class="@UiClasses.BrandButton" Disabled="@(_busy || string.IsNullOrEmpty(_newValue))">
+                                <LucideIcon Name="lock" Size="16" StrokeWidth="1.75" /><span>@T["Vault.SaveValue"]</span>
+                            </BbButton>
+                        </div>
+                    </form>
+
+                    <div class="flex flex-col gap-3">
+                        <div class="flex items-center justify-between gap-3">
+                            <h3 class="font-semibold">@T["Vault.AllowedServices"]</h3>
+                            @if (!_editingAccess)
+                            {
+                                <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="@(() => EditAccess(selected))"
+                                          Disabled="@(_busy || selected.VersionId is null)">@T["Vault.EditAccess"]</BbButton>
+                            }
+                        </div>
+                        @if (selected.VersionId is null)
+                        {
+                            <p class="text-xs text-muted-foreground">@T["Vault.AccessNeedsValue"]</p>
+                        }
+                        @foreach (var service in _view.Services)
+                        {
+                            var grant = selected.Grants.FirstOrDefault(g => g.Service == service.Id);
+                            @if (_editingAccess)
+                            {
+                                <div class="grid min-w-0 items-center gap-2 border-b border-border pb-3 sm:grid-cols-[9rem_minmax(0,1fr)]">
+                                    <label class="flex items-center gap-2 text-sm">
+                                        <input type="checkbox" checked="@_grants.ContainsKey(service.Id)" disabled="@_busy"
+                                               @onchange="@(e => ToggleGrant(service.Id, e.Value is true, selected))" />
+                                        @service.Name
+                                    </label>
+                                    @if (_grants.ContainsKey(service.Id))
+                                    {
+                                        <input aria-label="@T["Vault.KeyFor", service.Name]" value="@_grants[service.Id]" disabled="@_busy"
+                                               @onchange="@(e => _grants[service.Id] = e.Value?.ToString() ?? "")" class="@InputClass font-mono text-xs" />
+                                    }
+                                </div>
+                            }
+                            else if (grant is not null)
+                            {
+                                <div class="grid min-w-0 gap-1 border-b border-border pb-3 sm:grid-cols-[9rem_minmax(0,1fr)]">
+                                    <span class="text-sm">@service.Name</span>
+                                    <code class="min-w-0 break-all text-xs">@grant.ConfigurationKey</code>
+                                </div>
+                            }
+                        }
+                        @if (_editingAccess)
+                        {
+                            <p class="text-xs text-muted-foreground">@T["Vault.KeyHelp"]</p>
+                            <div class="flex justify-end gap-2">
+                                <BbButton Variant="ButtonVariant.Ghost" OnClick="@(() => _editingAccess = false)" Disabled="_busy">@T["Cancel"]</BbButton>
+                                <BbButton Class="@UiClasses.BrandButton" OnClick="SaveAccessAsync" Disabled="_busy">@T["Vault.SaveAccess"]</BbButton>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </section>
+        }
+        else if (_tab == "services" && _view.Services.FirstOrDefault(s => s.Id == _selected) is { } service)
+        {
+            <section class="@UiClasses.Card min-w-0" aria-labelledby="vault-service-title">
+                <div class="@UiClasses.CardHeader">
+                    <div class="min-w-0">
+                        <h2 id="vault-service-title" class="text-base font-semibold">@service.Name</h2>
+                        <code class="text-xs text-muted-foreground">@service.Id</code>
+                    </div>
+                </div>
+                <div class="flex flex-col gap-6 p-5">
+                    <div class="flex flex-col gap-2">
+                        <h3 class="font-semibold">@T["Vault.AssignedSecrets"]</h3>
+                        @foreach (var secret in AssignedTo(service.Id))
+                        {
+                            <div class="min-w-0 border-b border-border pb-2">
+                                <BbButton Variant="ButtonVariant.Link" Class="h-auto p-0 text-start" OnClick="@(() => { _tab = "secrets"; Select(secret.Name); })">@secret.Description</BbButton>
+                                <code class="block break-all text-xs">@secret.Grants.First(g => g.Service == service.Id).ConfigurationKey</code>
+                            </div>
+                        }
+                        @if (!AssignedTo(service.Id).Any())
+                        {
+                            <p class="text-sm text-muted-foreground">@T["Vault.NothingAssigned"]</p>
+                        }
+                    </div>
+
+                    @if (_issued is not null && _issued.Service == service.Id)
+                    {
+                        <div role="status" class="flex flex-col gap-2 rounded-lg border border-warning bg-warning-soft p-4">
+                            <p class="text-sm font-semibold">@T["Vault.OneTime"]</p>
+                            <p class="text-xs">@T["Vault.OneTimeHelp", service.Id]</p>
+                            <label for="vault-issued" class="sr-only">@T["Vault.NewToken"]</label>
+                            <input id="vault-issued" readonly value="@_issued.Token" class="@InputClass font-mono text-xs" />
+                            <div class="flex justify-end gap-2">
+                                <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="CopyTokenAsync">
+                                    <LucideIcon Name="copy" Size="16" StrokeWidth="1.75" /><span>@T["Vault.Copy"]</span>
+                                </BbButton>
+                                <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" OnClick="@(() => _issued = null)">@T["Vault.Done"]</BbButton>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <form class="flex flex-wrap items-end gap-3" @onsubmit="@(() => IssueAsync(service.Id))">
+                            <div class="flex flex-col gap-1.5">
+                                <label for="vault-days" class="text-sm font-medium">@T["Vault.ValidDays"]</label>
+                                <input id="vault-days" type="number" min="1" max="365" @bind="_days" class="@InputClass w-28" disabled="@_busy" />
+                            </div>
+                            <BbButton Type="ButtonType.Submit" Disabled="@(_busy || !AssignedTo(service.Id).Any(s => s.VersionId is not null))">
+                                <LucideIcon Name="key-round" Size="16" StrokeWidth="1.75" /><span>@T["Vault.IssueToken"]</span>
+                            </BbButton>
+                            <p class="w-full text-xs text-muted-foreground">@T["Vault.HandoverHelp"]</p>
+                        </form>
+                    }
+
+                    <div class="flex flex-col gap-2">
+                        <h3 class="font-semibold">@T["Vault.TokenHistory"]</h3>
+                        @foreach (var token in Tokens(service.Id))
+                        {
+                            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2 text-sm">
+                                <div class="min-w-0">
+                                    <span class="@(IsActive(token) ? "text-success" : "text-muted-foreground")">@TokenStatus(token)</span>
+                                    <span class="block text-xs text-muted-foreground">
+                                        @T["Vault.IssuedBy", FormatWhen(token.IssuedAt), token.IssuedBy] · @T["Vault.ExpiresOn", FormatWhen(token.ExpiresAt)]
+                                    </span>
+                                    <span class="block text-xs text-muted-foreground">@T["Vault.LastBootstrap"]: @FormatWhen(token.LastUsedAt)</span>
+                                </div>
+                                @if (IsActive(token))
+                                {
+                                    @if (_revoking == token.Id)
+                                    {
+                                        <span class="flex items-center gap-2">
+                                            <span class="text-xs text-danger-text">@T[Tokens(service.Id).Count(IsActive) == 1 ? "Vault.LastTokenWarning" : "Vault.RevokeConfirm"]</span>
+                                            <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" OnClick="@(() => _revoking = null)" Disabled="_busy">@T["Cancel"]</BbButton>
+                                            <BbButton Variant="ButtonVariant.Destructive" Size="ButtonSize.Small" OnClick="@(() => RevokeAsync(token.Id))" Disabled="_busy">@T["Vault.Revoke"]</BbButton>
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" OnClick="@(() => _revoking = token.Id)" Disabled="_busy">@T["Vault.Revoke"]</BbButton>
+                                    }
+                                }
+                            </div>
+                        }
+                        @if (!Tokens(service.Id).Any())
+                        {
+                            <p class="text-sm text-muted-foreground">@T["Vault.NoTokens"]</p>
+                        }
+                    </div>
+                </div>
+            </section>
+        }
+        else
+        {
+            <section class="@UiClasses.Card flex min-w-0 flex-col items-center justify-center gap-3 p-8 text-center" aria-live="polite">
+                <span class="flex size-12 items-center justify-center rounded-full bg-muted text-slate" aria-hidden="true">
+                    <LucideIcon Name="vault" Size="22" StrokeWidth="1.75" />
+                </span>
+                <p class="max-w-[40ch] text-sm text-muted-foreground">@T["Vault.SelectHint"]</p>
+            </section>
+        }
+    </div>
+}
+
+@code {
+    private const string InputClass = "h-10 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+    private IJSObjectReference? _module;
+    private VaultManagementView? _view;
+    private string? _error;
+    private bool _loading = true;
+    private bool _busy;
+    private string _tab = "secrets";
+    private string _search = string.Empty;
+    private string? _selected;
+
+    private string _newValue = string.Empty;
+    private bool _editingAccess;
+    private Dictionary<string, string> _grants = [];
+
+    private int _days = 90;
+    private VaultCredentialIssuedResponse? _issued;
+    private Guid? _revoking;
+
+    private IEnumerable<VaultManagedSecret> FilteredSecrets => (_view?.Secrets ?? [])
+        .Where(s => Matches(s.Name) || Matches(s.Description) || s.Grants.Any(g => Matches(g.Service) || Matches(g.ConfigurationKey)));
+
+    private IEnumerable<VaultServiceDefinition> FilteredServices => (_view?.Services ?? [])
+        .Where(s => Matches(s.Id) || Matches(s.Name));
+
+    private bool Matches(string value) => _search.Trim().Length == 0 || value.Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase);
+
+    private IEnumerable<VaultManagedSecret> AssignedTo(string service) => (_view?.Secrets ?? []).Where(s => s.Grants.Any(g => g.Service == service));
+
+    private IEnumerable<VaultCredentialResponse> Tokens(string service) => (_view?.Credentials ?? [])
+        .Where(c => c.Service == service).OrderByDescending(c => c.IssuedAt);
+
+    private static bool IsActive(VaultCredentialResponse token) => token.RevokedAt is null && token.ExpiresAt > DateTime.UtcNow;
+
+    private string ServiceName(string id) => _view?.Services.FirstOrDefault(s => s.Id == id)?.Name ?? id;
+
+    private string RowClass(string key) => "border-t border-border align-top hover:bg-accent/50" + (_selected == key ? " bg-accent/60" : "");
+
+    protected override void OnInitialized() => T.Changed += OnTextChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task<IJSObjectReference> ModuleAsync()
+        => _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/vault.js");
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            var result = await (await ModuleAsync()).InvokeAsync<BrowserResponse<VaultManagementView>>("getJson", "api/vault");
+            if (!result.Ok || result.Data is null)
+            {
+                _error = result.Status switch
+                {
+                    401 => T["Clients.SessionExpired"].Value,
+                    403 => T["Vault.AccessDenied"].Value,
+                    _ => T["Vault.LoadFailed"].Value,
+                };
+                return;
+            }
+
+            _view = result.Data;
+        }
+        catch (JSException)
+        {
+            _error = T["Vault.LoadFailed"].Value;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void ShowTab(string tab)
+    {
+        _tab = tab;
+        _selected = null;
+        Reset();
+    }
+
+    private void Select(string key)
+    {
+        _selected = key;
+        Reset();
+    }
+
+    private void Reset()
+    {
+        _newValue = string.Empty;
+        _editingAccess = false;
+        _grants = [];
+        _issued = null;
+        _revoking = null;
+        _days = 90;
+    }
+
+    private void EditAccess(VaultManagedSecret secret)
+    {
+        _grants = secret.Grants.ToDictionary(g => g.Service, g => g.ConfigurationKey);
+        _editingAccess = true;
+    }
+
+    private void ToggleGrant(string service, bool on, VaultManagedSecret secret)
+    {
+        if (!on)
+        {
+            _grants.Remove(service);
+            return;
+        }
+
+        // Suggest the key another service already uses for this secret.
+        _grants[service] = secret.Grants.FirstOrDefault()?.ConfigurationKey ?? string.Empty;
+    }
+
+    private async Task SetValueAsync()
+    {
+        if (_view is null || _selected is null || string.IsNullOrEmpty(_newValue))
+            return;
+
+        var body = new SetVaultSecretValueRequest { Revision = _view.Revision, Value = _newValue };
+        if (await SendAsync<VaultManagementView>($"api/vault/secrets/{_selected}/value", "PUT", body) is { } view)
+        {
+            _view = view;
+            _newValue = string.Empty;
+            Toasts.Success(T["Vault.ValueSaved"].Value, T["SuccessTitle"].Value);
+        }
+    }
+
+    private async Task SaveAccessAsync()
+    {
+        if (_view is null || _selected is null)
+            return;
+
+        var body = new SetVaultSecretAccessRequest
+        {
+            Revision = _view.Revision,
+            Grants = _grants.Select(g => new VaultServiceGrant { Service = g.Key, ConfigurationKey = g.Value.Trim() }).ToList(),
+        };
+        if (await SendAsync<VaultManagementView>($"api/vault/secrets/{_selected}/access", "PUT", body) is { } view)
+        {
+            _view = view;
+            _editingAccess = false;
+            Toasts.Success(T["Vault.AccessSaved"].Value, T["SuccessTitle"].Value);
+        }
+    }
+
+    private async Task IssueAsync(string service)
+    {
+        var days = Math.Clamp(_days, 1, 365);
+        var body = new IssueServiceTokenRequest { ExpiresAt = DateTimeOffset.UtcNow.AddDays(days) };
+        if (await SendAsync<VaultCredentialIssuedResponse>($"api/vault/services/{service}/tokens", "POST", body) is { } issued)
+        {
+            // Do not retry an uncertain issuance: the token cannot be recovered, revoke unknown ones instead.
+            await LoadAsync();
+            _issued = issued;
+        }
+    }
+
+    private async Task RevokeAsync(Guid id)
+    {
+        if (await SendAsync<VaultManagementView>($"api/vault/tokens/{id:D}/revoke", "POST", null) is { } view)
+        {
+            _view = view;
+            _revoking = null;
+            Toasts.Success(T["Vault.Revoked"].Value, T["SuccessTitle"].Value);
+        }
+    }
+
+    private async Task<TData?> SendAsync<TData>(string path, string method, object? body) where TData : class
+    {
+        _busy = true;
+        try
+        {
+            var result = await (await ModuleAsync()).InvokeAsync<BrowserResponse<TData>>("sendJson", path, method, body);
+            if (result.Ok && result.Data is not null)
+                return result.Data;
+
+            if (result.Status == 409)
+            {
+                Toasts.Error(T["Vault.Conflict"].Value, T["ErrorTitle"].Value);
+                await LoadAsync();
+                return null;
+            }
+
+            Toasts.Error(result.Status switch
+            {
+                401 => T["Clients.SessionExpired"].Value,
+                403 => T["Vault.ActionDenied"].Value,
+                _ => result.Messages is { Length: > 0 } ? result.Messages[0] : T["Vault.SaveFailed"].Value,
+            }, T["ErrorTitle"].Value);
+            return null;
+        }
+        catch (JSException)
+        {
+            Toasts.Error(T["Vault.SaveFailed"].Value, T["ErrorTitle"].Value);
+            return null;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task CopyTokenAsync()
+    {
+        if (_issued is null)
+            return;
+
+        try
+        {
+            await (await ModuleAsync()).InvokeVoidAsync("copyText", _issued.Token);
+            Toasts.Success(T["Vault.Copied"].Value, T["SuccessTitle"].Value);
+        }
+        catch (JSException)
+        {
+            Toasts.Error(T["Clients.CopyFailed"].Value, T["ErrorTitle"].Value);
+        }
+    }
+
+    private string KindLabel(string kind) => kind switch
+    {
+        VaultSecretKinds.ConnectionString => T["Vault.KindConnectionString"].Value,
+        VaultSecretKinds.ServiceBus => T["Vault.KindServiceBus"].Value,
+        VaultSecretKinds.ClientSecret => T["Vault.KindClientSecret"].Value,
+        _ => T["Vault.KindText"].Value,
+    };
+
+    private string KindHelp(string kind) => kind switch
+    {
+        VaultSecretKinds.ConnectionString => T["Vault.HelpConnectionString"].Value,
+        VaultSecretKinds.ServiceBus => T["Vault.HelpServiceBus"].Value,
+        VaultSecretKinds.ClientSecret => T["Vault.HelpClientSecret"].Value,
+        _ => T["Vault.HelpText"].Value,
+    };
+
+    private string TokenStatus(VaultCredentialResponse token)
+        => token.RevokedAt is not null ? T["Vault.StatusRevoked"].Value
+            : token.ExpiresAt <= DateTime.UtcNow ? T["Vault.StatusExpired"].Value
+            : T["Vault.StatusActive"].Value;
+
+    private string FormatWhen(DateTime? value)
+        => value is null ? T["Never"].Value : DateTime.SpecifyKind(value.Value, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+
+    private void OnTextChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public async ValueTask DisposeAsync()
+    {
+        T.Changed -= OnTextChanged;
+        _newValue = string.Empty;
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+}

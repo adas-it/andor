@@ -1,0 +1,397 @@
+/*
+ * AdasIT – Andor design tokens
+ * Source of truth: docs/design/DESIGN.md  (this file implements §4–§9)
+ *
+ * Target stack: Tailwind CSS v4 + shadcn/ui variable contract, consumed by the Blazor web app
+ * (BlazorBlueprint components read the same variables). Import this file once from the
+ * web app's Tailwind input stylesheet, AFTER `@import "tailwindcss";`
+ *
+ *   @import "tailwindcss";
+ *   @import "../../../../docs/design/tokens/tokens.css";   // src/Frontend/Andor.Web/Styles/app.css
+ *
+ * Rules:
+ *  - Components consume SEMANTIC tokens (bg-primary, text-muted-foreground, border-input…).
+ *  - Brand primitives (--andor-*) are only referenced by semantic tokens, gradients and charts.
+ *  - Never hard-code hex values in components.
+ *  - Fonts are self-hosted (on-prem / offline installs): Inter + Space Mono woff2 in the web app's wwwroot/fonts.
+ */
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  /* ───────────────────────── Brand primitives (AdasIT rebrand V1) ───────────────────────── */
+  --andor-ink: #1f1530;   
+  --andor-white: #ffffff;   
+  --andor-purple: #6639a6;  
+  --andor-slate: #57576e;   
+  --andor-neutral: #e6e6e6;    /* Warm Gray 2C  – primary */
+  --andor-purple-mid: #7f4fc3;
+  --andor-purple-deep: #3b2266;  /* bottom of the sidebar gradient */
+  --andor-purple-dark: #4f2c80;  /* AdasIT dark */
+  --andor-purple-light: #9b75d0;   
+  --andor-info: #1d4ed8;      
+
+  /* Derived tones (documented in DESIGN.md §4.3) */
+  --andor-ink-950: #170f26;
+  --andor-ink-800: #35224f;
+  --andor-ink-700: #403f57;
+  --andor-violet-50: #f3edfa;
+  --andor-violet-100: #e6dcf3;
+  --andor-violet-300: #9b75d0;
+  --andor-violet-600: #4f2c80;
+  --andor-violet-700: #4f2c80;
+  --andor-ion-50: #e8effd;
+  --andor-ion-600: #1e40af;
+  --andor-teal-700: #0e7490;
+
+  /* Neutrals (Ink-tinted for text/lines, warm for surfaces) */
+  --andor-neutral-0: #ffffff;
+  --andor-neutral-25: #fafaf8;
+  --andor-neutral-50: #f6f4f9;
+  --andor-neutral-75: #f3f2ee;
+  --andor-neutral-100: #e9e9ee;
+  --andor-neutral-200: #e5e4ea;
+  --andor-neutral-300: #c4c3cf;
+  --andor-neutral-400: #8c8ba0;
+  --andor-neutral-500: #6b6b80;
+  --andor-neutral-600: #57576e;
+  --andor-neutral-700: #403f57;
+  --andor-neutral-800: #35224f;
+  --andor-neutral-900: #1f1530;
+  --andor-neutral-950: #170f26;
+
+  /* ───────────────────────── Semantic – light theme (default) ───────────────────────── */
+  --background: var(--andor-neutral-50);          /* app canvas */
+  --foreground: var(--andor-ink);
+  --card: var(--andor-neutral-0);
+  --card-foreground: var(--andor-ink);
+  --popover: var(--andor-neutral-0);
+  --popover-foreground: var(--andor-ink);
+
+  --primary: var(--andor-purple);         /* default action */
+  --primary-foreground: var(--andor-neutral-0);
+  --primary-hover: var(--andor-purple-dark);
+
+  --brand: var(--andor-purple);             /* brand CTA: Sign in, Save */
+  --brand-foreground: var(--andor-neutral-0);
+  --brand-hover: var(--andor-violet-600);
+  --brand-soft: var(--andor-violet-50);
+  --brand-soft-foreground: var(--andor-violet-700);
+
+  --secondary: var(--andor-neutral-75);
+  --secondary-foreground: var(--andor-ink);
+  --muted: var(--andor-neutral-75);
+  --muted-foreground: var(--andor-neutral-500);   /* 5.2:1 on white, 4.6:1 on muted */
+  --accent: var(--andor-violet-50);               /* hover/active bg for ghost, menu items */
+  --accent-foreground: var(--andor-violet-700);
+
+  --link: var(--andor-purple);
+  --link-hover: var(--andor-violet-600);
+
+  --destructive: #dc2626;                      /* functional red – NOT Deep Purple */
+  --destructive-foreground: var(--andor-neutral-0);
+  --destructive-hover: #b91c1c;
+  --danger-text: #b91c1c;
+  --danger-soft: #fee2e2;
+  --danger-soft-foreground: #991b1b;
+
+  --success: #15803d;
+  --success-foreground: var(--andor-neutral-0);
+  --success-soft: #dcfce7;
+  --success-soft-foreground: #166534;
+
+  --warning: #f59e0b;                          /* fill; text on it = Ink */
+  --warning-foreground: var(--andor-ink);
+  --warning-text: #b45309;
+  --warning-soft: #fef3c7;
+  --warning-soft-foreground: #92400e;
+
+  --info: var(--andor-info);
+  --info-foreground: var(--andor-neutral-0);
+  --info-soft: var(--andor-ion-50);
+  --info-soft-foreground: var(--andor-ion-600);
+
+  --neutral-soft: var(--andor-neutral-100);
+  --neutral-soft-foreground: var(--andor-neutral-600);
+
+  --border: var(--andor-neutral-200);             /* decorative dividers, card borders */
+  --input: var(--andor-neutral-400);              /* form control borders ≥ 3:1 */
+  --ring: var(--andor-purple);              /* focus ring on light surfaces */
+
+  /* Charts – categorical (DESIGN.md §4.6). Status charts use success/warning/destructive. */
+  --chart-1: var(--andor-purple);
+  --chart-2: var(--andor-info);
+  --chart-3: var(--andor-slate);
+  --chart-4: var(--andor-purple-light);            /* needs 1px separator stroke on light bg */
+  --chart-5: var(--andor-violet-300);
+  --chart-6: var(--andor-neutral);
+
+  /* Shell – sidebar is always dark: Ink at the top (joins the topbar) fading to deep purple */
+  --sidebar: var(--andor-ink);
+  --sidebar-background: var(--gradient-sidebar);
+  --sidebar-foreground: #f2f2f2;
+  --sidebar-muted-foreground: #cdbbe9;
+  --sidebar-primary: rgb(255 255 255 / 0.16);   /* active item bg */
+  --sidebar-primary-foreground: var(--andor-neutral-0);
+  --sidebar-indicator: var(--andor-neutral);  /* active item inset bar */
+  --sidebar-accent: rgb(255 255 255 / 0.1);       /* hover bg */
+  --sidebar-accent-foreground: var(--andor-neutral-0);
+  --sidebar-border: rgb(255 255 255 / 0.08);
+  --sidebar-ring: var(--andor-neutral);
+
+  --topbar: var(--andor-ink);
+  --topbar-foreground: var(--andor-white);
+  --overlay: rgb(31 21 48 / 0.55);
+
+  /* Gradients – always built in code, never as images (rebrand rule) */
+  --gradient-accent-bar: linear-gradient(90deg, #9b75d0 0%, #6639a6 50%, #4f2c80 100%);
+  --gradient-spectral-line: linear-gradient(90deg, #9b75d0 0%, #6639a6 15%, #ffffff 45%, #ffffff 55%, #6639a6 85%, #9b75d0 100%);
+  --gradient-hero: linear-gradient(135deg, #1f1530 0%, #1f1530 30%, #6639a6 100%);
+  --gradient-sidebar: linear-gradient(180deg, var(--andor-ink) 0%, var(--andor-purple-deep) 100%);
+  --gradient-stat: linear-gradient(90deg, #e6e6e6 0%, #9b75d0 100%);  /* dark surfaces only */
+
+  /* Typography (runtime variables; component libraries such as BlazorBlueprint read --font-sans / --font-mono) */
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Space Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --font-mono: "Space Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --tracking-normal: 0em;
+
+  /* Shape */
+  --radius: 0.625rem; /* 10px → sm 6 · md 8 · lg 10 · xl 14 · 2xl 18 · 3xl 22 */
+
+  /* Motion (runtime variables; use e.g. duration-(--duration-fast) ease-standard) */
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --duration-slow: 300ms;
+  --easing-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --easing-emphasized: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Layout */
+  --topbar-height: 3.5rem;      /* 56px */
+  --sidebar-width: 16rem;       /* 256px */
+  --sidebar-width-rail: 4rem;   /* 64px collapsed */
+  --accent-bar-height: 2px;
+}
+
+/* ───────────── Dark theme – PROVISIONAL (not in POC scope, not contrast-validated in UI) ───────────── */
+.dark {
+  --background: var(--andor-ink-950);
+  --foreground: #f5f4f0;
+  --card: var(--andor-ink);
+  --card-foreground: #f5f4f0;
+  --popover: var(--andor-ink);
+  --popover-foreground: #f5f4f0;
+  --primary: #f5f4f0;
+  --primary-foreground: var(--andor-ink);
+  --primary-hover: #e9e9ee;
+  --brand: var(--andor-purple);
+  --brand-foreground: #ffffff;
+  --brand-hover: var(--andor-violet-600);
+  --brand-soft: rgb(102 57 166 / 0.25);
+  --brand-soft-foreground: #e6dcf3;
+  --secondary: var(--andor-ink-800);
+  --secondary-foreground: #f5f4f0;
+  --muted: var(--andor-ink-800);
+  --muted-foreground: #a9a8bc;
+  --accent: rgb(102 57 166 / 0.25);
+  --accent-foreground: #ffffff;
+  --link: var(--andor-violet-300);
+  --link-hover: #e6dcf3;
+  --danger-text: #fca5a5;
+  --danger-soft: rgb(220 38 38 / 0.2);
+  --danger-soft-foreground: #fca5a5;
+  --success-soft: rgb(21 128 61 / 0.25);
+  --success-soft-foreground: #86efac;
+  --warning-text: #fcd34d;
+  --warning-soft: rgb(245 158 11 / 0.2);
+  --warning-soft-foreground: #fcd34d;
+  --info-soft: rgb(29 78 216 / 0.3);
+  --info-soft-foreground: #93b4ff;
+  --neutral-soft: var(--andor-ink-800);
+  --neutral-soft-foreground: #e6e6e6;
+  --border: rgb(255 255 255 / 0.1);
+  --input: rgb(255 255 255 / 0.28);
+  --ring: var(--andor-purple-light);
+  --sidebar: var(--andor-ink-950);
+  --sidebar-background: linear-gradient(var(--sidebar), var(--sidebar));
+  --topbar: var(--andor-purple-dark);
+  --topbar-foreground: #ffffff;
+}
+
+/* ───────────────────────── Tailwind v4 theme bridge ───────────────────────── */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-soft-foreground: var(--brand-soft-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-link: var(--link);
+  --color-link-hover: var(--link-hover);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-hover: var(--destructive-hover);
+  --color-danger-text: var(--danger-text);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-soft-foreground: var(--danger-soft-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-soft: var(--success-soft);
+  --color-success-soft-foreground: var(--success-soft-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-text: var(--warning-text);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-soft-foreground: var(--warning-soft-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-info-soft: var(--info-soft);
+  --color-info-soft-foreground: var(--info-soft-foreground);
+  --color-neutral-soft: var(--neutral-soft);
+  --color-neutral-soft-foreground: var(--neutral-soft-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted-foreground: var(--sidebar-muted-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-indicator: var(--sidebar-indicator);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-topbar: var(--topbar);
+  --color-topbar-foreground: var(--topbar-foreground);
+  --color-overlay: var(--overlay);
+
+  /* Brand primitives exposed for exceptional use (logo, gradients, charts) */
+  --color-ink: var(--andor-ink);
+  --color-purple: var(--andor-purple);
+  --color-slate: var(--andor-slate);
+  --color-neutral-brand: var(--andor-neutral);
+  --color-purple-light: var(--andor-purple-light);
+  --color-purple-mid: var(--andor-purple-mid);
+  --color-info-blue: var(--andor-info);
+  --color-purple-dark: var(--andor-purple-dark);
+
+  /* Typography – values live in :root (runtime), utilities reference them */
+  --font-sans: var(--font-sans);
+  --font-display: var(--font-display);
+  --font-mono: var(--font-mono);
+
+  /* App type scale (DESIGN.md §5.3) – [size, line-height] */
+  --text-2xs: 0.6875rem;  --text-2xs--line-height: 1rem;      /* 11 / 16 */
+  --text-xs: 0.75rem;     --text-xs--line-height: 1rem;       /* 12 / 16 */
+  --text-sm: 0.875rem;    --text-sm--line-height: 1.25rem;    /* 14 / 20 – default UI */
+  --text-base: 1rem;      --text-base--line-height: 1.5rem;   /* 16 / 24 */
+  --text-lg: 1.125rem;    --text-lg--line-height: 1.75rem;    /* 18 / 28 */
+  --text-xl: 1.25rem;     --text-xl--line-height: 1.75rem;    /* 20 / 28 */
+  --text-2xl: 1.5rem;     --text-2xl--line-height: 2rem;      /* 24 / 32 – page title */
+  --text-3xl: 1.75rem;    --text-3xl--line-height: 2.25rem;   /* 28 / 36 – KPI value */
+  --text-4xl: 2.25rem;    --text-4xl--line-height: 2.75rem;   /* 36 / 44 – login headline */
+  --tracking-display: 0.08em;
+  --tracking-eyebrow: 0.12em;
+  --tracking-caps: 0.04em;
+
+  /* Radius */
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+
+  /* Elevation */
+  --shadow-xs: 0 1px 2px rgb(31 21 48 / 0.05);
+  --shadow-card: 0 1px 3px rgb(0 0 0 / 0.06), 0 4px 8px rgb(0 0 0 / 0.04);
+  --shadow-card-hover: 0 4px 12px rgb(0 0 0 / 0.08), 0 8px 32px rgb(0 0 0 / 0.06);
+  --shadow-popover: 0 4px 12px rgb(31 21 48 / 0.08), 0 12px 32px rgb(31 21 48 / 0.12);
+  --shadow-dialog: 0 24px 64px rgb(31 21 48 / 0.24);
+  --shadow-login: 0 2px 16px rgb(96 115 131 / 0.08), 0 24px 64px rgb(31 21 48 / 0.12);
+
+  /* Motion – utilities ease-standard / ease-emphasized; durations live in :root */
+  --ease-standard: var(--easing-standard);
+  --ease-emphasized: var(--easing-emphasized);
+}
+/* Gradients: use the .accent-bar / .spectral-line classes or bg-(image:--gradient-hero) */
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    font-family: var(--font-sans);
+    font-feature-settings: "cv11", "ss01";  /* Inter: straight-sided 1, open digits */
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    @apply bg-background text-foreground text-sm;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  /* Display style – brand headings (Space Mono, uppercase). Text stays mixed-case in i18n files. */
+  .type-display {
+    font-family: var(--font-display);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-display);
+    line-height: 1.2;
+  }
+  .type-eyebrow {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: var(--text-2xs);
+    line-height: 1rem;
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-eyebrow);
+  }
+  .type-caps {
+    font-weight: 600;
+    font-size: var(--text-xs);
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-caps);
+  }
+  .accent-bar {
+    height: var(--accent-bar-height);
+    background-image: var(--gradient-accent-bar);
+  }
+  .spectral-line {
+    height: 1px;
+    background-image: var(--gradient-spectral-line);
+  }
+}

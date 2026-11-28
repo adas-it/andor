@@ -1,3 +1,4 @@
+using Andor.Authorizations.Domain.Permissions;
 using System.Net.Mime;
 using Andor.Accounts.Application.Commands.Contracts;
 using Andor.Accounts.Application.Commands.Interfaces;
@@ -30,6 +31,7 @@ public class InvitesController(IAccountCommandsService commandsService,
     ICurrentUserService currentUserService) : BaseController
 {
     [HttpPost]
+    [Authorize(Policy = AccountOperations.MembersInvite)]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<AccountOutput>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
@@ -85,6 +87,7 @@ public class InvitesController(IAccountCommandsService commandsService,
     }
 
     [HttpGet]
+    [Authorize(Policy = AccountOperations.MembersView)]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<Andor.Accounts.Contracts.Invites.Responses.ListInviteOutput>), StatusCodes.Status200OK)]
     public async Task<IActionResult> ListInvites(

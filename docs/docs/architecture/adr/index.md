@@ -16,6 +16,8 @@ Format: lightweight [MADR](https://adr.github.io/madr/)-style. Template: [`templ
 | [0004](0004-result-pattern-over-exceptions.md) | Result / Notification pattern instead of exceptions | Accepted | 2026-09 |
 | [0005](0005-schema-per-module-persistence.md) | One DbContext and schema per module | Accepted | 2026-09 |
 | [0006](0006-consumer-owned-integration-event-types.md) | Consumer-owned deserialization types for integration events | Accepted | 2026-09 |
+| [0007](0007-identity-groups-and-external-providers.md) | Identity groups, `groups` claim and Microsoft (Entra) sign-in for administrators | Accepted | 2026-11 |
+| [0010](0010-plans-entitlements-and-account-permissions.md) | Plans, entitlements and account-scoped permissions | Accepted | 2026-11 |
 
 ## Relationship to arc42
 

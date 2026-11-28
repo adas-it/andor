@@ -99,8 +99,9 @@ Andor.slnx
 Src/
   Administrations/
     Aspire/            # AppHost (local orchestration) + ServiceDefaults
+    AdminPortal/       # admin-web (Andor.Admin.Web: Blazor admin console) + Andor.Admin.SharedUi (design system, sign-in UI and styles shared with users-api)
     Configurations/    # configurations-service
-    Users/             # users-api (WebApi)
+    Identity/          # users-api (OpenIddict provider, sign-in/MFA pages, admin API): Domain/Application/Contracts/Infrastructure/RestApi/Binder/Service
     ReverseProxy/      # YARP reverse proxy
   Assets/              # assets-service
   Budget/              # accounts-api
@@ -132,6 +133,21 @@ dotnet run --project Src/Administrations/Aspire/Andor.AppHost/Andor.AppHost.cspr
 
 This starts every service (configurations, users, assets, accounts, communications, onboarding) behind the YARP reverse proxy on `https://localhost:7000`, with the Aspire dashboard for logs, traces and metrics.
 
+### Admin console
+
+`admin-web` (`https://localhost:7158`) signs in through `users-api` (`https://localhost:7116`) with OIDC authorization code + PKCE. Only members of `Identity:AdministratorGroups` (default `Admin`, the single administrator group) get in, and they must use an authenticator app (TOTP).
+
+On first start, while no member of an administrator group exists, `users-api` creates the bootstrap administrator **`Admin` / `changeme`** in every environment, with no configuration needed. The policy-violating default password is accepted only for this bootstrap account. At the first sign-in it must be changed to a password that satisfies the password policy, and the account must enroll MFA. Once any administrator exists it is never recreated.
+
+Optional overrides (`Identity:BootstrapAdministrator:UserName`, `Password`, `FullName`, `Email`, `Group`), for example:
+
+```bash
+cd Src/Administrations/Identity/Andor.Identity.Service
+dotnet user-secrets set "Identity:BootstrapAdministrator:UserName" "admin"
+dotnet user-secrets set "Identity:BootstrapAdministrator:Password" "<a temporary password>"
+```
+
+Design guidelines and tokens live in [`docs/design/DESIGN.md`](docs/design/DESIGN.md); stylesheets are built with the Tailwind standalone CLI, downloaded on first build into `.tools/` (see `build/Tailwind.targets`).
 ### Build
 
 ```bash
@@ -145,7 +161,7 @@ Tests are scoped per module — run the ones for the module you touched:
 ```bash
 dotnet test Tests/Budget/Andor.Accounts.Domain.Tests/Andor.Accounts.Domain.Tests.csproj
 dotnet test Tests/Assets/Andor.Assets.Domain.Tests/Andor.Assets.Domain.Tests.csproj
-dotnet test Tests/Administrations/Users/Andor.Users.Domain.Tests/Andor.Users.Domain.Tests.csproj
+dotnet test Tests/Administrations/Identity/Andor.Identity.Tests/Andor.Identity.Tests.csproj
 ```
 
 Run a single test by name:

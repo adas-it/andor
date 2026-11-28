@@ -9,8 +9,13 @@ using Asp.Versioning.ApiExplorer;
 using Azure.Identity;
 using Azure.Messaging.ServiceBus;
 using Microsoft.Extensions.Options;
+using Andor.ConfigVault.Client;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Secrets (connection strings, Service Bus keys, client secrets) come from ConfigVault. Must run before
+// anything reads configuration. Bootstrap settings: ConfigVault:Url + ConfigVault:Token (supplied by Aspire).
+await builder.Configuration.AddConfigVaultAsync();
 
 // Add service defaults & Aspire client integrations.
 builder.AddServiceDefaults();

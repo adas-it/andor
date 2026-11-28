@@ -1,3 +1,4 @@
+using Andor.Authorizations.Domain.Permissions;
 using System.Net.Mime;
 using Andor.Accounts.Application.Commands.Contracts;
 using Andor.Accounts.Application.Commands.Interfaces;
@@ -54,6 +55,7 @@ public class AccountController(IAccountCommandsService commandsService,
     }
 
     [HttpPost("{accountId:guid}/seed")]
+    [Authorize(Policy = AccountOperations.CategoriesCreate)]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<CashFlowOutput>), StatusCodes.Status200OK)]
     public async Task<IActionResult> SeedDefault(
@@ -74,6 +76,7 @@ public class AccountController(IAccountCommandsService commandsService,
     }
 
     [HttpPut("{accountId:guid}/update-details")]
+    [Authorize(Policy = AccountOperations.BudgetsEdit)]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<AccountOutput>), StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateDetails(
@@ -93,6 +96,30 @@ public class AccountController(IAccountCommandsService commandsService,
             cancellationToken);
 
         var output = await commandsService.UpdateAccountDetailsAsync(command);
+
+        return Result(output);
+    }
+
+    /// <summary>Sets the first month the budget is planned for (onboarding screen "moeda e mês de início").</summary>
+    [HttpPut("{accountId:guid}/start-month")]
+    [Authorize(Policy = AccountOperations.BudgetsEdit)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<AccountOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> SetStartMonth(
+        CancellationToken cancellationToken,
+        [FromRoute] Guid accountId,
+        [FromBody] AccountStartMonthInput input
+    )
+    {
+        var command = new SetAccountStartMonthCommand(
+            AccountId.Load(accountId),
+            input.Year,
+            input.Month,
+            currentUserService.GetCurrentUser(),
+            cancellationToken);
+
+        var output = await commandsService.SetStartMonthAsync(command);
 
         return Result(output);
     }
@@ -119,6 +146,7 @@ public class AccountController(IAccountCommandsService commandsService,
     }
 
     [HttpGet("{id:guid}")]
+    [Authorize(Policy = AccountOperations.BudgetsView)]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<AccountOutput>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status404NotFound)]
@@ -131,6 +159,7 @@ public class AccountController(IAccountCommandsService commandsService,
     }
 
     [HttpGet("{accountId:guid}/cash-flow")]
+    [Authorize(Policy = AccountOperations.ReportsView)]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<CashFlowOutput>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetCashFlow(
@@ -147,6 +176,7 @@ public class AccountController(IAccountCommandsService commandsService,
     }
 
     [HttpGet("{accountId:guid}/financial-summary")]
+    [Authorize(Policy = AccountOperations.ReportsView)]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<List<FinancialSummariesOutput>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> FinancialSummary(
@@ -163,6 +193,7 @@ public class AccountController(IAccountCommandsService commandsService,
     }
 
     [HttpGet("{accountId:guid}/category-summary")]
+    [Authorize(Policy = AccountOperations.ReportsView)]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<List<CategorySummariesOutput>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> CategorySummary(
@@ -182,10 +213,14 @@ public class AccountController(IAccountCommandsService commandsService,
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<List<CurrencyOutput>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetCurrency(
+        [FromServices] Andor.Accounts.Domain.Currencies.Repositories.ICommandsCurrencyRepository currencies,
         CancellationToken cancellationToken
     )
     {
-        var list = Andor.Shared.Lookups.Currency.GetAll().Select(c => new CurrencyOutput(c.Id.ToString(), c.Name, c.Symbol)).ToList();
+        // The currencies that exist in this module's database: their ids are the ones update-details accepts.
+        var list = (await currencies.GetAllAsync(cancellationToken))
+            .Select(c => new CurrencyOutput(c.Id.ToString(), c.Name, c.Iso, c.Symbol))
+            .ToList();
 
         var output = ApplicationResult<List<CurrencyOutput>>.Success(Data: list);
 

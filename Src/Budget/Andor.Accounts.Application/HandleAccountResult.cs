@@ -13,6 +13,8 @@ public static class HandleAccountResult
     {
         { AccountErrorCode.AccountShouldHaveOneOwner, AccountErrors.AccountValidation() },
         { AccountErrorCode.CurrencyNotFound, AccountErrors.CurrencyNotFound() },
+        { AccountErrorCode.PlanLimitReached, AccountErrors.PlanLimitReached() },
+        { AccountErrorCode.UserNotMember, AccountErrors.NotMember() },
     };
 
     public static async Task HandleResultAccount<T>(DomainResult result,

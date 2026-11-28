@@ -1,0 +1,28 @@
+<a href="@(Item.Href.Length == 0 ? "./" : Item.Href)"
+   aria-current="@(Active ? "page" : null)"
+   title="@(Collapsed ? Title : null)"
+   class="@CssClass">
+    @if (Active)
+    {
+        <span class="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-sidebar-indicator" aria-hidden="true"></span>
+    }
+    <LucideIcon Name="@Item.Icon" Size="20" StrokeWidth="1.75" Class="shrink-0" />
+    <span class="@(Collapsed ? "sr-only" : "truncate")">@Title</span>
+</a>
+
+@code {
+    [Parameter, EditorRequired] public required NavItem Item { get; set; }
+
+    [Parameter, EditorRequired] public required string Title { get; set; }
+
+    [Parameter] public bool Active { get; set; }
+
+    [Parameter] public bool Collapsed { get; set; }
+
+    private string CssClass =>
+        "relative mx-2 flex h-10 items-center gap-3 rounded-md text-sm transition-colors duration-(--duration-fast) ease-standard focus-visible:outline-sidebar-ring "
+        + (Collapsed ? "justify-center px-0 " : "px-3 ")
+        + (Active
+            ? "bg-sidebar-primary font-semibold text-sidebar-primary-foreground"
+            : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground");
+}

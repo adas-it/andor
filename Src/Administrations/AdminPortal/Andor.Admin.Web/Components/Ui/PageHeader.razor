@@ -1,0 +1,38 @@
+@* DESIGN.md §6.3 – breadcrumb (depth ≥ 2), title row with actions, description. Sets the document title. *@
+@inject WebText T
+<PageTitle>@($"{Title} · {T["Shell.Configuration"]} · AdasIT")</PageTitle>
+
+<header class="mb-6">
+    @if (Breadcrumb is not null)
+    {
+        <nav aria-label="@T["Shell.Breadcrumb"]" class="mb-1 text-xs text-muted-foreground">@Breadcrumb</nav>
+    }
+    <div class="flex flex-wrap items-start justify-between gap-4">
+        <div class="flex min-w-0 items-center gap-3">
+            <h1 tabindex="-1" class="type-display text-2xl text-foreground focus:outline-none">@Title</h1>
+            @TitleAdornment
+        </div>
+        @if (Actions is not null)
+        {
+            <div class="flex shrink-0 items-center gap-2">@Actions</div>
+        }
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Description))
+    {
+        <p class="mt-1 max-w-[72ch] text-base text-muted-foreground">@Description</p>
+    }
+</header>
+
+@code {
+    [Parameter, EditorRequired] public required string Title { get; set; }
+
+    [Parameter] public string? Description { get; set; }
+
+    [Parameter] public RenderFragment? Breadcrumb { get; set; }
+
+    /// <summary>Optional status badge next to the title.</summary>
+    [Parameter] public RenderFragment? TitleAdornment { get; set; }
+
+    /// <summary>Secondary actions first, at most one primary action last.</summary>
+    [Parameter] public RenderFragment? Actions { get; set; }
+}

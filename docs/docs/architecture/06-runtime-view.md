@@ -79,7 +79,7 @@ sequenceDiagram
     participant OBX as Outbox + Dispatcher
     participant SB as Azure Service Bus
     participant USV as users-service<br/>(Andor.Users.Service)
-    participant IDP as users-api<br/>(Identity, Andor.Users.WebApi)
+    participant IDP as users-api<br/>(Identity, Andor.Identity.Service)
     participant ACC as accounts-api
     participant COM as communications-api
 

@@ -12,6 +12,9 @@ public static class TestAuthHeaders
     public const string Group = "X-Test-Group";
     public const string Tenant = "X-Test-Tenant";
     public const string Anonymous = "X-Test-Anonymous";
+
+    /// <summary>Space-separated OAuth2 scopes the impersonated token carries (none by default).</summary>
+    public const string Scopes = "X-Test-Scopes";
 }
 
 /// <summary>
@@ -49,12 +52,20 @@ public sealed class TestAuthHandler(
             ? tenantHeader.ToString()
             : TestUser.Default.Tenant;
 
-        var claims = new[]
+        var claims = new List<Claim>
         {
-            new Claim("sub", id.ToString()),
-            new Claim("role", group),
-            new Claim("tenant_id", tenant),
+            new("sub", id.ToString()),
+            new("role", group),
+            new("tenant_id", tenant),
         };
+
+        if (Request.Headers.TryGetValue(TestAuthHeaders.Scopes, out var scopesHeader))
+        {
+            // "oi_scp" is OpenIddict's private scope claim (OpenIddictConstants.Claims.Private.Scope), read by HasScope().
+            claims.AddRange(scopesHeader.ToString()
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Select(scope => new Claim("oi_scp", scope)));
+        }
 
         var identity = new ClaimsIdentity(claims, SchemeName);
         var principal = new ClaimsPrincipal(identity);

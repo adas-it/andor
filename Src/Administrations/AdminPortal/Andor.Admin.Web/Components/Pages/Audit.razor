@@ -1,0 +1,286 @@
+@page "/audit"
+@implements IAsyncDisposable
+@using System.Globalization
+@using Andor.Identity.Contracts
+@inject IJSRuntime JS
+@inject WebText T
+
+<PageHeader Title="@T["Shell.Audit"]" Description="@T["Shell.AuditDescription"]" />
+
+<div class="flex flex-col gap-6">
+    <section aria-labelledby="audit-filters-title" class="@UiClasses.Card p-5">
+        <h2 id="audit-filters-title" class="sr-only">@T["Audit.Filters"]</h2>
+        <form class="grid gap-4 sm:grid-cols-2 lg:grid-cols-[repeat(5,minmax(0,1fr))_auto] lg:items-end" @onsubmit="ApplyAsync">
+            <div class="flex flex-col gap-1.5">
+                <label for="audit-category" class="text-sm font-medium">@T["Audit.Category"]</label>
+                <select id="audit-category" @bind="_category" class="@InputClass">
+                    <option value="">@T["Audit.All"]</option>
+                    @foreach (var category in _categories)
+                    {
+                        <option value="@category">@Label("Audit.Category." + category, category)</option>
+                    }
+                </select>
+            </div>
+            <div class="flex flex-col gap-1.5">
+                <label for="audit-outcome" class="text-sm font-medium">@T["Audit.Outcome"]</label>
+                <select id="audit-outcome" @bind="_outcome" class="@InputClass">
+                    <option value="">@T["Audit.All"]</option>
+                    @foreach (var outcome in _outcomes)
+                    {
+                        <option value="@outcome">@Label("Audit.Outcome." + outcome, outcome)</option>
+                    }
+                </select>
+            </div>
+            <div class="flex flex-col gap-1.5">
+                <label for="audit-from" class="text-sm font-medium">@T["Audit.From"]</label>
+                <input id="audit-from" type="date" @bind="_from" class="@InputClass" />
+            </div>
+            <div class="flex flex-col gap-1.5">
+                <label for="audit-to" class="text-sm font-medium">@T["Audit.To"]</label>
+                <input id="audit-to" type="date" @bind="_to" class="@InputClass" />
+            </div>
+            <div class="flex flex-col gap-1.5">
+                <label for="audit-search" class="text-sm font-medium">@T["Audit.Search"]</label>
+                <input id="audit-search" @bind="_search" maxlength="128" class="@InputClass" placeholder="@T["Audit.SearchPlaceholder"]" />
+            </div>
+            <div class="flex gap-2">
+                <BbButton Type="ButtonType.Submit" Disabled="_loading" Class="@UiClasses.BrandButton">
+                    <LucideIcon Name="search" Size="16" StrokeWidth="1.75" />
+                    <span>@T["Audit.Apply"]</span>
+                </BbButton>
+                <BbButton Variant="ButtonVariant.Outline" OnClick="ClearAsync">@T["Audit.Clear"]</BbButton>
+            </div>
+        </form>
+    </section>
+
+    @if (_error is not null)
+    {
+        <div role="alert" class="@UiClasses.Card rounded-lg border border-destructive bg-danger-soft p-4 text-sm text-danger-soft-foreground">
+            <p class="font-semibold">@_error</p>
+            <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" Class="mt-3" OnClick="LoadAsync">
+                <LucideIcon Name="refresh-cw" Size="16" StrokeWidth="1.75" />
+                <span>@T["Clients.Retry"]</span>
+            </BbButton>
+        </div>
+    }
+    else if (_loading)
+    {
+        <div aria-live="polite" class="@UiClasses.Card flex flex-col gap-3 p-5" aria-label="@T["Audit.Loading"]">
+            @for (var row = 0; row < 5; row++)
+            {
+                <div class="h-10 animate-pulse rounded-md bg-muted" aria-hidden="true"></div>
+            }
+        </div>
+    }
+    else if (_items.Count == 0)
+    {
+        <section class="@UiClasses.Card flex flex-col items-center gap-3 px-6 py-14 text-center">
+            <span class="flex size-12 items-center justify-center rounded-full bg-muted text-slate" aria-hidden="true">
+                <LucideIcon Name="scroll-text" Size="22" StrokeWidth="1.75" />
+            </span>
+            <h2 class="text-base font-semibold">@T["Audit.EmptyTitle"]</h2>
+            <p class="max-w-[60ch] text-sm text-muted-foreground">@T["Audit.EmptyDescription"]</p>
+        </section>
+    }
+    else
+    {
+        <section aria-labelledby="audit-list-title" class="@UiClasses.Card overflow-hidden">
+            <h2 id="audit-list-title" class="border-b border-border p-5 text-base font-semibold">
+                @T["Audit.ListTitle", _total.ToString("N0", CultureInfo.CurrentCulture)]
+            </h2>
+            <div class="overflow-x-auto">
+                <table class="w-full min-w-[860px] border-collapse text-left text-sm">
+                    <thead class="bg-muted">
+                        <tr class="type-caps text-muted-foreground">
+                            <th scope="col" class="px-5 py-3">@T["Audit.ColumnWhen"]</th>
+                            <th scope="col" class="px-4 py-3">@T["Audit.ColumnAction"]</th>
+                            <th scope="col" class="px-4 py-3">@T["Audit.ColumnOutcome"]</th>
+                            <th scope="col" class="px-4 py-3">@T["Audit.ColumnActor"]</th>
+                            <th scope="col" class="px-4 py-3">@T["Audit.ColumnTarget"]</th>
+                            <th scope="col" class="px-4 py-3">@T["Audit.ColumnDetails"]</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var entry in _items)
+                        {
+                            <tr @key="entry.Id" class="border-t border-border align-top hover:bg-accent/50">
+                                <td class="whitespace-nowrap px-5 py-3">
+                                    <time datetime="@entry.OccurredAt.ToString("O", CultureInfo.InvariantCulture)">@entry.OccurredAt.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)</time>
+                                </td>
+                                <td class="px-4 py-3">
+                                    <span class="font-medium">@Label("Audit.Action." + entry.Action, entry.Action)</span>
+                                    <span class="block text-xs text-muted-foreground">@Label("Audit.Category." + entry.Category, entry.Category)</span>
+                                </td>
+                                <td class="px-4 py-3">
+                                    <span class="@OutcomeClass(entry.Outcome) inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium">@Label("Audit.Outcome." + entry.Outcome, entry.Outcome)</span>
+                                </td>
+                                <td class="px-4 py-3">@(entry.ActorName ?? "-")</td>
+                                <td class="px-4 py-3">@(entry.TargetName ?? entry.TargetId ?? "-")</td>
+                                <td class="max-w-[28ch] break-words px-4 py-3 text-muted-foreground">@(entry.Details ?? "")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <nav aria-label="@T["Audit.Pagination"]" class="flex items-center justify-between gap-3 border-t border-border px-5 py-3 text-sm">
+                <span class="text-muted-foreground">@T["Audit.PageOf", _page, _pageCount]</span>
+                <span class="flex gap-2">
+                    <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" Disabled="_page <= 1" OnClick="PreviousAsync">
+                        <LucideIcon Name="chevron-left" Size="16" StrokeWidth="1.75" />
+                        <span>@T["Audit.Previous"]</span>
+                    </BbButton>
+                    <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" Disabled="_page >= _pageCount" OnClick="NextAsync">
+                        <span>@T["Audit.Next"]</span>
+                        <LucideIcon Name="chevron-right" Size="16" StrokeWidth="1.75" />
+                    </BbButton>
+                </span>
+            </nav>
+        </section>
+    }
+</div>
+
+@code {
+    private const string InputClass = "h-10 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+    private const int PageSize = 25;
+    private IJSObjectReference? _module;
+    private IReadOnlyList<AuditEntryResponse> _items = [];
+    private IReadOnlyList<string> _categories = [];
+    private IReadOnlyList<string> _outcomes = [];
+    private string? _error;
+    private bool _loading = true;
+    private int _page = 1;
+    private int _total;
+    private string _category = "";
+    private string _outcome = "";
+    private string _search = "";
+    private DateTime? _from;
+    private DateTime? _to;
+
+    private int _pageCount => Math.Max(1, (int)Math.Ceiling(_total / (double)PageSize));
+
+    protected override void OnInitialized() => T.Changed += OnTextChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task<IJSObjectReference> ModuleAsync()
+        => _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/audit.js");
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            var result = await (await ModuleAsync()).InvokeAsync<BrowserResponse<AuditListResponse>>("getJson", BuildPath());
+            if (!result.Ok || result.Data is null)
+            {
+                _error = ErrorFor(result.Status);
+                return;
+            }
+
+            _items = result.Data.Items;
+            _total = result.Data.Total;
+            _categories = result.Data.Categories;
+            _outcomes = result.Data.Outcomes;
+        }
+        catch (JSException)
+        {
+            _error = T["Audit.LoadFailed"].Value;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private string BuildPath()
+    {
+        var query = new List<string> { $"page={_page}", $"pageSize={PageSize}" };
+        if (!string.IsNullOrEmpty(_category))
+            query.Add($"category={Uri.EscapeDataString(_category)}");
+        if (!string.IsNullOrEmpty(_outcome))
+            query.Add($"outcome={Uri.EscapeDataString(_outcome)}");
+        if (!string.IsNullOrWhiteSpace(_search))
+            query.Add($"search={Uri.EscapeDataString(_search.Trim())}");
+        if (_from is { } from)
+            query.Add($"from={Uri.EscapeDataString(DateTime.SpecifyKind(from.Date, DateTimeKind.Local).ToUniversalTime().ToString("O", CultureInfo.InvariantCulture))}");
+        if (_to is { } to)
+            query.Add($"to={Uri.EscapeDataString(DateTime.SpecifyKind(to.Date.AddDays(1).AddTicks(-1), DateTimeKind.Local).ToUniversalTime().ToString("O", CultureInfo.InvariantCulture))}");
+        return "api/audit?" + string.Join('&', query);
+    }
+
+    private Task ApplyAsync()
+    {
+        _page = 1;
+        return LoadAsync();
+    }
+
+    private Task ClearAsync()
+    {
+        _category = "";
+        _outcome = "";
+        _search = "";
+        _from = null;
+        _to = null;
+        _page = 1;
+        return LoadAsync();
+    }
+
+    private Task PreviousAsync()
+    {
+        _page = Math.Max(1, _page - 1);
+        return LoadAsync();
+    }
+
+    private Task NextAsync()
+    {
+        _page = Math.Min(_pageCount, _page + 1);
+        return LoadAsync();
+    }
+
+    private string Label(string key, string fallback)
+    {
+        var text = T[key];
+        return text.ResourceNotFound ? fallback : text.Value;
+    }
+
+    private static string OutcomeClass(string outcome) => outcome switch
+    {
+        "success" => "bg-muted text-success",
+        "denied" => "bg-warning-soft text-foreground",
+        _ => "bg-danger-soft text-danger-soft-foreground"
+    };
+
+    private string ErrorFor(int status) => status switch
+    {
+        401 => T["Audit.SessionExpired"].Value,
+        403 => T["Audit.AccessDenied"].Value,
+        _ => T["Audit.LoadFailed"].Value
+    };
+
+    private void OnTextChanged() => InvokeAsync(StateHasChanged);
+
+    public async ValueTask DisposeAsync()
+    {
+        T.Changed -= OnTextChanged;
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+
+    private sealed record BrowserResponse<TData>(bool Ok, int Status, TData? Data, string[]? Errors);
+}

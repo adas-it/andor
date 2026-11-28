@@ -1,0 +1,463 @@
+@page "/communications"
+@implements IAsyncDisposable
+@using Andor.Admin.Web.Communications
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@inject WebText T
+@inject BlazorBlueprint.Components.ToastService Toasts
+
+<PageHeader Title="@T["Comms.Title"]" Description="@T["Comms.Description"]">
+    <Breadcrumb>@T["Shell.Messaging"]</Breadcrumb>
+    <Actions>
+        <BbButton Class="@UiClasses.BrandButton" OnClick="() => _creating = !_creating">
+            <LucideIcon Name="plus" Size="16" StrokeWidth="1.75" />
+            <span>@T["Comms.New"]</span>
+        </BbButton>
+    </Actions>
+</PageHeader>
+
+@if (_creating)
+{
+    <section aria-labelledby="comms-new-title" class="@UiClasses.Card mb-6 p-5">
+        <h2 id="comms-new-title" class="text-base font-semibold">@T["Comms.NewTitle"]</h2>
+        <form class="mt-3 grid gap-4 sm:grid-cols-2" @onsubmit="CreateAsync">
+            <div class="flex flex-col gap-1.5">
+                <label for="comms-new-name" class="text-sm font-medium">@T["Comms.Name"]</label>
+                <input id="comms-new-name" @bind="_newName" maxlength="70" required class="@InputClass" />
+                <p class="text-xs text-muted-foreground">@T["Comms.NameHelp"]</p>
+            </div>
+            <div class="flex flex-col gap-1.5">
+                <label for="comms-new-key" class="text-sm font-medium">@T["Comms.Event"]</label>
+                <input id="comms-new-key" @bind="_newKey" maxlength="100" required pattern="[a-z0-9][a-z0-9_]*"
+                       class="@InputClass font-mono" placeholder="budget_limit_reached" />
+                <p class="text-xs text-muted-foreground">@T["Comms.NewEventHelp"]</p>
+            </div>
+            <div class="flex flex-col gap-1.5">
+                <label for="comms-new-category" class="text-sm font-medium">@T["Comms.Category"]</label>
+                <select id="comms-new-category" @bind="_newCategory" class="@InputClass">
+                    @foreach (var category in _categories)
+                    {
+                        <option value="@category.Key">@category.Name</option>
+                    }
+                </select>
+            </div>
+            <fieldset class="flex flex-col gap-1.5">
+                <legend class="text-sm font-medium">@T["Comms.Channels"]</legend>
+                <div class="flex flex-wrap gap-4 pt-2">
+                    @foreach (var channel in CommunicationsFormat.Channels)
+                    {
+                        <label class="flex items-center gap-2 text-sm">
+                            <input type="checkbox" checked="@_newChannels.Contains(channel)"
+                                   @onchange="e => ToggleNewChannel(channel, (bool)(e.Value ?? false))" />
+                            @ChannelLabel(channel)
+                        </label>
+                    }
+                </div>
+            </fieldset>
+            <div class="flex gap-2 sm:col-span-2">
+                <BbButton Type="ButtonType.Submit" Disabled="_saving" Class="@UiClasses.BrandButton">
+                    <LucideIcon Name="check" Size="16" StrokeWidth="1.75" />
+                    <span>@T["Comms.Create"]</span>
+                </BbButton>
+                <BbButton Type="ButtonType.Button" Variant="ButtonVariant.Outline" OnClick="() => _creating = false">
+                    <span>@T["Comms.Cancel"]</span>
+                </BbButton>
+            </div>
+        </form>
+    </section>
+}
+
+<div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+    <section aria-labelledby="comms-list-title" class="@UiClasses.Card overflow-hidden">
+        <h2 id="comms-list-title" class="sr-only">@T["Comms.Title"]</h2>
+
+        <div role="tablist" aria-label="@T["Comms.Channels"]" class="flex gap-1 border-b border-border px-3">
+            @foreach (var tab in Tabs)
+            {
+                var active = _channelTab == tab.Value;
+                <button type="button" role="tab" aria-selected="@(active ? "true" : "false")"
+                        @onclick="() => _channelTab = tab.Value"
+                        class="@($"flex items-center gap-2 border-b-2 px-3 py-3 text-sm font-medium {(active ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}")">
+                    @tab.Label
+                    <span class="text-xs text-muted-foreground">@CountFor(tab.Value)</span>
+                </button>
+            }
+        </div>
+
+        <div class="grid gap-4 border-b border-border p-5 sm:grid-cols-2">
+            <div class="flex flex-col gap-1.5">
+                <label for="comms-search" class="text-sm font-medium">@T["Comms.Search"]</label>
+                <input id="comms-search" @bind="_search" @bind:event="oninput" placeholder="@T["Comms.SearchPlaceholder"]" class="@InputClass" />
+            </div>
+            <div class="flex flex-col gap-1.5">
+                <label for="comms-status" class="text-sm font-medium">@T["Comms.Status"]</label>
+                <select id="comms-status" @bind="_status" class="@InputClass">
+                    <option value="">@T["Comms.AllStatuses"]</option>
+                    <option value="published">@T["Comms.StatusPublished"]</option>
+                    <option value="changes">@T["Comms.StatusChanges"]</option>
+                    <option value="never">@T["Comms.StatusNever"]</option>
+                </select>
+            </div>
+        </div>
+
+        @if (_error is not null)
+        {
+            <div role="alert" class="m-5 rounded-lg border border-destructive bg-danger-soft p-4 text-sm text-danger-soft-foreground">
+                <p class="font-semibold">@_error</p>
+                <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" Class="mt-3" OnClick="LoadAsync">
+                    <LucideIcon Name="refresh-cw" Size="16" StrokeWidth="1.75" />
+                    <span>@T["Clients.Retry"]</span>
+                </BbButton>
+            </div>
+        }
+        else if (_loading)
+        {
+            <div aria-live="polite" class="flex flex-col gap-3 p-5" aria-label="@T["Comms.Loading"]">
+                @for (var row = 0; row < 4; row++)
+                {
+                    <div class="h-14 animate-pulse rounded-md bg-muted" aria-hidden="true"></div>
+                }
+            </div>
+        }
+        else if (_types.Count == 0)
+        {
+            <div class="flex flex-col items-center gap-3 px-6 py-14 text-center">
+                <span class="flex size-12 items-center justify-center rounded-full bg-muted text-slate" aria-hidden="true">
+                    <LucideIcon Name="mail" Size="22" StrokeWidth="1.75" />
+                </span>
+                <h2 class="text-base font-semibold">@T["Comms.EmptyTitle"]</h2>
+                <p class="max-w-[60ch] text-sm text-muted-foreground">@T["Comms.EmptyDescription"]</p>
+            </div>
+        }
+        else if (Filtered.Count == 0)
+        {
+            <div class="flex flex-col items-center gap-3 px-6 py-14 text-center">
+                <span class="flex size-12 items-center justify-center rounded-full bg-muted text-slate" aria-hidden="true">
+                    <LucideIcon Name="search" Size="22" StrokeWidth="1.75" />
+                </span>
+                <h2 class="text-base font-semibold">@T["Comms.NoMatchTitle"]</h2>
+                <p class="max-w-[60ch] text-sm text-muted-foreground">@T["Comms.NoMatchDescription"]</p>
+            </div>
+        }
+        else
+        {
+            <div class="overflow-x-auto">
+                <table class="w-full min-w-[760px] border-collapse text-left text-sm">
+                    <thead class="bg-muted">
+                        <tr class="type-caps text-muted-foreground">
+                            <th scope="col" class="px-5 py-3">@T["Comms.ColumnTemplate"]</th>
+                            <th scope="col" class="px-4 py-3">@T["Comms.ColumnChannels"]</th>
+                            <th scope="col" class="px-4 py-3">@T["Comms.ColumnLanguages"]</th>
+                            <th scope="col" class="px-4 py-3">@T["Comms.ColumnStatus"]</th>
+                            <th scope="col" class="px-4 py-3">@T["Comms.ColumnLastChanged"]</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var type in Filtered)
+                        {
+                            <tr class="border-t border-border align-top hover:bg-muted/50">
+                                <td class="px-5 py-4">
+                                    <a href="communications/@type.Id" class="font-semibold text-foreground hover:underline">@type.Name</a>
+                                    <p class="mt-0.5 font-mono text-xs text-muted-foreground">@type.Key</p>
+                                </td>
+                                <td class="px-4 py-4">
+                                    <span class="flex flex-wrap gap-1.5">
+                                        @foreach (var channel in type.ShownChannels)
+                                        {
+                                            <span class="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2 py-1 text-xs text-foreground">
+                                                <LucideIcon Name="@CommunicationsFormat.ChannelIcon(channel)" Size="14" StrokeWidth="1.75" />
+                                                @ChannelLabel(channel)
+                                            </span>
+                                        }
+                                        @if (type.ShownChannels.Count == 0)
+                                        {
+                                            <span class="text-muted-foreground">@T["Clients.None"]</span>
+                                        }
+                                    </span>
+                                </td>
+                                <td class="px-4 py-4 font-mono text-xs text-muted-foreground">
+                                    @(type.Languages is { Count: > 0 } ? string.Join(" · ", type.Languages.Select(l => l.ToUpperInvariant())) : "—")
+                                </td>
+                                <td class="px-4 py-4">
+                                    <span class="flex flex-col items-start gap-1">
+                                        @if (type.PublishedVersion > 0)
+                                        {
+                                            <BbBadge Variant="BadgeVariant.Outline">@T["Comms.PublishedVersion", type.PublishedVersion]</BbBadge>
+                                            @if (type.HasDraft)
+                                            {
+                                                <span class="rounded-md border border-dashed border-border px-2 py-0.5 text-xs text-muted-foreground">@T["Comms.DraftChanges"]</span>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <span class="rounded-md border border-dashed border-border px-2 py-0.5 text-xs text-muted-foreground">@T["Comms.DraftNeverPublished"]</span>
+                                        }
+                                    </span>
+                                </td>
+                                <td class="px-4 py-4 text-xs text-muted-foreground">
+                                    @if (!string.IsNullOrWhiteSpace(type.LastChangedBy))
+                                    {
+                                        <p class="text-sm text-foreground">@type.LastChangedBy</p>
+                                    }
+                                    <p>@FormatWhen(type.Changed)</p>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <p class="border-t border-border px-5 py-3 text-xs text-muted-foreground">@T["Comms.Showing", Filtered.Count, _types.Count]</p>
+        }
+    </section>
+
+    <aside class="flex flex-col gap-6">
+        <section aria-labelledby="comms-tests-title" class="@UiClasses.Card overflow-hidden">
+            <div class="flex items-center justify-between border-b border-border px-4 py-3">
+                <h2 id="comms-tests-title" class="type-caps text-muted-foreground">@T["Comms.RecentTests"]</h2>
+                <span class="text-xs text-muted-foreground">@T["Comms.Last7Days"]</span>
+            </div>
+            @if (_tests.Count == 0)
+            {
+                <p class="px-4 py-6 text-sm text-muted-foreground">@T["Comms.NoTests"]</p>
+            }
+            else
+            {
+                <ul>
+                    @foreach (var test in _tests)
+                    {
+                        <li class="border-b border-border px-4 py-3 last:border-b-0">
+                            <div class="flex items-start justify-between gap-2">
+                                <p class="text-sm font-semibold text-foreground">@test.Name</p>
+                                <span class="@StatusClass(test.Status) shrink-0 rounded-md border px-2 py-0.5 text-xs">@StatusLabel(test.Status)</span>
+                            </div>
+                            <p class="mt-0.5 text-xs text-muted-foreground">@T["Comms.TestTo", ChannelLabel(test.Channel), test.Recipient]</p>
+                            <p class="mt-0.5 font-mono text-xs text-muted-foreground">@FormatWhen(test.At)</p>
+                            @if (test.Status == "failed" && !string.IsNullOrWhiteSpace(test.Error))
+                            {
+                                <p class="mt-1 text-xs text-danger-soft-foreground">@test.Error</p>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+
+        <section class="@UiClasses.Card p-4">
+            <h2 class="type-caps text-muted-foreground">@T["Comms.HowTitle"]</h2>
+            <p class="mt-2 text-lg font-semibold text-foreground">@T["Comms.HowHeadline"]</p>
+            <p class="mt-2 text-sm text-muted-foreground">@T["Comms.HowBody"]</p>
+        </section>
+    </aside>
+</div>
+
+@code {
+    private const string InputClass = "h-10 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+    private IJSObjectReference? _module;
+    private List<TypeSummary> _types = [];
+    private List<CategoryItem> _categories = [];
+    private List<TestRow> _tests = [];
+    private string? _error;
+    private bool _loading = true;
+    private bool _saving;
+    private bool _creating;
+    private string _channelTab = "";
+    private string _search = "";
+    private string _status = "";
+    private string _newName = "";
+    private string _newKey = "";
+    private int _newCategory;
+    private HashSet<string> _newChannels = [CommunicationsFormat.Email];
+
+    private sealed record TestRow(string Name, string Channel, string Recipient, string Status, string? Error, DateTime At);
+
+    private IEnumerable<(string Value, string Label)> Tabs
+        => new[] { ("", (string)T["Comms.TabAll"]) }
+            .Concat(CommunicationsFormat.Channels.Select(c => (c, ChannelLabel(c))));
+
+    private List<TypeSummary> Filtered
+        => _types.Where(t => _channelTab.Length == 0 || t.ShownChannels.Contains(_channelTab))
+            .Where(t => _search.Length == 0
+                        || t.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)
+                        || t.Key.Contains(_search, StringComparison.OrdinalIgnoreCase))
+            .Where(t => _status switch
+            {
+                "published" => t.PublishedVersion > 0 && !t.HasDraft,
+                "changes" => t.PublishedVersion > 0 && t.HasDraft,
+                "never" => t.PublishedVersion == 0,
+                _ => true
+            })
+            .ToList();
+
+    protected override void OnInitialized() => T.Changed += OnTextChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task<IJSObjectReference> ModuleAsync()
+        => _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/communications.js");
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            var module = await ModuleAsync();
+            var list = await module.InvokeAsync<BrowserResponse<List<TypeSummary>>>("getJson", "api/communications/notification-types");
+            if (!list.Ok || list.Data is null)
+            {
+                _error = ErrorFor(list.Status);
+                return;
+            }
+
+            _types = list.Data.OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+
+            var categories = await module.InvokeAsync<BrowserResponse<List<CategoryItem>>>("getJson", "api/communications/categories");
+            if (categories.Ok && categories.Data is not null)
+            {
+                _categories = categories.Data;
+                if (_newCategory == 0)
+                    _newCategory = _categories.FirstOrDefault()?.Key ?? 0;
+            }
+
+            await LoadTestsAsync(module);
+        }
+        catch (JSException)
+        {
+            _error = T["Comms.LoadFailed"].Value;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task LoadTestsAsync(IJSObjectReference module)
+    {
+        // The sidebar is informative: a failure here must not hide the list.
+        var tests = await module.InvokeAsync<BrowserResponse<TestNotificationList>>("getJson", "api/communications/test-sends");
+        _tests = [];
+        if (!tests.Ok || tests.Data is null)
+            return;
+
+        var names = _types.ToDictionary(t => t.Key, t => t.Name, StringComparer.OrdinalIgnoreCase);
+        foreach (var n in tests.Data.All.OrderByDescending(i => i.CreatedAt))
+        {
+            foreach (var d in n.Deliveries ?? [])
+            {
+                _tests.Add(new TestRow(names.GetValueOrDefault(n.Type, n.Type), d.Channel, n.RecipientEmail ?? "", d.Status,
+                    d.LastError, d.SentAt ?? d.UpdatedAt ?? n.CreatedAt));
+            }
+        }
+
+        _tests = _tests.Take(8).ToList();
+    }
+
+    private void ToggleNewChannel(string channel, bool on)
+    {
+        if (on)
+            _newChannels.Add(channel);
+        else
+            _newChannels.Remove(channel);
+    }
+
+    private async Task CreateAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_newName) || string.IsNullOrWhiteSpace(_newKey) || _newChannels.Count == 0)
+        {
+            Toasts.Error(T["Comms.NewInvalid"].Value, T["ErrorTitle"].Value);
+            return;
+        }
+
+        _saving = true;
+        try
+        {
+            var body = new CreateTypeBody(_newKey.Trim(), _newName.Trim(), _newCategory, _newChannels.ToList());
+            var result = await (await ModuleAsync()).InvokeAsync<BrowserResponse<TypeSummary>>(
+                "sendJson", "api/communications/notification-types", "POST", body);
+            if (!result.Ok || result.Data is null)
+            {
+                Toasts.Error(result.Messages is { Length: > 0 } ? result.Messages[0] : T["Comms.CreateFailed"].Value, T["ErrorTitle"].Value);
+                return;
+            }
+
+            Nav.NavigateTo($"communications/{result.Data.Id}");
+        }
+        catch (JSException)
+        {
+            Toasts.Error(T["Comms.CreateFailed"].Value, T["ErrorTitle"].Value);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private int CountFor(string channel)
+        => channel.Length == 0 ? _types.Count : _types.Count(t => t.ShownChannels.Contains(channel));
+
+    private string ChannelLabel(string channel) => channel switch
+    {
+        CommunicationsFormat.Email => T["Comms.ChannelEmail"].Value,
+        CommunicationsFormat.Push => T["Comms.ChannelPush"].Value,
+        CommunicationsFormat.InApp => T["Comms.ChannelInApp"].Value,
+        _ => channel
+    };
+
+    private string StatusLabel(string status) => status switch
+    {
+        "sent" => T["Comms.Delivered"].Value,
+        "failed" => T["Comms.Failed"].Value,
+        "skipped" => T["Comms.Skipped"].Value,
+        _ => T["Comms.Pending"].Value
+    };
+
+    private static string StatusClass(string status) => status == "failed"
+        ? "border-destructive text-danger-soft-foreground"
+        : "border-border text-foreground";
+
+    private string FormatWhen(DateTime? value)
+    {
+        if (value is null)
+            return "—";
+
+        var local = DateTime.SpecifyKind(value.Value, DateTimeKind.Utc).ToLocalTime();
+        var today = DateTime.Now.Date;
+        if (local.Date == today)
+            return $"{T["Comms.Today"]}, {local:HH:mm}";
+        if (local.Date == today.AddDays(-1))
+            return $"{T["Comms.Yesterday"]}, {local:HH:mm}";
+        return local.ToString("yyyy-MM-dd HH:mm");
+    }
+
+    private string ErrorFor(int status) => status switch
+    {
+        401 => T["Clients.SessionExpired"].Value,
+        403 => T["Clients.AccessDenied"].Value,
+        _ => T["Comms.LoadFailed"].Value
+    };
+
+    private void OnTextChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public async ValueTask DisposeAsync()
+    {
+        T.Changed -= OnTextChanged;
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+}

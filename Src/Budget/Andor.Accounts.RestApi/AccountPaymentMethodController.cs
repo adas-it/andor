@@ -1,3 +1,4 @@
+using Andor.Authorizations.Domain.Permissions;
 using System.Net.Mime;
 using Andor.Accounts.Application.Commands.Contracts;
 using Andor.Accounts.Application.Commands.Interfaces;
@@ -32,6 +33,7 @@ public class AccountPaymentMethodController(IAccountPaymentMethodQueriesService 
     private readonly IAccountPaymentMethodQueriesService _service = service;
 
     [HttpPost("{accountId:guid}/payment-method")]
+    [Authorize(Policy = AccountOperations.PaymentMethodsCreate)]
     [MapToApiVersion("1.0")]
     [Authorize]
     [ProducesResponseType(typeof(DefaultResponse<AccountOutput>), StatusCodes.Status200OK)]
@@ -67,6 +69,7 @@ public class AccountPaymentMethodController(IAccountPaymentMethodQueriesService 
     }
 
     [HttpGet("{accountId:guid}/payment-method/{paymentMethodId:guid}")]
+    [Authorize(Policy = AccountOperations.PaymentMethodsView)]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<PaymentMethodOutput?>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
@@ -82,6 +85,7 @@ public class AccountPaymentMethodController(IAccountPaymentMethodQueriesService 
     }
 
     [HttpGet("{accountId:guid}/payment-method")]
+    [Authorize(Policy = AccountOperations.PaymentMethodsView)]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<ListPaymentMethodsOutput>), StatusCodes.Status200OK)]
     public async Task<IActionResult> List(

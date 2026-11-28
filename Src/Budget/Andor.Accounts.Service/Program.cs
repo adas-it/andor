@@ -1,5 +1,6 @@
 using Andor.Accounts.Application;
 using Andor.Accounts.Binder;
+using Andor.Accounts.Service;
 using Andor.Accounts.Service.Consumers;
 using Andor.Accounts.Service.WebSockets;
 using Andor.Authentication.Jwt;
@@ -12,8 +13,13 @@ using Asp.Versioning.ApiExplorer;
 using Azure.Identity;
 using Azure.Messaging.ServiceBus;
 using Microsoft.Extensions.Options;
+using Andor.ConfigVault.Client;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Secrets (connection strings, Service Bus keys, client secrets) come from ConfigVault. Must run before
+// anything reads configuration. Bootstrap settings: ConfigVault:Url + ConfigVault:Token (supplied by Aspire).
+await builder.Configuration.AddConfigVaultAsync();
 
 // Add service defaults & Aspire client integrations.
 builder.AddServiceDefaults();
@@ -39,6 +45,15 @@ builder.UseAccounts(builder.Configuration);
 
 builder.Services.UseAuthorizations();
 
+builder.Services.AddAccountsPolicies(builder.Configuration);
+
+// Plans and subscriptions from the Subscriptions module (ADR-0010): keeps the local copies used by IEntitlementService.
+builder.Services.Configure<EntitlementsSyncSubscriptionOptions>(
+    builder.Configuration.GetSection(EntitlementsSyncSubscriptionOptions.SectionName));
+
+builder.Services.AddHostedService<EntitlementsSyncConsumer>();
+
+builder.Services.AddScoped<AccountProvisioningHandler>();
 builder.Services.AddOptions<AccountProvisioningQueueOptions>()
     .Bind(builder.Configuration.GetSection(AccountProvisioningQueueOptions.SectionName));
 

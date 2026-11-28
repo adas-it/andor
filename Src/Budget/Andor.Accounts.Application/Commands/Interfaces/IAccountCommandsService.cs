@@ -32,5 +32,7 @@ public interface IAccountCommandsService
 
     Task<ApplicationResult<AccountOutput?>> UpdateAccountDetailsAsync(UpdateAccountDetailsCommand command);
 
+    Task<ApplicationResult<AccountOutput?>> SetStartMonthAsync(SetAccountStartMonthCommand command);
+
     Task<ApplicationResult<AccountOutput?>> GetByIdAsync(AccountId id, CancellationToken cancellationToken);
 }

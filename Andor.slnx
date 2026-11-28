@@ -7,24 +7,35 @@
   </Folder>
   <Folder Name="/Src/" />
   <Folder Name="/Src/Administrations/" />
+  <Folder Name="/Src/Administrations/AdminPortal/">
+    <Project Path="Src/Administrations/AdminPortal/Andor.Admin.SharedUi/Andor.Admin.SharedUi.csproj" />
+    <Project Path="Src/Administrations/AdminPortal/Andor.Admin.Web/Andor.Admin.Web.csproj" />
+  </Folder>
   <Folder Name="/Src/Administrations/Aspire/">
     <Project Path="Src/Administrations/Aspire/Andor.AppHost/Andor.AppHost.csproj" Id="e15950d1-b5c2-448b-ac0f-d6602e7e9c36" />
     <Project Path="Src/Administrations/Aspire/Andor.ServiceDefaults/Andor.ServiceDefaults.csproj" Id="195dc22e-4981-4d2d-9270-8c75c3740a70" />
   </Folder>
   <Folder Name="/Src/Administrations/Configurations/">
-    <Project Path="Src/Administrations/Configurations/Andor.Configurations.Application/Andor.Configurations.Application.csproj" Id="3f6bb97b-2c0c-49cf-88f7-97213a1768f5" />
-    <Project Path="Src/Administrations/Configurations/Andor.Configurations.Binder/Andor.Configurations.Binder.csproj" Id="095eb5ff-240b-47ab-bebe-076565416fb2" />
-    <Project Path="Src/Administrations/Configurations/Andor.Configurations.Contracts/Andor.Configurations.Contracts.csproj" Id="1eefb4fa-7dac-4c9b-b484-638733b3af7f" />
-    <Project Path="Src/Administrations/Configurations/Andor.Configurations.Domain/Andor.Configurations.Domain.csproj" Id="e426740c-8a94-44a4-93b6-89bed17f48e2" />
-    <Project Path="Src/Administrations/Configurations/Andor.Configurations.Infrastructure/Andor.Configurations.Infrastructure.csproj" Id="083111b6-76b9-4495-90bf-264a04c3e079" />
-    <Project Path="Src/Administrations/Configurations/Andor.Configurations.RestApi/Andor.Configurations.RestApi.csproj" Id="7ee1f19b-ee8c-44ce-a0c0-ed6f1213c448" />
-    <Project Path="Src/Administrations/Configurations/Andor.Configurations.Service/Andor.Configurations.Service.csproj" />
+    <Project Path="Src/Administrations/Configurations/Andor.ConfigVault.Application/Andor.ConfigVault.Application.csproj" />
+    <Project Path="Src/Administrations/Configurations/Andor.ConfigVault.Binder/Andor.ConfigVault.Binder.csproj" />
+    <Project Path="Src/Administrations/Configurations/Andor.ConfigVault.Client/Andor.ConfigVault.Client.csproj" />
+    <Project Path="Src/Administrations/Configurations/Andor.ConfigVault.Contracts/Andor.ConfigVault.Contracts.csproj" />
+    <Project Path="Src/Administrations/Configurations/Andor.ConfigVault.Domain/Andor.ConfigVault.Domain.csproj" />
+    <Project Path="Src/Administrations/Configurations/Andor.ConfigVault.Infrastructure/Andor.ConfigVault.Infrastructure.csproj" />
+    <Project Path="Src/Administrations/Configurations/Andor.ConfigVault.RestApi/Andor.ConfigVault.RestApi.csproj" />
+    <Project Path="Src/Administrations/Configurations/Andor.ConfigVault.Service/Andor.ConfigVault.Service.csproj" />
   </Folder>
   <Folder Name="/Src/Administrations/ReverseProxy/">
     <Project Path="Src/Administrations/ReverseProxy/Andor.Admin.ReverseProxy.Yarp/Andor.Admin.ReverseProxy.Yarp.csproj" Id="9a5cf5a7-6483-418e-8986-b8e9ad56a41f" />
   </Folder>
-  <Folder Name="/Src/Administrations/Users/">
-    <Project Path="Src/Administrations/Users/Andor.Users.WebApi/Andor.Users.WebApi.csproj" Id="2b5d1776-fe05-4b7c-9adc-d35c65898f65" />
+  <Folder Name="/Src/Administrations/Identity/">
+    <Project Path="Src/Administrations/Identity/Andor.Identity.Application/Andor.Identity.Application.csproj" />
+    <Project Path="Src/Administrations/Identity/Andor.Identity.Binder/Andor.Identity.Binder.csproj" />
+    <Project Path="Src/Administrations/Identity/Andor.Identity.Contracts/Andor.Identity.Contracts.csproj" />
+    <Project Path="Src/Administrations/Identity/Andor.Identity.Domain/Andor.Identity.Domain.csproj" />
+    <Project Path="Src/Administrations/Identity/Andor.Identity.Infrastructure/Andor.Identity.Infrastructure.csproj" />
+    <Project Path="Src/Administrations/Identity/Andor.Identity.RestApi/Andor.Identity.RestApi.csproj" />
+    <Project Path="Src/Administrations/Identity/Andor.Identity.Service/Andor.Identity.Service.csproj" Id="2b5d1776-fe05-4b7c-9adc-d35c65898f65" />
   </Folder>
   <Folder Name="/Src/Assets/">
     <Project Path="Src/Assets/Andor.Assets.Application/Andor.Assets.Application.csproj" />
@@ -72,6 +83,15 @@
     <Project Path="Src/Onboarding/Andor.Onboarding.RestApi/Andor.Onboarding.RestApi.csproj" />
     <Project Path="Src/Onboarding/Andor.Onboarding.Service/Andor.Onboarding.Service.csproj" />
   </Folder>
+  <Folder Name="/Src/Subscriptions/">
+    <Project Path="Src/Subscriptions/Andor.Subscriptions.Application/Andor.Subscriptions.Application.csproj" />
+    <Project Path="Src/Subscriptions/Andor.Subscriptions.Binder/Andor.Subscriptions.Binder.csproj" />
+    <Project Path="Src/Subscriptions/Andor.Subscriptions.Contracts/Andor.Subscriptions.Contracts.csproj" />
+    <Project Path="Src/Subscriptions/Andor.Subscriptions.Domain/Andor.Subscriptions.Domain.csproj" />
+    <Project Path="Src/Subscriptions/Andor.Subscriptions.Infrastructure/Andor.Subscriptions.Infrastructure.csproj" />
+    <Project Path="Src/Subscriptions/Andor.Subscriptions.RestApi/Andor.Subscriptions.RestApi.csproj" />
+    <Project Path="Src/Subscriptions/Andor.Subscriptions.Service/Andor.Subscriptions.Service.csproj" />
+  </Folder>
   <Folder Name="/Src/Shared/">
     <Project Path="Src/Shared/Andor.Authentication.Jwt/Andor.Authentication.Jwt.csproj" Id="824da1e1-4068-41e9-b4b5-614a0cc1a554" />
     <Project Path="Src/Shared/Andor.Documentation.Swagger/Andor.Documentation.Swagger.csproj" Id="53f07995-5f59-4135-8287-a595453e4ff1" />
@@ -111,8 +131,10 @@
   </Folder>
   <Folder Name="/Tests/Administrations/" />
   <Folder Name="/Tests/Administrations/Configurations/">
-    <Project Path="Tests/Administrations/Configurations/Andor.Configurations.ComponentTests/Andor.Configurations.ComponentTests.csproj" />
-    <Project Path="Tests/Administrations/Configurations/Andor.Configurations.Domain.Tests/Andor.Configurations.Domain.Tests.csproj" />
+    <Project Path="Tests/Administrations/Configurations/Andor.ConfigVault.Tests/Andor.ConfigVault.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Tests/Administrations/Identity/">
+    <Project Path="Tests/Administrations/Identity/Andor.Identity.Tests/Andor.Identity.Tests.csproj" />
   </Folder>
   <Folder Name="/Tests/Budget/">
     <Project Path="Tests/Budget/Andor.Accounts.ComponentTests/Andor.Accounts.ComponentTests.csproj" />
@@ -136,6 +158,10 @@
     <Project Path="Tests/Onboarding/Andor.Onboarding.ComponentTests/Andor.Onboarding.ComponentTests.csproj" />
     <Project Path="Tests/Onboarding/Andor.Onboarding.Domain.Tests/Andor.Onboarding.Domain.Tests.csproj" />
     <Project Path="Tests/Onboarding/Andor.Onboarding.Infrastructure.Tests/Andor.Onboarding.Infrastructure.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Tests/Subscriptions/">
+    <Project Path="Tests/Subscriptions/Andor.Subscriptions.ComponentTests/Andor.Subscriptions.ComponentTests.csproj" />
+    <Project Path="Tests/Subscriptions/Andor.Subscriptions.Domain.Tests/Andor.Subscriptions.Domain.Tests.csproj" />
   </Folder>
   <Folder Name="/Tests/Tasks/">
     <Project Path="Tests/Tasks/Andor.Tasks.Domain.Tests/Andor.Tasks.Domain.Tests.csproj" Id="38113ae1-c61f-4df4-a17e-450e66210319" />

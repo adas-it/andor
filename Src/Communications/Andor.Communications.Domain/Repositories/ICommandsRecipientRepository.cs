@@ -7,4 +7,6 @@ namespace Andor.Communications.Domain.Repositories;
 public interface ICommandsRecipientRepository :
     ICommandRepository<Recipient, RecipientId>
 {
+    /// <summary>The registered recipient with this e-mail, or null (e.g. an address outside the platform).</summary>
+    Task<Recipient?> GetByEmailAsync(string email, CancellationToken cancellationToken);
 }

@@ -1,0 +1,274 @@
+@page "/account-roles"
+@implements IAsyncDisposable
+@using Andor.Admin.Web.Subscriptions
+@using Andor.Admin.Web.Communications
+@inject IJSRuntime JS
+@inject WebText T
+@inject BlazorBlueprint.Components.ToastService Toasts
+
+@* ADR-0010: what each per-budget role (owner/editor/viewer) may do in a budget, for every budget. Owner is locked. *@
+<PageHeader Title="@T["Roles.Title"]" Description="@T["Roles.Description"]">
+    <Breadcrumb>@T["Shell.Subscription"]</Breadcrumb>
+    <Actions>
+        <BbButton Variant="ButtonVariant.Outline" OnClick="LoadAsync" Disabled="@(_saving || _loading)">
+            <LucideIcon Name="refresh-cw" Size="16" StrokeWidth="1.75" />
+            <span>@T["Plans.Reload"]</span>
+        </BbButton>
+        <BbButton Class="@UiClasses.BrandButton" OnClick="SaveAsync" Disabled="@(_saving || _loading || ChangedRoles.Count == 0)">
+            <LucideIcon Name="check" Size="16" StrokeWidth="1.75" />
+            <span>@T["Plans.Save"]</span>
+        </BbButton>
+    </Actions>
+</PageHeader>
+
+<div role="note" class="mb-6 flex items-start gap-3 rounded-lg border border-border bg-muted p-4 text-sm">
+    <LucideIcon Name="info" Size="18" StrokeWidth="1.75" />
+    <p>@T["Roles.Rules"]</p>
+</div>
+
+@if (_error is not null)
+{
+    <div role="alert" class="mb-6 rounded-lg border border-destructive bg-danger-soft p-4 text-sm text-danger-soft-foreground">
+        <p class="font-semibold">@_error</p>
+        @foreach (var message in _details)
+        {
+            <p class="mt-1">@message</p>
+        }
+        <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" Class="mt-3" OnClick="LoadAsync">@T["Clients.Retry"]</BbButton>
+    </div>
+}
+
+@if (_loading)
+{
+    <div aria-live="polite" class="flex flex-col gap-3" aria-label="@T["Roles.Loading"]">
+        @for (var row = 0; row < 6; row++)
+        {
+            <div class="h-10 animate-pulse rounded-md bg-muted" aria-hidden="true"></div>
+        }
+    </div>
+}
+else if (_view is not null)
+{
+    <section aria-labelledby="roles-matrix-title" class="@UiClasses.Card mb-6 overflow-hidden">
+        <h2 id="roles-matrix-title" class="sr-only">@T["Roles.Title"]</h2>
+        <div class="overflow-x-auto">
+            <table class="w-full min-w-[560px] border-collapse text-left text-sm">
+                <thead class="bg-muted">
+                    <tr class="type-caps text-muted-foreground">
+                        <th scope="col" class="px-5 py-3">@T["Roles.Permission"]</th>
+                        @foreach (var role in _view.Roles)
+                        {
+                            <th scope="col" class="px-4 py-3 text-center">
+                                @RoleLabel(role.Role)
+                                @if (role.Locked)
+                                {
+                                    <LucideIcon Name="lock" Size="12" StrokeWidth="1.75" Class="ml-1 inline" />
+                                }
+                            </th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var area in _view.Permissions.GroupBy(p => p.Area))
+                    {
+                        <tr class="border-t border-border bg-muted/50">
+                            <th scope="colgroup" colspan="@(_view.Roles.Count + 1)" class="type-caps px-5 py-2 text-muted-foreground">@area.Key</th>
+                        </tr>
+                        @foreach (var permission in area)
+                        {
+                            <tr class="border-t border-border">
+                                <th scope="row" class="px-5 py-2.5 font-mono text-xs font-normal">@permission.Key</th>
+                                @foreach (var role in _view.Roles)
+                                {
+                                    <td class="px-4 py-2.5 text-center">
+                                        <input type="checkbox" aria-label="@($"{permission.Key} · {role.Role}")"
+                                               checked="@Granted(role, permission.Key)" disabled="@role.Locked"
+                                               @onchange="e => Toggle(role.Role, permission.Key, (bool)(e.Value ?? false))" />
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section aria-labelledby="roles-history-title" class="@UiClasses.Card overflow-hidden">
+        <h2 id="roles-history-title" class="type-caps border-b border-border px-5 py-3 text-muted-foreground">@T["Plans.History"]</h2>
+        @if (_changes.Count == 0)
+        {
+            <p class="px-5 py-6 text-sm text-muted-foreground">@T["Plans.NoHistory"]</p>
+        }
+        else
+        {
+            <ul>
+                @foreach (var change in _changes)
+                {
+                    <li class="border-b border-border px-5 py-3 text-sm last:border-b-0">
+                        <p>
+                            <span class="font-semibold">@RoleLabel(change.Role)</span>
+                            · @(change.ActorName ?? change.ActorId.ToString())
+                            · <span class="text-muted-foreground">@FormatWhen(change.ChangedAt)</span>
+                        </p>
+                        @if (change.Added.Count > 0)
+                        {
+                            <p class="mt-1 font-mono text-xs">+ @string.Join(", ", change.Added)</p>
+                        }
+                        @if (change.Removed.Count > 0)
+                        {
+                            <p class="mt-1 font-mono text-xs text-muted-foreground">− @string.Join(", ", change.Removed)</p>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+}
+
+@code {
+    private IJSObjectReference? _module;
+    private AccountRolesView? _view;
+    private Dictionary<string, HashSet<string>> _edited = [];
+    private List<AccountRoleChangeView> _changes = [];
+    private string? _error;
+    private List<string> _details = [];
+    private bool _loading = true;
+    private bool _saving;
+
+    private List<AccountRoleView> ChangedRoles
+        => _view?.Roles.Where(r => !r.Locked && _edited.TryGetValue(r.Role, out var set) && !set.SetEquals(r.Permissions)).ToList() ?? [];
+
+    protected override void OnInitialized() => T.Changed += OnTextChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task<IJSObjectReference> ModuleAsync()
+        => _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/subscriptions.js");
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        _details = [];
+        try
+        {
+            var module = await ModuleAsync();
+            var roles = await module.InvokeAsync<BrowserResponse<AccountRolesView>>("getJson", "api/account-roles");
+            if (!roles.Ok || roles.Data is null)
+            {
+                _error = ErrorFor(roles.Status);
+                return;
+            }
+
+            _view = roles.Data;
+            _edited = _view.Roles.ToDictionary(r => r.Role, r => r.Permissions.ToHashSet(StringComparer.Ordinal));
+
+            var changes = await module.InvokeAsync<BrowserResponse<List<AccountRoleChangeView>>>("getJson", "api/account-roles/changes");
+            _changes = changes.Ok && changes.Data is not null ? changes.Data : [];
+        }
+        catch (JSException)
+        {
+            _error = T["Roles.LoadFailed"].Value;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private bool Granted(AccountRoleView role, string permission)
+        => role.Locked || (_edited.TryGetValue(role.Role, out var set) && set.Contains(permission));
+
+    private void Toggle(string role, string permission, bool on)
+    {
+        if (!_edited.TryGetValue(role, out var set))
+            return;
+
+        if (on)
+            set.Add(permission);
+        else
+            set.Remove(permission);
+    }
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        _error = null;
+        _details = [];
+        var saved = 0;
+        try
+        {
+            var module = await ModuleAsync();
+            // One request per changed role; the service validates and audits each one.
+            foreach (var role in ChangedRoles)
+            {
+                var body = new AccountRoleBody(_edited[role.Role].Order(StringComparer.Ordinal).ToList());
+                var result = await module.InvokeAsync<BrowserResponse<object>>("sendJson", $"api/account-roles/{role.Role}", "PUT", body);
+                if (!result.Ok)
+                {
+                    _error = result.Status is 401 or 403 ? ErrorFor(result.Status) : T["Roles.SaveFailed", RoleLabel(role.Role)].Value;
+                    _details = result.Messages?.Distinct().ToList() ?? [];
+                    break;
+                }
+
+                saved++;
+            }
+
+            if (saved > 0)
+                Toasts.Success(T["Roles.Saved"].Value, T["SuccessTitle"].Value);
+            if (_error is null)
+                await LoadAsync();
+        }
+        catch (JSException)
+        {
+            _error = T["Roles.SaveFailed", ""].Value;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private string RoleLabel(string role) => role switch
+    {
+        "owner" => T["Roles.Owner"].Value,
+        "editor" => T["Roles.Editor"].Value,
+        "viewer" => T["Roles.Viewer"].Value,
+        _ => role
+    };
+
+    private static string FormatWhen(DateTime value)
+        => DateTime.SpecifyKind(value, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+
+    private string ErrorFor(int status) => status switch
+    {
+        401 => T["Clients.SessionExpired"].Value,
+        403 => T["Clients.AccessDenied"].Value,
+        _ => T["Roles.LoadFailed"].Value
+    };
+
+    private void OnTextChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public async ValueTask DisposeAsync()
+    {
+        T.Changed -= OnTextChanged;
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+}

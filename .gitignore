@@ -352,9 +352,11 @@ MigrationBackup/
 # Ionide (cross platform F# VS Code tools) working folder
 .ionide/
 
-/Src/Administrations/Users/Andor.Users.WebApi/appsettings.Development.json
+/Src/Administrations/Identity/Andor.Identity.Service/appsettings.Development.json
 /Src/Assets/Andor.Assets.Service/appsettings.Development.json
-/Src/Administrations/Configurations/Andor.Configurations.Service/appsettings.Development.json
+/Src/Administrations/Configurations/Andor.ConfigVault.Service/appsettings.Development.json
+# ConfigVault local encryption material (certificate, private key, key ring) and provisioning input. Never commit.
+/Src/Administrations/Configurations/.local/
 /Src/Onboarding/Andor.Onboarding.Service/appsettings.Development.json
 /Src/Budget/Andor.Accounts.Service/appsettings.Development.json
 /Src/Communications/Andor.Communications.Service/appsettings.Development.json
@@ -368,3 +370,8 @@ local.settings.json
 /Src/Tasks/Andor.Tasks.Service/appsettings.Development.json
 /Src/Users/Andor.Users.Service/appsettings.Development.json
 /Src/Goals/Andor.Goals.Service/appsettings.Development.json
+
+# Tailwind standalone CLI cache and generated stylesheets
+.tools/
+Src/Administrations/**/wwwroot/css/app.css
+!Src/Administrations/AdminPortal/Andor.Admin.SharedUi/wwwroot/css/**

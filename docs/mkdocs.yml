@@ -20,6 +20,7 @@ nav:
       - Goals: domains/goals.md
       - Onboarding: domains/onboarding.md
       - Communications: domains/communications.md
+      - Subscriptions: domains/subscriptions.md
   - Architecture (arc42):
       - architecture/index.md
       - 1. Introduction & Goals: architecture/01-introduction-and-goals.md
@@ -42,6 +43,7 @@ nav:
       - ADR-0004 Result pattern over exceptions: architecture/adr/0004-result-pattern-over-exceptions.md
       - ADR-0005 Schema-per-module persistence: architecture/adr/0005-schema-per-module-persistence.md
       - ADR-0006 Consumer-owned integration event types: architecture/adr/0006-consumer-owned-integration-event-types.md
+      - ADR-0007 Identity groups and external providers: architecture/adr/0007-identity-groups-and-external-providers.md
       - ADR template: architecture/adr/template.md
 
 markdown_extensions:

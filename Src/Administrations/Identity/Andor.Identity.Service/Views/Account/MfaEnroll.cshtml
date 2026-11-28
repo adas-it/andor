@@ -1,0 +1,31 @@
+@model ProviderMfaEnrollmentViewModel
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <base href="@Url.Content("~/")" />
+    <title>Set up authenticator · Andor</title>
+    <link rel="stylesheet" href="@Url.Content("~/_content/BlazorBlueprint.Components/blazorblueprint.css")" />
+    <link rel="stylesheet" href="@Url.Content("~/_content/Andor.Admin.SharedUi/css/fonts.css")" />
+    <link rel="stylesheet" href="@Url.Content("~/css/app.css")" />
+    <link rel="icon" type="image/svg+xml" href="@Url.Content("~/_content/Andor.Admin.SharedUi/images/favicon.svg")" />
+</head>
+<body>
+    <component type="typeof(MfaScreen)"
+               render-mode="ServerPrerendered"
+               param-IsEnrollment="true"
+               param-SubmitUrl="@Url.Content("~/account/mfa/enroll")"
+               param-AntiForgeryToken="@Model.AntiForgeryToken"
+               param-Secret="@Model.Secret"
+               param-ProvisioningUri="@Model.ProvisioningUri"
+               param-ReturnUrl="@Model.ReturnUrl"
+               param-ErrorCode="@Model.ErrorCode" />
+    <partial name="_ComponentProviders" />
+    <script src="@Url.Content("~/_framework/blazor.server.js")"></script>
+</body>
+</html>

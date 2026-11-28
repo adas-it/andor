@@ -72,13 +72,14 @@ public sealed class UserProvisioningRequestedConsumer : BackgroundService
             new Email(message.Email),
             firstName,
             lastName,
-            message.PreferredLanguageId,
-            message.PreferredCurrencyId,
-            message.MarketingOptIn,
-            message.TermsAndConditionsAccepted,
-            message.PrivacyPolicyAccepted,
-            message.PasswordHash,
-            args.CancellationToken);
+            PreferredCurrencyId: message.PreferredCurrencyId ?? Guid.Empty,
+            PreferredLanguageId: message.PreferredLanguageId,
+            MarketingOptIn: message.MarketingOptIn,
+            TermsAndConditionsAccepted: message.TermsAndConditionsAccepted,
+            PrivacyPolicyAccepted: message.PrivacyPolicyAccepted,
+            PasswordSetupTicketHash: message.PasswordSetupTicketHash,
+            PasswordSetupTicketExpiresAt: message.PasswordSetupTicketExpiresAt,
+            CancellationToken: args.CancellationToken);
 
         var result = await userCommands.CreateUserAsync(command);
 

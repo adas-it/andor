@@ -17,6 +17,16 @@ public static class HttpClientTestExtensions
         client.DefaultRequestHeaders.Add(TestAuthHeaders.Tenant, user.Tenant);
     }
 
+    /// <summary>Makes the impersonated token carry <paramref name="scopes"/> on every subsequent request.</summary>
+    public static void SetTestScopes(this HttpClient client, params string[] scopes)
+    {
+        client.DefaultRequestHeaders.Remove(TestAuthHeaders.Scopes);
+        if (scopes.Length > 0)
+        {
+            client.DefaultRequestHeaders.Add(TestAuthHeaders.Scopes, string.Join(' ', scopes));
+        }
+    }
+
     /// <summary>
     /// Makes every subsequent request with this client look like it carries no credentials at
     /// all, so <c>[Authorize]</c> endpoints reject it with 401.
