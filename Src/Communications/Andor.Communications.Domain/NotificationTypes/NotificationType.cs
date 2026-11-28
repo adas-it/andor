@@ -153,6 +153,7 @@ public partial class NotificationType : AggregateRoot<NotificationTypeId>
 
         template.SetDefault(becomesDefault);
         Templates.Add(template);
+        MarkPublishedIfFirst();
         Touch();
         return (DomainResult.Success(), template);
     }

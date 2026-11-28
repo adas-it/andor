@@ -42,6 +42,7 @@ public static class ApplicationIoc
 
         services.AddScoped<INotificationDispatcher, NotificationDispatcher>();
         services.AddScoped<INotificationRequestService, NotificationRequestService>();
+        services.AddScoped<INotificationTestSendService, NotificationTestSendService>();
         services.AddScoped<INotificationCommandsService, NotificationCommandsService>();
         services.AddScoped<INotificationQueriesService, NotificationQueriesService>();
 

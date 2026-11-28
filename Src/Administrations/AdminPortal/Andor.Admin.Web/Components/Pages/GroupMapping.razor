@@ -67,7 +67,7 @@ else
                         <option value="">@T["Mappings.SelectGroup"]</option>
                         @foreach (var group in _groups)
                         {
-                            <option value="@group.Id">@group.Name</option>
+                            <option value="@group.Id">@group.Name@(IsAdministrator(group.Id) ? $" ({T["Mappings.AdministratorTag"]})" : "")</option>
                         }
                     </select>
                 </div>
@@ -86,7 +86,74 @@ else
                     }
                 </div>
             </form>
+            @if (IsAdministrator(_andorGroup))
+            {
+                <div role="status" class="mt-4 flex items-start gap-3 rounded-lg border border-warning bg-warning-soft p-4 text-sm">
+                    <LucideIcon Name="shield-alert" Size="18" StrokeWidth="1.75" aria-hidden="true" />
+                    <p>@T["Mappings.AdministratorWarning"]</p>
+                </div>
+            }
             <p class="mt-3 text-xs text-muted-foreground">@T["Mappings.Hint"]</p>
+        </section>
+
+        <section aria-labelledby="mapping-test-title" class="@UiClasses.Card p-5">
+            <h2 id="mapping-test-title" class="text-base font-semibold">@T["Mappings.TestTitle"]</h2>
+            <p class="mt-1 text-xs text-muted-foreground">@T["Mappings.TestHint"]</p>
+            <form class="mt-3 flex flex-col gap-3" @onsubmit="TestAsync">
+                <div class="flex flex-col gap-1.5">
+                    <label for="mapping-test-groups" class="text-sm font-medium">@T["Mappings.TestGroups"]</label>
+                    <textarea id="mapping-test-groups" @bind="_testGroups" rows="4" maxlength="8000" spellcheck="false"
+                              class="w-full rounded-md border border-input bg-card px-3 py-2 font-mono text-xs text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"></textarea>
+                </div>
+                <div>
+                    <BbButton Type="ButtonType.Submit" Variant="ButtonVariant.Outline" Disabled="_testing">
+                        <LucideIcon Name="flask-conical" Size="16" StrokeWidth="1.75" />
+                        <span>@T["Mappings.TestRun"]</span>
+                    </BbButton>
+                </div>
+            </form>
+            @if (_testError is not null)
+            {
+                <div role="alert" class="mt-4 rounded-lg border border-destructive bg-danger-soft p-3 text-sm text-danger-soft-foreground">@_testError</div>
+            }
+            else if (_testResult is { } test)
+            {
+                <div role="status" class="@("mt-4 flex items-start gap-3 rounded-lg border p-4 text-sm " + (test.Granted ? "border-success bg-success-soft" : "border-warning bg-warning-soft"))">
+                    <LucideIcon Name="@(test.Granted ? "circle-check" : "shield-alert")" Size="18" StrokeWidth="1.75" aria-hidden="true" />
+                    <p>@(test.Granted ? T["Mappings.TestGranted", test.PrimaryGroup ?? "", string.Join(", ", test.Groups)].Value : T["Mappings.TestDenied"].Value)</p>
+                </div>
+                @if (test.Trace.Count > 0)
+                {
+                    <h3 class="mt-4 text-sm font-semibold">@T["Mappings.TestTrace"]</h3>
+                    <div class="mt-2 overflow-x-auto">
+                        <table class="w-full min-w-[560px] border-collapse text-left text-sm">
+                            <thead class="bg-muted">
+                                <tr class="type-caps text-muted-foreground">
+                                    <th scope="col" class="px-4 py-2">@T["Mappings.Priority"]</th>
+                                    <th scope="col" class="px-4 py-2">@T["Mappings.ExternalGroup"]</th>
+                                    <th scope="col" class="px-4 py-2">@T["Mappings.AndorGroup"]</th>
+                                    <th scope="col" class="px-4 py-2">@T["Mappings.TestResult"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var step in test.Trace)
+                                {
+                                    <tr class="border-t border-border">
+                                        <td class="px-4 py-2 tabular-nums">@step.Priority</td>
+                                        <td class="px-4 py-2"><code class="break-all font-mono text-xs">@step.ExternalGroup</code></td>
+                                        <td class="px-4 py-2">@step.AndorGroup</td>
+                                        <td class="px-4 py-2">
+                                            <BbBadge Variant="@(step.Matched ? BadgeVariant.Default : BadgeVariant.Outline)">
+                                                @(step.Matched ? T["Mappings.TestMatched"] : T["Mappings.TestNotMatched"])
+                                            </BbBadge>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            }
         </section>
 
         <section aria-labelledby="mapping-list-title" class="@UiClasses.Card overflow-hidden">
@@ -113,7 +180,22 @@ else
                                 <tr @key="mapping.Id" class="border-t border-border align-middle hover:bg-accent/50">
                                     <td class="px-5 py-3 tabular-nums">@mapping.Priority</td>
                                     <th scope="row" class="px-4 py-3 font-normal"><code class="break-all font-mono text-xs">@mapping.ExternalGroup</code></th>
-                                    <td class="px-4 py-3"><BbBadge Variant="BadgeVariant.Outline">@mapping.AndorGroup</BbBadge></td>
+                                    <td class="px-4 py-3">
+                                        <span class="flex flex-wrap items-center gap-2">
+                                            @if (IsAdministrator(mapping.AndorGroup))
+                                            {
+                                                <BbBadge Variant="BadgeVariant.SoftWarning">
+                                                    <LucideIcon Name="shield" Size="14" StrokeWidth="1.75" aria-hidden="true" />
+                                                    <span>@mapping.AndorGroup</span>
+                                                </BbBadge>
+                                                <span class="sr-only">@T["Mappings.AdministratorTag"]</span>
+                                            }
+                                            else
+                                            {
+                                                <BbBadge Variant="BadgeVariant.Outline">@mapping.AndorGroup</BbBadge>
+                                            }
+                                        </span>
+                                    </td>
                                     <td class="px-4 py-3">
                                         <span class="flex justify-end gap-2">
                                             <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" OnClick="() => Edit(mapping)">
@@ -146,10 +228,18 @@ else
 
 @code {
     private const string InputClass = "h-10 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+    [SupplyParameterFromQuery(Name = "provider")]
+    public string? ProviderQuery { get; set; }
+
     private IJSObjectReference? _module;
+    private string _testGroups = "";
+    private bool _testing;
+    private string? _testError;
+    private ExternalMappingTestResponse? _testResult;
     private IReadOnlyList<ExternalProviderResponse> _providers = [];
     private IReadOnlyList<ExternalGroupMappingResponse> _mappings = [];
     private IReadOnlyList<UsersListGroupResponse> _groups = [];
+    private HashSet<string> _administratorGroups = new(StringComparer.OrdinalIgnoreCase);
     private string? _provider;
     private string? _error;
     private bool _loading = true;
@@ -188,7 +278,8 @@ else
             }
 
             _providers = result.Data;
-            _provider = _providers.FirstOrDefault()?.Key;
+            _provider = _providers.FirstOrDefault(item => string.Equals(item.Key, ProviderQuery, StringComparison.Ordinal))?.Key
+                ?? _providers.FirstOrDefault()?.Key;
             if (_provider is not null)
                 await LoadMappingsAsync();
         }
@@ -214,11 +305,52 @@ else
 
         _mappings = result.Data.Mappings;
         _groups = result.Data.Groups;
+        _administratorGroups = new HashSet<string>(result.Data.AdministratorGroups ?? [], StringComparer.OrdinalIgnoreCase);
     }
+
+    private async Task TestAsync()
+    {
+        if (_provider is null)
+            return;
+
+        _testing = true;
+        _testResult = null;
+        _testError = null;
+        try
+        {
+            var groups = _testGroups
+                .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Distinct(StringComparer.Ordinal)
+                .Take(100)
+                .ToArray();
+            var result = await (await ModuleAsync()).InvokeAsync<BrowserResponse<ExternalMappingTestResponse>>(
+                "sendJson", $"api/external-providers/{Uri.EscapeDataString(_provider)}/mappings/test", "POST",
+                new ExternalMappingTestRequest { Groups = groups });
+            if (!result.Ok || result.Data is null)
+            {
+                _testError = result.Status is 401 or 403 or 404 ? ErrorFor(result.Status) : T["Mappings.TestFailed"].Value;
+                return;
+            }
+
+            _testResult = result.Data;
+        }
+        catch (JSException)
+        {
+            _testError = T["Mappings.TestFailed"].Value;
+        }
+        finally
+        {
+            _testing = false;
+        }
+    }
+
+    private bool IsAdministrator(string? group) => !string.IsNullOrEmpty(group) && _administratorGroups.Contains(group);
 
     private async Task ProviderChangedAsync(ChangeEventArgs args)
     {
         _provider = args.Value?.ToString();
+        _testResult = null;
+        _testError = null;
         ResetForm();
         try
         {
@@ -317,6 +449,8 @@ else
             return T["Mappings.Duplicate"].Value;
         if (errors.Contains("Identity.Validation.InvalidMappingGroup"))
             return T["Mappings.InvalidGroup"].Value;
+        if (errors.Contains("Identity.Forbidden.GroupManagement"))
+            return T["Mappings.AdministratorForbidden"].Value;
         return result.Status is 401 or 403 or 404 ? ErrorFor(result.Status) : T["Mappings.SaveFailed"].Value;
     }
 

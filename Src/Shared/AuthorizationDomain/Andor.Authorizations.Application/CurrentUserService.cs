@@ -8,6 +8,10 @@ internal class CurrentUserService(
     IHttpContextAccessor httpContextAccessor,
     IUserContextAccessor userContextAccessor) : ICurrentUserService
 {
+    // Must match Andor.Identity.Domain.IdentityGroups.ClaimType (ADR-0007).
+    private const string GroupsClaim = "groups";
+    private const string DefaultTenant = "TenantA";
+
     public ApplicationUser GetCurrentUser()
     {
         if (userContextAccessor.CurrentUser is not null)
@@ -18,34 +22,31 @@ internal class CurrentUserService(
         if (httpContextAccessor?.HttpContext is not null)
         {
             var user = httpContextAccessor.HttpContext.User;
-            var isAuthenticated = user?.Identity?.IsAuthenticated ?? false;
+            var userIdClaim = user?.FindFirst("sub")?.Value
+                              ?? user?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
 
-            if (isAuthenticated)
+            // Without a valid subject the caller is anonymous. Never invent an id: a random id used to make
+            // membership filters behave unpredictably instead of failing closed.
+            if (user?.Identity?.IsAuthenticated != true || !Guid.TryParse(userIdClaim, out var userId) || userId == Guid.Empty)
             {
-                var userIdClaim = user.FindFirst("sub")?.Value
-                                  ?? user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-
-                var userId = Guid.TryParse(userIdClaim, out var parsedId)
-                    ? parsedId
-                    : Guid.NewGuid();
-
-                var tenantId = user.FindFirst("tenant_id")?.Value
-                               ?? user.FindFirst("organization")?.Value
-                               ?? "TenantA";
-
-                // "role" is the short claim name OpenIddict issues (see Andor.Identity's
-                // TokenController); ClaimTypes.Role is populated instead when the principal comes
-                // from an external IdP via ClaimsTransformer. Check both so either path works.
-                var groupName = user.FindFirst("role")?.Value
-                                 ?? user.FindFirst(ClaimTypes.Role)?.Value
-                                 ?? "User";
-
-                return new ApplicationUser(userId, groupName, isAuthenticated, tenantId);
+                return new ApplicationUser(Guid.Empty, "Anonymous", false, DefaultTenant);
             }
 
-            return new ApplicationUser(Guid.NewGuid(), "Anonymous", false, "TenantA");
+            var tenantId = user.FindFirst("tenant_id")?.Value
+                           ?? user.FindFirst("organization")?.Value
+                           ?? DefaultTenant;
+
+            // Identity issues one "groups" value per group (ADR-0007). Older tokens only carry "role"; principals from
+            // an external IdP get ClaimTypes.Role through ClaimsTransformer. Groups are global and never grant access
+            // to a budget's data (ADR-0010); this is informational only.
+            var groupName = user.FindFirst(GroupsClaim)?.Value
+                            ?? user.FindFirst("role")?.Value
+                            ?? user.FindFirst(ClaimTypes.Role)?.Value
+                            ?? "Users";
+
+            return new ApplicationUser(userId, groupName, true, tenantId);
         }
 
-        return new ApplicationUser(Guid.Empty, "System", false, "TenantA");
+        return new ApplicationUser(Guid.Empty, "System", false, DefaultTenant);
     }
 }

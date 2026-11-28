@@ -77,6 +77,15 @@ public class NotificationTypeActor : ReceiveActor, IWithUnboundedStash
 
         ReceiveAsync<RemoveSelectionRuleCommand>(cmd => MutateAsync(cmd,
             type => type.RemoveSelectionRule(cmd.RuleId)));
+
+        ReceiveAsync<SaveNotificationTypeDraftCommand>(cmd => MutateAsync(cmd,
+            type => type.SaveDraft(cmd.Draft, cmd.ChangedBy, DateTime.UtcNow)));
+
+        ReceiveAsync<DiscardNotificationTypeDraftCommand>(cmd => MutateAsync(cmd,
+            type => type.DiscardDraft(cmd.ChangedBy, DateTime.UtcNow)));
+
+        ReceiveAsync<PublishNotificationTypeCommand>(cmd => MutateAsync(cmd,
+            type => type.Publish(cmd.ChangedBy, DateTime.UtcNow)));
     }
 
     private async Task HandleCreateAsync(CreateNotificationTypeCommand cmd)

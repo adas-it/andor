@@ -24,6 +24,7 @@ public sealed class AccountController(
     IAntiforgery antiforgery,
     IOpenIddictApplicationManager applications,
     ExternalSignInService externalSignIn,
+    ExternalProviderRegistry providerRegistry,
     IConfiguration configuration) : Controller
 {
     private const int MaximumFormSize = 16_384;
@@ -294,7 +295,7 @@ public sealed class AccountController(
         string returnUrl, bool signInFailed, string? username, bool externalSignInFailed, CancellationToken cancellationToken)
     {
         var enabled = await externalSignIn.EnabledProvidersAsync(cancellationToken);
-        var providers = ExternalProviders.List(configuration)
+        var providers = providerRegistry.All
             .Where(provider => enabled.Contains(provider.Key))
             .Select(provider => new SignInProvider { Key = provider.Key, Name = provider.Name })
             .ToArray();

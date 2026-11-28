@@ -9,9 +9,17 @@ public interface IIdentityDbContext
 {
     DbSet<ApplicationUser> Users { get; }
 
+    DbSet<IdentityGroup> Groups { get; }
+
+    DbSet<UserGroup> UserGroups { get; }
+
+    DbSet<ExternalProviderDefinition> ExternalProviderDefinitions { get; }
+
     DbSet<ExternalProviderState> ExternalProviderStates { get; }
 
     DbSet<ExternalGroupMapping> ExternalGroupMappings { get; }
+
+    DbSet<AuditEntry> AuditEntries { get; }
 
     DatabaseFacade Database { get; }
 

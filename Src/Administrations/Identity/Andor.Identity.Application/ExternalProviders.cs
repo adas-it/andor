@@ -6,83 +6,122 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 
 namespace Andor.Identity.Application;
 
-/// <summary>An OpenID Connect provider from the <c>ExternalProviders</c> configuration section.</summary>
+/// <summary>An OpenID Connect provider stored in the database, with its client secret already decrypted.</summary>
 public sealed record ExternalProviderConfiguration(
     string Key, string Name, string Authority, string ClientId, string ClientSecret, string GroupClaim);
 
 /// <summary>
-/// External OpenID Connect sign-in. Providers are configured under <c>ExternalProviders:{key}</c>
-/// (Name, Authority, ClientId, ClientSecret, GroupClaim) and enabled by an administrator.
+/// External OpenID Connect sign-in. Providers are created in the administration portal, stored in the database
+/// and enabled by an administrator.
 /// </summary>
 public static class ExternalProviders
 {
-    public const string SectionName = "ExternalProviders";
+    internal const string IssuerItem = "andor.external.issuer";
 
-    public static IReadOnlyList<ExternalProviderConfiguration> List(IConfiguration configuration)
-        => configuration.GetSection(SectionName).GetChildren()
-            .Select(section => new ExternalProviderConfiguration(
-                section.Key,
-                section["Name"] ?? section.Key,
-                section["Authority"] ?? "",
-                section["ClientId"] ?? "",
-                section["ClientSecret"] ?? "",
-                section["GroupClaim"] ?? "groups"))
-            .ToArray();
+    internal const string SchemePrefix = "External.";
 
-    public static ExternalProviderConfiguration? Find(IConfiguration configuration, string? provider)
-        => List(configuration).FirstOrDefault(item => string.Equals(item.Key, provider, StringComparison.Ordinal));
+    public static string Scheme(string provider) => SchemePrefix + provider;
 
-    public static string Scheme(string provider) => $"External.{provider}";
-
-    public static AuthenticationBuilder AddExternalProviders(this AuthenticationBuilder authentication, IConfiguration configuration)
+    public static AuthenticationBuilder AddExternalProviders(this AuthenticationBuilder authentication)
     {
         ArgumentNullException.ThrowIfNull(authentication);
-        foreach (var provider in List(configuration))
-        {
-            Validate(provider);
-            authentication.AddOpenIdConnect(Scheme(provider.Key), provider.Name, options =>
-            {
-                options.Authority = provider.Authority;
-                options.ClientId = provider.ClientId;
-                options.ClientSecret = provider.ClientSecret;
-                options.CallbackPath = $"/signin-external/{provider.Key}";
-                options.SignInScheme = AccountAuthentication.SessionScheme;
-                options.ResponseType = OpenIdConnectResponseType.Code;
-                options.UsePkce = true;
-                options.MapInboundClaims = false;
-                options.Scope.Add("email");
-                options.Scope.Add("profile");
-                options.Events.OnTicketReceived = context => CompleteSignInAsync(context, provider);
-                options.Events.OnRemoteFailure = context =>
-                {
-                    context.HandleResponse();
-                    context.Response.Redirect(LoginErrorUrl(context.Properties?.RedirectUri));
-                    return Task.CompletedTask;
-                };
-            });
-        }
 
+        // Providers live in the database; their schemes are added at runtime.
+        _ = authentication.Services.AddExternalProviderStore();
         return authentication;
     }
 
-    internal static void Validate(ExternalProviderConfiguration provider)
+    /// <summary>The OpenID Connect options of a provider, used for every provider.</summary>
+    internal static void ConfigureOptions(OpenIdConnectOptions options, ExternalProviderConfiguration provider)
     {
-        if (provider.Key.Length is 0 or > 64
-            || !provider.Key.All(character => char.IsAsciiLetterOrDigit(character) || character == '-')
-            || !Uri.TryCreate(provider.Authority, UriKind.Absolute, out var uri)
-            || uri.Scheme != Uri.UriSchemeHttps
-            || !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment)
-            || string.IsNullOrWhiteSpace(provider.ClientId)
-            || string.IsNullOrWhiteSpace(provider.ClientSecret))
+        options.Authority = provider.Authority;
+        options.ClientId = provider.ClientId;
+        options.ClientSecret = provider.ClientSecret;
+        options.CallbackPath = $"/signin-external/{provider.Key}";
+        options.SignInScheme = AccountAuthentication.SessionScheme;
+        options.ResponseType = OpenIdConnectResponseType.Code;
+        options.UsePkce = true;
+        options.MapInboundClaims = false;
+        options.Scope.Add("email");
+        options.Scope.Add("profile");
+        // The OpenID Connect handler removes the "iss" claim from the principal, so the validated issuer is
+        // captured here and travels to OnTicketReceived in the authentication properties.
+        options.Events.OnTokenValidated = context =>
         {
-            throw new InvalidOperationException($"Invalid external provider configuration for '{provider.Key}'.");
-        }
+            if (context.SecurityToken?.Issuer is { Length: > 0 } issuer && context.Properties is not null)
+                context.Properties.Items[IssuerItem] = issuer;
+            return Task.CompletedTask;
+        };
+        options.Events.OnTicketReceived = context => CompleteSignInAsync(context, provider);
+        options.Events.OnRemoteFailure = context =>
+        {
+            context.HandleResponse();
+            context.Response.Redirect(LoginErrorUrl(context.Properties?.RedirectUri));
+            return Task.CompletedTask;
+        };
     }
+
+    /// <summary>Stable error codes for everything wrong with <paramref name="provider"/>; empty when it is valid.</summary>
+    public static IReadOnlyList<string> Problems(ExternalProviderConfiguration provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        var problems = new List<string>();
+        if (provider.Key.Length is 0 or > 64
+            || !provider.Key.All(character => char.IsAsciiLetterOrDigit(character) || character == '-'))
+            problems.Add(AccountErrors.InvalidProviderKey);
+
+        if (!IsValidAuthority(provider.Authority))
+            problems.Add(AccountErrors.InvalidProviderAuthority);
+
+        if (string.IsNullOrWhiteSpace(provider.Name) || provider.Name.Length > 128
+            || string.IsNullOrWhiteSpace(provider.ClientId) || provider.ClientId.Length > 256
+            || string.IsNullOrWhiteSpace(provider.GroupClaim) || provider.GroupClaim.Length > 64)
+            problems.Add(AccountErrors.InvalidProviderField);
+
+        if (string.IsNullOrWhiteSpace(provider.ClientSecret) || provider.ClientSecret.Length > 1024)
+            problems.Add(AccountErrors.ProviderSecretRequired);
+
+        return problems;
+    }
+
+    internal static bool IsValidAuthority(string authority)
+        => authority.Length <= 512
+            && Uri.TryCreate(authority, UriKind.Absolute, out var uri)
+            && uri.Scheme == Uri.UriSchemeHttps
+            && string.IsNullOrEmpty(uri.UserInfo) && string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment)
+            && !IsMultiTenantAuthority(uri)
+            && !IsUnsafeAddress(uri);
+
+    /// <summary>
+    /// The identity service fetches the provider's metadata itself, so an authority that is a literal link-local or
+    /// unspecified address (for example the cloud metadata endpoint 169.254.169.254) is refused.
+    /// </summary>
+    private static bool IsUnsafeAddress(Uri authority)
+        => System.Net.IPAddress.TryParse(authority.Host.Trim('[', ']'), out var address) && IsUnsafeAddress(address);
+
+    /// <summary>Link-local (cloud metadata) and unspecified addresses are never a valid provider target.</summary>
+    internal static bool IsUnsafeAddress(System.Net.IPAddress address)
+    {
+        if (address.IsIPv4MappedToIPv6)
+            address = address.MapToIPv4();
+
+        return address.Equals(System.Net.IPAddress.Any) || address.Equals(System.Net.IPAddress.IPv6Any)
+            || address.IsIPv6LinkLocal
+            || (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && address.GetAddressBytes() is [169, 254, ..]);
+    }
+
+    /// <summary>
+    /// Microsoft's shared authorities (common, organizations, consumers) accept accounts of any tenant. Administrators
+    /// must come from one tenant, so the authority has to name it: https://login.microsoftonline.com/{tenant-id}/v2.0.
+    /// </summary>
+    private static bool IsMultiTenantAuthority(Uri authority)
+        => authority.Host.EndsWith("login.microsoftonline.com", StringComparison.OrdinalIgnoreCase)
+            && authority.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries)
+                .Any(segment => segment.ToLowerInvariant() is "common" or "organizations" or "consumers");
 
     private static async Task CompleteSignInAsync(TicketReceivedContext context, ExternalProviderConfiguration provider)
     {
@@ -92,7 +131,7 @@ public static class ExternalProviders
         var service = context.HttpContext.RequestServices.GetRequiredService<ExternalSignInService>();
         var user = await service.SignInAsync(
             provider.Key,
-            principal?.FindFirstValue("iss"),
+            context.Properties?.Items.TryGetValue(IssuerItem, out var issuer) == true ? issuer : principal?.FindFirstValue("iss"),
             principal?.FindFirstValue("sub"),
             groups,
             principal?.FindFirstValue("name"),
@@ -125,7 +164,7 @@ public static class ExternalProviders
 }
 
 /// <summary>Resolves the local account of an external identity through the provider's group mappings.</summary>
-public sealed class ExternalSignInService(IIdentityDbContext db, IOptions<AccountOptions> options, TimeProvider timeProvider)
+public sealed class ExternalSignInService(IIdentityDbContext db, TimeProvider timeProvider, AuditTrail? audit = null)
 {
     private const int MaximumGroups = 100;
     private const int MaximumGroupLength = 256;
@@ -140,10 +179,41 @@ public sealed class ExternalSignInService(IIdentityDbContext db, IOptions<Accoun
             .ToListAsync(cancellationToken);
 
     /// <summary>
-    /// Returns the signed-in account, or null when the provider is disabled, no mapping matches, the mapping targets an
-    /// administrator group (administrators must use a local account with MFA) or the account is disabled or locked.
+    /// Returns the signed-in account, or null when the provider is disabled, no mapping matches or the account is
+    /// disabled or locked. Every matching mapping applies, including mappings to an administrator group: those can
+    /// only be created by an authorized administrator, and the group of the external account is re-evaluated at each
+    /// sign-in. The account is linked by provider, issuer and subject only, never by e-mail.
     /// </summary>
     public async Task<ApplicationUser?> SignInAsync(
+        string provider,
+        string? issuer,
+        string? subject,
+        IReadOnlyCollection<string> groups,
+        string? name,
+        string? email,
+        CancellationToken cancellationToken)
+    {
+        var user = await SignInCoreAsync(provider, issuer, subject, groups, name, email, cancellationToken);
+        if (audit is not null)
+        {
+            // The external subject, e-mail and claimed groups are not stored: the trail only says who got in, or that a sign-in was refused.
+            await audit.RecordAsync(
+                new AuditRecord(
+                    AuditCategories.Authentication,
+                    user is null ? AuditActions.ExternalSignInDenied : AuditActions.ExternalSignInSucceeded,
+                    user is null ? AuditOutcomes.Denied : AuditOutcomes.Success,
+                    user?.Id,
+                    user?.UserName,
+                    AuditTargets.ExternalProvider,
+                    provider,
+                    provider),
+                cancellationToken);
+        }
+
+        return user;
+    }
+
+    private async Task<ApplicationUser?> SignInCoreAsync(
         string provider,
         string? issuer,
         string? subject,
@@ -162,37 +232,46 @@ public sealed class ExternalSignInService(IIdentityDbContext db, IOptions<Accoun
             .Distinct(StringComparer.Ordinal)
             .Take(MaximumGroups)
             .ToArray();
-        var mapping = await db.ExternalGroupMappings.AsNoTracking()
+        var mappings = await db.ExternalGroupMappings.AsNoTracking()
             .Where(item => item.Provider == provider && claimed.Contains(item.ExternalGroup))
             .OrderBy(item => item.Priority)
             .ThenBy(item => item.Id)
-            .FirstOrDefaultAsync(cancellationToken);
-        if (mapping is null || options.Value.IsAdministratorGroup(mapping.AndorGroup))
+            .ToListAsync(cancellationToken);
+        if (mappings.Count == 0)
             return null;
+
+        // The lowest priority picks the primary group shown by single-group screens; all mappings grant membership.
+        var primary = mappings[0].AndorGroup;
+        var mapped = mappings.Select(item => item.AndorGroup).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var source = UserGroupSources.External(provider);
 
         var key = ExternalKey(provider, issuer, subject);
         var now = timeProvider.GetUtcNow().UtcDateTime;
-        var user = await db.Users.SingleOrDefaultAsync(item => item.ExternalKey == key, cancellationToken);
+        var user = await db.Users.Include(item => item.Memberships)
+            .SingleOrDefaultAsync(item => item.ExternalKey == key, cancellationToken);
         if (user is null)
         {
             user = new ApplicationUser
             {
+                Id = Guid.NewGuid(),
                 UserName = $"external-{key}",
                 PasswordHash = string.Empty,
-                Group = mapping.AndorGroup,
+                Group = primary,
                 ExternalProvider = provider,
                 ExternalKey = key,
                 CreatedAt = now,
             };
+            _ = user.AddMembership(IdentityGroups.Users, UserGroupSources.System, now);
+            foreach (var group in mapped)
+                _ = user.AddMembership(group, source, now);
             db.Users.Add(user);
         }
         else if (!user.Enabled || user.IsLockedOut(now))
         {
             return null;
         }
-        else if (!string.Equals(user.Group, mapping.AndorGroup, StringComparison.Ordinal))
+        else if (Synchronize(user, primary, mapped, source, now))
         {
-            user.Group = mapping.AndorGroup;
             user.SecurityStamp = Guid.NewGuid().ToString("N");
         }
 
@@ -210,6 +289,68 @@ public sealed class ExternalSignInService(IIdentityDbContext db, IOptions<Accoun
         }
 
         return user;
+    }
+
+    /// <summary>
+    /// Aligns the memberships owned by this provider with the current mappings. Memberships granted by other sources
+    /// (<c>Users</c>, administrator assignments) are never touched. Returns whether the groups of the account changed.
+    /// </summary>
+    private bool Synchronize(ApplicationUser user, string primary, string[] mapped, string source, DateTime now)
+    {
+        var changed = false;
+        foreach (var stale in user.Memberships
+                     .Where(item => item.Source == source && !mapped.Contains(item.Group, StringComparer.OrdinalIgnoreCase))
+                     .ToArray())
+        {
+            _ = user.Memberships.Remove(stale);
+            db.UserGroups.Remove(stale);
+            changed = true;
+        }
+
+        foreach (var group in mapped)
+            changed |= user.AddMembership(group, source, now);
+
+        if (!string.Equals(user.Group, primary, StringComparison.Ordinal))
+        {
+            user.Group = primary;
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    /// <summary>
+    /// Dry run of the sign-in mapping: which rules the claimed groups would match, the main group and the groups granted.
+    /// It runs the same query as the sign-in, so it follows the database comparison rules; nothing is changed.
+    /// </summary>
+    public async Task<ExternalMappingPreview> PreviewMappingAsync(
+        string provider, IReadOnlyCollection<string> groups, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(groups);
+        var claimed = groups
+            .Where(group => group.Length is > 0 and <= MaximumGroupLength)
+            .Distinct(StringComparer.Ordinal)
+            .Take(MaximumGroups)
+            .ToArray();
+        var all = await db.ExternalGroupMappings.AsNoTracking()
+            .Where(item => item.Provider == provider)
+            .OrderBy(item => item.Priority)
+            .ThenBy(item => item.Id)
+            .ToListAsync(cancellationToken);
+        var matchedIds = (await db.ExternalGroupMappings.AsNoTracking()
+                .Where(item => item.Provider == provider && claimed.Contains(item.ExternalGroup))
+                .Select(item => item.Id)
+                .ToListAsync(cancellationToken))
+            .ToHashSet();
+        var trace = all
+            .Select(item => new ExternalMappingTraceStep(item.ExternalGroup, item.AndorGroup, item.Priority, matchedIds.Contains(item.Id)))
+            .ToArray();
+        var matched = trace.Where(step => step.Matched).ToArray();
+        return new ExternalMappingPreview(
+            matched.Length > 0,
+            matched.Length > 0 ? matched[0].AndorGroup : null,
+            matched.Select(step => step.AndorGroup).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
+            trace);
     }
 
     /// <summary>Ends the sessions of every account of <paramref name="provider"/>, e.g. after its mappings changed.</summary>

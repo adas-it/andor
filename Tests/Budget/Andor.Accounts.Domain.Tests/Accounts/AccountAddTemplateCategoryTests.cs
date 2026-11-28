@@ -442,7 +442,7 @@ public class AccountAddTemplateCategoryTests
     }
 
     [Fact]
-    public async Task AddTemplateCategory_WithViewerPermission_ShouldFail()
+    public async Task AddTemplateCategory_ByAViewer_IsLeftToTheRoleMatrix()
     {
         // Arrange
         var (account, viewerUserId) = await CreateAccountWithAdditionalMember(PermissionType.Viewer);
@@ -452,11 +452,8 @@ public class AccountAddTemplateCategoryTests
         var result = account.AddTemplateCategory(category, viewerUserId);
 
         // Assert
-        Assert.False(result.IsSuccess);
-        Assert.Contains(result.Errors, n =>
-            n.FieldName == "userId" &&
-            n.Error == AccountErrorCode.InsufficientPermissions);
-        Assert.Empty(account.Categories);
+        // ADR-0010: the role permission matrix is enforced before the aggregate; any member passes here.
+        Assert.True(result.IsSuccess);
     }
 
     [Fact]
@@ -494,7 +491,7 @@ public class AccountAddTemplateCategoryTests
     }
 
     [Fact]
-    public async Task AddTemplateCategory_WithInsufficientPermissions_ShouldNotRaiseDomainEvent()
+    public async Task AddTemplateCategory_ByAViewer_IsLeftToTheRoleMatrix_AndRaisesTheEvent()
     {
         // Arrange
         var (account, viewerUserId) = await CreateAccountWithAdditionalMember(PermissionType.Viewer);
@@ -505,8 +502,9 @@ public class AccountAddTemplateCategoryTests
         var result = account.AddTemplateCategory(category, viewerUserId);
 
         // Assert
-        Assert.False(result.IsSuccess);
-        Assert.DoesNotContain(account.Events.Skip(initialEventCount), e => e is AccountCategoryAddedDomainEvent);
+        // ADR-0010: the role permission matrix is enforced before the aggregate; any member passes here.
+        Assert.True(result.IsSuccess);
+        Assert.Contains(account.Events.Skip(initialEventCount), e => e is AccountCategoryAddedDomainEvent);
     }
 
     [Fact]

@@ -58,7 +58,7 @@ jobs:
             ( $forceAll or matches(.shared) ) as $all |
             {
               build_matrix: [ .modules[] | select($all or matches(.paths)) | .build ],
-              images_matrix: ( [ .modules[] | select($all or matches(.paths)) | .image ]
+              images_matrix: ( [ .modules[] | select($all or matches(.paths)) | .image // empty ]
                                 + [ .extraImages[] | select($all or matches(.paths)) | .image ] )
             }
             ' .github/ci-matrix.json)

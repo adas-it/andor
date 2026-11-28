@@ -354,7 +354,9 @@ MigrationBackup/
 
 /Src/Administrations/Identity/Andor.Identity.Service/appsettings.Development.json
 /Src/Assets/Andor.Assets.Service/appsettings.Development.json
-/Src/Administrations/Configurations/Andor.Configurations.Service/appsettings.Development.json
+/Src/Administrations/Configurations/Andor.ConfigVault.Service/appsettings.Development.json
+# ConfigVault local encryption material (certificate, private key, key ring) and provisioning input. Never commit.
+/Src/Administrations/Configurations/.local/
 /Src/Onboarding/Andor.Onboarding.Service/appsettings.Development.json
 /Src/Budget/Andor.Accounts.Service/appsettings.Development.json
 /Src/Communications/Andor.Communications.Service/appsettings.Development.json

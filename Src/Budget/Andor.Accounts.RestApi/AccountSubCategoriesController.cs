@@ -1,4 +1,5 @@
-﻿using System.Net.Mime;
+﻿using Andor.Authorizations.Domain.Permissions;
+using System.Net.Mime;
 using Andor.Accounts.Application.Commands.Contracts;
 using Andor.Accounts.Application.Commands.Interfaces;
 using Andor.Accounts.Application.Queries;
@@ -33,6 +34,7 @@ public class AccountSubCategoriesController(IAccountSubCategoriesQueriesService 
     private readonly IAccountSubCategoriesQueriesService _service = service;
 
     [HttpPost("{accountId:guid}/sub-category")]
+    [Authorize(Policy = AccountOperations.CategoriesCreate)]
     [MapToApiVersion("1.0")]
     [Authorize]
     [ProducesResponseType(typeof(DefaultResponse<AccountOutput>), StatusCodes.Status200OK)]
@@ -58,6 +60,7 @@ public class AccountSubCategoriesController(IAccountSubCategoriesQueriesService 
     }
 
     [HttpGet("{accountId:guid}/sub-category/{subCategoryId:guid}")]
+    [Authorize(Policy = AccountOperations.CategoriesView)]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<SubCategoryOutput?>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
@@ -73,6 +76,7 @@ public class AccountSubCategoriesController(IAccountSubCategoriesQueriesService 
     }
 
     [HttpGet("{accountId:guid}/sub-category")]
+    [Authorize(Policy = AccountOperations.CategoriesView)]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<ListSubCategoriesOutput>), StatusCodes.Status200OK)]
     public async Task<IActionResult> List(

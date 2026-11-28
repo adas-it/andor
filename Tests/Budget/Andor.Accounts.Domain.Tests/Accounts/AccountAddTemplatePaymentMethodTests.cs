@@ -228,7 +228,7 @@ public class AccountAddTemplatePaymentMethodTests
     #region Permission Tests
 
     [Fact]
-    public async Task AddTemplatePaymentMethod_WithViewerPermission_ShouldFail()
+    public async Task AddTemplatePaymentMethod_ByAViewer_IsLeftToTheRoleMatrix()
     {
         // Arrange
         var (account, viewerUserId) = await CreateAccountWithAdditionalMember(PermissionType.Viewer);
@@ -238,9 +238,8 @@ public class AccountAddTemplatePaymentMethodTests
         var result = account.AddTemplatePaymentMethod(paymentMethod, viewerUserId);
 
         // Assert
-        Assert.False(result.IsSuccess);
-        Assert.Contains(result.Errors, e =>
-            e.Error.Equals(AccountErrorCode.InsufficientPermissions));
+        // ADR-0010: the role permission matrix is enforced before the aggregate; any member passes here.
+        Assert.True(result.IsSuccess);
     }
 
     [Fact]

@@ -11,7 +11,14 @@ public record NotificationTypeSummaryOutput(
     int TemplateCount,
     int SelectionRuleCount,
     DateTime CreatedAt,
-    DateTime? UpdatedAt);
+    DateTime? UpdatedAt,
+    int PublishedVersion = 0,
+    bool HasDraft = false,
+    DateTime? PublishedAt = null,
+    string? LastChangedBy = null,
+    DateTime? LastChangedAt = null,
+    IReadOnlyList<string>? Languages = null,
+    IReadOnlyList<string>? DraftChannels = null);
 
 public record NotificationTypeOutput(
     Guid Id,
@@ -22,7 +29,9 @@ public record NotificationTypeOutput(
     IReadOnlyList<NotificationTemplateOutput> Templates,
     IReadOnlyList<TemplateSelectionRuleOutput> SelectionRules,
     DateTime CreatedAt,
-    DateTime? UpdatedAt);
+    DateTime? UpdatedAt,
+    int PublishedVersion = 0,
+    bool HasDraft = false);
 
 public record NotificationTemplateOutput(
     Guid Id,
@@ -32,7 +41,8 @@ public record NotificationTemplateOutput(
     string Subject,
     string Body,
     bool IsDefault,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    string? PreviewText = null);
 
 public record TemplateSelectionRuleOutput(
     Guid Id,

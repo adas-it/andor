@@ -101,7 +101,12 @@ public static class AccountAuthentication
         identity.AddClaim(new Claim(Claims.PreferredUsername, user.UserName));
         if (!string.IsNullOrWhiteSpace(user.Email))
             identity.AddClaim(new Claim(Claims.Email, user.Email));
-        identity.AddClaim(new Claim(Claims.Role, user.Group));
+        foreach (var group in user.GroupNames)
+        {
+            identity.AddClaim(new Claim(Claims.Role, group));
+            identity.AddClaim(new Claim(IdentityGroups.ClaimType, group));
+        }
+
         identity.AddClaim(new Claim(GroupIdClaim, user.Group));
         identity.AddClaim(new Claim(GroupNameClaim, user.Group));
         identity.AddClaim(new Claim(AuthenticationMethodClaim, authenticationMethod ?? (mfaVerified ? "mfa" : "pwd")));

@@ -20,7 +20,16 @@ public static class NotificationMapperExtensions
             type.Templates.Count,
             type.SelectionRules.Count,
             type.CreatedAt,
-            type.UpdatedAt);
+            type.UpdatedAt,
+            type.PublishedVersion,
+            type.HasDraft,
+            type.PublishedAt,
+            type.LastChangedBy,
+            type.LastChangedAt,
+            type.WorkingCopy().Entries.Where(e => e.Enabled)
+                .Select(e => e.Language.ToLowerInvariant()).Distinct().Order().ToList(),
+            type.WorkingCopy().Entries.Where(e => e.Enabled)
+                .Select(e => e.Channel).Distinct().ToList());
 
     public static NotificationTypeOutput ToOutput(this NotificationType type, DateTime utcNow)
         => new(
@@ -42,7 +51,9 @@ public static class NotificationMapperExtensions
                 .Select(r => r.ToOutput(utcNow))
                 .ToList(),
             type.CreatedAt,
-            type.UpdatedAt);
+            type.UpdatedAt,
+            type.PublishedVersion,
+            type.HasDraft);
 
     public static NotificationTemplateOutput ToOutput(this NotificationTemplate template)
         => new(
@@ -53,7 +64,8 @@ public static class NotificationMapperExtensions
             template.Subject,
             template.Body,
             template.IsDefault,
-            template.CreatedAt);
+            template.CreatedAt,
+            template.PreviewText);
 
     public static TemplateSelectionRuleOutput ToOutput(this TemplateSelectionRule rule, DateTime utcNow)
         => new(
@@ -124,4 +136,24 @@ public static class NotificationMapperExtensions
         DeliveryStatus.Skipped => "skipped",
         _ => status.ToString().ToLowerInvariant(),
     };
+
+    public static NotificationTypeEditorOutput ToEditorOutput(this NotificationType type)
+    {
+        var copy = type.WorkingCopy();
+        return new NotificationTypeEditorOutput(
+            type.Id.Value,
+            type.Key,
+            copy.Name,
+            type.Category.ToKeyValue(),
+            type.PublishedVersion,
+            type.PublishedAt,
+            type.HasDraft,
+            type.LastChangedBy,
+            type.LastChangedAt,
+            copy.Entries
+                .Select(e => new TemplateDraftEntryDto(e.Channel, e.Language, e.Variant, e.Subject, e.PreviewText,
+                    e.Body, e.Enabled))
+                .ToList(),
+            type.Channels.Select(c => c.Name).ToList());
+    }
 }

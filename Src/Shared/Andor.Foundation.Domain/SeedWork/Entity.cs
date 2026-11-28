@@ -17,6 +17,17 @@ public abstract class Entity<TEntityId> where TEntityId : IEquatable<TEntityId>,
     private readonly ICollection<Notification> _infos = [];
     protected IReadOnlyCollection<Notification> Information => [.. _infos];
 
+    /// <summary>
+    /// Forgets the notifications of a previous operation. Needed when an aggregate instance is kept between commands
+    /// (Akka actors): without it, one failed command made every later command on the same instance fail.
+    /// </summary>
+    public void ResetNotifications()
+    {
+        _notifications.Clear();
+        _warnings.Clear();
+        _infos.Clear();
+    }
+
     protected virtual DomainResult Validate()
     {
         AddNotification(Id!.NotNull());

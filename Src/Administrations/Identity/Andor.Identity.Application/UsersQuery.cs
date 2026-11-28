@@ -20,7 +20,12 @@ public sealed class UsersQuery(
         var pageSize = Math.Clamp(request.PageSize, 1, MaximumPageSize);
         var now = timeProvider.GetUtcNow().UtcDateTime;
 
-        var users = db.Users.AsNoTracking().Select(user => new Row
+        var visible = db.Users.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(request.GroupId))
+            visible = visible.Where(user => user.Group == request.GroupId
+                || user.Memberships.Any(membership => membership.Group == request.GroupId));
+
+        var users = visible.Select(user => new Row
         {
             Id = user.Id,
             FullName = user.FullName ?? user.UserName,
@@ -46,9 +51,6 @@ public sealed class UsersQuery(
                 || EF.Functions.Like(user.UserName, pattern, "\\")
                 || (user.Email != null && EF.Functions.Like(user.Email, pattern, "\\")));
         }
-
-        if (!string.IsNullOrWhiteSpace(request.GroupId))
-            users = users.Where(user => user.Group == request.GroupId);
 
         if (!string.IsNullOrWhiteSpace(request.Source))
         {

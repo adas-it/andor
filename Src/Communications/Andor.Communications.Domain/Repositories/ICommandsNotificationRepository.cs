@@ -13,4 +13,4 @@ public interface ICommandsNotificationRepository :
         NotificationSearchCriteria criteria, int page, int perPage, CancellationToken cancellationToken);
 }
 
-public sealed record NotificationSearchCriteria(string? TypeKey, NotificationStatus? Status, string? Recipient);
+public sealed record NotificationSearchCriteria(string? TypeKey, NotificationStatus? Status, string? Recipient, string? Trigger = null, DateTime? CreatedSince = null);

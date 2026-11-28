@@ -27,6 +27,10 @@ async function send(path, method, payload, token) {
     }
 
     const response = await fetch(new URL(path, document.baseURI), init);
+    if (response.status === 401) {
+        // The portal session ended: go back to the sign-in screen instead of staying on a dead page.
+        window.location.assign(new URL("authentication/login", document.baseURI));
+    }
     const contentType = response.headers.get("content-type") ?? "";
     const body = contentType.includes("json") ? await response.json() : null;
     return {

@@ -7,13 +7,13 @@ using Microsoft.AspNetCore.Mvc;
 
 /// <summary>Starts sign-in with an enabled external identity provider.</summary>
 [Route("account")]
-public sealed class ExternalSignInController(ExternalSignInService externalSignIn, IConfiguration configuration) : Controller
+public sealed class ExternalSignInController(ExternalSignInService externalSignIn, ExternalProviderRegistry registry) : Controller
 {
     [HttpPost("external")]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> External([FromForm] string? provider, [FromForm] string? returnUrl, CancellationToken cancellationToken)
     {
-        var configured = ExternalProviders.Find(configuration, provider);
+        var configured = registry.Find(provider);
         if (configured is null || !await externalSignIn.IsEnabledAsync(configured.Key, cancellationToken))
             return NotFound();
 

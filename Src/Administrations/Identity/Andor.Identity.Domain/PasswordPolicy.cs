@@ -21,6 +21,14 @@ public static class AccountErrors
     public const string DuplicateMapping = "Identity.Conflict.DuplicateMapping";
     public const string ProviderNotFound = "Identity.NotFound.ExternalProvider";
     public const string MappingNotFound = "Identity.NotFound.GroupMapping";
+    public const string GroupManagementForbidden = "Identity.Forbidden.GroupManagement";
+    public const string CannotChangeOwnGroups = "Identity.Conflict.CannotChangeOwnGroups";
+    public const string DefaultGroupRequired = "Identity.Conflict.DefaultGroupRequired";
+    public const string InvalidProviderKey = "Identity.Validation.InvalidProviderKey";
+    public const string InvalidProviderAuthority = "Identity.Validation.InvalidProviderAuthority";
+    public const string InvalidProviderField = "Identity.Validation.InvalidProviderField";
+    public const string ProviderSecretRequired = "Identity.Validation.ProviderSecretRequired";
+    public const string ProviderKeyTaken = "Identity.Conflict.ProviderKeyTaken";
 }
 
 public static class PasswordPolicy

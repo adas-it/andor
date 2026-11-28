@@ -111,6 +111,34 @@
   <data name="UnlockSucceeded" xml:space="preserve"><value>{0} was unlocked.</value></data>
   <data name="CannotDisableSelf" xml:space="preserve"><value>You cannot disable your own account.</value></data>
   <data name="LastActiveAdministrator" xml:space="preserve"><value>This is the last active administrator. Enable another administrator first.</value></data>
+  <data name="ManageGroups" xml:space="preserve"><value>Manage groups</value></data>
+  <data name="GroupsFor" xml:space="preserve"><value>Groups of {0}</value></data>
+  <data name="GroupsDescription" xml:space="preserve"><value>A user can belong to several groups. Every group grants its own permissions.</value></data>
+  <data name="GroupsLoading" xml:space="preserve"><value>Loading groups</value></data>
+  <data name="GroupsLoadFailed" xml:space="preserve"><value>Could not load the groups. Try again.</value></data>
+  <data name="GroupsCurrent" xml:space="preserve"><value>Current groups</value></data>
+  <data name="GroupsAdministratorTag" xml:space="preserve"><value>administrator</value></data>
+  <data name="GroupsMain" xml:space="preserve"><value>Main group</value></data>
+  <data name="GroupsAddedAt" xml:space="preserve"><value>added {0}</value></data>
+  <data name="GroupsRemove" xml:space="preserve"><value>Remove</value></data>
+  <data name="GroupsRemoveFrom" xml:space="preserve"><value>Remove from {0}</value></data>
+  <data name="GroupsConfirmRemove" xml:space="preserve"><value>Confirm removal</value></data>
+  <data name="GroupsAdd" xml:space="preserve"><value>Add to group</value></data>
+  <data name="GroupsAddButton" xml:space="preserve"><value>Add</value></data>
+  <data name="GroupsNoneAvailable" xml:space="preserve"><value>This user already belongs to every group.</value></data>
+  <data name="GroupsAdministratorWarning" xml:space="preserve"><value>{0} will become an administrator, with full access to this portal and its settings.</value></data>
+  <data name="GroupsSessionsNote" xml:space="preserve"><value>Changes end the user's browser sessions. Access tokens already issued keep the old groups until they expire (about 15 minutes).</value></data>
+  <data name="GroupsDone" xml:space="preserve"><value>Done</value></data>
+  <data name="GroupsAdded" xml:space="preserve"><value>{1} was added to {0}.</value></data>
+  <data name="GroupsRemoved" xml:space="preserve"><value>{1} was removed from {0}.</value></data>
+  <data name="GroupsForbidden" xml:space="preserve"><value>Only an active administrator can change group membership.</value></data>
+  <data name="GroupsCannotChangeOwn" xml:space="preserve"><value>You cannot change your own groups. Ask another administrator.</value></data>
+  <data name="GroupsDefaultRequired" xml:space="preserve"><value>Every account belongs to Users; it cannot be removed.</value></data>
+  <data name="GroupsManagedByProvider" xml:space="preserve"><value>Managed by the {0} group mappings</value></data>
+  <data name="GroupSourceSystem" xml:space="preserve"><value>Default group</value></data>
+  <data name="GroupSourceAdministrator" xml:space="preserve"><value>Added by an administrator</value></data>
+  <data name="GroupSourceLegacy" xml:space="preserve"><value>Migrated from the previous single group</value></data>
+  <data name="GroupSourceExternal" xml:space="preserve"><value>From the {0} group mappings</value></data>
   <data name="PasswordReused" xml:space="preserve"><value>This password was used recently. Choose a different password.</value></data>
   <data name="UserNotFound" xml:space="preserve"><value>The user no longer exists. Refresh the list.</value></data>
   <data name="UserChangedConflict" xml:space="preserve"><value>The user was changed at the same time. Refresh and try again.</value></data>
@@ -140,6 +168,8 @@
   <data name="Shell.AllServicesRunning" xml:space="preserve"><value>All services are running</value></data>
   <data name="Shell.SystemHealthy" xml:space="preserve"><value>System healthy</value></data>
   <data name="Shell.Notifications" xml:space="preserve"><value>Notifications</value></data>
+  <data name="Shell.NotificationsEmpty" xml:space="preserve"><value>No notifications yet.</value></data>
+  <data name="Shell.NotificationsLoadFailed" xml:space="preserve"><value>Could not load notifications.</value></data>
   <data name="Shell.AllChangesSaved" xml:space="preserve"><value>All changes saved</value></data>
   <data name="Shell.PendingChange" xml:space="preserve"><value>pending change</value></data>
   <data name="Shell.PendingChanges" xml:space="preserve"><value>pending changes</value></data>
@@ -277,7 +307,7 @@
   <data name="Providers.Disabled" xml:space="preserve"><value>Disabled</value></data>
   <data name="Providers.Enable" xml:space="preserve"><value>Enable</value></data>
   <data name="Providers.Disable" xml:space="preserve"><value>Disable</value></data>
-  <data name="Providers.Footnote" xml:space="preserve"><value>Disabling a provider ends the sessions of its users. Administrator groups cannot sign in through external providers.</value></data>
+  <data name="Providers.Footnote" xml:space="preserve"><value>Disabling a provider ends the sessions of its users. A mapping to an administrator group grants administration, so only administrators can change it.</value></data>
   <data name="Providers.EnabledToast" xml:space="preserve"><value>{0} is enabled for sign-in.</value></data>
   <data name="Providers.DisabledToast" xml:space="preserve"><value>{0} is disabled and its sessions were ended.</value></data>
   <data name="Providers.SaveFailed" xml:space="preserve"><value>Could not update the provider. Try again.</value></data>
@@ -295,7 +325,7 @@
   <data name="Mappings.Add" xml:space="preserve"><value>Add rule</value></data>
   <data name="Mappings.Save" xml:space="preserve"><value>Save rule</value></data>
   <data name="Mappings.Cancel" xml:space="preserve"><value>Cancel</value></data>
-  <data name="Mappings.Hint" xml:space="preserve"><value>The lowest priority number wins when a user belongs to several mapped groups. Sign-in is denied when no rule matches. Every change ends the provider's sessions.</value></data>
+  <data name="Mappings.Hint" xml:space="preserve"><value>Every rule that matches one of the user's groups grants its Andor group. The lowest priority number only picks the main group shown on single-group screens. Sign-in is denied when no rule matches. Every change ends the provider's sessions.</value></data>
   <data name="Mappings.ListTitle" xml:space="preserve"><value>Mapping rules</value></data>
   <data name="Mappings.Empty" xml:space="preserve"><value>No rules yet. Users of this provider cannot sign in until a rule matches one of their groups.</value></data>
   <data name="Mappings.Edit" xml:space="preserve"><value>Edit</value></data>
@@ -306,5 +336,344 @@
   <data name="Mappings.Deleted" xml:space="preserve"><value>Mapping rule deleted.</value></data>
   <data name="Mappings.SaveFailed" xml:space="preserve"><value>Could not save the mapping rule. Try again.</value></data>
   <data name="Mappings.Duplicate" xml:space="preserve"><value>A rule for this external group already exists.</value></data>
-  <data name="Mappings.InvalidGroup" xml:space="preserve"><value>Choose an existing group that is not an administrator group.</value></data>
+  <data name="Mappings.InvalidGroup" xml:space="preserve"><value>Choose an existing group.</value></data>
+  <data name="Mappings.AdministratorTag" xml:space="preserve"><value>administrator</value></data>
+  <data name="Mappings.AdministratorWarning" xml:space="preserve"><value>This rule grants administration to everyone the provider puts in this external group. Use a dedicated group whose membership is tightly controlled.</value></data>
+  <data name="Mappings.AdministratorForbidden" xml:space="preserve"><value>Only an administrator can create, change or delete rules for administrator groups.</value></data>
+  <!-- Vault, Communications and messaging navigation -->
+  <data name="Shell.Messaging" xml:space="preserve"><value>Messaging</value></data>
+  <data name="Shell.Communications" xml:space="preserve"><value>Communications</value></data>
+  <data name="Shell.Vault" xml:space="preserve"><value>Vault</value></data>
+  <data name="Vault.Title" xml:space="preserve"><value>Vault</value></data>
+  <data name="Vault.Description" xml:space="preserve"><value>Encrypted secrets that services load at startup.</value></data>
+  <data name="Vault.Refresh" xml:space="preserve"><value>Refresh</value></data>
+  <data name="Vault.StartupOnly" xml:space="preserve"><value>Services read secrets only at startup.</value></data>
+  <data name="Vault.RestartHelp" xml:space="preserve"><value>After changing a value or access, restart the affected service to apply it.</value></data>
+  <data name="Vault.Loading" xml:space="preserve"><value>Loading vault…</value></data>
+  <data name="Vault.Views" xml:space="preserve"><value>Vault views</value></data>
+  <data name="Vault.Secrets" xml:space="preserve"><value>Secrets</value></data>
+  <data name="Vault.Services" xml:space="preserve"><value>Services</value></data>
+  <data name="Vault.Search" xml:space="preserve"><value>Search</value></data>
+  <data name="Vault.Secret" xml:space="preserve"><value>Secret</value></data>
+  <data name="Vault.Kind" xml:space="preserve"><value>Type</value></data>
+  <data name="Vault.Status" xml:space="preserve"><value>Status</value></data>
+  <data name="Vault.AllowedServices" xml:space="preserve"><value>Allowed services</value></data>
+  <data name="Vault.Actions" xml:space="preserve"><value>Actions</value></data>
+  <data name="Vault.NoValue" xml:space="preserve"><value>No value set</value></data>
+  <data name="Vault.ValueSet" xml:space="preserve"><value>Value set</value></data>
+  <data name="Vault.ManageNamed" xml:space="preserve"><value>Manage {0}</value></data>
+  <data name="Vault.Manage" xml:space="preserve"><value>Manage</value></data>
+  <data name="Vault.Service" xml:space="preserve"><value>Service</value></data>
+  <data name="Vault.Token" xml:space="preserve"><value>Token</value></data>
+  <data name="Vault.AssignedSecrets" xml:space="preserve"><value>Assigned secrets</value></data>
+  <data name="Vault.LastBootstrap" xml:space="preserve"><value>Last startup</value></data>
+  <data name="Vault.NoActiveToken" xml:space="preserve"><value>No active token</value></data>
+  <data name="Vault.TokenActive" xml:space="preserve"><value>Token active</value></data>
+  <data name="Vault.ExpiresOn" xml:space="preserve"><value>Expires {0}</value></data>
+  <data name="Vault.NewValue" xml:space="preserve"><value>New value</value></data>
+  <data name="Vault.WriteOnly" xml:space="preserve"><value>Values are write-only: once saved they cannot be read back here.</value></data>
+  <data name="Vault.SaveValue" xml:space="preserve"><value>Save value</value></data>
+  <data name="Vault.EditAccess" xml:space="preserve"><value>Edit access</value></data>
+  <data name="Vault.AccessNeedsValue" xml:space="preserve"><value>Set a value before granting access to services.</value></data>
+  <data name="Vault.KeyFor" xml:space="preserve"><value>Configuration key for {0}</value></data>
+  <data name="Vault.KeyHelp" xml:space="preserve"><value>The key is the name under which the service reads this secret from its configuration.</value></data>
+  <data name="Vault.SaveAccess" xml:space="preserve"><value>Save access</value></data>
+  <data name="Vault.NothingAssigned" xml:space="preserve"><value>No secrets are assigned to this service.</value></data>
+  <data name="Vault.OneTime" xml:space="preserve"><value>Copy this token now</value></data>
+  <data name="Vault.OneTimeHelp" xml:space="preserve"><value>It is shown only once. Set it as ConfigVault:Token for the {0} service.</value></data>
+  <data name="Vault.NewToken" xml:space="preserve"><value>New token</value></data>
+  <data name="Vault.Copy" xml:space="preserve"><value>Copy</value></data>
+  <data name="Vault.Copied" xml:space="preserve"><value>Token copied.</value></data>
+  <data name="Vault.Done" xml:space="preserve"><value>Done</value></data>
+  <data name="Vault.ValidDays" xml:space="preserve"><value>Valid for (days)</value></data>
+  <data name="Vault.IssueToken" xml:space="preserve"><value>Issue token</value></data>
+  <data name="Vault.HandoverHelp" xml:space="preserve"><value>Hand the token to whoever installs the service. It takes effect when the service is restarted with it.</value></data>
+  <data name="Vault.TokenHistory" xml:space="preserve"><value>Token history</value></data>
+  <data name="Vault.IssuedBy" xml:space="preserve"><value>Issued {0} by {1}</value></data>
+  <data name="Vault.Revoke" xml:space="preserve"><value>Revoke</value></data>
+  <data name="Vault.Revoked" xml:space="preserve"><value>Token revoked.</value></data>
+  <data name="Vault.NoTokens" xml:space="preserve"><value>No tokens have been issued for this service.</value></data>
+  <data name="Vault.SelectHint" xml:space="preserve"><value>Select a secret or a service to manage it.</value></data>
+  <data name="Vault.AccessDenied" xml:space="preserve"><value>You do not have access to the vault.</value></data>
+  <data name="Vault.LoadFailed" xml:space="preserve"><value>The vault could not be loaded. Try again.</value></data>
+  <data name="Vault.ValueSaved" xml:space="preserve"><value>Value saved.</value></data>
+  <data name="Vault.AccessSaved" xml:space="preserve"><value>Access saved.</value></data>
+  <data name="Vault.Conflict" xml:space="preserve"><value>The secret changed in the meantime. Refresh and try again.</value></data>
+  <data name="Vault.ActionDenied" xml:space="preserve"><value>You are not allowed to do this.</value></data>
+  <data name="Vault.SaveFailed" xml:space="preserve"><value>The change could not be saved. Try again.</value></data>
+  <data name="Vault.KindConnectionString" xml:space="preserve"><value>Connection string</value></data>
+  <data name="Vault.KindServiceBus" xml:space="preserve"><value>Service Bus</value></data>
+  <data name="Vault.KindClientSecret" xml:space="preserve"><value>Client secret</value></data>
+  <data name="Vault.KindText" xml:space="preserve"><value>Text</value></data>
+  <data name="Vault.HelpConnectionString" xml:space="preserve"><value>Full connection string, e.g. Server=…;Database=…;</value></data>
+  <data name="Vault.HelpServiceBus" xml:space="preserve"><value>Azure Service Bus connection string (Endpoint=sb://…).</value></data>
+  <data name="Vault.HelpClientSecret" xml:space="preserve"><value>Client secret exactly as issued by the identity provider.</value></data>
+  <data name="Vault.HelpText" xml:space="preserve"><value>Plain text value.</value></data>
+  <data name="Vault.StatusRevoked" xml:space="preserve"><value>Revoked</value></data>
+  <data name="Vault.StatusExpired" xml:space="preserve"><value>Expired</value></data>
+  <data name="Vault.StatusActive" xml:space="preserve"><value>Active</value></data>
+  <data name="Comms.Title" xml:space="preserve"><value>Communications</value></data>
+  <data name="Comms.Description" xml:space="preserve"><value>Edit message templates, send tests and publish.</value></data>
+  <data name="Comms.New" xml:space="preserve"><value>New template</value></data>
+  <data name="Comms.NewTitle" xml:space="preserve"><value>New template</value></data>
+  <data name="Comms.Name" xml:space="preserve"><value>Name</value></data>
+  <data name="Comms.NameHelp" xml:space="preserve"><value>Shown in the list; users never see it.</value></data>
+  <data name="Comms.Event" xml:space="preserve"><value>Event</value></data>
+  <data name="Comms.NewEventHelp" xml:space="preserve"><value>Identifier of the event that triggers this message. It cannot be changed later.</value></data>
+  <data name="Comms.EventHelp" xml:space="preserve"><value>Identifier of the event that triggers this message.</value></data>
+  <data name="Comms.Category" xml:space="preserve"><value>Category</value></data>
+  <data name="Comms.Channels" xml:space="preserve"><value>Channels</value></data>
+  <data name="Comms.Create" xml:space="preserve"><value>Create</value></data>
+  <data name="Comms.Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Comms.CreateFailed" xml:space="preserve"><value>The template could not be created.</value></data>
+  <data name="Comms.NewInvalid" xml:space="preserve"><value>Enter a name and an event, and pick at least one channel.</value></data>
+  <data name="Comms.Search" xml:space="preserve"><value>Search</value></data>
+  <data name="Comms.SearchPlaceholder" xml:space="preserve"><value>Search by name or event</value></data>
+  <data name="Comms.Status" xml:space="preserve"><value>Status</value></data>
+  <data name="Comms.AllStatuses" xml:space="preserve"><value>All statuses</value></data>
+  <data name="Comms.StatusPublished" xml:space="preserve"><value>Published</value></data>
+  <data name="Comms.StatusChanges" xml:space="preserve"><value>Unpublished changes</value></data>
+  <data name="Comms.StatusNever" xml:space="preserve"><value>Never published</value></data>
+  <data name="Comms.TabAll" xml:space="preserve"><value>All</value></data>
+  <data name="Comms.Loading" xml:space="preserve"><value>Loading templates…</value></data>
+  <data name="Comms.LoadFailed" xml:space="preserve"><value>Templates could not be loaded. Try again.</value></data>
+  <data name="Comms.EmptyTitle" xml:space="preserve"><value>No templates yet</value></data>
+  <data name="Comms.EmptyDescription" xml:space="preserve"><value>Create the first template to start sending messages.</value></data>
+  <data name="Comms.NoMatchTitle" xml:space="preserve"><value>No matching templates</value></data>
+  <data name="Comms.NoMatchDescription" xml:space="preserve"><value>Change the search or the filters to see more templates.</value></data>
+  <data name="Comms.ColumnTemplate" xml:space="preserve"><value>Template</value></data>
+  <data name="Comms.ColumnChannels" xml:space="preserve"><value>Channels</value></data>
+  <data name="Comms.ColumnLanguages" xml:space="preserve"><value>Languages</value></data>
+  <data name="Comms.ColumnStatus" xml:space="preserve"><value>Status</value></data>
+  <data name="Comms.ColumnLastChanged" xml:space="preserve"><value>Last changed</value></data>
+  <data name="Comms.PublishedVersion" xml:space="preserve"><value>Version {0}</value></data>
+  <data name="Comms.DraftChanges" xml:space="preserve"><value>Draft changes</value></data>
+  <data name="Comms.DraftNeverPublished" xml:space="preserve"><value>Draft, never published</value></data>
+  <data name="Comms.Showing" xml:space="preserve"><value>Showing {0} of {1} templates</value></data>
+  <data name="Comms.RecentTests" xml:space="preserve"><value>Recent tests</value></data>
+  <data name="Comms.Last7Days" xml:space="preserve"><value>Last 7 days</value></data>
+  <data name="Comms.NoTests" xml:space="preserve"><value>No tests sent yet.</value></data>
+  <data name="Comms.TestTo" xml:space="preserve"><value>{0} to {1}</value></data>
+  <data name="Comms.HowTitle" xml:space="preserve"><value>How it works</value></data>
+  <data name="Comms.HowHeadline" xml:space="preserve"><value>Drafts stay private until you publish.</value></data>
+  <data name="Comms.HowBody" xml:space="preserve"><value>Edit a template freely and send tests to yourself. Only a published version is used for real messages, and each publish creates a new version.</value></data>
+  <data name="Comms.ChannelEmail" xml:space="preserve"><value>Email</value></data>
+  <data name="Comms.ChannelPush" xml:space="preserve"><value>Push</value></data>
+  <data name="Comms.ChannelInApp" xml:space="preserve"><value>In-app</value></data>
+  <data name="Comms.Delivered" xml:space="preserve"><value>Delivered</value></data>
+  <data name="Comms.Failed" xml:space="preserve"><value>Failed</value></data>
+  <data name="Comms.Skipped" xml:space="preserve"><value>Skipped</value></data>
+  <data name="Comms.Pending" xml:space="preserve"><value>Pending</value></data>
+  <data name="Comms.Today" xml:space="preserve"><value>Today</value></data>
+  <data name="Comms.Yesterday" xml:space="preserve"><value>Yesterday</value></data>
+  <data name="Comms.EditorTitle" xml:space="preserve"><value>Template</value></data>
+  <data name="Comms.AllTemplates" xml:space="preserve"><value>All templates</value></data>
+  <data name="Comms.NotFound" xml:space="preserve"><value>This template does not exist.</value></data>
+  <data name="Comms.UnsavedChanges" xml:space="preserve"><value>Unsaved changes</value></data>
+  <data name="Comms.DraftSaved" xml:space="preserve"><value>Draft saved</value></data>
+  <data name="Comms.SaveDraft" xml:space="preserve"><value>Save draft</value></data>
+  <data name="Comms.Publish" xml:space="preserve"><value>Publish version {0}</value></data>
+  <data name="Comms.DraftSavedToast" xml:space="preserve"><value>Draft saved.</value></data>
+  <data name="Comms.PublishedToast" xml:space="preserve"><value>Version {0} published.</value></data>
+  <data name="Comms.SaveFailed" xml:space="preserve"><value>The draft could not be saved.</value></data>
+  <data name="Comms.PublishFailed" xml:space="preserve"><value>The template could not be published.</value></data>
+  <data name="Comms.Language" xml:space="preserve"><value>Language</value></data>
+  <data name="Comms.LanguageHelp" xml:space="preserve"><value>Each language has its own subject and body.</value></data>
+  <data name="Comms.SendBy" xml:space="preserve"><value>Send by {0} in {1}</value></data>
+  <data name="Comms.Subject" xml:space="preserve"><value>Subject</value></data>
+  <data name="Comms.TitleField" xml:space="preserve"><value>Title</value></data>
+  <data name="Comms.PreviewText" xml:space="preserve"><value>Preview text</value></data>
+  <data name="Comms.PreviewHelp" xml:space="preserve"><value>Shown next to the subject in many inboxes.</value></data>
+  <data name="Comms.Body" xml:space="preserve"><value>Body</value></data>
+  <data name="Comms.BodyHelp" xml:space="preserve"><value>Plain text. Use {{{{variable}}}} to insert a value.</value></data>
+  <data name="Comms.BodyHelpEmail" xml:space="preserve"><value>HTML is allowed. Use {{{{variable}}}} to insert a value.</value></data>
+  <data name="Comms.VariablesTitle" xml:space="preserve"><value>Variables</value></data>
+  <data name="Comms.VariablesHelp" xml:space="preserve"><value>Available for this event.</value></data>
+  <data name="Comms.NoVariables" xml:space="preserve"><value>This event has no variables.</value></data>
+  <data name="Comms.Preview" xml:space="preserve"><value>Preview</value></data>
+  <data name="Comms.PreviewDisabled" xml:space="preserve"><value>Preview is not available for this channel.</value></data>
+  <data name="Comms.PreviewTo" xml:space="preserve"><value>Rendered for {0}</value></data>
+  <data name="Comms.SampleValuesShort" xml:space="preserve"><value>sample values</value></data>
+  <data name="Comms.SampleValues" xml:space="preserve"><value>Sample values ({0})</value></data>
+  <data name="Comms.TestTitle" xml:space="preserve"><value>Send a test</value></data>
+  <data name="Comms.TestHelp" xml:space="preserve"><value>Sends the current draft in {0} with the sample values.</value></data>
+  <data name="Comms.SendTo" xml:space="preserve"><value>Send to</value></data>
+  <data name="Comms.Me" xml:space="preserve"><value>Me ({0})</value></data>
+  <data name="Comms.OtherAddress" xml:space="preserve"><value>Other address</value></data>
+  <data name="Comms.SendTest" xml:space="preserve"><value>Send test</value></data>
+  <data name="Comms.TestsOfTemplate" xml:space="preserve"><value>Tests of this template</value></data>
+  <data name="Comms.TestSent" xml:space="preserve"><value>Test sent to {0}.</value></data>
+  <data name="Comms.TestFailed" xml:space="preserve"><value>The test could not be sent.</value></data>
+  <data name="Comms.TestPartlyFailed" xml:space="preserve"><value>The test was sent on some channels only.</value></data>
+  <!-- Audit -->
+  <data name="Audit.Filters" xml:space="preserve"><value>Audit filters</value></data>
+  <data name="Audit.Category" xml:space="preserve"><value>Category</value></data>
+  <data name="Audit.Outcome" xml:space="preserve"><value>Outcome</value></data>
+  <data name="Audit.All" xml:space="preserve"><value>All</value></data>
+  <data name="Audit.From" xml:space="preserve"><value>From</value></data>
+  <data name="Audit.To" xml:space="preserve"><value>To</value></data>
+  <data name="Audit.Search" xml:space="preserve"><value>Search</value></data>
+  <data name="Audit.SearchPlaceholder" xml:space="preserve"><value>Actor, target or details</value></data>
+  <data name="Audit.Apply" xml:space="preserve"><value>Apply</value></data>
+  <data name="Audit.Clear" xml:space="preserve"><value>Clear</value></data>
+  <data name="Audit.Loading" xml:space="preserve"><value>Loading audit entries</value></data>
+  <data name="Audit.LoadFailed" xml:space="preserve"><value>The audit trail could not be loaded.</value></data>
+  <data name="Audit.SessionExpired" xml:space="preserve"><value>Your session expired. Sign in again to view the audit trail.</value></data>
+  <data name="Audit.AccessDenied" xml:space="preserve"><value>You do not have permission to view the audit trail.</value></data>
+  <data name="Audit.EmptyTitle" xml:space="preserve"><value>No audit entries</value></data>
+  <data name="Audit.EmptyDescription" xml:space="preserve"><value>No entries match the current filters.</value></data>
+  <data name="Audit.ListTitle" xml:space="preserve"><value>Audit entries ({0})</value></data>
+  <data name="Audit.ColumnWhen" xml:space="preserve"><value>When</value></data>
+  <data name="Audit.ColumnAction" xml:space="preserve"><value>Action</value></data>
+  <data name="Audit.ColumnOutcome" xml:space="preserve"><value>Outcome</value></data>
+  <data name="Audit.ColumnActor" xml:space="preserve"><value>Actor</value></data>
+  <data name="Audit.ColumnTarget" xml:space="preserve"><value>Target</value></data>
+  <data name="Audit.ColumnDetails" xml:space="preserve"><value>Details</value></data>
+  <data name="Audit.Pagination" xml:space="preserve"><value>Audit pagination</value></data>
+  <data name="Audit.PageOf" xml:space="preserve"><value>Page {0} of {1}</value></data>
+  <data name="Audit.Previous" xml:space="preserve"><value>Previous</value></data>
+  <data name="Audit.Next" xml:space="preserve"><value>Next</value></data>
+  <data name="Audit.Category.authentication" xml:space="preserve"><value>Authentication</value></data>
+  <data name="Audit.Category.account" xml:space="preserve"><value>Accounts</value></data>
+  <data name="Audit.Category.group" xml:space="preserve"><value>Groups</value></data>
+  <data name="Audit.Category.external-provider" xml:space="preserve"><value>External providers</value></data>
+  <data name="Audit.Outcome.success" xml:space="preserve"><value>Success</value></data>
+  <data name="Audit.Outcome.failure" xml:space="preserve"><value>Failure</value></data>
+  <data name="Audit.Outcome.denied" xml:space="preserve"><value>Denied</value></data>
+  <data name="Audit.Action.sign-in.succeeded" xml:space="preserve"><value>Sign-in succeeded</value></data>
+  <data name="Audit.Action.sign-in.failed" xml:space="preserve"><value>Sign-in failed</value></data>
+  <data name="Audit.Action.account.locked" xml:space="preserve"><value>Account locked</value></data>
+  <data name="Audit.Action.sign-in.external.succeeded" xml:space="preserve"><value>External sign-in succeeded</value></data>
+  <data name="Audit.Action.sign-in.external.denied" xml:space="preserve"><value>External sign-in denied</value></data>
+  <data name="Audit.Action.user.created" xml:space="preserve"><value>User created</value></data>
+  <data name="Audit.Action.user.password-reset" xml:space="preserve"><value>Password reset</value></data>
+  <data name="Audit.Action.user.disabled" xml:space="preserve"><value>User disabled</value></data>
+  <data name="Audit.Action.user.enabled" xml:space="preserve"><value>User enabled</value></data>
+  <data name="Audit.Action.user.unlocked" xml:space="preserve"><value>User unlocked</value></data>
+  <data name="Audit.Action.user.mfa-reset" xml:space="preserve"><value>MFA reset</value></data>
+  <data name="Audit.Action.group.member-added" xml:space="preserve"><value>Added to group</value></data>
+  <data name="Audit.Action.group.member-removed" xml:space="preserve"><value>Removed from group</value></data>
+  <data name="Audit.Action.external-provider.enabled" xml:space="preserve"><value>Provider enabled</value></data>
+  <data name="Audit.Action.external-provider.disabled" xml:space="preserve"><value>Provider disabled</value></data>
+  <data name="Audit.Action.external-provider.mapping-created" xml:space="preserve"><value>Mapping created</value></data>
+  <data name="Audit.Action.external-provider.mapping-updated" xml:space="preserve"><value>Mapping updated</value></data>
+  <data name="Audit.Action.external-provider.mapping-deleted" xml:space="preserve"><value>Mapping deleted</value></data>
+  <data name="Providers.Add" xml:space="preserve"><value>Add provider</value></data>
+  <data name="Providers.FormCreateTitle" xml:space="preserve"><value>New external identity provider</value></data>
+  <data name="Providers.FormEditTitle" xml:space="preserve"><value>Edit external identity provider</value></data>
+  <data name="Providers.FieldKey" xml:space="preserve"><value>Key</value></data>
+  <data name="Providers.FieldKeyHint" xml:space="preserve"><value>Letters, digits and hyphens. Cannot be changed later.</value></data>
+  <data name="Providers.FieldName" xml:space="preserve"><value>Display name</value></data>
+  <data name="Providers.FieldAuthority" xml:space="preserve"><value>Authority (issuer URL)</value></data>
+  <data name="Providers.FieldAuthorityHint" xml:space="preserve"><value>Must use HTTPS. Multi-tenant Microsoft endpoints (common, organizations) are not accepted.</value></data>
+  <data name="Providers.FieldClientId" xml:space="preserve"><value>Client ID</value></data>
+  <data name="Providers.FieldClientSecret" xml:space="preserve"><value>Client secret</value></data>
+  <data name="Providers.FieldClientSecretHint" xml:space="preserve"><value>Stored encrypted and never shown again.</value></data>
+  <data name="Providers.SecretKeepPlaceholder" xml:space="preserve"><value>Leave blank to keep the current secret</value></data>
+  <data name="Providers.FieldGroupClaim" xml:space="preserve"><value>Group claim</value></data>
+  <data name="Providers.CallbackUrl" xml:space="preserve"><value>Redirect (callback) URL</value></data>
+  <data name="Providers.CallbackUrlHint" xml:space="preserve"><value>Register this URL in the identity provider.</value></data>
+  <data name="Providers.Save" xml:space="preserve"><value>Save</value></data>
+  <data name="Providers.Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Providers.Edit" xml:space="preserve"><value>Edit</value></data>
+  <data name="Providers.Delete" xml:space="preserve"><value>Delete</value></data>
+  <data name="Providers.ConfirmDelete" xml:space="preserve"><value>Confirm delete</value></data>
+  <data name="Providers.SavedToast" xml:space="preserve"><value>Provider {0} saved.</value></data>
+  <data name="Providers.DeletedToast" xml:space="preserve"><value>Provider {0} deleted.</value></data>
+  <data name="Providers.InvalidKey" xml:space="preserve"><value>The key may only contain letters, digits and hyphens (max. 64).</value></data>
+  <data name="Providers.InvalidAuthority" xml:space="preserve"><value>The authority must be a valid HTTPS URL of a single-tenant issuer.</value></data>
+  <data name="Providers.InvalidField" xml:space="preserve"><value>Check the name, client ID and group claim: a value is empty or too long.</value></data>
+  <data name="Providers.SecretRequired" xml:space="preserve"><value>The client secret is required.</value></data>
+  <data name="Providers.KeyTaken" xml:space="preserve"><value>A provider with this key already exists.</value></data>
+  <data name="Audit.Action.external-provider.created" xml:space="preserve"><value>External provider created</value></data>
+  <data name="Audit.Action.external-provider.updated" xml:space="preserve"><value>External provider updated</value></data>
+  <data name="Audit.Action.external-provider.deleted" xml:space="preserve"><value>External provider deleted</value></data>
+  <data name="Providers.Steps" xml:space="preserve"><value>Steps</value></data>
+  <data name="Providers.StepIdentity" xml:space="preserve"><value>Identification</value></data>
+  <data name="Providers.StepConnection" xml:space="preserve"><value>Connection</value></data>
+  <data name="Providers.StepCredentials" xml:space="preserve"><value>Credentials</value></data>
+  <data name="Providers.StepReview" xml:space="preserve"><value>Review</value></data>
+  <data name="Providers.Next" xml:space="preserve"><value>Next</value></data>
+  <data name="Providers.Back" xml:space="preserve"><value>Back</value></data>
+  <data name="Providers.TestConnection" xml:space="preserve"><value>Test connection</value></data>
+  <data name="Providers.Testing" xml:space="preserve"><value>Testing…</value></data>
+  <data name="Providers.NotTested" xml:space="preserve"><value>Not tested</value></data>
+  <data name="Providers.TestOk" xml:space="preserve"><value>Connection OK: the provider publishes valid discovery metadata ({0} ms).</value></data>
+  <data name="Providers.TestFailed" xml:space="preserve"><value>The connection test failed.</value></data>
+  <data name="Providers.TestFail.invalid_authority" xml:space="preserve"><value>The authority is not valid (HTTPS, a single tenant, no query).</value></data>
+  <data name="Providers.TestFail.metadata_unavailable" xml:space="preserve"><value>The discovery document could not be downloaded from this authority.</value></data>
+  <data name="Providers.TestFail.invalid_metadata" xml:space="preserve"><value>The discovery document is incomplete or its endpoints are not HTTPS.</value></data>
+  <data name="Providers.TestFail.issuer_mismatch" xml:space="preserve"><value>The issuer in the discovery document does not match the authority.</value></data>
+  <data name="Providers.TestFail.access_denied" xml:space="preserve"><value>You are not allowed to run this test.</value></data>
+  <data name="Providers.SecretKept" xml:space="preserve"><value>Unchanged</value></data>
+  <data name="Providers.SecretReplaced" xml:space="preserve"><value>New secret (not shown)</value></data>
+  <data name="Providers.ReviewHint" xml:space="preserve"><value>A new provider is saved disabled. Add group mapping rules, then enable it so users can sign in.</value></data>
+  <data name="Providers.MappingsLink" xml:space="preserve"><value>Mapping rules</value></data>
+  <data name="Mappings.TestTitle" xml:space="preserve"><value>Test mapping</value></data>
+  <data name="Mappings.TestHint" xml:space="preserve"><value>Enter the group values a user would receive from the provider, one per line, to see which rules match. Nothing is changed.</value></data>
+  <data name="Mappings.TestGroups" xml:space="preserve"><value>User's groups (one per line)</value></data>
+  <data name="Mappings.TestRun" xml:space="preserve"><value>Run test</value></data>
+  <data name="Mappings.TestGranted" xml:space="preserve"><value>Access granted. Main group: {0}. Groups granted: {1}.</value></data>
+  <data name="Mappings.TestDenied" xml:space="preserve"><value>Sign-in would be denied: no rule matches these groups.</value></data>
+  <data name="Mappings.TestTrace" xml:space="preserve"><value>Rule evaluation</value></data>
+  <data name="Mappings.TestResult" xml:space="preserve"><value>Result</value></data>
+  <data name="Mappings.TestMatched" xml:space="preserve"><value>Matched</value></data>
+  <data name="Mappings.TestNotMatched" xml:space="preserve"><value>No match</value></data>
+  <data name="Mappings.TestFailed" xml:space="preserve"><value>Could not run the mapping test.</value></data>
+  <data name="Audit.Action.external-provider.tested" xml:space="preserve"><value>External provider connection tested</value></data>
+  <data name="Shell.Subscription" xml:space="preserve"><value>Subscription</value></data>
+  <data name="Shell.Plans" xml:space="preserve"><value>Plans</value></data>
+  <data name="Shell.AccountRoles" xml:space="preserve"><value>Account roles</value></data>
+  <data name="Plans.Title" xml:space="preserve"><value>Plans</value></data>
+  <data name="Plans.Description" xml:space="preserve"><value>Prices, features and limits of each plan.</value></data>
+  <data name="Plans.Reload" xml:space="preserve"><value>Reload</value></data>
+  <data name="Plans.Save" xml:space="preserve"><value>Save changes</value></data>
+  <data name="Plans.Loading" xml:space="preserve"><value>Loading plans</value></data>
+  <data name="Plans.Rules" xml:space="preserve"><value>Changes apply to every subscriber of the plan. Lowering a limit never deletes data: only new resources are blocked. Deactivating a plan hides it from new subscriptions but does not cancel existing ones. Price changes do not update the payment provider.</value></data>
+  <data name="Plans.Matrix" xml:space="preserve"><value>Plan matrix</value></data>
+  <data name="Plans.VersionInfo" xml:space="preserve"><value>Version {0} · last changed by {1} · {2}</value></data>
+  <data name="Plans.Entitlement" xml:space="preserve"><value>Entitlement</value></data>
+  <data name="Plans.Default" xml:space="preserve"><value>Default</value></data>
+  <data name="Plans.Subscribers" xml:space="preserve"><value>{0} active subscriptions</value></data>
+  <data name="Plans.Name" xml:space="preserve"><value>Name</value></data>
+  <data name="Plans.NameOf" xml:space="preserve"><value>Name of {0}</value></data>
+  <data name="Plans.MonthlyPrice" xml:space="preserve"><value>Monthly price</value></data>
+  <data name="Plans.PriceOf" xml:space="preserve"><value>Monthly price of {0}</value></data>
+  <data name="Plans.Active" xml:space="preserve"><value>Active</value></data>
+  <data name="Plans.ActiveHelp" xml:space="preserve"><value>Available for new subscriptions</value></data>
+  <data name="Plans.ActiveOf" xml:space="preserve"><value>{0} is active</value></data>
+  <data name="Plans.Features" xml:space="preserve"><value>Features</value></data>
+  <data name="Plans.Limits" xml:space="preserve"><value>Limits</value></data>
+  <data name="Plans.Unlimited" xml:space="preserve"><value>Unlimited</value></data>
+  <data name="Plans.PerBudget" xml:space="preserve"><value>per budget</value></data>
+  <data name="Plans.PerOwner" xml:space="preserve"><value>per paying user</value></data>
+  <data name="Plans.PerMonth" xml:space="preserve"><value>per month</value></data>
+  <data name="Plans.History" xml:space="preserve"><value>Change history</value></data>
+  <data name="Plans.NoHistory" xml:space="preserve"><value>No changes yet.</value></data>
+  <data name="Plans.LoadFailed" xml:space="preserve"><value>Could not load the plans. Check the Subscriptions service and retry.</value></data>
+  <data name="Plans.SaveFailed" xml:space="preserve"><value>The plans were not saved.</value></data>
+  <data name="Plans.Invalid" xml:space="preserve"><value>Fix these values before saving:</value></data>
+  <data name="Plans.Conflict" xml:space="preserve"><value>Someone else changed the plans after you loaded them. Reload to see their changes; your edits were not saved.</value></data>
+  <data name="Plans.Saved" xml:space="preserve"><value>Plans saved (version {0}).</value></data>
+  <data name="Plans.NameRequired" xml:space="preserve"><value>{0}: the name is required.</value></data>
+  <data name="Plans.PriceInvalid" xml:space="preserve"><value>{0}: the price must be zero or more, with at most 2 decimals.</value></data>
+  <data name="Plans.LimitInvalid" xml:space="preserve"><value>{0} of {1}: enter a number (0 or more) or mark it unlimited.</value></data>
+  <data name="Roles.Title" xml:space="preserve"><value>Account roles</value></data>
+  <data name="Roles.Description" xml:space="preserve"><value>What owners, editors and viewers may do in a budget.</value></data>
+  <data name="Roles.Rules" xml:space="preserve"><value>Applies to every budget. The owner always has every permission. Plan features still apply: a permission does not unlock a feature the plan does not include.</value></data>
+  <data name="Roles.Loading" xml:space="preserve"><value>Loading roles</value></data>
+  <data name="Roles.Permission" xml:space="preserve"><value>Permission</value></data>
+  <data name="Roles.Owner" xml:space="preserve"><value>Owner</value></data>
+  <data name="Roles.Editor" xml:space="preserve"><value>Editor</value></data>
+  <data name="Roles.Viewer" xml:space="preserve"><value>Viewer</value></data>
+  <data name="Roles.LoadFailed" xml:space="preserve"><value>Could not load the roles. Check the Accounts service and retry.</value></data>
+  <data name="Roles.SaveFailed" xml:space="preserve"><value>The role {0} was not saved.</value></data>
+  <data name="Roles.Saved" xml:space="preserve"><value>Roles saved.</value></data>
+  <data name="Plans.StripePrice" xml:space="preserve"><value>Stripe price</value></data>
+  <data name="Plans.StripePriceHelp" xml:space="preserve"><value>Create the monthly price in Stripe first; it must match the amount and currency. A new amount needs a new Stripe price.</value></data>
+  <data name="Plans.StripePriceOf" xml:space="preserve"><value>Stripe price of {0}</value></data>
+  <data name="Plans.NotSold" xml:space="preserve"><value>Not sold</value></data>
+  <data name="Plans.Purchasable" xml:space="preserve"><value>Can be bought online</value></data>
+  <data name="Plans.NotPurchasable" xml:space="preserve"><value>Not sold online yet</value></data>
+  <data name="Plans.StripePriceInvalid" xml:space="preserve"><value>{0}: a Stripe price id starts with "price_".</value></data>
 </root>

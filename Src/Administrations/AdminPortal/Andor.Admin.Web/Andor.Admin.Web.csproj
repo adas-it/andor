@@ -29,4 +29,8 @@
     <TailwindSource Include="..\Andor.Admin.SharedUi\Components\**\*.razor;..\Andor.Admin.SharedUi\Components\**\*.cs;..\Andor.Admin.SharedUi\Styles\**\*.css" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\..\Configurations\Andor.ConfigVault.Client\Andor.ConfigVault.Client.csproj" />
+  </ItemGroup>
+
 </Project>

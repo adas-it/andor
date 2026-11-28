@@ -42,7 +42,7 @@ public class AccountLockoutTests
         var clock = AccountFixture.Clock();
         await using var db = AccountFixture.Database();
         var service = AccountFixture.Service(db, clock);
-        await AccountFixture.CreateAsync(service, "admin1", "Administrador");
+        await AccountFixture.CreateAsync(service, "admin1", "Admin");
         var user = await AccountFixture.CreateAsync(service, "maria");
         (await service.DisableAsync(user.Id, Guid.NewGuid(), default)).Succeeded.Should().BeTrue();
 

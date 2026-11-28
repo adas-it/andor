@@ -203,17 +203,21 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
             context.Set<PaymentMethod>().Where(x => paymentMethodIds.Contains(x.Id)).Select(x => x.Id),
             cancellationToken);
 
+        // Members and invites change after creation (role, accepted/rejected/cancelled invite), so existing rows are
+        // saved as Modified; as Unchanged an accepted invite stayed pending in the database.
         await ReconcileChildStatesAsync(
             entity.Members,
             x => x.UserId,
             context.Set<AccountUser>().Where(x => x.AccountId == entity.Id).Select(x => x.UserId),
-            cancellationToken);
+            cancellationToken,
+            EntityState.Modified);
 
         await ReconcileChildStatesAsync(
             entity.Invites,
             x => x.Id,
             context.Set<Invite>().Where(x => x.AccountId == entity.Id).Select(x => x.Id),
-            cancellationToken);
+            cancellationToken,
+            EntityState.Modified);
 
         _ = await context.SaveChangesAsync(cancellationToken);
     }
@@ -246,7 +250,8 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
         IEnumerable<TChild> children,
         Func<TChild, TKey> keySelector,
         IQueryable<TKey> existingKeysQuery,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        EntityState existingState = EntityState.Unchanged)
         where TChild : class
     {
         var childList = children.ToList();
@@ -264,7 +269,7 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
             // Include-loaded moments earlier in the same operation — which would otherwise throw
             // "already tracked" here exactly as it does for the FK-navigation entities above.
             TrackOrMergeState(child, existingKeys.Contains(keySelector(child))
-                ? EntityState.Unchanged
+                ? existingState
                 : EntityState.Added);
         }
     }

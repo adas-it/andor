@@ -19,6 +19,12 @@ export function sendUserCommand(path, payload) {
     return sendWithAntiforgery(path, "PATCH", payload);
 }
 
+// PUT adds the user to a group, DELETE removes them. PUT sends an empty JSON object because the portal only forwards
+// JSON bodies on PUT; Identity ignores it.
+export function sendGroupMembership(path, method) {
+    return sendWithAntiforgery(path, method, method === "PUT" ? {} : null);
+}
+
 async function sendWithAntiforgery(path, method, payload) {
     const antiforgeryResponse = await fetch(new URL("api/antiforgery", document.baseURI), {
         credentials: "same-origin",

@@ -54,7 +54,7 @@ public class AccountPasswordTests
         await AccountFixture.CreateAsync(service, "maria");
 
         var (unknownGroup, _) = await service.CreateUserAsync("x", "joao", "j@x.test", null, "Hackers", AccountFixture.StrongPassword, true, false, default);
-        var (duplicate, _) = await service.CreateUserAsync("x", "maria", "m@x.test", null, "User", AccountFixture.StrongPassword, true, false, default);
+        var (duplicate, _) = await service.CreateUserAsync("x", "maria", "m@x.test", null, IdentityGroups.Users,AccountFixture.StrongPassword, true, false, default);
 
         unknownGroup.Errors.Should().Equal(AccountErrors.InvalidGroup);
         duplicate.Errors.Should().Equal(AccountErrors.UserNameTaken);

@@ -1,0 +1,615 @@
+@page "/communications/{Id:guid}"
+@implements IAsyncDisposable
+@using Andor.Admin.Web.Communications
+@inject IJSRuntime JS
+@inject WebText T
+@inject AuthenticationStateProvider Auth
+@inject BlazorBlueprint.Components.ToastService Toasts
+
+<PageHeader Title="@(_loaded ? _name : T["Comms.EditorTitle"].Value)">
+    <Breadcrumb>
+        <a href="communications" class="inline-flex items-center gap-1 hover:underline">
+            <LucideIcon Name="chevron-left" Size="14" StrokeWidth="1.75" />
+            @T["Comms.AllTemplates"]
+        </a>
+    </Breadcrumb>
+    <TitleAdornment>
+        @if (_loaded)
+        {
+            @if (_data!.PublishedVersion > 0)
+            {
+                <BbBadge Variant="BadgeVariant.Outline">@T["Comms.PublishedVersion", _data.PublishedVersion]</BbBadge>
+            }
+            @if (_dirty)
+            {
+                <span class="rounded-md border border-dashed border-border px-2 py-0.5 text-xs text-muted-foreground">@T["Comms.UnsavedChanges"]</span>
+            }
+            else if (_data.HasDraft)
+            {
+                <span class="rounded-md border border-dashed border-border px-2 py-0.5 text-xs text-muted-foreground">@T["Comms.DraftSaved"]</span>
+            }
+        }
+    </TitleAdornment>
+    <Actions>
+        @if (_loaded)
+        {
+            <BbButton Variant="ButtonVariant.Outline" Disabled="@(_busy || !_dirty)" OnClick="SaveDraftAsync">
+                <LucideIcon Name="save" Size="16" StrokeWidth="1.75" />
+                <span>@T["Comms.SaveDraft"]</span>
+            </BbButton>
+            <BbButton Class="@UiClasses.BrandButton" Disabled="@(_busy || !CanPublish)" OnClick="PublishAsync">
+                <LucideIcon Name="send" Size="16" StrokeWidth="1.75" />
+                <span>@T["Comms.Publish", _data!.PublishedVersion + 1]</span>
+            </BbButton>
+        }
+    </Actions>
+</PageHeader>
+
+@if (_loaded)
+{
+    <p class="-mt-4 mb-6 font-mono text-xs text-muted-foreground">@_data!.Key</p>
+}
+
+@if (_error is not null)
+{
+    <div role="alert" class="@UiClasses.Card rounded-lg border border-destructive bg-danger-soft p-4 text-sm text-danger-soft-foreground">
+        <p class="font-semibold">@_error</p>
+        <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" Class="mt-3" OnClick="LoadAsync">
+            <LucideIcon Name="refresh-cw" Size="16" StrokeWidth="1.75" />
+            <span>@T["Clients.Retry"]</span>
+        </BbButton>
+    </div>
+}
+else if (!_loaded)
+{
+    <div aria-live="polite" class="@UiClasses.Card flex flex-col gap-3 p-5" aria-label="@T["Comms.Loading"]">
+        @for (var row = 0; row < 4; row++)
+        {
+            <div class="h-14 animate-pulse rounded-md bg-muted" aria-hidden="true"></div>
+        }
+    </div>
+}
+else
+{
+    <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <section class="@UiClasses.Card p-5" aria-label="@T["Comms.EditorTitle"]">
+            <div class="grid gap-4 sm:grid-cols-2">
+                <div class="flex flex-col gap-1.5">
+                    <label for="ed-name" class="text-sm font-medium">@T["Comms.Name"]</label>
+                    <input id="ed-name" value="@_name" @oninput="e => { _name = e.Value?.ToString() ?? string.Empty; _dirty = true; }"
+                           maxlength="70" class="@InputClass" />
+                    <p class="text-xs text-muted-foreground">@T["Comms.NameHelp"]</p>
+                </div>
+                <div class="flex flex-col gap-1.5">
+                    <label for="ed-key" class="text-sm font-medium">@T["Comms.Event"]</label>
+                    <input id="ed-key" value="@_data!.Key" readonly class="@InputClass bg-muted font-mono" />
+                    <p class="text-xs text-muted-foreground">@T["Comms.EventHelp"]</p>
+                </div>
+            </div>
+
+            <div class="mt-5 flex flex-wrap items-center gap-3">
+                <span class="text-sm font-medium" id="ed-lang-label">@T["Comms.Language"]</span>
+                <div role="group" aria-labelledby="ed-lang-label" class="inline-flex overflow-hidden rounded-md border border-input">
+                    @foreach (var language in _languages)
+                    {
+                        var active = language == _language;
+                        <button type="button" aria-pressed="@(active ? "true" : "false")" @onclick="() => _language = language"
+                                class="@($"px-3 py-1.5 text-sm font-medium {(active ? "bg-primary text-primary-foreground" : "bg-card text-foreground hover:bg-muted")}")">
+                            @CommunicationsFormat.LanguageLabel(language)
+                        </button>
+                    }
+                </div>
+                <span class="text-xs text-muted-foreground">@T["Comms.LanguageHelp"]</span>
+            </div>
+
+            <div role="tablist" aria-label="@T["Comms.Channels"]" class="mt-5 flex gap-1 border-b border-border">
+                @foreach (var channel in CommunicationsFormat.Channels)
+                {
+                    var active = channel == _channel;
+                    <button type="button" role="tab" aria-selected="@(active ? "true" : "false")" @onclick="() => _channel = channel"
+                            class="@($"flex items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium {(active ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}")">
+                        <LucideIcon Name="@CommunicationsFormat.ChannelIcon(channel)" Size="16" StrokeWidth="1.75" />
+                        @ChannelLabel(channel)
+                        @if (EntryFor(channel, _language).Enabled)
+                        {
+                            <span class="size-1.5 rounded-full bg-primary" aria-hidden="true"></span>
+                        }
+                    </button>
+                }
+            </div>
+
+            @{
+                var entry = Current;
+            }
+            <div class="mt-5 flex flex-col gap-5">
+                <label class="flex items-center gap-2 text-sm font-medium">
+                    <input type="checkbox" checked="@entry.Enabled" @onchange="e => { entry.Enabled = (bool)(e.Value ?? false); _dirty = true; }" />
+                    @T["Comms.SendBy", ChannelLabel(_channel), CommunicationsFormat.LanguageLabel(_language)]
+                </label>
+
+                <div class="@(entry.Enabled ? "" : "pointer-events-none opacity-50") flex flex-col gap-5">
+                    <div class="flex flex-col gap-1.5">
+                        <label for="ed-subject" class="text-sm font-medium">@(_channel == CommunicationsFormat.Email ? T["Comms.Subject"] : T["Comms.TitleField"])</label>
+                        <input id="ed-subject" value="@entry.Subject" maxlength="200" disabled="@(!entry.Enabled)"
+                               @oninput="e => { entry.Subject = e.Value?.ToString() ?? string.Empty; _dirty = true; }" class="@InputClass" />
+                    </div>
+
+                    @if (_channel == CommunicationsFormat.Email)
+                    {
+                        <div class="flex flex-col gap-1.5">
+                            <label for="ed-preview" class="text-sm font-medium">@T["Comms.PreviewText"]</label>
+                            <input id="ed-preview" value="@entry.PreviewText" maxlength="300" disabled="@(!entry.Enabled)"
+                                   @oninput="e => { entry.PreviewText = e.Value?.ToString() ?? string.Empty; _dirty = true; }" class="@InputClass" />
+                            <p class="text-xs text-muted-foreground">@T["Comms.PreviewHelp"]</p>
+                        </div>
+                    }
+
+                    <div class="flex flex-col gap-1.5">
+                        <label for="ed-body" class="text-sm font-medium">@T["Comms.Body"]</label>
+                        <textarea id="ed-body" rows="10" disabled="@(!entry.Enabled)"
+                                  @oninput="e => { entry.Body = e.Value?.ToString() ?? string.Empty; _dirty = true; }"
+                                  class="w-full rounded-md border border-input bg-card px-3 py-2 font-mono text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">@entry.Body</textarea>
+                        <p class="text-xs text-muted-foreground">@(_channel == CommunicationsFormat.Email ? T["Comms.BodyHelpEmail"] : T["Comms.BodyHelp"])</p>
+                    </div>
+                </div>
+
+                <div class="rounded-md bg-muted p-4">
+                    <h3 class="type-caps text-muted-foreground">@T["Comms.VariablesTitle"]</h3>
+                    <p class="mt-1 text-xs text-muted-foreground">@T["Comms.VariablesHelp"]</p>
+                    <div class="mt-3 flex flex-wrap gap-2">
+                        @foreach (var variable in Variables)
+                        {
+                            <button type="button" disabled="@(!entry.Enabled)" @onclick="() => AppendVariable(entry, variable)"
+                                    class="rounded-md border border-border bg-card px-2 py-1 font-mono text-xs text-foreground hover:bg-muted disabled:opacity-50">@variable</button>
+                        }
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <aside class="flex flex-col gap-6">
+            <section aria-labelledby="ed-preview-title" class="@UiClasses.Card overflow-hidden">
+                <div class="flex items-center justify-between border-b border-border bg-muted px-4 py-2.5">
+                    <h2 id="ed-preview-title" class="type-caps text-muted-foreground">@T["Comms.Preview"]</h2>
+                    <span class="text-xs text-muted-foreground">@CommunicationsFormat.LanguageLabel(_language) · @ChannelLabel(_channel) · @T["Comms.SampleValuesShort"]</span>
+                </div>
+                @if (!entry.Enabled)
+                {
+                    <p class="px-4 py-8 text-center text-sm text-muted-foreground">@T["Comms.PreviewDisabled"]</p>
+                }
+                else
+                {
+                    <div class="p-4">
+                        @if (_channel == CommunicationsFormat.Email)
+                        {
+                            <p class="text-xs text-muted-foreground">@T["Comms.PreviewTo", _myEmail]</p>
+                        }
+                        <p class="mt-2 text-base font-semibold text-foreground">@Rendered(entry.Subject)</p>
+                        @if (_channel == CommunicationsFormat.Email && !string.IsNullOrWhiteSpace(entry.PreviewText))
+                        {
+                            <p class="mt-1 text-xs text-muted-foreground">@Rendered(entry.PreviewText)</p>
+                        }
+                        @if (_channel == CommunicationsFormat.Email && CommunicationsFormat.IsHtml(entry.Body))
+                        {
+                            @* HTML e-mail: rendered in a fully sandboxed frame (no scripts, no same-origin access). *@
+                            <iframe sandbox="" srcdoc="@Rendered(entry.Body)" title="@T["Comms.Preview"]"
+                                    class="mt-3 h-[640px] w-full rounded-md border border-border bg-white"></iframe>
+                        }
+                        else
+                        {
+                            <div class="mt-3 flex flex-col gap-3 border-t border-border pt-3 text-sm text-foreground">
+                                @foreach (var paragraph in Paragraphs(Rendered(entry.Body)))
+                                {
+                                    <p class="whitespace-pre-line">@paragraph</p>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            </section>
+
+            <section aria-labelledby="ed-test-title" class="@UiClasses.Card p-4">
+                <h2 id="ed-test-title" class="text-base font-semibold">@T["Comms.TestTitle"]</h2>
+                <p class="mt-1 text-xs text-muted-foreground">@T["Comms.TestHelp", CommunicationsFormat.LanguageLabel(_language)]</p>
+
+                <div class="mt-4 flex flex-col gap-1.5">
+                    <label for="ed-test-to" class="text-sm font-medium">@T["Comms.SendTo"]</label>
+                    <select id="ed-test-to" @bind="_testTarget" class="@InputClass">
+                        <option value="me">@T["Comms.Me", _myEmail]</option>
+                        <option value="other">@T["Comms.OtherAddress"]</option>
+                    </select>
+                    @if (_testTarget == "other")
+                    {
+                        <input type="email" @bind="_otherEmail" aria-label="@T["Comms.OtherAddress"]" placeholder="name@example.com" class="@InputClass" />
+                    }
+                </div>
+
+                <fieldset class="mt-4">
+                    <legend class="text-sm font-medium">@T["Comms.Channels"]</legend>
+                    <div class="mt-2 flex flex-col gap-2">
+                        @foreach (var channel in CommunicationsFormat.Channels)
+                        {
+                            var enabled = EntryFor(channel, _language).Enabled;
+                            <label class="@($"flex items-center gap-2 text-sm {(enabled ? "" : "text-muted-foreground")}")">
+                                <input type="checkbox" disabled="@(!enabled)" checked="@(enabled && _testChannels.Contains(channel))"
+                                       @onchange="e => ToggleTestChannel(channel, (bool)(e.Value ?? false))" />
+                                @ChannelLabel(channel)
+                            </label>
+                        }
+                    </div>
+                </fieldset>
+
+                <details class="mt-4 rounded-md border border-border">
+                    <summary class="cursor-pointer px-3 py-2 text-sm font-medium">@T["Comms.SampleValues", Variables.Count]</summary>
+                    <div class="flex flex-col gap-2 border-t border-border p-3">
+                        @foreach (var variable in Variables)
+                        {
+                            <label class="flex flex-col gap-1 text-xs text-muted-foreground">
+                                <span class="font-mono">@variable</span>
+                                <input value="@SampleOf(variable)" @oninput="e => _samples[variable] = e.Value?.ToString() ?? string.Empty"
+                                       class="@InputClass h-9" />
+                            </label>
+                        }
+                        @if (Variables.Count == 0)
+                        {
+                            <p class="text-xs text-muted-foreground">@T["Comms.NoVariables"]</p>
+                        }
+                    </div>
+                </details>
+
+                <BbButton Variant="ButtonVariant.Outline" Class="mt-4 w-full" Disabled="@(_busy || !CanTest)" OnClick="TestSendAsync">
+                    <LucideIcon Name="send" Size="16" StrokeWidth="1.75" />
+                    <span>@T["Comms.SendTest"]</span>
+                </BbButton>
+
+                <h3 class="type-caps mt-5 text-muted-foreground">@T["Comms.TestsOfTemplate"]</h3>
+                @if (_tests.Count == 0)
+                {
+                    <p class="mt-2 text-xs text-muted-foreground">@T["Comms.NoTests"]</p>
+                }
+                else
+                {
+                    <ul class="mt-2 flex flex-col gap-2">
+                        @foreach (var test in _tests)
+                        {
+                            <li class="flex items-start justify-between gap-2 text-xs">
+                                <span>
+                                    <span class="block font-medium text-foreground">@ChannelLabel(test.Channel) · @test.Language.ToUpperInvariant()</span>
+                                    <span class="text-muted-foreground">@test.Recipient · @FormatWhen(test.At)</span>
+                                    @if (test.Status == "failed" && !string.IsNullOrWhiteSpace(test.Error))
+                                    {
+                                        <span class="block text-danger-soft-foreground">@test.Error</span>
+                                    }
+                                </span>
+                                <span class="@StatusClass(test.Status) shrink-0 rounded-md border px-2 py-0.5">@StatusLabel(test.Status)</span>
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+        </aside>
+    </div>
+}
+
+@code {
+    private const string InputClass = "h-10 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+    [Parameter] public Guid Id { get; set; }
+
+    private sealed record TestRow(string Channel, string Language, string Recipient, string Status, string? Error, DateTime At);
+
+    private IJSObjectReference? _module;
+    private EditorData? _data;
+    private readonly List<EditEntry> _entries = [];
+    private readonly Dictionary<string, string> _samples = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _testChannels = [CommunicationsFormat.Email];
+    private List<string> _languages = [.. CommunicationsFormat.Languages];
+    private List<TestRow> _tests = [];
+    private string _name = "";
+    private string _language = "en";
+    private string _channel = CommunicationsFormat.Email;
+    private string _testTarget = "me";
+    private string _otherEmail = "";
+    private string _myEmail = "";
+    private string? _error;
+    private bool _loaded;
+    private bool _dirty;
+    private bool _busy;
+
+    private bool CanPublish => _dirty || (_data?.HasDraft ?? false);
+
+    private bool CanTest => _entries.Any(e => e.Enabled && string.Equals(e.Language, _language, StringComparison.OrdinalIgnoreCase) && _testChannels.Contains(e.Channel))
+                            && (_testTarget == "me" ? _myEmail.Length > 0 : _otherEmail.Contains('@'));
+
+    private EditEntry Current => EntryFor(_channel, _language);
+
+    private List<string> Variables
+        => CommunicationsFormat.FindVariables(_entries.SelectMany(e => new[] { e.Subject, e.PreviewText, e.Body }).ToArray())
+            .Concat(["{{user.firstName}}"])
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+    protected override void OnInitialized() => T.Changed += OnTextChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        var state = await Auth.GetAuthenticationStateAsync();
+        _myEmail = state.User.FindFirst("email")?.Value ?? state.User.FindFirst("preferred_username")?.Value ?? "";
+        await LoadAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task<IJSObjectReference> ModuleAsync()
+        => _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/communications.js");
+
+    private async Task LoadAsync()
+    {
+        _error = null;
+        try
+        {
+            var module = await ModuleAsync();
+            var result = await module.InvokeAsync<BrowserResponse<EditorData>>("getJson", $"api/communications/notification-types/{Id:D}/editor");
+            if (!result.Ok || result.Data is null)
+            {
+                _error = result.Status switch
+                {
+                    401 => T["Clients.SessionExpired"].Value,
+                    403 => T["Clients.AccessDenied"].Value,
+                    404 => T["Comms.NotFound"].Value,
+                    _ => T["Comms.LoadFailed"].Value
+                };
+                return;
+            }
+
+            Apply(result.Data);
+            await LoadTestsAsync(module);
+        }
+        catch (JSException)
+        {
+            _error = T["Comms.LoadFailed"].Value;
+        }
+    }
+
+    private void Apply(EditorData data)
+    {
+        _data = data;
+        _name = data.Name;
+        _entries.Clear();
+        foreach (var e in data.Entries)
+        {
+            _entries.Add(new EditEntry
+            {
+                Channel = e.Channel,
+                Language = e.Language,
+                Variant = e.Variant,
+                Subject = e.Subject ?? "",
+                PreviewText = e.PreviewText ?? "",
+                Body = e.Body ?? "",
+                Enabled = e.Enabled,
+                Existed = true
+            });
+        }
+
+        // Only the platform's languages are offered; entries in any other code are kept untouched in the draft.
+        _languages = [.. CommunicationsFormat.Languages];
+        if (!_languages.Contains(_language))
+            _language = _languages[0];
+
+        _dirty = false;
+        _loaded = true;
+    }
+
+    private async Task LoadTestsAsync(IJSObjectReference module)
+    {
+        _tests = [];
+        var tests = await module.InvokeAsync<BrowserResponse<TestNotificationList>>("getJson", "api/communications/test-sends");
+        if (!tests.Ok || tests.Data is null || _data is null)
+            return;
+
+        foreach (var n in tests.Data.All.Where(i => string.Equals(i.Type, _data.Key, StringComparison.OrdinalIgnoreCase))
+                     .OrderByDescending(i => i.CreatedAt))
+        {
+            foreach (var d in n.Deliveries ?? [])
+                _tests.Add(new TestRow(d.Channel, n.ContentLanguage, n.RecipientEmail ?? "", d.Status, d.LastError, d.SentAt ?? d.UpdatedAt ?? n.CreatedAt));
+        }
+
+        _tests = _tests.Take(5).ToList();
+    }
+
+    /// <summary>The default-variant template of a channel and language; created on demand, off until enabled.</summary>
+    private EditEntry EntryFor(string channel, string language)
+    {
+        var entry = _entries.FirstOrDefault(e => e.Channel == channel
+                                                 && string.Equals(e.Language, language, StringComparison.OrdinalIgnoreCase)
+                                                 && e.Variant == CommunicationsFormat.DefaultVariant);
+        if (entry is null)
+        {
+            entry = new EditEntry { Channel = channel, Language = language, Variant = CommunicationsFormat.DefaultVariant };
+            _entries.Add(entry);
+        }
+
+        return entry;
+    }
+
+    private void AppendVariable(EditEntry entry, string variable)
+    {
+        entry.Body = entry.Body.Length == 0 || entry.Body.EndsWith(' ') || entry.Body.EndsWith('\n') ? entry.Body + variable : entry.Body + " " + variable;
+        _dirty = true;
+    }
+
+    private void ToggleTestChannel(string channel, bool on)
+    {
+        if (on)
+            _testChannels.Add(channel);
+        else
+            _testChannels.Remove(channel);
+    }
+
+    private string SampleOf(string variable)
+        => _samples.TryGetValue(variable, out var value) ? value : CommunicationsFormat.SampleFor(variable);
+
+    private Dictionary<string, string> SampleValues()
+        => Variables.ToDictionary(v => v, SampleOf, StringComparer.Ordinal);
+
+    private string Rendered(string? text) => CommunicationsFormat.Render(text, SampleValues());
+
+    private static IEnumerable<string> Paragraphs(string text)
+        => text.Replace("\r\n", "\n").Split("\n\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private SaveDraftBody BuildBody()
+        => new(_name.Trim(),
+            _entries.Where(e => e.Enabled || e.Existed)
+                .Select(e => new EditorEntry(e.Channel, e.Language, e.Variant, e.Subject, string.IsNullOrWhiteSpace(e.PreviewText) ? null : e.PreviewText, e.Body, e.Enabled))
+                .ToList());
+
+    private async Task<bool> PersistDraftAsync()
+    {
+        var result = await (await ModuleAsync()).InvokeAsync<BrowserResponse<EditorData>>(
+            "sendJson", $"api/communications/notification-types/{Id:D}/draft", "PUT", BuildBody());
+        if (!result.Ok || result.Data is null)
+        {
+            Toasts.Error(Describe(result.Messages, result.Status, T["Comms.SaveFailed"].Value), T["ErrorTitle"].Value);
+            return false;
+        }
+
+        Apply(result.Data);
+        return true;
+    }
+
+    private async Task SaveDraftAsync()
+    {
+        _busy = true;
+        try
+        {
+            if (await PersistDraftAsync())
+                Toasts.Success(T["Comms.DraftSavedToast"].Value, T["SuccessTitle"].Value);
+        }
+        catch (JSException)
+        {
+            Toasts.Error(T["Comms.SaveFailed"].Value, T["ErrorTitle"].Value);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task PublishAsync()
+    {
+        _busy = true;
+        try
+        {
+            if (_dirty && !await PersistDraftAsync())
+                return;
+
+            var result = await (await ModuleAsync()).InvokeAsync<BrowserResponse<EditorData>>(
+                "sendJson", $"api/communications/notification-types/{Id:D}/publish", "POST", new { });
+            if (!result.Ok || result.Data is null)
+            {
+                Toasts.Error(Describe(result.Messages, result.Status, T["Comms.PublishFailed"].Value), T["ErrorTitle"].Value);
+                return;
+            }
+
+            Apply(result.Data);
+            Toasts.Success(T["Comms.PublishedToast", result.Data.PublishedVersion].Value, T["SuccessTitle"].Value);
+        }
+        catch (JSException)
+        {
+            Toasts.Error(T["Comms.PublishFailed"].Value, T["ErrorTitle"].Value);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task TestSendAsync()
+    {
+        _busy = true;
+        try
+        {
+            // The API sends the saved working copy, so unsaved edits are stored as a draft first.
+            if (_dirty && !await PersistDraftAsync())
+                return;
+
+            var recipient = _testTarget == "me" ? _myEmail : _otherEmail.Trim();
+            var channels = _entries.Where(e => e.Enabled && string.Equals(e.Language, _language, StringComparison.OrdinalIgnoreCase) && _testChannels.Contains(e.Channel))
+                .Select(e => e.Channel).Distinct().ToList();
+            var module = await ModuleAsync();
+            var result = await module.InvokeAsync<BrowserResponse<TestSendResult>>(
+                "sendJson", $"api/communications/notification-types/{Id:D}/test-send", "POST",
+                new TestSendBody(recipient, _language, channels, SampleValues()));
+            if (!result.Ok || result.Data is null)
+            {
+                Toasts.Error(Describe(result.Messages, result.Status, T["Comms.TestFailed"].Value), T["ErrorTitle"].Value);
+                return;
+            }
+
+            var failed = result.Data.Deliveries?.Any(d => d.Status == "failed") ?? false;
+            if (failed)
+                Toasts.Error(T["Comms.TestPartlyFailed"].Value, T["ErrorTitle"].Value);
+            else
+                Toasts.Success(T["Comms.TestSent", recipient].Value, T["SuccessTitle"].Value);
+
+            await LoadTestsAsync(module);
+        }
+        catch (JSException)
+        {
+            Toasts.Error(T["Comms.TestFailed"].Value, T["ErrorTitle"].Value);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private string Describe(string[]? messages, int status, string fallback)
+        => status is 401 or 403 ? T["Clients.AccessDenied"].Value
+            : messages is { Length: > 0 } ? messages[0] : fallback;
+
+    private string ChannelLabel(string channel) => channel switch
+    {
+        CommunicationsFormat.Email => T["Comms.ChannelEmail"].Value,
+        CommunicationsFormat.Push => T["Comms.ChannelPush"].Value,
+        CommunicationsFormat.InApp => T["Comms.ChannelInApp"].Value,
+        _ => channel
+    };
+
+    private string StatusLabel(string status) => status switch
+    {
+        "sent" => T["Comms.Delivered"].Value,
+        "failed" => T["Comms.Failed"].Value,
+        "skipped" => T["Comms.Skipped"].Value,
+        _ => T["Comms.Pending"].Value
+    };
+
+    private static string StatusClass(string status) => status == "failed"
+        ? "border-destructive text-danger-soft-foreground"
+        : "border-border text-foreground";
+
+    private string FormatWhen(DateTime value)
+    {
+        var local = DateTime.SpecifyKind(value, DateTimeKind.Utc).ToLocalTime();
+        return local.Date == DateTime.Now.Date ? $"{T["Comms.Today"]}, {local:HH:mm}" : local.ToString("yyyy-MM-dd HH:mm");
+    }
+
+    private void OnTextChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public async ValueTask DisposeAsync()
+    {
+        T.Changed -= OnTextChanged;
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+}

@@ -58,7 +58,9 @@ public class NotificationQueriesService(ICommandsNotificationRepository reposito
             new NotificationSearchCriteria(
                 string.IsNullOrWhiteSpace(input.Type) ? null : input.Type.Trim().ToLowerInvariant(),
                 status,
-                string.IsNullOrWhiteSpace(input.Recipient) ? null : input.Recipient.Trim()),
+                string.IsNullOrWhiteSpace(input.Recipient) ? null : input.Recipient.Trim(),
+                string.IsNullOrWhiteSpace(input.Trigger) ? null : input.Trigger.Trim(),
+                input.SinceDays is > 0 ? DateTime.UtcNow.AddDays(-input.SinceDays.Value) : null),
             page, perPage, cancellationToken);
 
         return ApplicationResult<NotificationListOutput?>.Success(

@@ -1,0 +1,375 @@
+@page "/plans"
+@implements IAsyncDisposable
+@using Andor.Admin.Web.Subscriptions
+@using Andor.Admin.Web.Communications
+@inject IJSRuntime JS
+@inject WebText T
+@inject BlazorBlueprint.Components.ToastService Toasts
+
+@* ADR-0010: plans are configuration of the Subscriptions module, saved as one versioned batch. *@
+<PageHeader Title="@T["Plans.Title"]" Description="@T["Plans.Description"]">
+    <Breadcrumb>@T["Shell.Subscription"]</Breadcrumb>
+    <Actions>
+        <BbButton Variant="ButtonVariant.Outline" OnClick="LoadAsync" Disabled="@(_saving || _loading)">
+            <LucideIcon Name="refresh-cw" Size="16" StrokeWidth="1.75" />
+            <span>@T["Plans.Reload"]</span>
+        </BbButton>
+        <BbButton Class="@UiClasses.BrandButton" OnClick="SaveAsync" Disabled="@(_saving || _loading || !HasChanges)">
+            <LucideIcon Name="check" Size="16" StrokeWidth="1.75" />
+            <span>@T["Plans.Save"]</span>
+        </BbButton>
+    </Actions>
+</PageHeader>
+
+<div role="note" class="mb-6 flex items-start gap-3 rounded-lg border border-border bg-muted p-4 text-sm">
+    <LucideIcon Name="info" Size="18" StrokeWidth="1.75" />
+    <p>@T["Plans.Rules"]</p>
+</div>
+
+@if (_error is not null)
+{
+    <div role="alert" class="mb-6 rounded-lg border border-destructive bg-danger-soft p-4 text-sm text-danger-soft-foreground">
+        <p class="font-semibold">@_error</p>
+        @foreach (var message in _details)
+        {
+            <p class="mt-1">@message</p>
+        }
+        <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" Class="mt-3" OnClick="LoadAsync">@T["Clients.Retry"]</BbButton>
+    </div>
+}
+
+@if (_loading)
+{
+    <div aria-live="polite" class="flex flex-col gap-3" aria-label="@T["Plans.Loading"]">
+        @for (var row = 0; row < 5; row++)
+        {
+            <div class="h-12 animate-pulse rounded-md bg-muted" aria-hidden="true"></div>
+        }
+    </div>
+}
+else if (_catalog is not null)
+{
+    <section aria-labelledby="plans-matrix-title" class="@UiClasses.Card mb-6 overflow-hidden">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3">
+            <h2 id="plans-matrix-title" class="text-base font-semibold">@T["Plans.Matrix"]</h2>
+            <p class="text-xs text-muted-foreground">@T["Plans.VersionInfo", _catalog.Version, _catalog.UpdatedBy ?? "—", FormatWhen(_catalog.UpdatedAt)]</p>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full min-w-[760px] border-collapse text-left text-sm">
+                <thead class="bg-muted">
+                    <tr>
+                        <th scope="col" class="type-caps px-5 py-3 text-muted-foreground">@T["Plans.Entitlement"]</th>
+                        @foreach (var plan in _drafts)
+                        {
+                            <th scope="col" class="px-4 py-3 align-top">
+                                <span class="font-mono text-xs text-muted-foreground">@plan.Code</span>
+                                @if (plan.IsDefault)
+                                {
+                                    <BbBadge Variant="BadgeVariant.Outline" Class="ml-2">@T["Plans.Default"]</BbBadge>
+                                }
+                                <p class="mt-1 text-xs font-normal text-muted-foreground">@T["Plans.Subscribers", plan.RunningSubscriptions]</p>
+                            </th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr class="border-t border-border">
+                        <th scope="row" class="px-5 py-3 font-medium">@T["Plans.Name"]</th>
+                        @foreach (var plan in _drafts)
+                        {
+                            <td class="px-4 py-3">
+                                <input aria-label="@T["Plans.NameOf", plan.Code]" @bind="plan.Name" maxlength="60" required class="@InputClass" />
+                            </td>
+                        }
+                    </tr>
+                    <tr class="border-t border-border">
+                        <th scope="row" class="px-5 py-3 font-medium">@T["Plans.MonthlyPrice"]</th>
+                        @foreach (var plan in _drafts)
+                        {
+                            <td class="px-4 py-3">
+                                <span class="flex items-center gap-2">
+                                    <input type="number" min="0" step="0.01" aria-label="@T["Plans.PriceOf", plan.Code]"
+                                           @bind="plan.MonthlyPrice" disabled="@plan.IsDefault" class="@InputClass" />
+                                    <span class="font-mono text-xs text-muted-foreground">@plan.Currency</span>
+                                </span>
+                            </td>
+                        }
+                    </tr>
+                    <tr class="border-t border-border">
+                        <th scope="row" class="px-5 py-3 font-medium">
+                            @T["Plans.Active"]
+                            <p class="text-xs font-normal text-muted-foreground">@T["Plans.ActiveHelp"]</p>
+                        </th>
+                        @foreach (var plan in _drafts)
+                        {
+                            <td class="px-4 py-3">
+                                <input type="checkbox" aria-label="@T["Plans.ActiveOf", plan.Code]" @bind="plan.IsActive" disabled="@plan.IsDefault" />
+                            </td>
+                        }
+                    </tr>
+
+                    <tr class="border-t border-border align-top">
+                        <th scope="row" class="px-5 py-3 font-medium">
+                            @T["Plans.StripePrice"]
+                            <p class="text-xs font-normal text-muted-foreground">@T["Plans.StripePriceHelp"]</p>
+                        </th>
+                        @foreach (var plan in _drafts)
+                        {
+                            <td class="px-4 py-3">
+                                @if (plan.IsDefault)
+                                {
+                                    <span class="text-xs text-muted-foreground">@T["Plans.NotSold"]</span>
+                                }
+                                else
+                                {
+                                    <input aria-label="@T["Plans.StripePriceOf", plan.Code]" @bind="plan.ProviderPriceId" maxlength="128"
+                                           placeholder="price_..." class="@InputClass font-mono" />
+                                    <p class="mt-1.5 text-xs @(plan.IsPurchasable ? "text-foreground" : "text-muted-foreground")">
+                                        @(plan.IsPurchasable ? T["Plans.Purchasable"] : T["Plans.NotPurchasable"])
+                                    </p>
+                                }
+                            </td>
+                        }
+                    </tr>
+
+                    <tr class="border-t border-border bg-muted/50">
+                        <th scope="colgroup" colspan="@(_drafts.Count + 1)" class="type-caps px-5 py-2 text-muted-foreground">@T["Plans.Features"]</th>
+                    </tr>
+                    @foreach (var feature in Features)
+                    {
+                        <tr class="border-t border-border">
+                            <th scope="row" class="px-5 py-3 font-mono text-xs font-normal">@feature.Key</th>
+                            @foreach (var plan in _drafts)
+                            {
+                                <td class="px-4 py-3">
+                                    <input type="checkbox" aria-label="@($"{feature.Key} · {plan.Code}")"
+                                           checked="@plan.Features.GetValueOrDefault(feature.Key)"
+                                           @onchange="e => plan.Features[feature.Key] = (bool)(e.Value ?? false)" />
+                                </td>
+                            }
+                        </tr>
+                    }
+
+                    <tr class="border-t border-border bg-muted/50">
+                        <th scope="colgroup" colspan="@(_drafts.Count + 1)" class="type-caps px-5 py-2 text-muted-foreground">@T["Plans.Limits"]</th>
+                    </tr>
+                    @foreach (var limit in Limits)
+                    {
+                        <tr class="border-t border-border align-top">
+                            <th scope="row" class="px-5 py-3 font-normal">
+                                <span class="font-mono text-xs">@limit.Key</span>
+                                <p class="text-xs text-muted-foreground">@LimitHelp(limit)</p>
+                            </th>
+                            @foreach (var plan in _drafts)
+                            {
+                                var value = plan.Limits.TryGetValue(limit.Key, out var found) ? found : (plan.Limits[limit.Key] = new LimitDraft());
+                                <td class="px-4 py-3">
+                                    <input type="number" min="0" step="1" aria-label="@($"{limit.Key} · {plan.Code}")"
+                                           @bind="value.Value" disabled="@value.Unlimited" class="@InputClass" />
+                                    <label class="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
+                                        <input type="checkbox" @bind="value.Unlimited" />
+                                        @T["Plans.Unlimited"]
+                                    </label>
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section aria-labelledby="plans-history-title" class="@UiClasses.Card overflow-hidden">
+        <h2 id="plans-history-title" class="type-caps border-b border-border px-5 py-3 text-muted-foreground">@T["Plans.History"]</h2>
+        @if (_changes.Count == 0)
+        {
+            <p class="px-5 py-6 text-sm text-muted-foreground">@T["Plans.NoHistory"]</p>
+        }
+        else
+        {
+            <ul>
+                @foreach (var change in _changes)
+                {
+                    <li class="border-b border-border px-5 py-3 last:border-b-0">
+                        <p class="text-sm">
+                            <span class="font-semibold">v@(change.Version)</span>
+                            · @(change.ActorName ?? change.ActorId.ToString())
+                            · <span class="text-muted-foreground">@FormatWhen(change.ChangedAt)</span>
+                        </p>
+                        <ul class="mt-1 list-disc pl-5 font-mono text-xs text-muted-foreground">
+                            @foreach (var line in change.Changes)
+                            {
+                                <li>@line</li>
+                            }
+                        </ul>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+}
+
+@code {
+    private const string InputClass = "h-10 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
+
+    private IJSObjectReference? _module;
+    private PlanCatalogView? _catalog;
+    private List<PlanDraft> _drafts = [];
+    private List<PlanChangeView> _changes = [];
+    private string? _error;
+    private List<string> _details = [];
+    private bool _loading = true;
+    private bool _saving;
+
+    private IEnumerable<EntitlementDefinitionView> Features
+        => _catalog?.Entitlements.Where(e => e.Kind.Equals("feature", StringComparison.OrdinalIgnoreCase)) ?? [];
+
+    private IEnumerable<EntitlementDefinitionView> Limits
+        => _catalog?.Entitlements.Where(e => e.Kind.Equals("limit", StringComparison.OrdinalIgnoreCase)) ?? [];
+
+    private bool HasChanges
+        => _catalog is not null && _drafts.Any(d => _catalog.Plans.FirstOrDefault(p => p.Code == d.Code) is not { } loaded || !d.SameAs(loaded));
+
+    protected override void OnInitialized() => T.Changed += OnTextChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task<IJSObjectReference> ModuleAsync()
+        => _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/subscriptions.js");
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        _details = [];
+        try
+        {
+            var module = await ModuleAsync();
+            var catalog = await module.InvokeAsync<BrowserResponse<PlanCatalogView>>("getJson", "api/plans");
+            if (!catalog.Ok || catalog.Data is null)
+            {
+                _error = ErrorFor(catalog.Status);
+                return;
+            }
+
+            _catalog = catalog.Data;
+            _drafts = _catalog.Plans.Select(PlanDraft.From).ToList();
+
+            // The history is informative: a failure here must not hide the matrix.
+            var changes = await module.InvokeAsync<BrowserResponse<List<PlanChangeView>>>("getJson", "api/plans/changes");
+            _changes = changes.Ok && changes.Data is not null ? changes.Data : [];
+        }
+        catch (JSException)
+        {
+            _error = T["Plans.LoadFailed"].Value;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_catalog is null)
+            return;
+
+        var problems = Validate();
+        if (problems.Count > 0)
+        {
+            _error = T["Plans.Invalid"].Value;
+            _details = problems;
+            return;
+        }
+
+        _saving = true;
+        _error = null;
+        _details = [];
+        try
+        {
+            var body = new PlanCatalogBody(_catalog.Version, _drafts.Select(d => d.ToBody()).ToList());
+            var result = await (await ModuleAsync()).InvokeAsync<BrowserResponse<PlanCatalogView>>("sendJson", "api/plans", "PUT", body);
+            if (!result.Ok || result.Data is null)
+            {
+                _error = result.Errors?.Contains(SubscriptionsFormat.VersionConflict) == true
+                    ? T["Plans.Conflict"].Value
+                    : result.Status is 401 or 403 ? ErrorFor(result.Status) : T["Plans.SaveFailed"].Value;
+                _details = result.Messages?.Distinct().ToList() ?? [];
+                return;
+            }
+
+            Toasts.Success(T["Plans.Saved", result.Data.Version].Value, T["SuccessTitle"].Value);
+            await LoadAsync();
+        }
+        catch (JSException)
+        {
+            _error = T["Plans.SaveFailed"].Value;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    /// <summary>Same rules as the service, checked first so the admin sees every problem at once.</summary>
+    private List<string> Validate()
+    {
+        var problems = new List<string>();
+        foreach (var plan in _drafts)
+        {
+            if (string.IsNullOrWhiteSpace(plan.Name))
+                problems.Add(T["Plans.NameRequired", plan.Code].Value);
+            if (plan.MonthlyPrice < 0 || decimal.Round(plan.MonthlyPrice, 2) != plan.MonthlyPrice)
+                problems.Add(T["Plans.PriceInvalid", plan.Code].Value);
+            var priceId = plan.ProviderPriceId.Trim();
+            if (priceId.Length > 0 && (!priceId.StartsWith("price_", StringComparison.Ordinal) || priceId.Any(char.IsWhiteSpace)))
+                problems.Add(T["Plans.StripePriceInvalid", plan.Code].Value);
+            foreach (var (key, limit) in plan.Limits.Where(l => !l.Value.Unlimited && l.Value.Value is null or < 0))
+                problems.Add(T["Plans.LimitInvalid", key, plan.Code].Value);
+        }
+
+        return problems;
+    }
+
+    private string LimitHelp(EntitlementDefinitionView limit)
+    {
+        var unit = string.IsNullOrWhiteSpace(limit.Unit) ? "" : limit.Unit;
+        var scope = limit.Scope.Equals("budget", StringComparison.OrdinalIgnoreCase) ? T["Plans.PerBudget"].Value : T["Plans.PerOwner"].Value;
+        var window = limit.Window.Equals("monthly",StringComparison.OrdinalIgnoreCase) ? T["Plans.PerMonth"].Value : "";
+        return string.Join(" · ", new[] { unit, scope, window }.Where(s => s.Length > 0));
+    }
+
+    private static string FormatWhen(DateTime value)
+        => DateTime.SpecifyKind(value, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+
+    private string ErrorFor(int status) => status switch
+    {
+        401 => T["Clients.SessionExpired"].Value,
+        403 => T["Clients.AccessDenied"].Value,
+        _ => T["Plans.LoadFailed"].Value
+    };
+
+    private void OnTextChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public async ValueTask DisposeAsync()
+    {
+        T.Changed -= OnTextChanged;
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+}

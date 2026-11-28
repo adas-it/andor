@@ -17,6 +17,7 @@ public class NotificationTemplate : Entity<NotificationTemplateId>
     public const int VariantMaxLength = 50;
     public const int SubjectMaxLength = 200;
     public const int ContentLanguageMaxLength = 10;
+    public const int PreviewTextMaxLength = 300;
 
     public NotificationTypeId NotificationTypeId { get; private set; }
     public NotificationType? NotificationType { get; private set; }
@@ -25,6 +26,9 @@ public class NotificationTemplate : Entity<NotificationTemplateId>
     public string ContentLanguage { get; private set; }
     public string Subject { get; private set; }
     public string Body { get; private set; }
+
+    /// <summary>Inbox preview line (email only); shown by most mail clients after the subject.</summary>
+    public string? PreviewText { get; private set; }
     public bool IsDefault { get; private set; }
     public DateTime CreatedAt { get; private set; }
 
@@ -66,7 +70,8 @@ public class NotificationTemplate : Entity<NotificationTemplateId>
         string contentLanguage,
         string subject,
         string body,
-        bool isDefault)
+        bool isDefault,
+        string? previewText = null)
     {
         var entity = new NotificationTemplate(
             NotificationTemplateId.New(),
@@ -79,6 +84,8 @@ public class NotificationTemplate : Entity<NotificationTemplateId>
             isDefault,
             DateTime.UtcNow);
 
+        entity.PreviewText = NormalizePreview(previewText);
+
         var errors = entity.Check();
 
         return errors.Count != 0
@@ -86,16 +93,19 @@ public class NotificationTemplate : Entity<NotificationTemplateId>
             : (DomainResult.Success(), entity);
     }
 
-    internal DomainResult Change(string subject, string body)
+    internal DomainResult Change(string subject, string body) => Change(subject, body, PreviewText);
+
+    internal DomainResult Change(string subject, string body, string? previewText)
     {
-        var previous = (Subject, Body);
+        var previous = (Subject, Body, PreviewText);
         Subject = subject ?? string.Empty;
         Body = body ?? string.Empty;
+        PreviewText = NormalizePreview(previewText);
 
         var errors = Check();
         if (errors.Count != 0)
         {
-            (Subject, Body) = previous;
+            (Subject, Body, PreviewText) = previous;
             return DomainResult.Failure(errors: errors);
         }
 
@@ -107,6 +117,9 @@ public class NotificationTemplate : Entity<NotificationTemplateId>
     public bool Matches(NotificationChannel channel, string contentLanguage)
         => Channel == channel
            && string.Equals(ContentLanguage, contentLanguage, StringComparison.OrdinalIgnoreCase);
+
+    private static string? NormalizePreview(string? value)
+        => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     public static string NormalizeVariant(string? variant)
         => string.IsNullOrWhiteSpace(variant) ? DefaultVariant : variant.Trim().ToLowerInvariant();
@@ -133,6 +146,13 @@ public class NotificationTemplate : Entity<NotificationTemplateId>
         {
             errors.Add(new Notification(nameof(Subject),
                 $"Subject must have at most {SubjectMaxLength} characters.",
+                CommunicationsErrorCodes.NotificationTypeValidation));
+        }
+
+        if (PreviewText is { Length: > PreviewTextMaxLength })
+        {
+            errors.Add(new Notification(nameof(PreviewText),
+                $"Preview text must have at most {PreviewTextMaxLength} characters.",
                 CommunicationsErrorCodes.NotificationTypeValidation));
         }
 

@@ -6,7 +6,7 @@ namespace Andor.Communications.Service;
 
 public static class CommunicationPoliciesExtensions
 {
-    public static readonly string[] DefaultAdministratorGroups = ["Administrador", "Administrador Senior"];
+    public static readonly string[] DefaultAdministratorGroups = ["Admin"];
 
     public static IServiceCollection AddCommunicationPolicies(this IServiceCollection services,
         IConfiguration configuration)

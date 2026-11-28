@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Authorization;
+using Andor.Authorizations.Domain.Permissions;
 using System.Net.Mime;
 using Andor.Accounts.Application.Commands.Contracts;
 using Andor.Accounts.Application.Commands.Interfaces;
@@ -26,6 +28,7 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
     ICurrentUserService currentUserService) : BaseController
 {
     [HttpPost("{accountId:guid}/financial-movement")]
+    [Authorize(Policy = AccountOperations.TransactionsCreate)]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<FinancialMovementOutput?>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
@@ -53,6 +56,7 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
     }
 
     [HttpPut("{accountId:guid}/financial-movement/{id:guid}")]
+    [Authorize(Policy = AccountOperations.TransactionsEdit)]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<FinancialMovementOutput>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
@@ -83,6 +87,7 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
     }
 
     [HttpDelete("{accountId:guid}/financial-movement/{id:guid}")]
+    [Authorize(Policy = AccountOperations.TransactionsDelete)]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -106,6 +111,7 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
     }
 
     [HttpGet("{accountId:guid}/financial-movement/{financialMovementId:guid}")]
+    [Authorize(Policy = AccountOperations.TransactionsView)]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<FinancialMovementOutput?>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
@@ -121,6 +127,7 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
     }
 
     [HttpGet("{accountId:guid}/financial-movement")]
+    [Authorize(Policy = AccountOperations.TransactionsView)]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<ListFinancialMovementsOutput>), StatusCodes.Status200OK)]
     public async Task<IActionResult> List(

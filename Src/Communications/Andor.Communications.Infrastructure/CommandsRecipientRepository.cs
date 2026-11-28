@@ -15,6 +15,9 @@ public class CommandsRecipientRepository(CommunicationContext context) : IComman
     public async Task<Recipient?> GetByIdAsync(RecipientId id, CancellationToken cancellationToken)
         => await DbSet.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
+    public async Task<Recipient?> GetByEmailAsync(string email, CancellationToken cancellationToken)
+        => await DbSet.FirstOrDefaultAsync(x => x.Email == email, cancellationToken);
+
     public async Task PersistAsync(Recipient entity, CancellationToken cancellationToken)
     {
         context.Upsert<Recipient, RecipientId>(entity);

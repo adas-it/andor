@@ -53,7 +53,7 @@ public class AccountSoftDeleteTests
     #region SoftDelete - Failure Cases
 
     [Fact]
-    public async Task SoftDelete_WithEditorPermission_ShouldReturnFailure()
+    public async Task SoftDelete_ByAnEditor_IsLeftToTheRoleMatrix()
     {
         // Arrange
         var (account, _, editorUserId) = await AccountFixture.CreateAccountWithAdditionalMemberAsync(
@@ -64,14 +64,13 @@ public class AccountSoftDeleteTests
         var result = account.SoftDelete(editorUserId);
 
         // Assert
-        Assert.False(result.IsSuccess);
-        Assert.False(account.IsDeleted);
-        Assert.Contains(result.Errors, e =>
-            e.Error.Equals(AccountErrorCode.OnlyOwnerCanInviteMembers));
+        // ADR-0010: the role permission matrix is enforced before the aggregate; any member passes here.
+        Assert.True(result.IsSuccess);
+        Assert.True(account.IsDeleted);
     }
 
     [Fact]
-    public async Task SoftDelete_WithViewerPermission_ShouldReturnFailure()
+    public async Task SoftDelete_ByAViewer_IsLeftToTheRoleMatrix()
     {
         // Arrange
         var (account, _, viewerUserId) = await AccountFixture.CreateAccountWithAdditionalMemberAsync(
@@ -82,10 +81,9 @@ public class AccountSoftDeleteTests
         var result = account.SoftDelete(viewerUserId);
 
         // Assert
-        Assert.False(result.IsSuccess);
-        Assert.False(account.IsDeleted);
-        Assert.Contains(result.Errors, e =>
-            e.Error.Equals(AccountErrorCode.OnlyOwnerCanInviteMembers));
+        // ADR-0010: the role permission matrix is enforced before the aggregate; any member passes here.
+        Assert.True(result.IsSuccess);
+        Assert.True(account.IsDeleted);
     }
 
     [Fact]

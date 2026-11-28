@@ -161,6 +161,17 @@
         "dll": "Andor.Tasks.Service.dll",
         "webApp": "andor-tasks"
       }
+    },
+    {
+      "key": "subscriptions",
+      "paths": ["Src/Subscriptions/", "Tests/Subscriptions/"],
+      "build": {
+        "name": "Andor Subscriptions",
+        "projectName": "Src/Subscriptions/Andor.Subscriptions.Service/Andor.Subscriptions.Service.csproj",
+        "projectTestNames": "Tests/Subscriptions/Andor.Subscriptions.Domain.Tests/Andor.Subscriptions.Domain.Tests.csproj\nTests/Subscriptions/Andor.Subscriptions.ComponentTests/Andor.Subscriptions.ComponentTests.csproj",
+        "sonarProjectKey": "adas-it_andor-subscriptions",
+        "coverageFile": "coverage-andor-subscriptions.xml"
+      }
     }
   ],
   "extraImages": [

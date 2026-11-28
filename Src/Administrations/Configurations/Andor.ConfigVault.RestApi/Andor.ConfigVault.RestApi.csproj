@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Asp.Versioning.Mvc" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Shared\Andor.Foundation.Api\Andor.Foundation.Api.csproj" />
+    <ProjectReference Include="..\Andor.ConfigVault.Application\Andor.ConfigVault.Application.csproj" />
+    <ProjectReference Include="..\Andor.ConfigVault.Contracts\Andor.ConfigVault.Contracts.csproj" />
+  </ItemGroup>
+</Project>

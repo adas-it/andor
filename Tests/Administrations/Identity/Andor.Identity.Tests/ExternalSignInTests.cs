@@ -14,7 +14,7 @@ public sealed class ExternalSignInTests
     public async Task LowestPriorityMappingWins()
     {
         using var db = AccountFixture.Database();
-        await SetupAsync(db, enabled: true, ("staff", "User", 20), ("finance", "Financeiro", 10));
+        await SetupAsync(db, enabled: true, ("staff", IdentityGroups.Users, 20), ("finance", "Financeiro", 10));
         var service = Service(db);
 
         var user = await service.SignInAsync(Provider, Issuer, "subject-1", ["staff", "finance"], "Ana", "ana@example.test", default);
@@ -30,7 +30,7 @@ public sealed class ExternalSignInTests
     public async Task SignInIsDeniedWhenNoMappingMatches()
     {
         using var db = AccountFixture.Database();
-        await SetupAsync(db, enabled: true, ("staff", "User", 10));
+        await SetupAsync(db, enabled: true, ("staff", IdentityGroups.Users, 10));
 
         var user = await Service(db).SignInAsync(Provider, Issuer, "subject-1", ["guests"], null, null, default);
 
@@ -42,7 +42,7 @@ public sealed class ExternalSignInTests
     public async Task SignInIsDeniedWhenProviderIsDisabled()
     {
         using var db = AccountFixture.Database();
-        await SetupAsync(db, enabled: false, ("staff", "User", 10));
+        await SetupAsync(db, enabled: false, ("staff", IdentityGroups.Users, 10));
 
         var user = await Service(db).SignInAsync(Provider, Issuer, "subject-1", ["staff"], null, null, default);
 
@@ -50,22 +50,23 @@ public sealed class ExternalSignInTests
     }
 
     [Fact]
-    public async Task MappingToAnAdministratorGroupIsRejected()
+    public async Task MappingToAnAdministratorGroupMakesTheAccountAnAdministrator()
     {
         using var db = AccountFixture.Database();
-        var administrators = AccountFixture.Options().AdministratorGroups.First();
-        await SetupAsync(db, enabled: true, ("admins", administrators, 10));
+        await SetupAsync(db, enabled: true, ("admins", IdentityGroups.Admin, 10));
 
         var user = await Service(db).SignInAsync(Provider, Issuer, "subject-1", ["admins"], null, null, default);
 
-        user.Should().BeNull();
+        user.Should().NotBeNull();
+        user!.GroupNames.Should().BeEquivalentTo([IdentityGroups.Users, IdentityGroups.Admin]);
+        AccountFixture.Options().IsAdministrator(user).Should().BeTrue();
     }
 
     [Fact]
     public async Task GroupChangeRotatesTheSecurityStamp()
     {
         using var db = AccountFixture.Database();
-        await SetupAsync(db, enabled: true, ("staff", "User", 20), ("finance", "Financeiro", 10));
+        await SetupAsync(db, enabled: true, ("staff", IdentityGroups.Users, 20), ("finance", "Financeiro", 10));
         var service = Service(db);
         var first = await service.SignInAsync(Provider, Issuer, "subject-1", ["staff"], null, null, default);
         var stamp = first!.SecurityStamp;
@@ -81,7 +82,7 @@ public sealed class ExternalSignInTests
     public async Task ExternalAccountsCannotUsePasswords()
     {
         using var db = AccountFixture.Database();
-        await SetupAsync(db, enabled: true, ("staff", "User", 10));
+        await SetupAsync(db, enabled: true, ("staff", IdentityGroups.Users, 10));
         var user = await Service(db).SignInAsync(Provider, Issuer, "subject-1", ["staff"], null, null, default);
         var accounts = AccountFixture.Service(db, AccountFixture.Clock());
 
@@ -94,7 +95,7 @@ public sealed class ExternalSignInTests
     }
 
     private static ExternalSignInService Service(AppDbContext db)
-        => new(db, Microsoft.Extensions.Options.Options.Create(AccountFixture.Options()), AccountFixture.Clock());
+        => new(db, AccountFixture.Clock());
 
     private static async Task SetupAsync(AppDbContext db, bool enabled, params (string External, string Andor, int Priority)[] mappings)
     {

@@ -12,7 +12,7 @@ using OpenIddict.Server.AspNetCore;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 [AllowAnonymous]
-public class ConnectController : Controller
+public class ConnectController(UserGroupService groups) : Controller
 {
     [HttpGet("/connect/authorize")]
     public async Task<IActionResult> Authorize()
@@ -29,11 +29,20 @@ public class ConnectController : Controller
                 new { returnUrl = Request.PathBase + Request.Path + Request.QueryString });
         }
 
+        // Groups are read from the database, not from the session cookie, so a membership change is picked up
+        // by the next authorization even for a browser that is still signed in.
+        var currentGroups = Guid.TryParse(result.Principal!.FindFirst(Claims.Subject)?.Value, out var userId)
+            ? await groups.GetGroupNamesAsync(userId, HttpContext.RequestAborted)
+            : Array.Empty<string>();
+
         var identity = new ClaimsIdentity(
-            result.Principal!.Claims.Where(claim => claim.Type != AccountAuthentication.SecurityStampClaim),
+            result.Principal!.Claims.Where(claim => claim.Type != AccountAuthentication.SecurityStampClaim
+                && claim.Type != Claims.Role
+                && claim.Type != IdentityGroups.ClaimType),
             OpenIddictServerAspNetCoreDefaults.AuthenticationScheme,
             Claims.Name,
             Claims.Role);
+        GroupClaims.Replace(identity, currentGroups);
         // Fixed to "TenantA" for every user until multi-tenant signup exists (same as the password grant).
         identity.AddClaim(new Claim("tenant_id", "TenantA"));
 
@@ -46,6 +55,7 @@ public class ConnectController : Controller
                 or Claims.PreferredUsername
                 or Claims.Email
                 or Claims.Role
+                or IdentityGroups.ClaimType
                 or AccountAuthentication.GroupIdClaim
                 or AccountAuthentication.GroupNameClaim
                 or AccountAuthentication.AuthenticationMethodClaim

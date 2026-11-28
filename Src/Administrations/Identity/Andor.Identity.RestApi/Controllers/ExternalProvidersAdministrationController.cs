@@ -12,24 +12,84 @@ using Microsoft.EntityFrameworkCore;
 [Route("v1/external-providers")]
 [Authorize(Policy = AdministrationApi.Policy)]
 public sealed class ExternalProvidersAdministrationController(
-    IIdentityDbContext db, AccountService accounts, ExternalSignInService externalSignIn, IConfiguration configuration) : ControllerBase
+    IIdentityDbContext db,
+    AccountService accounts,
+    UserGroupService groups,
+    ExternalSignInService externalSignIn,
+    ExternalProviderStore store,
+    ExternalProviderRegistry registry,
+    ExternalProviderDiagnostics diagnostics,
+    AuditTrail audit) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<DefaultResponse<IReadOnlyList<ExternalProviderResponse>>>> List(CancellationToken cancellationToken)
     {
-        var enabled = await externalSignIn.EnabledProvidersAsync(cancellationToken);
-        IReadOnlyList<ExternalProviderResponse> providers = ExternalProviders.List(configuration)
-            .Select(provider => new ExternalProviderResponse(
-                provider.Key, provider.Name, provider.Authority, provider.GroupClaim, enabled.Contains(provider.Key)))
-            .ToArray();
+        IReadOnlyList<ExternalProviderResponse> providers = (await store.ListAsync(cancellationToken)).Select(ToResponse).ToArray();
         return Ok(AdministrationApi.Envelope(providers));
+    }
+
+    /// <summary>Creates a provider (disabled until an administrator enables it). The secret is stored protected and never returned.</summary>
+    [HttpPost]
+    public async Task<IActionResult> Create([FromBody] ExternalProviderRequest request, CancellationToken cancellationToken)
+    {
+        var result = await store.CreateAsync(ToInput(request, request.Key), cancellationToken);
+        await AuditProviderAsync(AuditActions.ProviderCreated, request.Key?.Trim() ?? "", request.Name, result, cancellationToken);
+        if (!result.Succeeded)
+            return AdministrationApi.Failure(this, result);
+
+        var created = (await store.ListAsync(cancellationToken)).Single(item => item.Key == request.Key!.Trim());
+        return StatusCode(StatusCodes.Status201Created, AdministrationApi.Envelope(ToResponse(created)));
+    }
+
+    /// <summary>Downloads the discovery metadata of an authority and checks it. Nothing is saved; the test is audited.</summary>
+    [HttpPost("test-connection")]
+    public async Task<IActionResult> TestConnection(
+        [FromBody] ExternalProviderConnectionTestRequest request, CancellationToken cancellationToken)
+    {
+        var result = await diagnostics.TestConnectionAsync(request.Authority, cancellationToken);
+        var outcome = result.Success ? AccountResult.Ok : AccountResult.Invalid([result.FailureCode ?? ExternalProviderDiagnostics.MetadataUnavailable]);
+        await audit.RecordResultAsync(
+            AuditCategories.ExternalProvider, AuditActions.ProviderTested, outcome, AdministrationApi.ActorId(User),
+            AuditTargets.ExternalProvider, "authority", request.Authority.Trim(), cancellationToken: cancellationToken);
+        return Ok(AdministrationApi.Envelope(
+            new ExternalProviderConnectionTestResponse(result.Success, result.FailureCode, result.HttpStatusCode, result.ElapsedMilliseconds)));
+    }
+
+    /// <summary>Changes a portal-created provider. Its sessions are revoked because the identity it trusts may have changed.</summary>
+    [HttpPut("{provider}/settings")]
+    public async Task<IActionResult> Update(
+        string provider, [FromBody] ExternalProviderRequest request, CancellationToken cancellationToken)
+    {
+        var result = await store.UpdateAsync(provider, ToInput(request, provider), cancellationToken);
+        await AuditProviderAsync(AuditActions.ProviderUpdated, provider, request.Name, result, cancellationToken);
+        if (result.Succeeded)
+            _ = await externalSignIn.RevokeSessionsAsync(provider, cancellationToken);
+
+        return AdministrationApi.NoContentOrFailure(this, result);
+    }
+
+    /// <summary>Deletes a portal-created provider with its mappings. Removing an administrator mapping needs a current administrator.</summary>
+    [HttpDelete("{provider}")]
+    public async Task<IActionResult> Delete(string provider, CancellationToken cancellationToken)
+    {
+        var mappedGroups = await db.ExternalGroupMappings.AsNoTracking()
+            .Where(mapping => mapping.Provider == provider).Select(mapping => mapping.AndorGroup).ToListAsync(cancellationToken);
+        var result = mappedGroups.Any(accounts.Options.IsAdministratorGroup)
+            && !await groups.IsAdministratorAsync(AdministrationApi.ActorId(User), cancellationToken)
+                ? new AccountResult(AccountOutcome.Forbidden, [AccountErrors.GroupManagementForbidden])
+                : await store.DeleteAsync(provider, cancellationToken);
+        await AuditProviderAsync(AuditActions.ProviderDeleted, provider, provider, result, cancellationToken);
+        if (result.Succeeded)
+            _ = await externalSignIn.RevokeSessionsAsync(provider, cancellationToken);
+
+        return AdministrationApi.NoContentOrFailure(this, result);
     }
 
     [HttpPut("{provider}")]
     public async Task<IActionResult> SetState(
         string provider, [FromBody] ExternalProviderStateRequest request, CancellationToken cancellationToken)
     {
-        if (ExternalProviders.Find(configuration, provider) is null)
+        if (registry.Find(provider) is null)
             return ProviderNotFound();
 
         var state = await db.ExternalProviderStates.FindAsync([provider], cancellationToken);
@@ -39,13 +99,18 @@ public sealed class ExternalProvidersAdministrationController(
         await db.SaveChangesAsync(cancellationToken);
         if (!request.Enabled)
             await externalSignIn.RevokeSessionsAsync(provider, cancellationToken);
+        await audit.RecordResultAsync(
+            AuditCategories.ExternalProvider,
+            request.Enabled ? AuditActions.ProviderEnabled : AuditActions.ProviderDisabled,
+            AccountResult.Ok, AdministrationApi.ActorId(User), AuditTargets.ExternalProvider, provider, provider,
+            cancellationToken: cancellationToken);
         return NoContent();
     }
 
     [HttpGet("{provider}/mappings")]
     public async Task<IActionResult> Mappings(string provider, CancellationToken cancellationToken)
     {
-        if (ExternalProviders.Find(configuration, provider) is null)
+        if (registry.Find(provider) is null)
             return ProviderNotFound();
 
         var mappings = await db.ExternalGroupMappings.AsNoTracking()
@@ -53,22 +118,42 @@ public sealed class ExternalProvidersAdministrationController(
             .OrderBy(mapping => mapping.Priority).ThenBy(mapping => mapping.ExternalGroup)
             .Select(mapping => new ExternalGroupMappingResponse(mapping.Id, mapping.ExternalGroup, mapping.AndorGroup, mapping.Priority))
             .ToListAsync(cancellationToken);
-        var groups = (await accounts.GetGroupsAsync(cancellationToken))
-            .Where(group => !accounts.Options.IsAdministratorGroup(group))
+        var andorGroups = (await accounts.GetGroupsAsync(cancellationToken))
             .Select(group => new UsersListGroupResponse(group, group))
             .ToArray();
-        return Ok(AdministrationApi.Envelope(new ExternalGroupMappingsResponse(provider, mappings, groups)));
+        var administratorGroups = andorGroups
+            .Where(group => accounts.Options.IsAdministratorGroup(group.Name))
+            .Select(group => group.Name)
+            .ToArray();
+        return Ok(AdministrationApi.Envelope(new ExternalGroupMappingsResponse(provider, mappings, andorGroups, administratorGroups)));
+    }
+
+    /// <summary>Simulates the sign-in mapping for the given group values. Read-only.</summary>
+    [HttpPost("{provider}/mappings/test")]
+    public async Task<IActionResult> TestMapping(
+        string provider, [FromBody] ExternalMappingTestRequest request, CancellationToken cancellationToken)
+    {
+        if (registry.Find(provider) is null)
+            return ProviderNotFound();
+
+        var preview = await externalSignIn.PreviewMappingAsync(provider, request.Groups, cancellationToken);
+        return Ok(AdministrationApi.Envelope(new ExternalMappingTestResponse(
+            preview.Granted,
+            preview.PrimaryGroup,
+            preview.Groups,
+            preview.Trace.Select(step => new ExternalMappingTraceResponse(step.ExternalGroup, step.AndorGroup, step.Priority, step.Matched)).ToArray())));
     }
 
     [HttpPost("{provider}/mappings")]
     public async Task<IActionResult> CreateMapping(
         string provider, [FromBody] ExternalGroupMappingRequest request, CancellationToken cancellationToken)
     {
-        if (ExternalProviders.Find(configuration, provider) is null)
+        if (registry.Find(provider) is null)
             return ProviderNotFound();
 
         var mapping = new ExternalGroupMapping { Id = Guid.NewGuid(), Provider = provider };
         var result = await SaveMappingAsync(mapping, request, isNew: true, cancellationToken);
+        await AuditMappingAsync(AuditActions.MappingCreated, mapping, result, request, cancellationToken);
         if (!result.Succeeded)
             return AdministrationApi.Failure(this, result);
 
@@ -85,7 +170,9 @@ public sealed class ExternalProvidersAdministrationController(
         if (mapping is null)
             return MappingNotFound();
 
-        return AdministrationApi.NoContentOrFailure(this, await SaveMappingAsync(mapping, request, isNew: false, cancellationToken));
+        var result = await SaveMappingAsync(mapping, request, isNew: false, cancellationToken);
+        await AuditMappingAsync(AuditActions.MappingUpdated, mapping, result, request, cancellationToken);
+        return AdministrationApi.NoContentOrFailure(this, result);
     }
 
     [HttpDelete("{provider}/mappings/{id:guid}")]
@@ -96,9 +183,24 @@ public sealed class ExternalProvidersAdministrationController(
         if (mapping is null)
             return MappingNotFound();
 
+        if (accounts.Options.IsAdministratorGroup(mapping.AndorGroup)
+            && !await groups.IsAdministratorAsync(AdministrationApi.ActorId(User), cancellationToken))
+        {
+            var denied = new AccountResult(AccountOutcome.Forbidden, [AccountErrors.GroupManagementForbidden]);
+            await audit.RecordResultAsync(
+                AuditCategories.ExternalProvider, AuditActions.MappingDeleted, denied, AdministrationApi.ActorId(User),
+                AuditTargets.GroupMapping, mapping.Id.ToString("D"), provider,
+                $"{mapping.ExternalGroup} -> {mapping.AndorGroup}", cancellationToken);
+            return AdministrationApi.Failure(this, denied);
+        }
+
         db.ExternalGroupMappings.Remove(mapping);
         await db.SaveChangesAsync(cancellationToken);
         await externalSignIn.RevokeSessionsAsync(provider, cancellationToken);
+        await audit.RecordResultAsync(
+            AuditCategories.ExternalProvider, AuditActions.MappingDeleted, AccountResult.Ok, AdministrationApi.ActorId(User),
+            AuditTargets.GroupMapping, mapping.Id.ToString("D"), provider,
+            $"{mapping.ExternalGroup} -> {mapping.AndorGroup}", cancellationToken);
         return NoContent();
     }
 
@@ -107,9 +209,15 @@ public sealed class ExternalProvidersAdministrationController(
     {
         var externalGroup = request.ExternalGroup.Trim();
         var andorGroup = request.AndorGroup.Trim();
-        if (externalGroup.Length == 0 || andorGroup.Length == 0 || accounts.Options.IsAdministratorGroup(andorGroup)
+        if (externalGroup.Length == 0 || andorGroup.Length == 0
             || !(await accounts.GetGroupsAsync(cancellationToken)).Contains(andorGroup, StringComparer.Ordinal))
             return AccountResult.Invalid([AccountErrors.InvalidMappingGroup]);
+
+        // A mapping to an administrator group grants administration to whoever the provider puts in the external
+        // group, so only a DB-verified administrator may create or move one (including away from an existing one).
+        if ((accounts.Options.IsAdministratorGroup(andorGroup) || accounts.Options.IsAdministratorGroup(mapping.AndorGroup))
+            && !await groups.IsAdministratorAsync(AdministrationApi.ActorId(User), cancellationToken))
+            return new AccountResult(AccountOutcome.Forbidden, [AccountErrors.GroupManagementForbidden]);
 
         if (await db.ExternalGroupMappings.AnyAsync(
                 item => item.Provider == mapping.Provider && item.ExternalGroup == externalGroup && item.Id != mapping.Id,
@@ -134,6 +242,28 @@ public sealed class ExternalProvidersAdministrationController(
         await externalSignIn.RevokeSessionsAsync(mapping.Provider, cancellationToken);
         return AccountResult.Ok;
     }
+
+    /// <summary>A rejected attempt is audited too: a denied change to an administrator mapping is an attempted elevation.</summary>
+    private Task AuditMappingAsync(
+        string action, ExternalGroupMapping mapping, AccountResult result, ExternalGroupMappingRequest request, CancellationToken cancellationToken)
+        => audit.RecordResultAsync(
+            AuditCategories.ExternalProvider, action, result, AdministrationApi.ActorId(User),
+            AuditTargets.GroupMapping, mapping.Id.ToString("D"), mapping.Provider,
+            $"{request.ExternalGroup?.Trim()} -> {request.AndorGroup?.Trim()}", cancellationToken);
+
+    private ExternalProviderResponse ToResponse(ExternalProviderItem item)
+        => new(
+            item.Key, item.Name, item.Authority, item.GroupClaim, item.Enabled, item.ClientId,
+            $"{Request.Scheme}://{Request.Host}{Request.PathBase}/signin-external/{item.Key}");
+
+    private static ExternalProviderInput ToInput(ExternalProviderRequest request, string? key)
+        => new(key, request.Name, request.Authority, request.ClientId, request.ClientSecret, request.GroupClaim);
+
+    private Task AuditProviderAsync(string action, string key, string? name, AccountResult result, CancellationToken cancellationToken)
+        => audit.RecordResultAsync(
+            AuditCategories.ExternalProvider, action, result, AdministrationApi.ActorId(User),
+            AuditTargets.ExternalProvider, key, string.IsNullOrWhiteSpace(name) ? key : name.Trim(),
+            cancellationToken: cancellationToken);
 
     private IActionResult ProviderNotFound()
         => AdministrationApi.Failure(this, new AccountResult(AccountOutcome.NotFound, [AccountErrors.ProviderNotFound]));

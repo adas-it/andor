@@ -5,11 +5,14 @@ public sealed class AccountOptions
 {
     public const string SectionName = "Identity";
 
-    /// <summary>Groups whose members may sign in to the administration portal and call the administration API.</summary>
-    public string[] AdministratorGroups { get; set; } = ["Administrador", "Administrador Senior"];
+    /// <summary>
+    /// Groups whose members may sign in to the administration portal and call the administration API. There is one,
+    /// <see cref="IdentityGroups.Admin"/>; the former groups are merged into it at startup.
+    /// </summary>
+    public string[] AdministratorGroups { get; set; } = [IdentityGroups.Admin];
 
     /// <summary>Groups offered when creating users, besides any group already assigned to a user.</summary>
-    public string[] Groups { get; set; } = ["User", "Administrador", "Administrador Senior"];
+    public string[] Groups { get; set; } = [IdentityGroups.Users, IdentityGroups.Admin];
 
     public PasswordPolicyOptions PasswordPolicy { get; set; } = new();
 
@@ -20,9 +23,20 @@ public sealed class AccountOptions
     public bool IsAdministratorGroup(string? group)
         => group is not null && AdministratorGroups.Contains(group, StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Whether any group of the account (primary or membership) is an administrator group.</summary>
+    public bool IsAdministrator(ApplicationUser user)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        return user.GroupNames.Any(IsAdministratorGroup);
+    }
+
     public bool IsMfaRequired(ApplicationUser user)
-        => Mfa.RequireForAll
-            || (Mfa.RequiredGroups ?? AdministratorGroups).Contains(user.Group, StringComparer.OrdinalIgnoreCase);
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        var required = Mfa.RequiredGroups ?? AdministratorGroups;
+        return Mfa.RequireForAll
+            || user.GroupNames.Any(group => required.Contains(group, StringComparer.OrdinalIgnoreCase));
+    }
 }
 
 public sealed class PasswordPolicyOptions

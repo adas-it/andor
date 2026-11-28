@@ -40,6 +40,24 @@ public interface INotificationTypeCommandsService
 
     Task<ApplicationResult<NotificationTypeOutput?>> RemoveSelectionRuleAsync(
         Guid id, Guid ruleId, ApplicationUser user, CancellationToken cancellationToken);
+
+    /// <summary>Stores the editor's working copy without touching what is published.</summary>
+    Task<ApplicationResult<NotificationTypeEditorOutput?>> SaveDraftAsync(
+        Guid id, SaveDraftInput input, string? changedBy, ApplicationUser user, CancellationToken cancellationToken);
+
+    Task<ApplicationResult<NotificationTypeEditorOutput?>> DiscardDraftAsync(
+        Guid id, string? changedBy, ApplicationUser user, CancellationToken cancellationToken);
+
+    /// <summary>Applies the draft to the live templates and bumps the published version.</summary>
+    Task<ApplicationResult<NotificationTypeEditorOutput?>> PublishAsync(
+        Guid id, string? changedBy, ApplicationUser user, CancellationToken cancellationToken);
+}
+
+/// <summary>Sends the editor's working copy to one address through the real channel senders.</summary>
+public interface INotificationTestSendService
+{
+    Task<ApplicationResult<TestSendOutput?>> SendAsync(
+        Guid typeId, TestSendInput input, string? changedBy, Guid requestedBy, CancellationToken cancellationToken);
 }
 
 public interface INotificationTypeQueriesService
@@ -48,7 +66,11 @@ public interface INotificationTypeQueriesService
 
     Task<ApplicationResult<NotificationTypeOutput?>> GetAsync(Guid id, CancellationToken cancellationToken);
 
+    Task<ApplicationResult<NotificationTypeEditorOutput?>> GetEditorAsync(Guid id, CancellationToken cancellationToken);
+
     IReadOnlyList<NotificationChannelOutput> GetChannels();
+
+    IReadOnlyList<NotificationChannelOutput> GetCategories();
 }
 
 /// <summary>Accepts one logical notification, resolves its channels and hands it over for delivery.</summary>

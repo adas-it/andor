@@ -10,7 +10,7 @@ public class AccountDisableTests
     {
         await using var db = AccountFixture.Database();
         var service = AccountFixture.Service(db, AccountFixture.Clock());
-        var admin = await AccountFixture.CreateAsync(service, "admin1", "Administrador");
+        var admin = await AccountFixture.CreateAsync(service, "admin1", "Admin");
 
         var result = await service.DisableAsync(admin.Id, admin.Id, default);
 
@@ -22,8 +22,8 @@ public class AccountDisableTests
     {
         await using var db = AccountFixture.Database();
         var service = AccountFixture.Service(db, AccountFixture.Clock());
-        var first = await AccountFixture.CreateAsync(service, "admin1", "Administrador");
-        var second = await AccountFixture.CreateAsync(service, "admin2", "Administrador Senior");
+        var first = await AccountFixture.CreateAsync(service, "admin1", "Admin");
+        var second = await AccountFixture.CreateAsync(service, "admin2", "Admin");
 
         (await service.DisableAsync(second.Id, first.Id, default)).Succeeded.Should().BeTrue();
         var result = await service.DisableAsync(first.Id, second.Id, default);
@@ -37,7 +37,7 @@ public class AccountDisableTests
     {
         await using var db = AccountFixture.Database();
         var service = AccountFixture.Service(db, AccountFixture.Clock());
-        var admin = await AccountFixture.CreateAsync(service, "admin1", "Administrador");
+        var admin = await AccountFixture.CreateAsync(service, "admin1", "Admin");
         var user = await AccountFixture.CreateAsync(service, "maria");
         var stamp = user.SecurityStamp;
 

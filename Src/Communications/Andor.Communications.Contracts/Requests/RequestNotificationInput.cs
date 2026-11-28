@@ -25,5 +25,7 @@ public record NotificationSearchInput(
     string? Type = null,
     int? Status = null,
     string? Recipient = null,
+    string? Trigger = null,
+    int? SinceDays = null,
     int Page = 1,
     int PerPage = 20);

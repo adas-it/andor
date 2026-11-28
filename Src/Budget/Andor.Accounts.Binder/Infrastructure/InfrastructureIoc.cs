@@ -7,11 +7,15 @@ using Andor.Accounts.Domain.Currencies.Repositories;
 using Andor.Accounts.Domain.FinancialMovements.Repositories;
 using Andor.Accounts.Domain.PaymentMethods.Repositories;
 using Andor.Accounts.Domain.SubCategories.Repositories;
+using Andor.Accounts.Application.Entitlements;
 using Andor.Accounts.Infrastructure;
+using Andor.Accounts.Infrastructure.Entitlements;
+using Andor.Authorizations.Application;
 using Andor.Foundation.Infrastructure.Messaging;
 using Andor.Foundation.Infrastructure.Outbox;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Andor.Accounts.Binder.Infrastructure;
 
@@ -39,6 +43,19 @@ internal static class InfrastructureIoc
         _ = services.AddScoped<IOutboxContextProvider, AccountsOutboxContextProvider>();
 
         _ = services.AddHostedService<OutboxDispatcher>();
+
+        // Plans, roles and entitlements (ADR-0010).
+        _ = services.AddMemoryCache();
+        services.TryAddSingleton(TimeProvider.System);
+        _ = services.AddScoped<IAccountAccessResolver, AccountAccessResolver>();
+        _ = services.AddScoped<PermissionService>();
+        _ = services.AddScoped<IPermissionService>(sp => sp.GetRequiredService<PermissionService>());
+        _ = services.AddScoped<IEntitlementService, EntitlementService>();
+        _ = services.AddScoped<IEntitlementsProjection, EntitlementsProjection>();
+        _ = services.AddScoped<IAccountUsageQueries, AccountUsageQueries>();
+        _ = services.AddScoped<IAccountRolesService, AccountRolesService>();
+        _ = services.AddScoped<IBudgetQuota, BudgetQuota>();
+        _ = services.AddAccountAuthorization();
 
         _ = services.AddScoped<IAccountQueriesRepository, AccountQueriesRepository>();
         _ = services.AddScoped<IFinancialMovementQueriesRepository, FinancialMovementQueriesRepository>();

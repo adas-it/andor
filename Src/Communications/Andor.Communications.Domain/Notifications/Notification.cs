@@ -29,6 +29,9 @@ public class Notification : AggregateRoot<NotificationId>
     public string IdempotencyKey { get; private set; }
     public string? Trigger { get; private set; }
     public NotificationStatus Status { get; private set; }
+    /// <summary>True for admin "Send a test" notifications, which carry their own content instead of resolving a template.</summary>
+    public bool IsTest { get; private set; }
+    public string? TestContentJson { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime? UpdatedAt { get; private set; }
     public ICollection<NotificationDelivery> Deliveries { get; private set; }
@@ -115,6 +118,27 @@ public class Notification : AggregateRoot<NotificationId>
         return (DomainResult.Success(), notification);
     }
 
+    /// <summary>
+    /// Marks this notification as a test send. The content (subject/body per channel) is the editor's
+    /// working copy, so unpublished drafts can be tried without touching the published templates.
+    /// </summary>
+    public void MarkAsTest(IReadOnlyDictionary<string, TestChannelContent> contentByChannel)
+    {
+        IsTest = true;
+        TestContentJson = JsonSerializer.Serialize(contentByChannel);
+    }
+
+    public TestChannelContent? TestContentFor(NotificationChannel channel)
+    {
+        if (!IsTest || string.IsNullOrEmpty(TestContentJson))
+        {
+            return null;
+        }
+
+        var map = JsonSerializer.Deserialize<Dictionary<string, TestChannelContent>>(TestContentJson);
+        return map is not null && map.TryGetValue(channel.Name, out var content) ? content : null;
+    }
+
     /// <summary>Asks the outbox to enqueue delivery in the same transaction as the notification.</summary>
     public void RequestDispatch(Guid userId)
     {
@@ -127,6 +151,12 @@ public class Notification : AggregateRoot<NotificationId>
     public void MarkDeliverySent(NotificationDelivery delivery, NotificationTemplate template, DateTime utcNow)
     {
         delivery.MarkSent(template.Id, template.Variant, utcNow);
+        RecalculateStatus(utcNow);
+    }
+
+    public void MarkTestDeliverySent(NotificationDelivery delivery, DateTime utcNow)
+    {
+        delivery.MarkSentWithoutTemplate(utcNow);
         RecalculateStatus(utcNow);
     }
 
@@ -188,3 +218,5 @@ public class Notification : AggregateRoot<NotificationId>
         UpdatedAt = utcNow;
     }
 }
+
+public sealed record TestChannelContent(string Subject, string Body);

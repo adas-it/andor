@@ -30,8 +30,10 @@ public class AuthController : ControllerBase
 
         var user = new ApplicationUser
         {
+            Id = Guid.NewGuid(),
             UserName = dto.UserName
         };
+        _ = user.AddMembership(IdentityGroups.Users, UserGroupSources.System, DateTime.UtcNow);
 
         user.PasswordHash = _hasher.HashPassword(user, dto.Password);
 

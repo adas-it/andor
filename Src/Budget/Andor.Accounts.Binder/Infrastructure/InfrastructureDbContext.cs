@@ -1,5 +1,6 @@
 using Andor.Accounts.Infrastructure.Context;
 using Andor.Foundation.Infrastructure;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -11,7 +12,17 @@ internal static class InfrastructureDbContext
         IConfiguration configuration)
         => services.WithTenantDbContext<AccountsContext>();
 
-    internal static Task ApplyAccountsMigrationsAsync(this IServiceProvider serviceProvider)
-        => serviceProvider.ApplyTenantMigrationsAsync<AccountsContext>(
-            options => new AccountsContext(options));
+    internal static async Task ApplyAccountsMigrationsAsync(this IServiceProvider serviceProvider)
+    {
+        await serviceProvider.ApplyTenantMigrationsAsync<AccountsContext>(options => new AccountsContext(options));
+
+        // Without SQL Server (component tests use EF InMemory) there are no migrations: create the store so model seed
+        // data (the initial role permission matrix, ADR-0010) exists as it does after the migrations.
+        await using var scope = serviceProvider.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetService<AccountsContext>();
+        if (context is not null && !context.Database.IsRelational())
+        {
+            await context.Database.EnsureCreatedAsync();
+        }
+    }
 }

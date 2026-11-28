@@ -54,14 +54,21 @@ public class NotificationDispatcher(
         {
             var now = timeProvider.GetUtcNow().UtcDateTime;
 
-            if (type is null)
+            if (type is null && !notification.IsTest)
             {
                 notification.MarkDeliverySkipped(delivery, $"Notification type '{notification.TypeKey}' no longer exists.", now);
                 await notificationRepository.PersistAsync(notification, cancellationToken);
                 continue;
             }
 
-            var resolution = type.ResolveTemplate(delivery.Channel, notification.ContentLanguage,
+            if (notification.IsTest)
+            {
+                await SendTestAsync(notification, delivery, cancellationToken);
+                await notificationRepository.PersistAsync(notification, cancellationToken);
+                continue;
+            }
+
+            var resolution = type!.ResolveTemplate(delivery.Channel, notification.ContentLanguage,
                 notification.RequestedVariant, now);
 
             if (resolution is null)
@@ -81,6 +88,47 @@ public class NotificationDispatcher(
 
             await SendAsync(notification, delivery, resolution.Template, sender, cancellationToken);
             await notificationRepository.PersistAsync(notification, cancellationToken);
+        }
+    }
+
+    private async Task SendTestAsync(Notification notification, NotificationDelivery delivery,
+        CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var content = notification.TestContentFor(delivery.Channel);
+        if (content is null || !_senders.TryGetValue(delivery.Channel, out var sender))
+        {
+            notification.MarkDeliverySkipped(delivery, $"No test content or sender for {delivery.Channel.Name}.", now);
+            return;
+        }
+
+        var values = notification.Values;
+        var message = new ChannelMessage(
+            notification.Id.Value,
+            notification.TypeKey,
+            notification.RecipientId,
+            notification.RecipientEmail,
+            TemplateRendering.Render(content.Subject, values),
+            TemplateRendering.Render(content.Body, values));
+
+        try
+        {
+            var result = await sender.SendAsync(message, cancellationToken);
+            now = timeProvider.GetUtcNow().UtcDateTime;
+            if (result.Outcome == ChannelSendOutcome.Sent)
+            {
+                notification.MarkTestDeliverySent(delivery, now);
+            }
+            else
+            {
+                notification.MarkDeliverySkipped(delivery, result.Reason ?? "Skipped by channel.", now);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Test delivery {NotificationId} on {Channel} failed.", notification.Id.Value,
+                delivery.Channel.Name);
+            notification.MarkDeliveryFailed(delivery, ex.Message, null, timeProvider.GetUtcNow().UtcDateTime);
         }
     }
 

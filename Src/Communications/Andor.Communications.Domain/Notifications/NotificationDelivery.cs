@@ -47,6 +47,16 @@ public class NotificationDelivery : Entity<NotificationDeliveryId>
         UpdatedAt = utcNow;
     }
 
+    internal void MarkSentWithoutTemplate(DateTime utcNow)
+    {
+        Attempts++;
+        Status = DeliveryStatus.Sent;
+        Variant = "test";
+        LastError = null;
+        SentAt = utcNow;
+        UpdatedAt = utcNow;
+    }
+
     internal void MarkFailed(string error, NotificationTemplateId? templateId, string? variant, DateTime utcNow)
     {
         Attempts++;

@@ -20,9 +20,19 @@ public static class NavCatalog
             new("Identity providers", "identity-providers", "id-card", "Configure external identity providers for sign-in."),
             new("Group mapping", "group-mapping", "link", "Map directory and identity-provider groups to user groups."),
         ]),
+        new("Messaging",
+        [
+            new("Communications", "communications", "mail", "Edit message templates, send tests and publish."),
+        ]),
+        new("Subscription",
+        [
+            new("Plans", "plans", "credit-card", "Plan prices, features and limits."),
+            new("Account roles", "account-roles", "shield-check", "What owners, editors and viewers may do in a budget."),
+        ]),
         new("System configuration",
         [
             new("Client applications", "client-applications", "key-round", "Review client applications registered with Identity."),
+            new("Vault", "vault", "vault", "Encrypted secrets that services load at startup."),
             new("Audit", "audit", "scroll-text", "Review configuration changes and administrative actions."),
         ]),
     ];
@@ -52,7 +62,11 @@ public static class NavLocalization
         "identity-providers" => "IdentityProviders",
         "group-mapping" => "GroupMapping",
         "client-applications" => "ClientApplications",
+        "vault" => "Vault",
         "audit" => "Audit",
+        "communications" => "Communications",
+        "plans" => "Plans",
+        "account-roles" => "AccountRoles",
         _ => throw new ArgumentOutOfRangeException(nameof(item), item.Href, "Unknown navigation item.")
     };
 
@@ -60,6 +74,8 @@ public static class NavLocalization
     {
         "Overview" => "Overview",
         "Identity" => "Identity",
+        "Messaging" => "Messaging",
+        "Subscription" => "Subscription",
         "System configuration" => "SystemConfiguration",
         _ => throw new ArgumentOutOfRangeException(nameof(group), group.Title, "Unknown navigation group.")
     };

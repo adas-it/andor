@@ -8,8 +8,13 @@ using Andor.Foundation.Binder;
 using Andor.Foundation.ServerServices;
 using Andor.ServiceDefaults;
 using Asp.Versioning.ApiExplorer;
+using Andor.ConfigVault.Client;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Secrets (connection strings, Service Bus keys, client secrets) come from ConfigVault. Must run before
+// anything reads configuration. Bootstrap settings: ConfigVault:Url + ConfigVault:Token (supplied by Aspire).
+await builder.Configuration.AddConfigVaultAsync();
 
 // Add service defaults & Aspire client integrations.
 builder.AddServiceDefaults();

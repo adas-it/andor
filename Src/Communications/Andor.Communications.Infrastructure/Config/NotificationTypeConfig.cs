@@ -38,6 +38,11 @@ public class NotificationTypeConfig : IEntityTypeConfiguration<NotificationType>
             .HasConversion(c => c.Key, value => NotificationCategory.FromKey(value) ?? NotificationCategory.Undefined);
 
         _ = entity.Property(k => k.EnabledChannels).HasMaxLength(100).IsRequired();
+        _ = entity.Property(k => k.PublishedVersion).HasDefaultValue(0);
+        _ = entity.Property(k => k.PublishedAt);
+        _ = entity.Property(k => k.DraftJson);
+        _ = entity.Property(k => k.LastChangedBy).HasMaxLength(NotificationType.ChangedByMaxLength);
+        _ = entity.Property(k => k.LastChangedAt);
 
         _ = entity.Property(x => x.CreatedAt);
         _ = entity.Property(x => x.UpdatedAt);
@@ -72,6 +77,7 @@ public class NotificationTemplateConfig : IEntityTypeConfiguration<NotificationT
             .HasConversion(id => id.Value, value => value);
 
         _ = entity.Property(x => x.Body);
+        _ = entity.Property(x => x.PreviewText).HasMaxLength(NotificationTemplate.PreviewTextMaxLength);
         _ = entity.Property(x => x.ContentLanguage).HasMaxLength(NotificationTemplate.ContentLanguageMaxLength);
         _ = entity.Property(x => x.Variant).HasMaxLength(NotificationTemplate.VariantMaxLength);
         _ = entity.Property(x => x.Subject).HasMaxLength(NotificationTemplate.SubjectMaxLength);
@@ -127,6 +133,8 @@ public class NotificationConfig : IEntityTypeConfiguration<Notification>
         _ = entity.Property(k => k.ContentLanguage).HasMaxLength(NotificationTemplate.ContentLanguageMaxLength);
         _ = entity.Property(k => k.RequestedVariant).HasMaxLength(NotificationTemplate.VariantMaxLength);
         _ = entity.Property(k => k.ValuesJson);
+        _ = entity.Property(k => k.IsTest).HasDefaultValue(false);
+        _ = entity.Property(k => k.TestContentJson);
         _ = entity.Property(k => k.IdempotencyKey).HasMaxLength(Notification.IdempotencyKeyMaxLength).IsRequired();
         _ = entity.Property(k => k.Trigger).HasMaxLength(Notification.TriggerMaxLength);
         _ = entity.Property(k => k.Status);

@@ -1,0 +1,167 @@
+@implements IAsyncDisposable
+@using System.Globalization
+@using Andor.Admin.Web.Communications
+@inject IJSRuntime JS
+@inject WebText T
+
+@* The bell: lists the signed-in user's in-app messages (what Push/In-app deliveries and "Send a test" record). *@
+<BbDropdownMenu>
+    <BbDropdownMenuTrigger AsChild="true">
+        <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" Class="relative" OnClick="OpenedAsync"
+                  AriaLabel="@T["Shell.Notifications"]">
+            <LucideIcon Name="bell" Size="20" StrokeWidth="1.75" />
+            @if (_hasNew)
+            {
+                <span class="absolute right-1.5 top-1.5 size-2 rounded-full bg-primary" aria-hidden="true"></span>
+            }
+        </BbButton>
+    </BbDropdownMenuTrigger>
+    <BbDropdownMenuContent Align="PopoverAlign.End" Class="w-96">
+        <BbDropdownMenuLabel>@T["Shell.Notifications"]</BbDropdownMenuLabel>
+        <BbDropdownMenuSeparator />
+        <div class="max-h-96 overflow-y-auto" aria-live="polite">
+            @if (_error)
+            {
+                <p class="px-3 py-6 text-center text-sm text-danger-soft-foreground">@T["Shell.NotificationsLoadFailed"]</p>
+            }
+            else if (!_loaded)
+            {
+                <div class="m-3 h-12 animate-pulse rounded-md bg-muted" aria-hidden="true"></div>
+            }
+            else if (_items.Count == 0)
+            {
+                <p class="px-3 py-6 text-center text-sm text-muted-foreground">@T["Shell.NotificationsEmpty"]</p>
+            }
+            else
+            {
+                <ul class="flex flex-col">
+                    @foreach (var item in _items)
+                    {
+                        <li class="flex flex-col gap-0.5 border-b border-border px-3 py-2.5 last:border-b-0">
+                            <span class="flex items-start justify-between gap-3">
+                                <span class="text-sm font-semibold text-foreground">@item.Title</span>
+                                <span class="shrink-0 text-xs text-muted-foreground">@FormatWhen(item.SentAt)</span>
+                            </span>
+                            <span class="whitespace-pre-line text-sm text-muted-foreground">@item.Body</span>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </BbDropdownMenuContent>
+</BbDropdownMenu>
+
+@code {
+    private static readonly TimeSpan RefreshEvery = TimeSpan.FromSeconds(30);
+
+    private IJSObjectReference? _module;
+    private System.Threading.Timer? _timer;
+    private List<InboxMessage> _items = [];
+    private DateTimeOffset _lastSeen = DateTimeOffset.MinValue;
+    private bool _loaded;
+    private bool _error;
+    private bool _hasNew;
+
+    protected override void OnInitialized() => T.Changed += OnTextChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        try
+        {
+            _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/communications.js");
+            var seen = await _module.InvokeAsync<string?>("getLastSeen");
+            if (DateTimeOffset.TryParse(seen, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
+                _lastSeen = parsed;
+
+            await RefreshAsync();
+            _timer = new System.Threading.Timer(_ => _ = InvokeAsync(RefreshAsync), null, RefreshEvery, RefreshEvery);
+        }
+        catch (JSException)
+        {
+            _error = true;
+            _loaded = true;
+            StateHasChanged();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (_module is null)
+            return;
+
+        try
+        {
+            var result = await _module.InvokeAsync<BrowserResponse<List<InboxMessage>>>("getJson", "api/communications/messages?take=20");
+            _error = !result.Ok;
+            if (result.Ok)
+            {
+                _items = result.Data ?? [];
+                _hasNew = _items.Any(m => m.SentAt > _lastSeen);
+            }
+        }
+        catch (JSException)
+        {
+            _error = true;
+        }
+        catch (JSDisconnectedException)
+        {
+            return;
+        }
+
+        _loaded = true;
+        StateHasChanged();
+    }
+
+    /// <summary>Opening the bell refreshes the list and marks everything currently listed as seen.</summary>
+    private async Task OpenedAsync()
+    {
+        await RefreshAsync();
+        if (_module is null || _items.Count == 0)
+            return;
+
+        _lastSeen = _items.Max(m => m.SentAt);
+        _hasNew = false;
+        try
+        {
+            await _module.InvokeVoidAsync("setLastSeen", _lastSeen.ToString("O", CultureInfo.InvariantCulture));
+        }
+        catch (JSException)
+        {
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
+    private string FormatWhen(DateTimeOffset value)
+    {
+        var local = value.ToLocalTime();
+        return local.Date == DateTime.Now.Date ? $"{T["Comms.Today"]}, {local:HH:mm}" : local.ToString("yyyy-MM-dd HH:mm");
+    }
+
+    private void OnTextChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public async ValueTask DisposeAsync()
+    {
+        T.Changed -= OnTextChanged;
+        if (_timer is not null)
+            await _timer.DisposeAsync();
+
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+}

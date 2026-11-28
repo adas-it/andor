@@ -35,13 +35,26 @@ public static class AccountFixture
         return options;
     }
 
-    public static AccountService Service(AppDbContext db, TimeProvider clock, AccountOptions? options = null)
-        => new(db, new PasswordHasher<ApplicationUser>(), Microsoft.Extensions.Options.Options.Create(options ?? Options()), clock);
+    public static AccountService Service(AppDbContext db, TimeProvider clock, AccountOptions? options = null, AuditTrail? audit = null)
+        => new(db, new PasswordHasher<ApplicationUser>(), Microsoft.Extensions.Options.Options.Create(options ?? Options()), clock, audit);
+
+    public static UserGroupService Groups(AppDbContext db, TimeProvider clock, AccountOptions? options = null, AuditTrail? audit = null)
+        => new(db, Microsoft.Extensions.Options.Options.Create(options ?? Options()), clock, audit);
+
+    public static AuditTrail Audit(AppDbContext db, TimeProvider clock) => new(db, clock);
+
+    /// <summary>A database with the Admin/Users groups seeded, like the startup of the service.</summary>
+    public static async Task<AppDbContext> SeededDatabaseAsync(TimeProvider clock)
+    {
+        var db = Database();
+        await Groups(db, clock).SeedAsync(CancellationToken.None);
+        return db;
+    }
 
     public static TotpMfaService Totp(TimeProvider clock) => new(new EphemeralDataProtectionProvider(), clock);
 
     public static async Task<ApplicationUser> CreateAsync(
-        AccountService service, string userName, string group = "User", string password = StrongPassword)
+        AccountService service, string userName, string group = IdentityGroups.Users, string password = StrongPassword)
     {
         var (result, user) = await service.CreateUserAsync(
             userName, userName, $"{userName}@example.test", null, group, password,

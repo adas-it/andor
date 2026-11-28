@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Src\Subscriptions\Andor.Subscriptions.Domain\Andor.Subscriptions.Domain.csproj" />
+  </ItemGroup>
+</Project>

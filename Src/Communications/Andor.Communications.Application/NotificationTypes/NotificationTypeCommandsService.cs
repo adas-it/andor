@@ -109,6 +109,43 @@ public class NotificationTypeCommandsService(ActorRegistry registry, TimeProvide
         => AskAsync(new RemoveSelectionRuleCommand(id, ruleId, user, cancellationToken),
             ApplicationResult<NotificationTypeOutput?>.Success());
 
+    public Task<ApplicationResult<NotificationTypeEditorOutput?>> SaveDraftAsync(
+        Guid id, SaveDraftInput input, string? changedBy, ApplicationUser user, CancellationToken cancellationToken)
+    {
+        var draft = new TemplateDraft(input.Name,
+            (input.Entries ?? []).Select(e => new TemplateDraftEntry(e.Channel, e.Language, e.Variant,
+                e.Subject, e.PreviewText, e.Body, e.Enabled)).ToList());
+        return AskEditorAsync(new SaveNotificationTypeDraftCommand(id, draft, changedBy, user, cancellationToken));
+    }
+
+    public Task<ApplicationResult<NotificationTypeEditorOutput?>> DiscardDraftAsync(
+        Guid id, string? changedBy, ApplicationUser user, CancellationToken cancellationToken)
+        => AskEditorAsync(new DiscardNotificationTypeDraftCommand(id, changedBy, user, cancellationToken));
+
+    public Task<ApplicationResult<NotificationTypeEditorOutput?>> PublishAsync(
+        Guid id, string? changedBy, ApplicationUser user, CancellationToken cancellationToken)
+        => AskEditorAsync(new PublishNotificationTypeCommand(id, changedBy, user, cancellationToken));
+
+    private async Task<ApplicationResult<NotificationTypeEditorOutput?>> AskEditorAsync(INotificationTypeCommand command)
+    {
+        var response = ApplicationResult<NotificationTypeEditorOutput?>.Success();
+        var (result, type) = await _manager.Ask<(DomainResult, NotificationType?)>(command,
+            TimeSpan.FromSeconds(30), command.CancellationToken);
+
+        if (result.IsFailure)
+        {
+            await HandleNotificationResult.Handle(result, response);
+            return response;
+        }
+
+        if (type is not null)
+        {
+            response.SetData(type.ToEditorOutput());
+        }
+
+        return response;
+    }
+
     private async Task<ApplicationResult<NotificationTypeOutput?>> AskAsync(
         INotificationTypeCommand command, ApplicationResult<NotificationTypeOutput?> response)
     {

@@ -1,4 +1,5 @@
 using Andor.Authorizations.Domain;
+using Andor.Communications.Domain.NotificationTypes;
 using Andor.Communications.Domain.ValueObjects;
 using Andor.Foundation.Application.Commands;
 
@@ -83,5 +84,24 @@ public record UpdateSelectionRuleCommand(
 public record RemoveSelectionRuleCommand(
     NotificationTypeId Id,
     TemplateSelectionRuleId RuleId,
+    ApplicationUser CurrentUser,
+    CancellationToken CancellationToken) : INotificationTypeCommand;
+
+public record SaveNotificationTypeDraftCommand(
+    NotificationTypeId Id,
+    TemplateDraft Draft,
+    string? ChangedBy,
+    ApplicationUser CurrentUser,
+    CancellationToken CancellationToken) : INotificationTypeCommand;
+
+public record DiscardNotificationTypeDraftCommand(
+    NotificationTypeId Id,
+    string? ChangedBy,
+    ApplicationUser CurrentUser,
+    CancellationToken CancellationToken) : INotificationTypeCommand;
+
+public record PublishNotificationTypeCommand(
+    NotificationTypeId Id,
+    string? ChangedBy,
     ApplicationUser CurrentUser,
     CancellationToken CancellationToken) : INotificationTypeCommand;

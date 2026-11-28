@@ -10,8 +10,143 @@
 <section aria-labelledby="provider-list-title" class="@UiClasses.Card overflow-hidden">
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-border p-5">
         <h2 id="provider-list-title" class="text-base font-semibold">@T["Providers.ListTitle"]</h2>
-        <a href="group-mapping" class="text-sm text-primary underline-offset-4 hover:underline">@T["Providers.ManageMappings"]</a>
+        <span class="flex flex-wrap items-center gap-3">
+            <a href="group-mapping" class="text-sm text-primary underline-offset-4 hover:underline">@T["Providers.ManageMappings"]</a>
+            <BbButton Class="@UiClasses.BrandButton" Size="ButtonSize.Small" OnClick="OpenCreate">
+                <LucideIcon Name="plus" Size="16" StrokeWidth="1.75" />
+                <span>@T["Providers.Add"]</span>
+            </BbButton>
+        </span>
     </div>
+
+    @if (_formOpen)
+    {
+        <form class="flex flex-col gap-5 border-b border-border bg-muted/40 p-5" @onsubmit="SubmitAsync" aria-labelledby="provider-form-title">
+            <h3 id="provider-form-title" class="text-sm font-semibold">@(_editingKey is null ? T["Providers.FormCreateTitle"] : T["Providers.FormEditTitle"])</h3>
+            <ol class="flex flex-wrap gap-2 text-xs" aria-label="@T["Providers.Steps"]">
+                @for (var index = 0; index < StepKeys.Length; index++)
+                {
+                    var current = index == _step;
+                    var done = index < _step;
+                    <li aria-current="@(current ? "step" : null)"
+                        class="@("flex items-center gap-2 rounded-full border px-3 py-1 " + (current ? "border-primary bg-primary/10 font-semibold text-foreground" : done ? "border-border bg-card text-foreground" : "border-border text-muted-foreground"))">
+                        <span class="tabular-nums">@(index + 1)</span>
+                        <span>@T[StepKeys[index]]</span>
+                    </li>
+                }
+            </ol>
+            @if (_formError is not null)
+            {
+                <div role="alert" class="rounded-lg border border-destructive bg-danger-soft p-3 text-sm text-danger-soft-foreground">@_formError</div>
+            }
+
+            @if (_step == 0)
+            {
+                <div class="grid gap-4 md:grid-cols-2">
+                    <div class="flex flex-col gap-1.5">
+                        <label for="provider-key" class="text-sm font-medium">@T["Providers.FieldKey"]</label>
+                        <input id="provider-key" @bind="_key" maxlength="64" pattern="[A-Za-z0-9\-]+" readonly="@(_editingKey is not null)" class="@InputClass" />
+                        <span class="text-xs text-muted-foreground">@T["Providers.FieldKeyHint"]</span>
+                    </div>
+                    <div class="flex flex-col gap-1.5">
+                        <label for="provider-name" class="text-sm font-medium">@T["Providers.FieldName"]</label>
+                        <input id="provider-name" @bind="_name" maxlength="128" class="@InputClass" />
+                    </div>
+                </div>
+            }
+            else if (_step == 1)
+            {
+                <div class="grid gap-4">
+                    <div class="flex flex-col gap-1.5">
+                        <label for="provider-authority" class="text-sm font-medium">@T["Providers.FieldAuthority"]</label>
+                        <input id="provider-authority" type="url" @bind="_authority" @bind:after="ClearTest" maxlength="512" class="@InputClass" placeholder="https://login.example.com/tenant/v2.0" />
+                        <span class="text-xs text-muted-foreground">@T["Providers.FieldAuthorityHint"]</span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <BbButton Variant="ButtonVariant.Outline" Disabled="@(_testing || string.IsNullOrWhiteSpace(_authority))" OnClick="TestConnectionAsync">
+                            <LucideIcon Name="plug-zap" Size="16" StrokeWidth="1.75" />
+                            <span>@(_testing ? T["Providers.Testing"] : T["Providers.TestConnection"])</span>
+                        </BbButton>
+                        @if (_testResult is { } test)
+                        {
+                            <span role="status" class="@("flex items-center gap-2 text-sm " + (test.Success ? "text-success-soft-foreground" : "text-danger-soft-foreground"))">
+                                <LucideIcon Name="@(test.Success ? "circle-check" : "circle-x")" Size="16" StrokeWidth="1.75" />
+                                <span>@TestMessage(test)</span>
+                            </span>
+                        }
+                    </div>
+                    @if (_callbackUrl is not null)
+                    {
+                        <div class="flex flex-col gap-1.5">
+                            <span class="text-sm font-medium">@T["Providers.CallbackUrl"]</span>
+                            <code class="break-all rounded-md border border-border bg-card px-3 py-2 font-mono text-xs">@_callbackUrl</code>
+                            <span class="text-xs text-muted-foreground">@T["Providers.CallbackUrlHint"]</span>
+                        </div>
+                    }
+                </div>
+            }
+            else if (_step == 2)
+            {
+                <div class="grid gap-4 md:grid-cols-2">
+                    <div class="flex flex-col gap-1.5">
+                        <label for="provider-client-id" class="text-sm font-medium">@T["Providers.FieldClientId"]</label>
+                        <input id="provider-client-id" @bind="_clientId" maxlength="256" autocomplete="off" class="@InputClass" />
+                    </div>
+                    <div class="flex flex-col gap-1.5">
+                        <label for="provider-secret" class="text-sm font-medium">@T["Providers.FieldClientSecret"]</label>
+                        <input id="provider-secret" type="password" @bind="_clientSecret" maxlength="1024" autocomplete="new-password" class="@InputClass"
+                               placeholder="@(_editingKey is null ? "" : T["Providers.SecretKeepPlaceholder"].Value)" />
+                        <span class="text-xs text-muted-foreground">@T["Providers.FieldClientSecretHint"]</span>
+                    </div>
+                    <div class="flex flex-col gap-1.5">
+                        <label for="provider-group-claim" class="text-sm font-medium">@T["Providers.FieldGroupClaim"]</label>
+                        <input id="provider-group-claim" @bind="_groupClaim" maxlength="64" class="@InputClass" placeholder="groups" />
+                    </div>
+                </div>
+            }
+            else
+            {
+                <dl class="grid gap-3 rounded-lg border border-border bg-card p-4 text-sm md:grid-cols-2">
+                    <div><dt class="text-xs text-muted-foreground">@T["Providers.FieldKey"]</dt><dd><code class="font-mono text-xs">@(_editingKey ?? _key.Trim())</code></dd></div>
+                    <div><dt class="text-xs text-muted-foreground">@T["Providers.FieldName"]</dt><dd>@_name.Trim()</dd></div>
+                    <div class="md:col-span-2"><dt class="text-xs text-muted-foreground">@T["Providers.FieldAuthority"]</dt><dd><code class="break-all font-mono text-xs">@_authority.Trim()</code></dd></div>
+                    <div><dt class="text-xs text-muted-foreground">@T["Providers.FieldClientId"]</dt><dd><code class="break-all font-mono text-xs">@_clientId.Trim()</code></dd></div>
+                    <div><dt class="text-xs text-muted-foreground">@T["Providers.FieldClientSecret"]</dt><dd>@(string.IsNullOrWhiteSpace(_clientSecret) ? T["Providers.SecretKept"] : T["Providers.SecretReplaced"])</dd></div>
+                    <div><dt class="text-xs text-muted-foreground">@T["Providers.FieldGroupClaim"]</dt><dd><code class="font-mono text-xs">@(string.IsNullOrWhiteSpace(_groupClaim) ? "groups" : _groupClaim.Trim())</code></dd></div>
+                    <div>
+                        <dt class="text-xs text-muted-foreground">@T["Providers.TestConnection"]</dt>
+                        <dd>@(_testResult is null ? T["Providers.NotTested"] : TestMessage(_testResult))</dd>
+                    </div>
+                </dl>
+                <p class="text-xs text-muted-foreground">@T["Providers.ReviewHint"]</p>
+            }
+
+            <div class="flex flex-wrap gap-2">
+                @if (_step > 0)
+                {
+                    <BbButton Variant="ButtonVariant.Outline" OnClick="Back">
+                        <LucideIcon Name="arrow-left" Size="16" StrokeWidth="1.75" />
+                        <span>@T["Providers.Back"]</span>
+                    </BbButton>
+                }
+                @if (_step < StepKeys.Length - 1)
+                {
+                    <BbButton Class="@UiClasses.BrandButton" OnClick="Next">
+                        <span>@T["Providers.Next"]</span>
+                        <LucideIcon Name="arrow-right" Size="16" StrokeWidth="1.75" />
+                    </BbButton>
+                }
+                else
+                {
+                    <BbButton Type="ButtonType.Submit" Disabled="_saving" Class="@UiClasses.BrandButton">
+                        <LucideIcon Name="check" Size="16" StrokeWidth="1.75" />
+                        <span>@T["Providers.Save"]</span>
+                    </BbButton>
+                }
+                <BbButton Variant="ButtonVariant.Outline" OnClick="CloseForm">@T["Providers.Cancel"]</BbButton>
+            </div>
+        </form>
+    }
 
     @if (_error is not null)
     {
@@ -78,12 +213,34 @@
                                 </BbBadge>
                             </td>
                             <td class="px-4 py-4 text-end">
+                              <span class="flex flex-wrap justify-end gap-2">
+                                    <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" Href="@($"group-mapping?provider={Uri.EscapeDataString(provider.Key)}")">
+                                        <LucideIcon Name="link" Size="16" StrokeWidth="1.75" />
+                                        <span>@T["Providers.MappingsLink"]</span>
+                                    </BbButton>
+                                    <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" OnClick="() => OpenEdit(provider)">
+                                        <LucideIcon Name="pencil" Size="16" StrokeWidth="1.75" />
+                                        <span>@T["Providers.Edit"]</span>
+                                    </BbButton>
+                                    @if (_confirmDelete == provider.Key)
+                                    {
+                                        <BbButton Variant="ButtonVariant.Destructive" Size="ButtonSize.Small" Disabled="@(_busy == provider.Key)"
+                                                  OnClick="() => DeleteAsync(provider)">@T["Providers.ConfirmDelete"]</BbButton>
+                                    }
+                                    else
+                                    {
+                                        <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" OnClick="() => _confirmDelete = provider.Key">
+                                            <LucideIcon Name="trash-2" Size="16" StrokeWidth="1.75" />
+                                            <span>@T["Providers.Delete"]</span>
+                                        </BbButton>
+                                    }
                                 <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small"
                                           Disabled="@(_busy == provider.Key)"
                                           OnClick="() => ToggleAsync(provider)">
                                     <LucideIcon Name="@(provider.Enabled ? "power-off" : "power")" Size="16" StrokeWidth="1.75" />
                                     <span>@(provider.Enabled ? T["Providers.Disable"] : T["Providers.Enable"])</span>
                                 </BbButton>
+                              </span>
                             </td>
                         </tr>
                     }
@@ -95,6 +252,24 @@
 </section>
 
 @code {
+    private const string InputClass = "h-10 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring read-only:bg-muted";
+    private static readonly string[] StepKeys =
+        ["Providers.StepIdentity", "Providers.StepConnection", "Providers.StepCredentials", "Providers.StepReview"];
+    private int _step;
+    private bool _testing;
+    private ConnectionTest? _testResult;
+    private bool _formOpen;
+    private bool _saving;
+    private string? _editingKey;
+    private string? _confirmDelete;
+    private string? _formError;
+    private string? _callbackUrl;
+    private string _key = "";
+    private string _name = "";
+    private string _authority = "";
+    private string _clientId = "";
+    private string _clientSecret = "";
+    private string _groupClaim = "groups";
     private IJSObjectReference? _module;
     private IReadOnlyList<ExternalProviderResponse> _providers = [];
     private string? _error;
@@ -168,6 +343,207 @@
         }
     }
 
+    private void OpenCreate()
+    {
+        _editingKey = null;
+        _key = _name = _authority = _clientId = _clientSecret = "";
+        _groupClaim = "groups";
+        _callbackUrl = null;
+        _formError = null;
+        _step = 0;
+        _testResult = null;
+        _formOpen = true;
+    }
+
+    private void OpenEdit(ExternalProviderResponse provider)
+    {
+        _editingKey = provider.Key;
+        _key = provider.Key;
+        _name = provider.Name;
+        _authority = provider.Authority;
+        _clientId = provider.ClientId ?? "";
+        _clientSecret = "";
+        _groupClaim = provider.GroupClaim;
+        _callbackUrl = provider.CallbackUrl;
+        _formError = null;
+        _step = 0;
+        _testResult = null;
+        _formOpen = true;
+    }
+
+    private void ClearTest() => _testResult = null;
+
+    private void Back()
+    {
+        _formError = null;
+        if (_step > 0)
+            _step--;
+    }
+
+    private void Next()
+    {
+        _formError = ValidateStep(_step);
+        if (_formError is null && _step < StepKeys.Length - 1)
+            _step++;
+    }
+
+    /// <summary>Client-side hints only; Identity validates everything again when the provider is saved.</summary>
+    private string? ValidateStep(int step) => step switch
+    {
+        0 when (_editingKey is null && string.IsNullOrWhiteSpace(_key)) => T["Providers.InvalidKey"].Value,
+        0 when string.IsNullOrWhiteSpace(_name) => T["Providers.InvalidField"].Value,
+        1 when !Uri.TryCreate(_authority.Trim(), UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps => T["Providers.InvalidAuthority"].Value,
+        2 when string.IsNullOrWhiteSpace(_clientId) => T["Providers.InvalidField"].Value,
+        2 when (_editingKey is null && string.IsNullOrWhiteSpace(_clientSecret)) => T["Providers.SecretRequired"].Value,
+        _ => null
+    };
+
+    private async Task SubmitAsync()
+    {
+        // Enter inside a step field submits the form; only the last step saves.
+        if (_step < StepKeys.Length - 1)
+        {
+            Next();
+            return;
+        }
+
+        for (var step = 0; step < StepKeys.Length - 1; step++)
+        {
+            var problem = ValidateStep(step);
+            if (problem is not null)
+            {
+                _step = step;
+                _formError = problem;
+                return;
+            }
+        }
+
+        await SaveAsync();
+    }
+
+    private async Task TestConnectionAsync()
+    {
+        _testing = true;
+        _testResult = null;
+        try
+        {
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/external-providers.js");
+            var result = await _module.InvokeAsync<BrowserResponse<ConnectionTest>>(
+                "sendJson", "api/external-providers/test-connection", "POST", new ExternalProviderConnectionTestRequest { Authority = _authority.Trim() });
+            _testResult = result.Ok && result.Data is not null
+                ? result.Data
+                : new ConnectionTest(false, result.Status is 401 or 403 ? "access_denied" : "unavailable", result.Status, 0);
+        }
+        catch (JSException)
+        {
+            _testResult = new ConnectionTest(false, "unavailable", null, 0);
+        }
+        finally
+        {
+            _testing = false;
+        }
+    }
+
+    private string TestMessage(ConnectionTest test)
+        => test.Success
+            ? T["Providers.TestOk", test.ElapsedMilliseconds].Value
+            : T[$"Providers.TestFail.{test.FailureCode}"] is { ResourceNotFound: false } known ? known.Value : T["Providers.TestFailed"].Value;
+
+    private void CloseForm()
+    {
+        _formOpen = false;
+        _clientSecret = "";
+        _formError = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        _formError = null;
+        try
+        {
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/external-providers.js");
+            var request = new ExternalProviderRequest
+            {
+                Key = _editingKey is null ? _key.Trim() : null,
+                Name = _name.Trim(),
+                Authority = _authority.Trim(),
+                ClientId = _clientId.Trim(),
+                ClientSecret = string.IsNullOrWhiteSpace(_clientSecret) ? null : _clientSecret,
+                GroupClaim = string.IsNullOrWhiteSpace(_groupClaim) ? null : _groupClaim.Trim()
+            };
+            var result = _editingKey is null
+                ? await _module.InvokeAsync<BrowserResponse<object>>("sendJson", "api/external-providers", "POST", request)
+                : await _module.InvokeAsync<BrowserResponse<object>>(
+                    "sendJson", $"api/external-providers/{Uri.EscapeDataString(_editingKey)}/settings", "PUT", request);
+            if (!result.Ok)
+            {
+                _formError = MutationError(result);
+                return;
+            }
+
+            Toasts.Success(T["Providers.SavedToast", request.Name].Value, T["SuccessTitle"].Value);
+            CloseForm();
+            await LoadAsync();
+        }
+        catch (JSException)
+        {
+            _formError = T["Providers.SaveFailed"].Value;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task DeleteAsync(ExternalProviderResponse provider)
+    {
+        _busy = provider.Key;
+        try
+        {
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/external-providers.js");
+            var result = await _module.InvokeAsync<BrowserResponse<object>>(
+                "sendJson", $"api/external-providers/{Uri.EscapeDataString(provider.Key)}", "DELETE", null);
+            if (!result.Ok)
+            {
+                Toasts.Error(MutationError(result), T["ErrorTitle"].Value);
+                return;
+            }
+
+            Toasts.Success(T["Providers.DeletedToast", provider.Name].Value, T["SuccessTitle"].Value);
+            if (_editingKey == provider.Key)
+                CloseForm();
+            await LoadAsync();
+        }
+        catch (JSException)
+        {
+            Toasts.Error(T["Providers.SaveFailed"].Value, T["ErrorTitle"].Value);
+        }
+        finally
+        {
+            _busy = null;
+            _confirmDelete = null;
+        }
+    }
+
+    private string MutationError(BrowserResponse<object> result)
+    {
+        var errors = result.Errors ?? [];
+        if (errors.Contains("Identity.Validation.InvalidProviderKey"))
+            return T["Providers.InvalidKey"].Value;
+        if (errors.Contains("Identity.Validation.InvalidProviderAuthority"))
+            return T["Providers.InvalidAuthority"].Value;
+        if (errors.Contains("Identity.Validation.InvalidProviderField"))
+            return T["Providers.InvalidField"].Value;
+        if (errors.Contains("Identity.Validation.ProviderSecretRequired"))
+            return T["Providers.SecretRequired"].Value;
+        if (errors.Contains("Identity.Conflict.ProviderKeyTaken"))
+            return T["Providers.KeyTaken"].Value;
+        if (errors.Contains("Identity.Forbidden.GroupManagement"))
+            return T["Mappings.AdministratorForbidden"].Value;
+        return result.Status is 401 or 403 or 404 ? ErrorFor(result.Status) : T["Providers.SaveFailed"].Value;
+    }
+
     private string ErrorFor(int status) => status switch
     {
         401 => T["Clients.SessionExpired"].Value,
@@ -192,6 +568,8 @@
             }
         }
     }
+
+    private sealed record ConnectionTest(bool Success, string? FailureCode, int? HttpStatusCode, long ElapsedMilliseconds);
 
     private sealed record BrowserResponse<TData>(bool Ok, int Status, TData? Data, string[]? Errors);
 }

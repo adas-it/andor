@@ -57,7 +57,7 @@ Cross-cutting building blocks every module's `*.Domain`/`*.Application`/etc. dep
 - `Andor.Foundation.Api` — `BaseController` with a single `Result<T>(ApplicationResult<T>)` helper that maps result state to `200/204/400/404/500` with a consistent `DefaultResponse<T>` envelope (including `TraceId` from `Activity.Current`). All controllers should extend this instead of hand-rolling status-code logic.
 - `Andor.Foundation.Infrastructure` — EF Core helpers (`GlobalQueryExtensions`, `TenantDbContextExtensions`, `QueryHelper`), the **Outbox** implementation (`OutboxDispatcher` — a module-agnostic `BackgroundService` that polls every registered `IOutboxContextProvider` and publishes pending `OutboxMessage`s), and **Azure Service Bus** messaging (`ServiceBusIoc.WithAzureServiceBusMessaging`, `MessageSenderInterface`).
 - `Andor.Foundation.ServerServices` — cross-service ASP.NET middleware (`GlobalExceptionHandlerMiddleware`, CORS, JSON provider).
-- `AuthorizationDomain` (`Andor.Authorizations.Domain`/`.Application`) — `ICurrentUserService`/`CurrentUserService`, `IAuthorizationService`, `Permissions`, license types. Controllers pull the acting user via `ICurrentUserService`, not `HttpContext` directly.
+- `AuthorizationDomain` (`Andor.Authorizations.Domain`/`.Application`) — `ICurrentUserService`/`CurrentUserService` (anonymous with `Guid.Empty` when `sub` is missing or invalid), the per-budget permission catalog (`AccountPermissions`, `AccountRoles` with default role matrix) and the entitlement catalog (`EntitlementCatalog`, typed `FeatureValue`/`LimitValue`, `null` = unlimited). Plans are never token claims and groups never grant access to a budget's data — see ADR-0010. Controllers pull the acting user via `ICurrentUserService`, not `HttpContext` directly.
 
 Domain/value-object errors follow a `Result` pattern throughout, not exceptions: `DomainResult` (domain layer) → `ApplicationResult<T>` (application layer, carries `Data`) → `DefaultResponse<T>` (HTTP layer, via `BaseController.Result`). Preserve this chain when adding new use cases rather than throwing for expected failure paths.
 
@@ -78,7 +78,11 @@ Aggregates that need to publish integration events persist an `OutboxMessage` tr
 
 ### Local orchestration
 
-`Src/Administrations/Aspire/Andor.AppHost/AppHost.cs` is the single source of truth for which services exist and how they're wired together locally (configurations-service, users-api, assets-service, accounts-api, all fronted by a YARP reverse-proxy project). When adding a new deployable service, register it here too.
+`Src/Administrations/Aspire/Andor.AppHost/AppHost.cs` is the single source of truth for which services exist and how they're wired together locally (configvault-service, users-api, assets-service, accounts-api, subscriptions-api, all fronted by a YARP reverse-proxy project). When adding a new deployable service, register it here too.
+
+### Secrets: ConfigVault
+
+Secrets never live in `appsettings*.json`. `Src/Administrations/Configurations` is the ConfigVault module (see its README): services call `await builder.Configuration.AddConfigVaultAsync()` right after `CreateBuilder`, and the AppHost passes `ConfigVault:Url` + `ConfigVault:Token` via `WithVault(...)`. A new secret is declared in `ConfigVault:Catalog` and set through the Admin portal.
 
 ### Tests
 

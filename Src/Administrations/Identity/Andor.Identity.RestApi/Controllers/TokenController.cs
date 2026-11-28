@@ -15,11 +15,13 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 public class TokenController : ControllerBase
 {
     private readonly AccountService _accounts;
+    private readonly UserGroupService _groups;
     private readonly IOpenIddictApplicationManager _applicationManager;
 
-    public TokenController(AccountService accounts, IOpenIddictApplicationManager applicationManager)
+    public TokenController(AccountService accounts, UserGroupService groups, IOpenIddictApplicationManager applicationManager)
     {
         _accounts = accounts;
+        _groups = groups;
         _applicationManager = applicationManager;
     }
 
@@ -63,7 +65,9 @@ public class TokenController : ControllerBase
 
         identity.AddClaim(Claims.Subject, user.Id.ToString());
         identity.AddClaim(Claims.Name, user.UserName!);
-        identity.AddClaim(Claims.Role, user.Group);
+        // Every group of the account: the role claims drive [Authorize(Roles)], "groups" is the documented claim.
+        // Both are read at issuance, so they are only as fresh as the token (see the ADR on groups).
+        GroupClaims.Replace(identity, user.GroupNames, Destinations.AccessToken);
         // Fixed to "TenantA" for every user until multi-tenant signup exists.
         identity.AddClaim("tenant_id", "TenantA");
 
@@ -96,6 +100,12 @@ public class TokenController : ControllerBase
             : null;
         if (user is null || !user.Enabled || user.IsLockedOut(DateTime.UtcNow))
             return BadRequest(new { error = "invalid_grant", error_description = "The account is no longer active." });
+
+        // Authorization code and refresh token redemption re-read the groups, so renewing a token picks up changes.
+        if (principal.Identity is ClaimsIdentity ticketIdentity)
+            GroupClaims.Replace(
+                ticketIdentity, await _groups.GetGroupNamesAsync(user.Id, HttpContext.RequestAborted),
+                Destinations.AccessToken, Destinations.IdentityToken);
 
         return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }

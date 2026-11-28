@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Shared\Andor.Foundation.Application\Andor.Foundation.Application.csproj" />
+    <ProjectReference Include="..\..\..\Shared\Andor.Foundation.Contracts\Andor.Foundation.Contracts.csproj" />
+    <ProjectReference Include="..\Andor.ConfigVault.Contracts\Andor.ConfigVault.Contracts.csproj" />
+    <ProjectReference Include="..\Andor.ConfigVault.Domain\Andor.ConfigVault.Domain.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Andor.ConfigVault.Tests" />
+  </ItemGroup>
+</Project>

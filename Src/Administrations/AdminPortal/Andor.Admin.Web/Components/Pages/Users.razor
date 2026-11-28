@@ -201,6 +201,12 @@
                                                         <ChildContent>@T["ResetMfa"]</ChildContent>
                                                     </BbDropdownMenuItem>
                                                 }
+                                                <BbDropdownMenuItem Disabled="@(_accountActionPending || IsCurrentUser(user))"
+                                                                    OnClick="() => OpenGroupsDialogAsync(user)"
+                                                                    title="@(IsCurrentUser(user) ? T["GroupsCannotChangeOwn"] : T["ManageGroups"])">
+                                                    <Icon><LucideIcon Name="users-round" Size="16" StrokeWidth="1.75" /></Icon>
+                                                    <ChildContent>@T["ManageGroups"]</ChildContent>
+                                                </BbDropdownMenuItem>
                                                 @if (user.Status == "disabled")
                                                 {
                                                     <BbDropdownMenuItem Disabled="@_accountActionPending" OnClick="() => EnableUserAsync(user)">
@@ -526,6 +532,140 @@
                         }
                         <span>@(_accountActionPending ? T["ResettingMfa"] : T["ResetMfa"])</span>
                     </BbButton>
+                </footer>
+            </section>
+        </div>
+    }
+
+    @if (_groupsUser is { } groupsUser)
+    {
+        <div class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4"
+             @onclick="CloseGroupsDialogAsync" @onkeydown="HandleGroupsDialogKeyDownAsync">
+            <section role="dialog" aria-modal="true" aria-labelledby="user-groups-title" aria-describedby="user-groups-description"
+                     class="w-full max-w-xl rounded-xl border border-border bg-card shadow-xl"
+                     @onclick:stopPropagation="true">
+                <header class="flex items-start justify-between gap-4 border-b border-border px-6 py-4">
+                    <div class="min-w-0">
+                        <h2 id="user-groups-title" class="text-lg font-semibold">@T["GroupsFor", groupsUser.UserName]</h2>
+                        <p id="user-groups-description" class="mt-1 text-sm text-muted-foreground">@T["GroupsDescription"]</p>
+                    </div>
+                    <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" OnClick="CloseGroupsDialogAsync" AriaLabel="@T["CloseDialog"]">
+                        <LucideIcon Name="x" Size="16" StrokeWidth="1.75" />
+                    </BbButton>
+                </header>
+
+                <div class="flex flex-col gap-5 p-6">
+                    @if (_groupsError is not null)
+                    {
+                        <p role="alert" class="rounded-lg border border-destructive bg-danger-soft p-3 text-sm text-danger-soft-foreground">@_groupsError</p>
+                    }
+
+                    @if (_memberships is null)
+                    {
+                        @if (_groupsLoading)
+                        {
+                            <div aria-live="polite" aria-label="@T["GroupsLoading"]" class="flex flex-col gap-2">
+                                @for (var row = 0; row < 3; row++)
+                                {
+                                    <div class="h-12 animate-pulse rounded-md bg-muted" aria-hidden="true"></div>
+                                }
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <ul aria-label="@T["GroupsCurrent"]" class="flex flex-col divide-y divide-border rounded-lg border border-border">
+                            @foreach (var membership in _memberships)
+                            {
+                                var lockedReason = RemovalBlockedReason(membership);
+                                <li @key="membership.Group" class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                                    <span class="flex min-w-0 flex-col gap-1">
+                                        <span class="flex flex-wrap items-center gap-2">
+                                            <span class="font-semibold text-foreground">@membership.Group</span>
+                                            @if (IsAdministratorGroup(membership.Group))
+                                            {
+                                                <BbBadge Variant="BadgeVariant.SoftWarning">
+                                                    <LucideIcon Name="shield" Size="14" StrokeWidth="1.75" aria-hidden="true" />
+                                                    <span>@T["GroupsAdministratorTag"]</span>
+                                                </BbBadge>
+                                            }
+                                            @if (string.Equals(membership.Group, groupsUser.GroupId, StringComparison.OrdinalIgnoreCase))
+                                            {
+                                                <BbBadge Variant="BadgeVariant.Secondary">@T["GroupsMain"]</BbBadge>
+                                            }
+                                        </span>
+                                        <span class="text-xs text-muted-foreground">@SourceText(membership.Source) · @T["GroupsAddedAt", FormatLastSignIn(membership.AddedAt)]</span>
+                                    </span>
+                                    @if (lockedReason is not null)
+                                    {
+                                        <span class="text-xs text-muted-foreground">@lockedReason</span>
+                                    }
+                                    else if (_confirmRemoveGroup == membership.Group)
+                                    {
+                                        <span class="flex gap-2">
+                                            <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" Disabled="_groupsPending"
+                                                      OnClick="() => _confirmRemoveGroup = null">@T["Cancel"]</BbButton>
+                                            <BbButton Variant="ButtonVariant.Destructive" Size="ButtonSize.Small" Disabled="_groupsPending"
+                                                      OnClick="() => ChangeGroupAsync(membership.Group, add: false)">@T["GroupsConfirmRemove"]</BbButton>
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" Disabled="_groupsPending"
+                                                  AriaLabel="@T["GroupsRemoveFrom", membership.Group]"
+                                                  OnClick="() => _confirmRemoveGroup = membership.Group">
+                                            <LucideIcon Name="x" Size="16" StrokeWidth="1.75" />
+                                            <span>@T["GroupsRemove"]</span>
+                                        </BbButton>
+                                    }
+                                </li>
+                            }
+                        </ul>
+
+                        @if (AvailableGroups.Count == 0)
+                        {
+                            <p class="text-sm text-muted-foreground">@T["GroupsNoneAvailable"]</p>
+                        }
+                        else
+                        {
+                            <form class="flex flex-wrap items-end gap-3" @onsubmit="AddSelectedGroupAsync">
+                                <div class="flex min-w-56 flex-1 flex-col gap-1.5">
+                                    <label for="user-groups-add" class="text-sm font-medium">@T["GroupsAdd"]</label>
+                                    <select id="user-groups-add" @bind="_groupToAdd" class="@SelectClass w-full">
+                                        <option value="">@T["SelectUserGroup"]</option>
+                                        @foreach (var group in AvailableGroups)
+                                        {
+                                            <option value="@group.Name">@group.Name@(group.IsAdministrator ? $" ({T["GroupsAdministratorTag"]})" : "")</option>
+                                        }
+                                    </select>
+                                </div>
+                                <BbButton Type="ButtonType.Submit" Disabled="@(_groupsPending || string.IsNullOrEmpty(_groupToAdd))">
+                                    @if (_groupsPending)
+                                    {
+                                        <LucideIcon Name="loader-circle" Size="16" StrokeWidth="1.75" Class="animate-spin" />
+                                    }
+                                    else
+                                    {
+                                        <LucideIcon Name="plus" Size="16" StrokeWidth="1.75" />
+                                    }
+                                    <span>@T["GroupsAddButton"]</span>
+                                </BbButton>
+                            </form>
+                            @if (IsAdministratorGroup(_groupToAdd))
+                            {
+                                <div role="status" class="flex items-start gap-3 rounded-lg border border-warning bg-warning-soft p-4 text-sm">
+                                    <LucideIcon Name="shield-alert" Size="18" StrokeWidth="1.75" aria-hidden="true" />
+                                    <p>@T["GroupsAdministratorWarning", groupsUser.UserName]</p>
+                                </div>
+                            }
+                        }
+                    }
+
+                    <p class="text-xs text-muted-foreground">@T["GroupsSessionsNote"]</p>
+                </div>
+
+                <footer class="flex justify-end border-t border-border px-6 py-4">
+                    <BbButton Variant="ButtonVariant.Outline" OnClick="CloseGroupsDialogAsync" Disabled="_groupsPending">@T["GroupsDone"]</BbButton>
                 </footer>
             </section>
         </div>
@@ -1341,6 +1481,173 @@
     }
 
     private void OnLanguageChanged() => _ = InvokeAsync(StateHasChanged);
+
+    // Group membership dialog. Identity enforces every rule (administrator-only, not your own groups, Users is
+    // permanent, at least one active administrator); the dialog only explains them before the request is sent.
+    private UserListItemResponse? _groupsUser;
+    private IReadOnlyList<UserGroupMembershipResponse>? _memberships;
+    private IReadOnlyList<GroupResponse> _allGroups = [];
+    private bool _groupsLoading;
+    private bool _groupsPending;
+    private string? _groupsError;
+    private string _groupToAdd = string.Empty;
+    private string? _confirmRemoveGroup;
+
+    private IReadOnlyList<GroupResponse> AvailableGroups => _memberships is null
+        ? []
+        : _allGroups.Where(group => !_memberships.Any(
+                membership => string.Equals(membership.Group, group.Name, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+
+    private bool IsAdministratorGroup(string? group) => !string.IsNullOrEmpty(group) && _allGroups.Any(
+        item => item.IsAdministrator && string.Equals(item.Name, group, StringComparison.OrdinalIgnoreCase));
+
+    private const string DefaultGroup = "Users";
+    private const string ExternalSourcePrefix = "external:";
+
+    private string? RemovalBlockedReason(UserGroupMembershipResponse membership)
+    {
+        if (string.Equals(membership.Group, DefaultGroup, StringComparison.OrdinalIgnoreCase))
+            return T["GroupsDefaultRequired"].Value;
+
+        // Re-added on the next sign-in from the provider's group mappings, so removing it here would not last.
+        return membership.Source.StartsWith(ExternalSourcePrefix, StringComparison.Ordinal)
+            ? T["GroupsManagedByProvider", membership.Source[ExternalSourcePrefix.Length..]].Value
+            : null;
+    }
+
+    private string SourceText(string source) => source switch
+    {
+        "system" => T["GroupSourceSystem"].Value,
+        "administrator" => T["GroupSourceAdministrator"].Value,
+        "legacy" => T["GroupSourceLegacy"].Value,
+        _ when source.StartsWith(ExternalSourcePrefix, StringComparison.Ordinal)
+            => T["GroupSourceExternal", source[ExternalSourcePrefix.Length..]].Value,
+        _ => source,
+    };
+
+    private async Task OpenGroupsDialogAsync(UserListItemResponse user)
+    {
+        if (IsCurrentUser(user))
+            return;
+
+        _groupsUser = user;
+        _memberships = null;
+        _groupsError = null;
+        _groupToAdd = string.Empty;
+        _confirmRemoveGroup = null;
+        await LoadMembershipsAsync();
+    }
+
+    private async Task LoadMembershipsAsync()
+    {
+        if (_module is null || _groupsUser is not { } user)
+            return;
+
+        _groupsLoading = true;
+        try
+        {
+            if (_allGroups.Count == 0)
+            {
+                var groups = await _module.InvokeAsync<BrowserResponse>("fetchUsers", "api/groups");
+                if (groups.Status != StatusCodes.Status200OK)
+                {
+                    _groupsError = GroupsError(groups);
+                    return;
+                }
+
+                _allGroups = JsonSerializer.Deserialize<DefaultResponse<List<GroupResponse>>>(groups.Payload, JsonOptions)?.Data ?? [];
+            }
+
+            var response = await _module.InvokeAsync<BrowserResponse>("fetchUsers", $"api/users/{user.Id:D}/groups");
+            if (response.Status != StatusCodes.Status200OK)
+            {
+                _groupsError = GroupsError(response);
+                return;
+            }
+
+            _memberships = JsonSerializer.Deserialize<DefaultResponse<UserGroupsResponse>>(response.Payload, JsonOptions)?.Data?.Groups ?? [];
+        }
+        catch (Exception exception) when (exception is JSException or JsonException)
+        {
+            _groupsError = T["GroupsLoadFailed"].Value;
+        }
+        finally
+        {
+            _groupsLoading = false;
+        }
+    }
+
+    private Task AddSelectedGroupAsync()
+        => string.IsNullOrEmpty(_groupToAdd) ? Task.CompletedTask : ChangeGroupAsync(_groupToAdd, add: true);
+
+    private async Task ChangeGroupAsync(string group, bool add)
+    {
+        if (_module is null || _groupsUser is not { } user || _groupsPending)
+            return;
+
+        _groupsPending = true;
+        _groupsError = null;
+        try
+        {
+            var response = await _module.InvokeAsync<BrowserResponse>(
+                "sendGroupMembership", $"api/users/{user.Id:D}/groups/{Uri.EscapeDataString(group)}", add ? "PUT" : "DELETE");
+            if (response.Status != StatusCodes.Status204NoContent)
+            {
+                _groupsError = GroupsError(response);
+                return;
+            }
+
+            _groupToAdd = string.Empty;
+            _confirmRemoveGroup = null;
+            Toasts.Success(
+                add ? T["GroupsAdded", group, user.UserName].Value : T["GroupsRemoved", group, user.UserName].Value,
+                T["SuccessTitle"].Value);
+        }
+        catch (JSException)
+        {
+            _groupsError = T["ActionFailed"].Value;
+            return;
+        }
+        finally
+        {
+            _groupsPending = false;
+        }
+
+        // Removing the main group moves the user to another one, so refresh the row as well as the memberships.
+        await LoadUsersAsync();
+        _groupsUser = _data?.Items.FirstOrDefault(item => item.Id == user.Id) ?? user;
+        await LoadMembershipsAsync();
+    }
+
+    private Task CloseGroupsDialogAsync()
+    {
+        if (_groupsPending)
+            return Task.CompletedTask;
+
+        _groupsUser = null;
+        _memberships = null;
+        _groupsError = null;
+        _confirmRemoveGroup = null;
+        return Task.CompletedTask;
+    }
+
+    private Task HandleGroupsDialogKeyDownAsync(KeyboardEventArgs args)
+        => args.Key == "Escape" ? CloseGroupsDialogAsync() : Task.CompletedTask;
+
+    private string GroupsError(BrowserResponse response)
+    {
+        var codes = ErrorCodes(response.Payload);
+        if (codes.Contains("Identity.Forbidden.GroupManagement"))
+            return T["GroupsForbidden"].Value;
+        if (codes.Contains("Identity.Conflict.CannotChangeOwnGroups"))
+            return T["GroupsCannotChangeOwn"].Value;
+        if (codes.Contains("Identity.Conflict.DefaultGroupRequired"))
+            return T["GroupsDefaultRequired"].Value;
+        if (codes.Contains("Identity.Validation.InvalidGroup"))
+            return T["GroupNotFound"].Value;
+        return CommandError(response);
+    }
 
     private sealed record BrowserResponse(int Status, string Payload);
 }

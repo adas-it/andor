@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Shared\Andor.Authentication.Jwt\Andor.Authentication.Jwt.csproj" />
+    <ProjectReference Include="..\..\..\Shared\Andor.Foundation.Infrastructure\Andor.Foundation.Infrastructure.csproj" />
+    <ProjectReference Include="..\Andor.ConfigVault.Infrastructure\Andor.ConfigVault.Infrastructure.csproj" />
+    <ProjectReference Include="..\Andor.ConfigVault.RestApi\Andor.ConfigVault.RestApi.csproj" />
+  </ItemGroup>
+</Project>

@@ -30,6 +30,23 @@ public class NotificationTypeQueriesService(
         return response.SetData(type.ToOutput(timeProvider.GetUtcNow().UtcDateTime));
     }
 
+    public async Task<ApplicationResult<NotificationTypeEditorOutput?>> GetEditorAsync(
+        Guid id, CancellationToken cancellationToken)
+    {
+        var response = ApplicationResult<NotificationTypeEditorOutput?>.Success();
+        var type = await repository.GetByIdAsync(NotificationTypeId.Load(id), cancellationToken);
+        return type is null
+            ? response.AddError(NotificationErrors.TypeNotFound())
+            : response.SetData(type.ToEditorOutput());
+    }
+
+    public IReadOnlyList<NotificationChannelOutput> GetCategories()
+        => Enumerable.Range(1, 20)
+            .Select(NotificationCategory.FromKey)
+            .Where(c => c is not null && c != NotificationCategory.Undefined)
+            .Select(c => new NotificationChannelOutput(c!.Key, c.Name))
+            .ToList();
+
     public IReadOnlyList<NotificationChannelOutput> GetChannels()
         => NotificationChannel.Supported.Select(c => new NotificationChannelOutput(c.Key, c.Name)).ToList();
 }

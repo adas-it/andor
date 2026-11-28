@@ -113,6 +113,16 @@ public class CommandsNotificationRepository(CommunicationContext context) : ICom
             query = query.Where(x => x.Status == status);
         }
 
+        if (!string.IsNullOrWhiteSpace(criteria.Trigger))
+        {
+            query = query.Where(x => x.Trigger == criteria.Trigger);
+        }
+
+        if (criteria.CreatedSince is { } since)
+        {
+            query = query.Where(x => x.CreatedAt >= since);
+        }
+
         if (!string.IsNullOrWhiteSpace(criteria.Recipient))
         {
             var recipient = criteria.Recipient;

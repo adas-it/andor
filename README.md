@@ -135,7 +135,7 @@ This starts every service (configurations, users, assets, accounts, communicatio
 
 ### Admin console
 
-`admin-web` (`https://localhost:7158`) signs in through `users-api` (`https://localhost:7116`) with OIDC authorization code + PKCE. Only members of `Identity:AdministratorGroups` (default `Administrador`, `Administrador Senior`) get in, and they must use an authenticator app (TOTP).
+`admin-web` (`https://localhost:7158`) signs in through `users-api` (`https://localhost:7116`) with OIDC authorization code + PKCE. Only members of `Identity:AdministratorGroups` (default `Admin`, the single administrator group) get in, and they must use an authenticator app (TOTP).
 
 On first start, while no member of an administrator group exists, `users-api` creates the bootstrap administrator **`Admin` / `changeme`** in every environment, with no configuration needed. The policy-violating default password is accepted only for this bootstrap account. At the first sign-in it must be changed to a password that satisfies the password policy, and the account must enroll MFA. Once any administrator exists it is never recreated.
 
