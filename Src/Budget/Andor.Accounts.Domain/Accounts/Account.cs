@@ -1,4 +1,5 @@
-﻿using Andor.Accounts.Domain.Accounts.DomainEvents;
+﻿using Andor.Authorizations.Domain.Entitlements;
+using Andor.Accounts.Domain.Accounts.DomainEvents;
 using Andor.Accounts.Domain.Accounts.Errors;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
 using Andor.Accounts.Domain.Categories;
@@ -60,6 +61,27 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     }
 
     public DateTime LastUpdate
+    {
+        get; private set;
+    }
+
+    /// <summary>Year of the first month the budget is planned for (chosen at onboarding). Null until chosen.</summary>
+    public Year? StartYear
+    {
+        get; private set;
+    }
+
+    /// <summary>The first month the budget is planned for, together with <see cref="StartYear"/>. Null until chosen.</summary>
+    public Month? StartMonth
+    {
+        get; private set;
+    }
+
+    /// <summary>
+    /// The paying user whose plan applies to this budget (ADR-0010): its creator. Every member shares that plan's
+    /// features and limits.
+    /// </summary>
+    public Guid BillingOwnerUserId
     {
         get; private set;
     }
@@ -142,11 +164,15 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         Currency currency,
         Guid userId,
         IAccountValidator validator,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        LimitValue? budgetLimit = null,
+        long billingOwnerBudgets = 0)
     {
         var entity = new Account(accountId, name, description, currency, false);
 
         entity._members.Add(new AccountUser(entity, new User() { Id = userId }, PermissionType.Owner, 1));
+        entity.BillingOwnerUserId = userId;
+        entity.EnsureWithinPlanLimit(EntitlementCatalog.Limits.BudgetsMax, budgetLimit, billingOwnerBudgets);
 
         var result = await entity.ValidateAsync(validator, cancellationToken);
 
@@ -161,6 +187,8 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     public async Task<DomainResult> UpdateAccountDetailsAsync(Name name, Description description, Currency currency, Guid userId,
         IAccountValidator accountValidator, CancellationToken cancellationToken)
     {
+        ValidateMember(userId);
+
         var notifications = await accountValidator.ValidateUpdateAsync(this, name, description,
            currency, cancellationToken);
 
@@ -184,15 +212,51 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     }
 
     /// <summary>
+    /// Sets the first month the budget is planned for. Any member may call it; the role permission matrix (ADR-0010,
+    /// <c>budgets.edit</c>) decides the rest. Out-of-range values are reported as notifications, never thrown.
+    /// </summary>
+    public DomainResult SetStartMonth(int year, int month, Guid userId)
+    {
+        ValidateMember(userId);
+
+        if (month is < 1 or > 12)
+        {
+            AddNotification(nameof(StartMonth), AccountErrorMessages.InvalidStartMonth, AccountErrorCode.InvalidStartMonth);
+        }
+
+        if (year < MinimumStartYear || year > DateTime.UtcNow.Year + 1)
+        {
+            AddNotification(nameof(StartYear), AccountErrorMessages.InvalidStartMonth, AccountErrorCode.InvalidStartMonth);
+        }
+
+        var result = Validate();
+
+        if (result.IsFailure)
+        {
+            return result;
+        }
+
+        StartYear = Year.Load(year);
+        StartMonth = Month.Load(month);
+        LastUpdate = DateTime.UtcNow;
+
+        RaiseDomainEvent(AccountStartMonthSetDomainEvent.FromAggregator(this, userId));
+
+        return result;
+    }
+
+    private const int MinimumStartYear = 2000;
+
+    /// <summary>
     /// Adds a template category to the account. Template categories are predefined categories
     /// that can be shared across multiple accounts.
     /// </summary>
     /// <param name="category">The template category to add. Must be a template (Owner is null) and not deleted.</param>
-    /// <param name="userId">The ID of the user performing the action. Must be an Editor or Owner.</param>
+    /// <param name="userId">The ID of the user performing the action. Must be a member; the role permission matrix (ADR-0010) decides the rest.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
     public DomainResult AddTemplateCategory(Category category, Guid userId)
     {
-        ValidateEditorOrOwnerPermission(userId);
+        ValidateMember(userId);
 
         if (Category.IsNullOrEmpty(category))
         {
@@ -234,11 +298,13 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// <param name="name">The category name.</param>
     /// <param name="description">The category description.</param>
     /// <param name="type">The movement type for the category.</param>
-    /// <param name="userId">The ID of the user performing the action. Must be an Editor or Owner.</param>
+    /// <param name="userId">The ID of the user performing the action. Must be a member; the role permission matrix (ADR-0010) decides the rest.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
-    public DomainResult CreateCustomCategory(Name name, Description description, MovementType type, Guid userId)
+    public DomainResult CreateCustomCategory(Name name, Description description, MovementType type, Guid userId,
+        LimitValue? customCategoryLimit = null)
     {
-        ValidateEditorOrOwnerPermission(userId);
+        ValidateMember(userId);
+        EnsureWithinPlanLimit(EntitlementCatalog.Limits.CustomCategoriesMax, customCategoryLimit, CustomCategoryCount);
 
         var result = Validate();
         if (result.IsFailure)
@@ -264,11 +330,11 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// optional payment method must already belong to this account.
     /// </summary>
     /// <param name="subCategory">The template subcategory to add. Must be a template and not deleted.</param>
-    /// <param name="userId">The ID of the user performing the action. Must be an Editor or Owner.</param>
+    /// <param name="userId">The ID of the user performing the action. Must be a member; the role permission matrix (ADR-0010) decides the rest.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
     public DomainResult AddTemplateSubCategory(SubCategory subCategory, Guid userId)
     {
-        ValidateEditorOrOwnerPermission(userId);
+        ValidateMember(userId);
 
         if (subCategory == null)
         {
@@ -319,7 +385,7 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// <param name="description">The subcategory description.</param>
     /// <param name="category">The parent category. Must belong to this account.</param>
     /// <param name="defaultPaymentMethod">Optional default payment method. If provided, must belong to this account and match the category type.</param>
-    /// <param name="userId">The ID of the user performing the action. Must be an Editor or Owner.</param>
+    /// <param name="userId">The ID of the user performing the action. Must be a member; the role permission matrix (ADR-0010) decides the rest.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
     public DomainResult CreateCustomSubCategory(
         Name name,
@@ -328,7 +394,7 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         PaymentMethod? defaultPaymentMethod,
         Guid userId)
     {
-        ValidateEditorOrOwnerPermission(userId);
+        ValidateMember(userId);
 
         if (category == null)
         {
@@ -382,11 +448,11 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// payment methods that can be shared across multiple accounts.
     /// </summary>
     /// <param name="paymentMethod">The template payment method to add. Must be a template and not deleted.</param>
-    /// <param name="userId">The ID of the user performing the action. Must be an Editor or Owner.</param>
+    /// <param name="userId">The ID of the user performing the action. Must be a member; the role permission matrix (ADR-0010) decides the rest.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
     public DomainResult AddTemplatePaymentMethod(PaymentMethod paymentMethod, Guid userId)
     {
-        ValidateEditorOrOwnerPermission(userId);
+        ValidateMember(userId);
 
         if (paymentMethod == null)
         {
@@ -426,11 +492,11 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// <param name="name">The payment method name.</param>
     /// <param name="description">The payment method description.</param>
     /// <param name="type">The movement type for the payment method.</param>
-    /// <param name="userId">The ID of the user performing the action. Must be an Editor or Owner.</param>
+    /// <param name="userId">The ID of the user performing the action. Must be a member; the role permission matrix (ADR-0010) decides the rest.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
     public DomainResult CreateCustomPaymentMethod(Name name, Description description, MovementType type, Guid userId)
     {
-        ValidateEditorOrOwnerPermission(userId);
+        ValidateMember(userId);
 
         var result = Validate();
         if (result.IsFailure)
@@ -454,15 +520,17 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
 
     /// <summary>
     /// Links (adds) a user as a member of this account with the specified permission level.
-    /// Only account Owners can add new members.
+    /// Who may add members is decided by the role permission matrix.
     /// </summary>
     /// <param name="user">The user to add as a member. Cannot be null or already a member.</param>
     /// <param name="permissionType">The permission level to grant to the new member (Viewer, Editor, or Owner).</param>
-    /// <param name="userId">The ID of the user performing the action. Must be an Owner.</param>
+    /// <param name="userId">The ID of the user performing the action. Must be a member; only an Owner grants or removes the Owner role.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
-    public DomainResult LinkMember(User user, PermissionType permissionType, Guid userId)
+    public DomainResult LinkMember(User user, PermissionType permissionType, Guid userId, LimitValue? memberLimit = null)
     {
-        ValidateOwnerPermission(userId);
+        ValidateMember(userId);
+        ValidateOwnerGrant(permissionType, userId);
+        EnsureWithinPlanLimit(EntitlementCatalog.Limits.MembersMax, memberLimit, MemberSeatCount);
 
         if (user == null)
         {
@@ -497,15 +565,15 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     }
 
     /// <summary>
-    /// Removes a member from this account. Only account Owners can remove members.
+    /// Removes a member from this account. Who may remove members is decided by the role permission matrix.
     /// Cannot remove the last Owner from the account.
     /// </summary>
     /// <param name="user">The user to remove from the account members. Cannot be null.</param>
-    /// <param name="userId">The ID of the user performing the action. Must be an Owner.</param>
+    /// <param name="userId">The ID of the user performing the action. Must be a member; only an Owner grants or removes the Owner role.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
     public DomainResult RemoveMember(User user, Guid userId)
     {
-        ValidateOwnerPermission(userId);
+        ValidateMember(userId);
 
         if (user == null)
         {
@@ -518,9 +586,11 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
             AddNotification(nameof(User), AccountErrorMessages.UserNotMember, AccountErrorCode.UserNotMember);
         }
 
-        // Validate: Cannot remove the last owner
+        // Validate: only an Owner removes an Owner, and never the last one
         if (memberToRemove?.PermissionType == PermissionType.Owner)
         {
+            ValidateOwnerGrant(PermissionType.Owner, userId);
+
             var ownerCount = _members.Count(x => x.PermissionType == PermissionType.Owner);
             if (ownerCount <= 1)
             {
@@ -541,15 +611,18 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
 
     /// <summary>
     /// Invites an existing system user to become a member of this account.
-    /// Only account Owners can invite new members.
+    /// Who may invite is decided by the role permission matrix.
     /// </summary>
     /// <param name="invitedUserId">The ID of the existing user to invite. Cannot already be a member or have an active invite.</param>
     /// <param name="permissionType">The permission level to grant when the invite is accepted.</param>
-    /// <param name="userId">The ID of the user performing the action. Must be an Owner.</param>
+    /// <param name="userId">The ID of the user performing the action. Must be a member; only an Owner grants or removes the Owner role.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
-    public DomainResult InviteMemberByUser(UserId invitedUserId, PermissionType permissionType, Guid userId)
+    public DomainResult InviteMemberByUser(UserId invitedUserId, PermissionType permissionType, Guid userId,
+        LimitValue? memberLimit = null)
     {
-        ValidateOwnerPermission(userId);
+        ValidateMember(userId);
+        ValidateOwnerGrant(permissionType, userId);
+        EnsureWithinPlanLimit(EntitlementCatalog.Limits.MembersMax, memberLimit, MemberSeatCount);
 
         if (invitedUserId == default)
         {
@@ -589,15 +662,18 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// <summary>
     /// Invites a person by email to become a member of this account. This is used when the person
     /// doesn't have a system account yet. The invite will be linked to their user ID when they create an account.
-    /// Only account Owners can invite new members.
+    /// Who may invite is decided by the role permission matrix.
     /// </summary>
     /// <param name="email">The email address of the person to invite. Cannot have an active invite already.</param>
     /// <param name="permissionType">The permission level to grant when the invite is accepted.</param>
-    /// <param name="userId">The ID of the user performing the action. Must be an Owner.</param>
+    /// <param name="userId">The ID of the user performing the action. Must be a member; only an Owner grants or removes the Owner role.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
-    public DomainResult InviteMemberByEmail(Email email, PermissionType permissionType, Guid userId)
+    public DomainResult InviteMemberByEmail(Email email, PermissionType permissionType, Guid userId,
+        LimitValue? memberLimit = null)
     {
-        ValidateOwnerPermission(userId);
+        ValidateMember(userId);
+        ValidateOwnerGrant(permissionType, userId);
+        EnsureWithinPlanLimit(EntitlementCatalog.Limits.MembersMax, memberLimit, MemberSeatCount);
 
         if (email == null)
         {
@@ -755,11 +831,13 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// and category must all belong to this account. The payment method type must match the category type.
     /// </summary>
     /// <param name="movement">The financial movement to add. Cannot be null.</param>
-    /// <param name="userId">The ID of the user performing the action. Must be an Editor or Owner.</param>
+    /// <param name="userId">The ID of the user performing the action. Must be a member; the role permission matrix (ADR-0010) decides the rest.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
-    public DomainResult AddFinancialMovement(FinancialMovement movement, Guid userId)
+    public DomainResult AddFinancialMovement(FinancialMovement movement, Guid userId,
+        LimitValue? monthlyTransactionLimit = null, long transactionsInMovementMonth = 0)
     {
-        ValidateEditorOrOwnerPermission(userId);
+        ValidateMember(userId);
+        EnsureWithinPlanLimit(EntitlementCatalog.Limits.MonthlyTransactionsMax, monthlyTransactionLimit, transactionsInMovementMonth);
 
         if (movement == null)
         {
@@ -807,11 +885,11 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// Removes a financial movement from this account.
     /// </summary>
     /// <param name="movement">The financial movement to remove. Cannot be null.</param>
-    /// <param name="userId">The ID of the user performing the action. Must be an Editor or Owner.</param>
+    /// <param name="userId">The ID of the user performing the action. Must be a member; the role permission matrix (ADR-0010) decides the rest.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
     public DomainResult RemoveFinancialMovement(FinancialMovement movement, Guid userId)
     {
-        ValidateEditorOrOwnerPermission(userId);
+        ValidateMember(userId);
 
         if (movement == null)
         {
@@ -840,7 +918,7 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// <param name="movement">The financial movement, already updated with its new values.</param>
     /// <param name="previousValue">The movement's value before the edit, used to update the CashFlow projection.</param>
     /// <param name="previousStatus">The movement's status before the edit, used to update the CashFlow projection.</param>
-    /// <param name="userId">The ID of the user performing the action. Must be an Editor or Owner.</param>
+    /// <param name="userId">The ID of the user performing the action. Must be a member; the role permission matrix (ADR-0010) decides the rest.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
     public DomainResult EditFinancialMovement(
         FinancialMovement movement,
@@ -848,7 +926,7 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         MovementStatus previousStatus,
         Guid userId)
     {
-        ValidateEditorOrOwnerPermission(userId);
+        ValidateMember(userId);
 
         if (movement == null)
         {
@@ -887,13 +965,13 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// <summary>
     /// Soft deletes this account by marking it as deleted. The account data is preserved
     /// but will not be accessible in normal operations.
-    /// Only account Owners can delete an account.
+    /// Who may delete is decided by the role permission matrix.
     /// </summary>
-    /// <param name="userId">The ID of the user performing the deletion. Must be an Owner.</param>
+    /// <param name="userId">The ID of the user performing the deletion. Must be a member; only an Owner grants or removes the Owner role.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
     public DomainResult SoftDelete(Guid userId)
     {
-        ValidateOwnerPermission(userId);
+        ValidateMember(userId);
 
         var result = Validate();
 
@@ -906,41 +984,50 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         return result;
     }
 
+    /// <summary>Members plus pending invites: an invite takes a seat as soon as it is sent.</summary>
+    public int MemberSeatCount => _members.Count + _invites.Count(i => i.IsActive && !i.IsAccepted);
+
+    /// <summary>Categories created for this account (templates do not count).</summary>
+    public int CustomCategoryCount => _categories.Count(c => c.Category is { IsTemplate: false, IsDeleted: false });
+
     #region Private Validation Methods
 
     /// <summary>
-    /// Validates if the user is a member of the account and has Editor or Owner permission.
+    /// Plan limit of the budget's billing owner (ADR-0010). Only blocks creating one more resource: being above a limit
+    /// after a downgrade is valid and nothing is removed. No limit given means the caller does not enforce one.
     /// </summary>
-    private void ValidateEditorOrOwnerPermission(Guid userId)
+    private void EnsureWithinPlanLimit(string key, LimitValue? limit, long current)
     {
-        var member = _members.FirstOrDefault(x => x.UserId == userId);
-
-        if (member == null)
+        if (limit is not null && !limit.AllowsOneMore(current))
         {
-            AddNotification(nameof(userId), AccountErrorMessages.UserNotMember, AccountErrorCode.UserNotMember);
-            return;
-        }
-
-        if (member.PermissionType != PermissionType.Editor && member.PermissionType != PermissionType.Owner)
-        {
-            AddNotification(nameof(userId), AccountErrorMessages.InsufficientPermissions, AccountErrorCode.InsufficientPermissions);
+            AddNotification(key,
+                $"The plan allows {limit.Max} for '{key}' and {current} are in use. Upgrade the plan to add more.",
+                AccountErrorCode.PlanLimitReached);
         }
     }
 
     /// <summary>
-    /// Validates if the user is a member of the account and has Owner permission.
+    /// Validates that the acting user is a member of the account. What each role may do is decided by the configurable
+    /// role → permission matrix before the command reaches the aggregate (ADR-0010); the aggregate keeps the invariants.
     /// </summary>
-    private void ValidateOwnerPermission(Guid userId)
+    private void ValidateMember(Guid userId)
     {
-        var member = _members.FirstOrDefault(x => x.UserId == userId);
-
-        if (member == null)
+        if (_members.All(x => x.UserId != userId))
         {
             AddNotification(nameof(userId), AccountErrorMessages.UserNotMember, AccountErrorCode.UserNotMember);
+        }
+    }
+
+    /// <summary>Invariant: only an Owner can make someone an Owner (or remove an Owner).</summary>
+    private void ValidateOwnerGrant(PermissionType permissionType, Guid userId)
+    {
+        if (permissionType != PermissionType.Owner)
+        {
             return;
         }
 
-        if (member.PermissionType != PermissionType.Owner)
+        var member = _members.FirstOrDefault(x => x.UserId == userId);
+        if (member is not null && member.PermissionType != PermissionType.Owner)
         {
             AddNotification(nameof(userId), AccountErrorMessages.OnlyOwnerCanInviteMembers, AccountErrorCode.OnlyOwnerCanInviteMembers);
         }

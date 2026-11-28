@@ -56,4 +56,10 @@ public sealed record AccountErrorCode
     public static readonly DomainErrorCode FinancialMovementSubCategoryNotFound = DomainErrorCode.New(3_605);
     public static readonly DomainErrorCode FinancialMovementPaymentMethodNotFound = DomainErrorCode.New(3_606);
     public static readonly DomainErrorCode FinancialMovementNotFound = DomainErrorCode.New(3_607);
+
+    // Plan limits (ADR-0010): the plan of the budget's billing owner does not allow one more resource
+    public static readonly DomainErrorCode PlanLimitReached = DomainErrorCode.New(3_700);
+
+    // Start month (onboarding)
+    public static readonly DomainErrorCode InvalidStartMonth = DomainErrorCode.New(3_800);
 }

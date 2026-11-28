@@ -64,6 +64,41 @@ public sealed class AccountsControllerTests : IClassFixture<AccountsApiFactory>
     }
 
     [Fact]
+    public async Task SetStartMonth_PersistsAndIsReturnedByGetById()
+    {
+        var currencyId = await GetSeededBrlCurrencyIdAsync();
+        using var client = _factory.CreateAuthenticatedClient();
+        var created = await (await client.PostAsJsonAsync("v1/Account",
+                new AccountInput("Start Month Account", currencyId.ToString()), ComponentTestJson.Options))
+            .Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options);
+        var year = DateTime.UtcNow.Year;
+
+        var response = await client.PutAsJsonAsync($"v1/account/{created!.Data!.Id}/start-month",
+            new Andor.Accounts.Contracts.Accounts.Requests.AccountStartMonthInput(year, 4), ComponentTestJson.Options);
+
+        _ = response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var fetched = await client.GetFromJsonAsync<DefaultResponse<AccountOutput>>(
+            $"v1/Account/{created.Data.Id}", ComponentTestJson.Options);
+        _ = fetched!.Data!.StartMonth.Should().Be(new AccountStartMonthOutput(year, 4));
+    }
+
+    [Fact]
+    public async Task SetStartMonth_WithInvalidMonth_ReturnsBadRequest()
+    {
+        var currencyId = await GetSeededBrlCurrencyIdAsync();
+        using var client = _factory.CreateAuthenticatedClient();
+        var created = await (await client.PostAsJsonAsync("v1/Account",
+                new AccountInput("Bad Start Month", currencyId.ToString()), ComponentTestJson.Options))
+            .Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options);
+
+        var response = await client.PutAsJsonAsync($"v1/account/{created!.Data!.Id}/start-month",
+            new Andor.Accounts.Contracts.Accounts.Requests.AccountStartMonthInput(DateTime.UtcNow.Year, 13),
+            ComponentTestJson.Options);
+
+        _ = response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task GetByIdAsync_ReturnsCreatedAccount()
     {
         var currencyId = await GetSeededBrlCurrencyIdAsync();
@@ -82,13 +117,13 @@ public sealed class AccountsControllerTests : IClassFixture<AccountsApiFactory>
     }
 
     [Fact]
-    public async Task GetByIdAsync_WhenMissing_ReturnsNoContent()
+    public async Task GetByIdAsync_WhenMissing_ReturnsNotFound()
     {
         using var client = _factory.CreateAuthenticatedClient();
 
         var response = await client.GetAsync($"v1/Account/{Guid.NewGuid()}");
 
-        _ = response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        _ = response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     private async Task<Guid> GetSeededBrlCurrencyIdAsync()

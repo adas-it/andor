@@ -32,6 +32,22 @@ public sealed record AccountDetailsUpdatedDomainEvent : DomainEvent
         };
 }
 
+public sealed record AccountStartMonthSetDomainEvent : DomainEvent
+{
+    public required int Year { get; init; }
+    public required int Month { get; init; }
+
+    public static AccountStartMonthSetDomainEvent FromAggregator(Account entity, Guid userId)
+        => new()
+        {
+            EventName = nameof(AccountStartMonthSetDomainEvent),
+            Id = entity.Id,
+            Year = entity.StartYear!.Value.Value,
+            Month = entity.StartMonth!.Value.Value,
+            UserId = userId
+        };
+}
+
 public sealed record AccountDeletedDomainEvent : DomainEvent
 {
     public string Name { get; init; }

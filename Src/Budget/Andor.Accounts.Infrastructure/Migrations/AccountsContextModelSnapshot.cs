@@ -17,14 +17,217 @@ namespace Andor.Accounts.Infrastructure.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.9")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("Andor.Accounts.Application.Entitlements.AccountRoleChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ActorName")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("Added")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime>("ChangedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Removed")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangedAt");
+
+                    b.ToTable("AccountRoleChange", "Accounts");
+                });
+
+            modelBuilder.Entity("Andor.Accounts.Application.Entitlements.AccountRolePermission", b =>
+                {
+                    b.Property<string>("Role")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("Permission")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("Role", "Permission");
+
+                    b.ToTable("AccountRolePermission", "Accounts");
+
+                    b.HasData(
+                        new
+                        {
+                            Role = "editor",
+                            Permission = "budgets.edit"
+                        },
+                        new
+                        {
+                            Role = "editor",
+                            Permission = "budgets.view"
+                        },
+                        new
+                        {
+                            Role = "editor",
+                            Permission = "categories.create"
+                        },
+                        new
+                        {
+                            Role = "editor",
+                            Permission = "categories.view"
+                        },
+                        new
+                        {
+                            Role = "editor",
+                            Permission = "members.view"
+                        },
+                        new
+                        {
+                            Role = "editor",
+                            Permission = "payment_methods.create"
+                        },
+                        new
+                        {
+                            Role = "editor",
+                            Permission = "payment_methods.view"
+                        },
+                        new
+                        {
+                            Role = "editor",
+                            Permission = "reports.view"
+                        },
+                        new
+                        {
+                            Role = "editor",
+                            Permission = "transactions.create"
+                        },
+                        new
+                        {
+                            Role = "editor",
+                            Permission = "transactions.delete"
+                        },
+                        new
+                        {
+                            Role = "editor",
+                            Permission = "transactions.edit"
+                        },
+                        new
+                        {
+                            Role = "editor",
+                            Permission = "transactions.view"
+                        },
+                        new
+                        {
+                            Role = "viewer",
+                            Permission = "budgets.view"
+                        },
+                        new
+                        {
+                            Role = "viewer",
+                            Permission = "categories.view"
+                        },
+                        new
+                        {
+                            Role = "viewer",
+                            Permission = "members.view"
+                        },
+                        new
+                        {
+                            Role = "viewer",
+                            Permission = "payment_methods.view"
+                        },
+                        new
+                        {
+                            Role = "viewer",
+                            Permission = "reports.view"
+                        },
+                        new
+                        {
+                            Role = "viewer",
+                            Permission = "transactions.view"
+                        });
+                });
+
+            modelBuilder.Entity("Andor.Accounts.Application.Entitlements.BillingOwnerSubscription", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("CurrentPeriodEnd")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("EventDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PlanCode")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("BillingOwnerSubscription", "Accounts");
+                });
+
+            modelBuilder.Entity("Andor.Accounts.Application.Entitlements.PlanEntitlementsSnapshot", b =>
+                {
+                    b.Property<string>("PlanCode")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<int>("CatalogVersion")
+                        .HasColumnType("int");
+
+                    b.Property<string>("FeaturesJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LimitsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("PlanCode");
+
+                    b.ToTable("PlanEntitlementsSnapshot", "Accounts");
+                });
+
             modelBuilder.Entity("Andor.Accounts.Domain.Accounts.Account", b =>
                 {
                     b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BillingOwnerUserId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid>("CurrencyId")
@@ -47,7 +250,15 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         .HasMaxLength(70)
                         .HasColumnType("nvarchar(70)");
 
+                    b.Property<int?>("StartMonth")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("StartYear")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("BillingOwnerUserId");
 
                     b.HasIndex("CurrencyId");
 
@@ -372,6 +583,20 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.HasIndex("IsDeleted");
 
                     b.ToTable("SubCategory", "Accounts");
+                });
+
+            modelBuilder.Entity("Andor.Accounts.Infrastructure.Entitlements.BillingOwnerQuota", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("BillingOwnerQuota", "Accounts");
                 });
 
             modelBuilder.Entity("Andor.Foundation.Infrastructure.Outbox.OutboxMessage", b =>

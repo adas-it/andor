@@ -5,6 +5,7 @@ using Andor.Foundation.Domain.ValuesObjects;
 using Andor.Foundation.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Andor.Accounts.Infrastructure.Config;
 
@@ -27,6 +28,20 @@ public class AccountConfig : IEntityTypeConfiguration<Account>
             .HasMaxLength(Description.MaxLength);
 
         _ = entity.Property(k => k.IsDeleted);
+
+        _ = entity.Property(k => k.StartYear)
+            .HasConversion(new ValueConverter<Year?, int?>(
+                year => year.HasValue ? year.Value.Value : null,
+                value => value.HasValue ? Year.Load(value.Value) : null));
+
+        _ = entity.Property(k => k.StartMonth)
+            .HasConversion(new ValueConverter<Month?, int?>(
+                month => month.HasValue ? month.Value.Value : null,
+                value => value.HasValue ? Month.Load(value.Value) : null));
+
+        // Who pays for the budget (ADR-0010); indexed to count a billing owner's budgets.
+        _ = entity.Property(k => k.BillingOwnerUserId);
+        _ = entity.HasIndex(k => k.BillingOwnerUserId);
 
         _ = entity.Property<CurrencyId>("CurrencyId")
             .HasConversion(id => id.Value, value => CurrencyId.Load(value));

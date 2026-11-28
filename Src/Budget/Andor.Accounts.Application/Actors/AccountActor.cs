@@ -1,5 +1,8 @@
 using Akka.Actor;
 using Andor.Accounts.Application.Commands.Contracts;
+using Andor.Accounts.Application.Entitlements;
+using Andor.Authorizations.Application;
+using Andor.Authorizations.Domain.Entitlements;
 using Andor.Accounts.Domain.Accounts;
 using Andor.Accounts.Domain.Accounts.Errors;
 using Andor.Accounts.Domain.Accounts.Repositories;
@@ -30,6 +33,22 @@ public class AccountActor : ReceiveActor, IWithUnboundedStash
 
         Become(Loading);
     }
+
+    /// <summary>
+    /// The aggregate is kept between commands: start every message with a clean set of notifications, otherwise one
+    /// failed command (validation, plan limit, ...) made every later command on this account fail.
+    /// </summary>
+    protected override bool AroundReceive(Receive receive, object message)
+    {
+        _account?.ResetNotifications();
+        return base.AroundReceive(receive, message);
+    }
+
+    /// <summary>A limit of the plan of this budget's billing owner (ADR-0010).</summary>
+    private static async Task<LimitValue?> LimitAsync(IServiceProvider services, Guid billingOwnerId, string key,
+        CancellationToken cancellationToken)
+        => (await services.GetRequiredService<IEntitlementService>()
+            .GetForBillingOwnerAsync(billingOwnerId, cancellationToken)).EnforceableLimit(key);
 
     protected override void PreStart()
     {
@@ -73,6 +92,20 @@ public class AccountActor : ReceiveActor, IWithUnboundedStash
         ReceiveAsync<CreateCustomSubCategoryCommand>(HandleCreateCustomSubCategoryAsync);
         ReceiveAsync<CreateCustomPaymentMethodCommand>(HandleCreateCustomPaymentMethodAsync);
         ReceiveAsync<UpdateAccountDetailsCommand>(HandleUpdateAccountDetailsAsync);
+        ReceiveAsync<SetAccountStartMonthCommand>(HandleSetStartMonthAsync);
+    }
+
+    private async Task HandleSetStartMonthAsync(SetAccountStartMonthCommand cmd)
+    {
+        using var scope = _serviceProvider.CreateScope();
+        var repo = scope.ServiceProvider.GetRequiredService<ICommandsAccountRepository>();
+
+        var domainResult = _account!.SetStartMonth(cmd.Year, cmd.Month, cmd.CurrentUser.UserId);
+
+        if (_account?.Events.Count > 0)
+            await repo.PersistAsync(_account, cmd.CancellationToken);
+
+        Sender.Tell((domainResult, _account));
     }
 
 
@@ -111,38 +144,85 @@ public class AccountActor : ReceiveActor, IWithUnboundedStash
         Sender.Tell((domainResult, _account));
     }
 
+    /// <summary>Attempts at creating a budget when other budgets of the same billing owner are created concurrently.</summary>
+    private const int CreateAttempts = 5;
+
     private async Task HandleCreateAsync(CreateAccountCommand cmd)
     {
-        using var scope = _serviceProvider.CreateScope();
+        // Each attempt recounts the owner's budgets in a fresh unit of work; a concurrency conflict on the owner's quota
+        // row (another budget saved first) means "count again", not "limit reached".
+        DomainResult domainResult = DomainResult.Empty;
+        Account? account = null;
 
-        var repo = scope.ServiceProvider.GetRequiredService<ICommandsAccountRepository>();
-        var currencyRepo = scope.ServiceProvider.GetRequiredService<ICommandsCurrencyRepository>();
-        var validator = scope.ServiceProvider.GetRequiredService<IAccountValidator>();
-
-        var currency = await currencyRepo.GetByIdAsync(cmd.CurrencyId, cmd.CancellationToken);
-
-        if (currency == null)
+        using var gate = await BillingOwnerGate.EnterAsync(cmd.CurrentUser.UserId, cmd.CancellationToken);
+        for (var attempt = 1; attempt <= CreateAttempts; attempt++)
         {
-            var notFound = DomainResult.Failure(errors: new List<Notification>
-            {
-                new(nameof(cmd.CurrencyId), "Currency not found.", AccountErrorCode.CurrencyNotFound),
-            });
+            using var scope = _serviceProvider.CreateScope();
 
-            Sender.Tell((notFound, (Account?)null));
-            return;
+            var repo = scope.ServiceProvider.GetRequiredService<ICommandsAccountRepository>();
+            var currencyRepo = scope.ServiceProvider.GetRequiredService<ICommandsCurrencyRepository>();
+            var validator = scope.ServiceProvider.GetRequiredService<IAccountValidator>();
+
+            var currency = await currencyRepo.GetByIdAsync(cmd.CurrencyId, cmd.CancellationToken);
+
+            if (currency == null)
+            {
+                var notFound = DomainResult.Failure(errors: new List<Notification>
+                {
+                    new(nameof(cmd.CurrencyId), "Currency not found.", AccountErrorCode.CurrencyNotFound),
+                });
+
+                Sender.Tell((notFound, (Account?)null));
+                return;
+            }
+
+            // budgets.max of the creator, who becomes the billing owner.
+            var quota = scope.ServiceProvider.GetRequiredService<IBudgetQuota>();
+            var budgetLimit = await LimitAsync(scope.ServiceProvider, cmd.CurrentUser.UserId,
+                EntitlementCatalog.Limits.BudgetsMax, cmd.CancellationToken);
+            var ownedBudgets = await quota.CountAndLockAsync(cmd.CurrentUser.UserId, cmd.CancellationToken);
+
+            (domainResult, account) = await Account.NewAsync(
+                _id,
+                cmd.Name,
+                cmd.Description,
+                currency,
+                cmd.CurrentUser.UserId,
+                validator,
+                cmd.CancellationToken,
+                budgetLimit,
+                ownedBudgets);
+
+            if (account is null || account.Events.Count == 0)
+            {
+                break;
+            }
+
+            try
+            {
+                await repo.PersistAsync(account, cmd.CancellationToken);
+                break;
+            }
+            catch (Exception ex) when (quota.IsConcurrencyConflict(ex))
+            {
+                account = null;
+                domainResult = DomainResult.Failure(errors:
+                [
+                    new Notification(EntitlementCatalog.Limits.BudgetsMax,
+                        "Too many budgets were created at the same time. Try again.",
+                        AccountErrorCode.PlanLimitReached),
+                ]);
+                await Task.Delay(TimeSpan.FromMilliseconds(20 * attempt), cmd.CancellationToken);
+            }
         }
 
-        var (domainResult, account) = await Account.NewAsync(
-            _id,
-            cmd.Name,
-            cmd.Description,
-            currency,
-            cmd.CurrentUser.UserId,
-            validator,
-            cmd.CancellationToken);
-
-        if (account?.Events.Count > 0)
-            await repo.PersistAsync(account, cmd.CancellationToken);
+        if (account is null && domainResult.IsFailure && !domainResult.Errors.Any(e => e.Error == AccountErrorCode.CurrencyNotFound))
+        {
+            // Nothing was created: let the next command for this id start from scratch.
+            Sender.Tell((domainResult, (Account?)null));
+            Context.Stop(Self);
+            return;
+        }
 
         _account = account;
         Sender.Tell((domainResult, account));
@@ -246,11 +326,16 @@ public class AccountActor : ReceiveActor, IWithUnboundedStash
             return;
         }
 
-        var result = _account!.AddFinancialMovement(movement, cmd.CurrentUser.UserId);
+        using var scope = _serviceProvider.CreateScope();
+        var monthlyLimit = await LimitAsync(scope.ServiceProvider, _account!.BillingOwnerUserId,
+            EntitlementCatalog.Limits.MonthlyTransactionsMax, cmd.CancellationToken);
+        var inMonth = await scope.ServiceProvider.GetRequiredService<IAccountUsageQueries>()
+            .CountTransactionsInMonthAsync(_account.Id.Value, movement.Date, cmd.CancellationToken);
+
+        var result = _account!.AddFinancialMovement(movement, cmd.CurrentUser.UserId, monthlyLimit, inMonth);
 
         if (result.IsSuccess && _account.Events.Count > 0)
         {
-            using var scope = _serviceProvider.CreateScope();
             var repo = scope.ServiceProvider.GetRequiredService<ICommandsAccountRepository>();
 
             await repo.UpsertFinancialMovement(movement, cmd.CancellationToken);
@@ -413,7 +498,10 @@ public class AccountActor : ReceiveActor, IWithUnboundedStash
 
     private async Task HandleInviteMemberByEmailAsync(InviteMemberByEmailCommand cmd)
     {
-        var result = _account!.InviteMemberByEmail(cmd.Email, cmd.Permission, cmd.CurrentUser.UserId);
+        using var limitScope = _serviceProvider.CreateScope();
+        var memberLimit = await LimitAsync(limitScope.ServiceProvider, _account!.BillingOwnerUserId,
+            EntitlementCatalog.Limits.MembersMax, cmd.CancellationToken);
+        var result = _account!.InviteMemberByEmail(cmd.Email, cmd.Permission, cmd.CurrentUser.UserId, memberLimit);
 
         if (result.IsSuccess && _account.Events.Count > 0)
         {
@@ -427,7 +515,10 @@ public class AccountActor : ReceiveActor, IWithUnboundedStash
 
     private async Task HandleInviteMemberByUserAsync(InviteMemberByUserCommand cmd)
     {
-        var result = _account!.InviteMemberByUser(cmd.InvitedUserId, cmd.Permission, cmd.CurrentUser.UserId);
+        using var limitScope = _serviceProvider.CreateScope();
+        var memberLimit = await LimitAsync(limitScope.ServiceProvider, _account!.BillingOwnerUserId,
+            EntitlementCatalog.Limits.MembersMax, cmd.CancellationToken);
+        var result = _account!.InviteMemberByUser(cmd.InvitedUserId, cmd.Permission, cmd.CurrentUser.UserId, memberLimit);
 
         if (result.IsSuccess && _account.Events.Count > 0)
         {
@@ -457,7 +548,10 @@ public class AccountActor : ReceiveActor, IWithUnboundedStash
 
     private async Task HandleCreateCustomCategoryAsync(CreateCustomCategoryCommand cmd)
     {
-        var result = _account!.CreateCustomCategory(cmd.Name, cmd.Description, cmd.Type, cmd.CurrentUser.UserId);
+        using var limitScope = _serviceProvider.CreateScope();
+        var categoryLimit = await LimitAsync(limitScope.ServiceProvider, _account!.BillingOwnerUserId,
+            EntitlementCatalog.Limits.CustomCategoriesMax, cmd.CancellationToken);
+        var result = _account!.CreateCustomCategory(cmd.Name, cmd.Description, cmd.Type, cmd.CurrentUser.UserId, categoryLimit);
 
         if (result.IsSuccess && _account.Events.Count > 0)
         {
