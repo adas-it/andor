@@ -7,13 +7,27 @@ using Microsoft.Extensions.Options;
 
 namespace Andor.Identity.Infrastructure.Consumers;
 
-internal sealed record IdentityProvisioningRequestedMessage(Guid UserId, string Email, string Name, string PasswordHash);
+/// <summary>
+/// Payload of the "request-identity-user" queue. The account is created without a password: the browser sets it later
+/// through <c>POST api/account/initial-password</c> with the ticket whose hash travels here.
+/// </summary>
+/// <param name="PasswordHash">
+/// Legacy field of messages published before the password setup ticket existed. Accepted only while such messages may
+/// still be on the queue during the deploy — remove it in the follow-up cleanup listed in BACKEND-PENDINGS.md.
+/// </param>
+internal sealed record IdentityProvisioningRequestedMessage(
+    Guid UserId,
+    string Email,
+    string Name,
+    string? PasswordSetupTicketHash = null,
+    DateTime? PasswordSetupTicketExpiresAt = null,
+    string? PasswordHash = null);
 
 /// <summary>
 /// Consumes the dedicated "request-identity-user" queue — published by
 /// <c>Andor.Users.Service</c> right after it provisions a User — and creates the corresponding
-/// credentials row. The password arrives already hashed; Onboarding never puts a raw password on
-/// the bus. Unlike the old "user-verified-events" topic subscription this replaces, this queue is
+/// credentials row without a password. Only the hash of the one-time password setup ticket arrives; no
+/// password (raw or hashed) is put on the bus. Unlike the old "user-verified-events" topic subscription this replaces, this queue is
 /// single-purpose, so there's no envelope/event-name gate to check before deserializing.
 /// </summary>
 public sealed class IdentityProvisioningConsumer : BackgroundService
@@ -83,13 +97,19 @@ public sealed class IdentityProvisioningConsumer : BackgroundService
                 return;
             }
 
-            _ = db.Users.Add(new ApplicationUser
+            var user = new ApplicationUser
             {
                 Id = message.UserId,
                 UserName = message.Email,
-                PasswordHash = message.PasswordHash,
-                Group = "User",
-            });
+                FullName = string.IsNullOrWhiteSpace(message.Name) ? null : message.Name.Trim(),
+                Email = message.Email,
+                PasswordHash = string.IsNullOrEmpty(message.PasswordHash) ? null : message.PasswordHash,
+                PasswordSetupTicketHash = message.PasswordSetupTicketHash?.ToLowerInvariant(),
+                PasswordSetupTicketExpiresAt = message.PasswordSetupTicketExpiresAt?.ToUniversalTime(),
+                Group = IdentityGroups.Users,
+            };
+            _ = user.AddMembership(IdentityGroups.Users, UserGroupSources.System, DateTime.UtcNow);
+            _ = db.Users.Add(user);
 
             _ = await db.SaveChangesAsync(args.CancellationToken);
         }

@@ -1,4 +1,6 @@
 using Andor.Identity.Domain;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -19,6 +21,7 @@ public enum AccountOutcome
     Invalid,
     NotFound,
     Conflict,
+    Forbidden,
 }
 
 public sealed record AccountResult(AccountOutcome Outcome, IReadOnlyList<string> Errors)
@@ -33,12 +36,33 @@ public sealed record AccountResult(AccountOutcome Outcome, IReadOnlyList<string>
     public static AccountResult Conflict(string error) => new(AccountOutcome.Conflict, [error]);
 }
 
+public enum InitialPasswordOutcome
+{
+    Succeeded,
+
+    /// <summary>The account was not provisioned yet (the Service Bus message has not arrived); the client retries.</summary>
+    ProvisioningPending,
+
+    /// <summary>Missing, expired or mismatched ticket, or a password that was already set. Deliberately one outcome.</summary>
+    InvalidTicket,
+
+    WeakPassword,
+}
+
+public sealed record InitialPasswordResult(InitialPasswordOutcome Outcome, IReadOnlyList<string> Errors)
+{
+    public static readonly InitialPasswordResult Succeeded = new(InitialPasswordOutcome.Succeeded, []);
+    public static readonly InitialPasswordResult ProvisioningPending = new(InitialPasswordOutcome.ProvisioningPending, []);
+    public static readonly InitialPasswordResult InvalidTicket = new(InitialPasswordOutcome.InvalidTicket, []);
+}
+
 /// <summary>Credential checks, lockout, password changes and administrative account state changes.</summary>
 public sealed class AccountService(
     IIdentityDbContext db,
     IPasswordHasher<ApplicationUser> hasher,
     IOptions<AccountOptions> options,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    AuditTrail? audit = null)
 {
     private static readonly ApplicationUser TimingDummy = new() { UserName = "timing-dummy" };
     private static readonly string TimingDummyHash = new PasswordHasher<ApplicationUser>()
@@ -49,7 +73,7 @@ public sealed class AccountService(
     private DateTime UtcNow => timeProvider.GetUtcNow().UtcDateTime;
 
     public Task<ApplicationUser?> FindByIdAsync(Guid id, CancellationToken cancellationToken)
-        => db.Users.SingleOrDefaultAsync(user => user.Id == id, cancellationToken);
+        => db.Users.Include(user => user.Memberships).SingleOrDefaultAsync(user => user.Id == id, cancellationToken);
 
     /// <summary>
     /// Checks a user name and password, counting failures towards lockout. Disabled and unknown accounts fail
@@ -61,9 +85,11 @@ public sealed class AccountService(
         if (string.IsNullOrWhiteSpace(userName) || string.IsNullOrEmpty(password))
             return (PasswordCheckStatus.Failed, null);
 
-        var user = await db.Users.SingleOrDefaultAsync(u => u.UserName == userName.Trim(), cancellationToken);
-        if (user is null || user.IsExternal)
+        var user = await db.Users.Include(u => u.Memberships)
+            .SingleOrDefaultAsync(u => u.UserName == userName.Trim(), cancellationToken);
+        if (user is null || user.IsExternal || string.IsNullOrEmpty(user.PasswordHash))
         {
+            // A self-service account without its first password yet behaves exactly like an unknown one.
             hasher.VerifyHashedPassword(TimingDummy, TimingDummyHash, password);
             return (PasswordCheckStatus.Failed, null);
         }
@@ -94,13 +120,18 @@ public sealed class AccountService(
     {
         ArgumentNullException.ThrowIfNull(user);
         user.AccessFailedCount++;
+        var locked = false;
         if (user.AccessFailedCount >= Math.Max(1, Options.Lockout.MaxFailedAttempts))
         {
             user.LockoutEnd = UtcNow.AddMinutes(Options.Lockout.DurationMinutes);
             user.AccessFailedCount = 0;
+            locked = true;
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        await AuditSignInAsync(AuditActions.SignInFailed, AuditOutcomes.Failure, user, cancellationToken);
+        if (locked)
+            await AuditSignInAsync(AuditActions.AccountLocked, AuditOutcomes.Failure, user, cancellationToken);
     }
 
     /// <summary>Clears the failure counter once every required factor succeeded.</summary>
@@ -111,7 +142,18 @@ public sealed class AccountService(
         user.LockoutEnd = null;
         user.LastSignInAt = UtcNow;
         await db.SaveChangesAsync(cancellationToken);
+        await AuditSignInAsync(AuditActions.SignInSucceeded, AuditOutcomes.Success, user, cancellationToken);
     }
+
+    /// <summary>Only known accounts are audited: failures for unknown names are not stored, so anonymous requests cannot grow the trail.</summary>
+    private Task AuditSignInAsync(string action, string outcome, ApplicationUser user, CancellationToken cancellationToken)
+        => audit is null
+            ? Task.CompletedTask
+            : audit.RecordAsync(
+                new AuditRecord(
+                    AuditCategories.Authentication, action, outcome, user.Id, user.UserName,
+                    "user", user.Id.ToString("D"), user.UserName),
+                cancellationToken);
 
     public Task SaveAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
 
@@ -125,6 +167,7 @@ public sealed class AccountService(
 
         if (!forced
             && (string.IsNullOrEmpty(currentPassword)
+                || string.IsNullOrEmpty(user.PasswordHash)
                 || hasher.VerifyHashedPassword(user, user.PasswordHash, currentPassword) == PasswordVerificationResult.Failed))
         {
             await RecordFailureAsync(user, cancellationToken);
@@ -140,6 +183,44 @@ public sealed class AccountService(
         SetPassword(user, newPassword!, mustChangePassword: false);
         await db.SaveChangesAsync(cancellationToken);
         return AccountResult.Ok;
+    }
+
+    /// <summary>
+    /// Sets the first password of a self-service account, authorized by the one-time ticket Onboarding returned to the
+    /// browser when the e-mail was verified. Only the SHA-256 of the ticket is stored here; the comparison is constant
+    /// time and every ticket problem yields the same <see cref="InitialPasswordOutcome.InvalidTicket"/>.
+    /// </summary>
+    public async Task<InitialPasswordResult> SetInitialPasswordAsync(
+        Guid userId, string? ticket, string? password, CancellationToken cancellationToken)
+    {
+        var user = await FindByIdAsync(userId, cancellationToken);
+        if (user is null)
+            return InitialPasswordResult.ProvisioningPending;
+
+        if (user.IsExternal
+            || !string.IsNullOrEmpty(user.PasswordHash)
+            || user.PasswordSetupTicketExpiresAt is not { } expiresAt
+            || expiresAt <= UtcNow
+            || !PasswordSetupTicket.Matches(ticket, user.PasswordSetupTicketHash))
+            return InitialPasswordResult.InvalidTicket;
+
+        var errors = PasswordPolicy.Validate(password, Options.PasswordPolicy);
+        if (errors.Count > 0)
+            return new InitialPasswordResult(InitialPasswordOutcome.WeakPassword, errors);
+
+        SetPassword(user, password!, mustChangePassword: false);
+        user.PasswordSetupTicketHash = null;
+        user.PasswordSetupTicketExpiresAt = null;
+        await db.SaveChangesAsync(cancellationToken);
+
+        if (audit is not null)
+            await audit.RecordAsync(
+                new AuditRecord(
+                    AuditCategories.Account, AuditActions.UserInitialPasswordSet, AuditOutcomes.Success, user.Id, user.UserName,
+                    AuditTargets.User, user.Id.ToString("D"), user.UserName),
+                cancellationToken);
+
+        return InitialPasswordResult.Succeeded;
     }
 
     public IReadOnlyList<string> ValidateNewPassword(ApplicationUser user, string? newPassword)
@@ -168,7 +249,10 @@ public sealed class AccountService(
         BootstrapAdministrator? settings, CancellationToken cancellationToken)
     {
         var administratorGroups = Options.AdministratorGroups;
-        if (await db.Users.AnyAsync(user => administratorGroups.Contains(user.Group), cancellationToken))
+        if (await db.Users.AnyAsync(
+                user => administratorGroups.Contains(user.Group)
+                    || user.Memberships.Any(membership => administratorGroups.Contains(membership.Group)),
+                cancellationToken))
             return (AccountResult.Ok, null);
 
         settings ??= new BootstrapAdministrator();
@@ -212,6 +296,10 @@ public sealed class AccountService(
             Enabled = enabled,
             CreatedAt = UtcNow,
         };
+
+        // Every account belongs to Users; any other group is an explicit assignment by the creating administrator.
+        _ = user.AddMembership(IdentityGroups.Users, UserGroupSources.System, UtcNow);
+        _ = user.AddMembership(group, UserGroupSources.Administrator, UtcNow);
         SetPassword(user, password, mustChangePassword);
         db.Users.Add(user);
         await db.SaveChangesAsync(cancellationToken);
@@ -284,7 +372,8 @@ public sealed class AccountService(
     public async Task<IReadOnlyList<string>> GetGroupsAsync(CancellationToken cancellationToken)
     {
         var assigned = await db.Users.AsNoTracking().Select(user => user.Group).Distinct().ToListAsync(cancellationToken);
-        return Options.Groups.Concat(Options.AdministratorGroups).Concat(assigned)
+        var persisted = await db.Groups.AsNoTracking().Select(group => group.Name).ToListAsync(cancellationToken);
+        return Options.Groups.Concat(Options.AdministratorGroups).Concat(assigned).Concat(persisted)
             .Where(group => !string.IsNullOrWhiteSpace(group))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.OrdinalIgnoreCase)
@@ -296,13 +385,10 @@ public sealed class AccountService(
 
     private async Task<bool> IsLastActiveAdministratorAsync(ApplicationUser user, CancellationToken cancellationToken)
     {
-        if (!Options.IsAdministratorGroup(user.Group))
+        if (!Options.IsAdministrator(user))
             return false;
 
-        var administratorGroups = Options.AdministratorGroups;
-        return !await db.Users.AnyAsync(
-            other => other.Id != user.Id && other.Enabled && administratorGroups.Contains(other.Group),
-            cancellationToken);
+        return !await Administrators.AnyOtherActiveAsync(db, Options, user.Id, cancellationToken);
     }
 
     private async Task<AccountResult> UpdateAsync(
@@ -350,4 +436,32 @@ public sealed class AccountService(
             : JsonSerializer.Deserialize<List<string>>(user.PasswordHistoryJson) ?? [];
 
     private static string NewStamp() => Guid.NewGuid().ToString("N");
+}
+
+/// <summary>
+/// The one-time password setup ticket shared with Onboarding: its hash is the lowercase hex SHA-256 of the UTF-8 bytes of
+/// the base64url ticket string.
+/// </summary>
+public static class PasswordSetupTicket
+{
+    public static string Hash(string ticket)
+        => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(ticket)));
+
+    public static bool Matches(string? ticket, string? storedHash)
+    {
+        if (string.IsNullOrEmpty(ticket) || ticket.Length > 256 || storedHash is not { Length: 64 })
+            return false;
+
+        byte[] expected;
+        try
+        {
+            expected = Convert.FromHexString(storedHash);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+
+        return CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(ticket)), expected);
+    }
 }

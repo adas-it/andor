@@ -4,14 +4,25 @@ public class ApplicationUser
 {
     public Guid Id { get; set; }
     public string UserName { get; set; } = default!;
-    public string PasswordHash { get; set; } = default!;
+    /// <summary>Null while a self-service account is waiting for its first password (see <see cref="PasswordSetupTicketHash"/>).</summary>
+    public string? PasswordHash { get; set; }
 
     /// <summary>
-    /// The authorization group this user belongs to (e.g. "Administrador", "Administrador Senior").
-    /// Issued into the access token so resource APIs can resolve fine-grained permissions per group
-    /// without querying this Identity API on every request.
+    /// Lowercase hex SHA-256 of the one-time ticket issued by Onboarding when the e-mail was verified. The ticket itself
+    /// never reaches this service; only its hash travels on the bus. Cleared once the first password is set.
     /// </summary>
-    public string Group { get; set; } = "User";
+    public string? PasswordSetupTicketHash { get; set; }
+
+    public DateTime? PasswordSetupTicketExpiresAt { get; set; }
+
+    /// <summary>
+    /// The primary group, kept for the screens and APIs that show a single group. The complete set of groups is
+    /// <see cref="Memberships"/>; the primary group is always one of them.
+    /// </summary>
+    public string Group { get; set; } = IdentityGroups.Users;
+
+    /// <summary>Every group membership of the account. Load it (Include) before reading <see cref="GroupNames"/>.</summary>
+    public List<UserGroup> Memberships { get; } = [];
 
     public string? FullName { get; set; }
     public string? Email { get; set; }
@@ -52,9 +63,29 @@ public class ApplicationUser
     /// <summary>SHA-256 of provider, issuer and subject: the stable identity of an external account.</summary>
     public string? ExternalKey { get; set; }
 
+    /// <summary>The primary group plus every membership, without duplicates.</summary>
+    public IReadOnlyList<string> GroupNames
+        => Memberships.Select(membership => membership.Group).Append(Group)
+            .Where(group => !string.IsNullOrWhiteSpace(group))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
     public bool MfaEnabled => MfaSecret is not null;
 
     public bool IsExternal => ExternalKey is not null;
+
+    public bool IsInGroup(string group)
+        => GroupNames.Contains(group, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Adds a membership when the account is not a member yet. Returns whether one was added.</summary>
+    public bool AddMembership(string group, string source, DateTime utcNow)
+    {
+        if (Memberships.Any(membership => string.Equals(membership.Group, group, StringComparison.OrdinalIgnoreCase)))
+            return false;
+
+        Memberships.Add(new UserGroup { UserId = Id, Group = group, Source = source, AddedAt = utcNow });
+        return true;
+    }
 
     public bool IsLockedOut(DateTime utcNow) => LockoutEnd is { } end && end > utcNow;
 }

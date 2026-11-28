@@ -47,6 +47,8 @@ public static class UseIdentityExtensions
             .PersistKeysToDbContext<AppDbContext>();
         builder.Services.AddSingleton<TotpMfaService>();
         builder.Services.AddScoped<AccountService>();
+        builder.Services.AddScoped<UserGroupService>();
+        builder.Services.AddScoped<AuditTrail>();
         builder.Services.AddScoped<UsersQuery>();
         builder.Services.AddScoped<ExternalSignInService>();
 
@@ -80,6 +82,11 @@ public static class UseIdentityExtensions
                     OpenIddictConstants.Scopes.OfflineAccess,
                     "users.write",
                     "communications.write",
+                    "communications.admin",
+                    "configvault.admin",
+                    "subscriptions.admin",
+                    "accounts.admin",
+                    "subscriptions.read",
                     AdministrationApi.Scope);
 
                 _ = opt.AddDevelopmentEncryptionCertificate()
@@ -98,19 +105,25 @@ public static class UseIdentityExtensions
                 _ = opt.UseAspNetCore();
             });
 
-        builder.Services.AddAccountAuthentication().AddExternalProviders(builder.Configuration);
+        builder.Services.AddAccountAuthentication().AddExternalProviders();
 
         builder.Services.AddAuthorization(options =>
         {
-            // Bearer tokens issued to the administration portal: scope users.admin plus an administrator group.
-            var administratorGroups = builder.Configuration.GetSection($"{AccountOptions.SectionName}:AdministratorGroups").Get<string[]>()
-                ?? new AccountOptions().AdministratorGroups;
+            // Bearer tokens issued to the administration portal: scope users.admin plus an administrator group
+            // (the "groups" claim, or the role claim of tokens issued before groups existed).
+            // Bound exactly like the AccountOptions the services use, so both agree on who is an administrator.
+            var accountOptions = new AccountOptions();
+            builder.Configuration.GetSection(AccountOptions.SectionName).Bind(accountOptions);
+            var administratorGroups = accountOptions.AdministratorGroups;
             options.AddPolicy(AdministrationApi.Policy, policy => policy
                 .AddAuthenticationSchemes(OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme)
                 .RequireAuthenticatedUser()
                 .RequireAssertion(context => context.User.HasScope(AdministrationApi.Scope))
-                .RequireRole(administratorGroups));
+                .RequireAssertion(context => GroupClaims.IsInAnyGroup(context.User, administratorGroups)));
         });
+
+        // Anonymous first-password endpoint used by the Kenobi signup (origins come from CorsAllowedOrigins below).
+        builder.Services.AddInitialPasswordRateLimits();
 
         builder.Services.AddCors(options =>
         {
@@ -170,6 +183,9 @@ public static class UseIdentityExtensions
         using var scope = app.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await context.Database.MigrateAsync();
+
+        // Providers created in the portal are stored in the database; their sign-in schemes are added here.
+        await app.Services.GetRequiredService<ExternalProviderRegistry>().RefreshAsync();
 
         var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
 
@@ -251,6 +267,8 @@ public static class UseIdentityExtensions
             postLogoutRedirectUris: adminWebConfig.GetSection("PostLogoutRedirectUris").Get<string[]>()
                 ?? ["https://localhost:7158/signout-callback-oidc"]);
 
+        // Groups first: the bootstrap administrator joins the Admin group created here.
+        await scope.ServiceProvider.GetRequiredService<UserGroupService>().SeedAsync(CancellationToken.None);
         await BootstrapAdministratorAsync(scope.ServiceProvider, app.Configuration);
 
         var kenobiConfig = app.Configuration.GetSection("OpenIddictClients:Kenobi");
@@ -329,6 +347,10 @@ public static class UseIdentityExtensions
                 OpenIddictConstants.Permissions.Scopes.Profile,
                 OpenIddictConstants.Permissions.Scopes.Roles,
                 OpenIddictConstants.Permissions.Prefixes.Scope + AdministrationApi.Scope,
+                OpenIddictConstants.Permissions.Prefixes.Scope + "communications.admin",
+                OpenIddictConstants.Permissions.Prefixes.Scope + "configvault.admin",
+                OpenIddictConstants.Permissions.Prefixes.Scope + "subscriptions.admin",
+                OpenIddictConstants.Permissions.Prefixes.Scope + "accounts.admin",
             },
             Requirements = { OpenIddictConstants.Requirements.Features.ProofKeyForCodeExchange },
         };

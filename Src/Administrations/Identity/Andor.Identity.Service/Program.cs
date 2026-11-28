@@ -2,8 +2,13 @@ using Andor.Admin.SharedUi;
 using Andor.Identity.Binder;
 using Andor.Identity.Service.Components;
 using Microsoft.OpenApi;
+using Andor.ConfigVault.Client;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Secrets (connection strings, Service Bus keys, client secrets) come from ConfigVault. Must run before
+// anything reads configuration. Bootstrap settings: ConfigVault:Url + ConfigVault:Token (supplied by Aspire).
+await builder.Configuration.AddConfigVaultAsync();
 
 builder.Services.AddSharedUi();
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
@@ -69,6 +74,7 @@ app.UseStaticFiles();
 app.UseRouting();
 
 app.UseCors("AllowSwaggerOrigins");
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();
