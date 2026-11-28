@@ -126,6 +126,26 @@ public sealed class AccountsControllerTests : IClassFixture<AccountsApiFactory>
         _ = response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
+    [Fact]
+    public async Task Currencies_AreTheOnesInTheDatabase_SoUpdateDetailsAcceptsThem()
+    {
+        var currencyId = await GetSeededBrlCurrencyIdAsync();
+        using var client = _factory.CreateAuthenticatedClient();
+        var created = await (await client.PostAsJsonAsync("v1/Account",
+                new AccountInput("Currency Account", currencyId.ToString()), ComponentTestJson.Options))
+            .Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options);
+
+        var currencies = await client.GetFromJsonAsync<DefaultResponse<List<CurrencyOutput>>>(
+            "v1/account/currency", ComponentTestJson.Options);
+        var brl = currencies!.Data!.Single(c => c.Iso == "BRL");
+        var update = await client.PutAsJsonAsync($"v1/account/{created!.Data!.Id}/update-details",
+            new Andor.Accounts.Contracts.Accounts.Requests.AccountDetails("Renamed", "Renamed", brl.Id), ComponentTestJson.Options);
+
+        _ = brl.Id.Should().Be(currencyId.ToString());
+        _ = brl.Symbol.Should().Be("R$");
+        _ = update.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
     private async Task<Guid> GetSeededBrlCurrencyIdAsync()
     {
         using var scope = _factory.Services.CreateScope();

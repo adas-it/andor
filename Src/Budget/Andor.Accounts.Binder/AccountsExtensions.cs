@@ -45,7 +45,9 @@ public static class AccountsExtensions
             return;
         }
 
-        var (result, currency) = Currency.New(new Name("Real Brasileiro"), "BRL", "R$");
+        // Same id as the shared currency lookup and the SeedCurrencies migration.
+        var brl = Andor.Shared.Lookups.Currency.GetByISO("BRL");
+        var (result, currency) = Currency.New(new Name(brl.Name), brl.ISO, brl.Symbol, Andor.Accounts.Domain.Currencies.ValueObjects.CurrencyId.Load(brl.Id));
 
         if (result.IsSuccess && currency != null)
         {

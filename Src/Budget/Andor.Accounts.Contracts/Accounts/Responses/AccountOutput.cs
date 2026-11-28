@@ -20,7 +20,8 @@ public record AccountStartMonthOutput(int Year, int Month);
 public record CurrencyOutput(
     string Id,
     string Name,
-    string Iso
+    string Iso,
+    string? Symbol = null
 );
 
 public record ParticipantOutput

@@ -40,12 +40,14 @@ public class Currency : Entity<CurrencyId>
         return result;
     }
 
+    /// <param name="id">A known id (the shared currency lookup); a new one when omitted.</param>
     public static (DomainResult, Currency?) New(
         Name name,
         string iso,
-        string symbol)
+        string symbol,
+        CurrencyId? id = null)
     {
-        var entity = new Currency();
+        var entity = id is { } known ? new Currency { Id = known } : new Currency();
 
         var result = entity.SetValues(name, iso, symbol);
 

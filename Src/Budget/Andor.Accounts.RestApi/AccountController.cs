@@ -213,10 +213,14 @@ public class AccountController(IAccountCommandsService commandsService,
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<List<CurrencyOutput>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetCurrency(
+        [FromServices] Andor.Accounts.Domain.Currencies.Repositories.ICommandsCurrencyRepository currencies,
         CancellationToken cancellationToken
     )
     {
-        var list = Andor.Shared.Lookups.Currency.GetAll().Select(c => new CurrencyOutput(c.Id.ToString(), c.Name, c.Symbol)).ToList();
+        // The currencies that exist in this module's database: their ids are the ones update-details accepts.
+        var list = (await currencies.GetAllAsync(cancellationToken))
+            .Select(c => new CurrencyOutput(c.Id.ToString(), c.Name, c.Iso, c.Symbol))
+            .ToList();
 
         var output = ApplicationResult<List<CurrencyOutput>>.Success(Data: list);
 
