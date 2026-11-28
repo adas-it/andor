@@ -27,6 +27,7 @@ public sealed record AccountErrorCode
     public static readonly DomainErrorCode SubCategoryPaymentMethodNotInAccount = DomainErrorCode.New(3_205);
     public static readonly DomainErrorCode SubCategoryCategoryNotFound = DomainErrorCode.New(3_206);
     public static readonly DomainErrorCode SubCategoryDefaultPaymentMethodNotFound = DomainErrorCode.New(3_207);
+    public static readonly DomainErrorCode SubCategoryNameAlreadyExists = DomainErrorCode.New(3_208);
 
     // AddTemplatePaymentMethod errors
     public static readonly DomainErrorCode PaymentMethodCannotBeNull = DomainErrorCode.New(3_300);
@@ -62,4 +63,11 @@ public sealed record AccountErrorCode
 
     // Start month (onboarding)
     public static readonly DomainErrorCode InvalidStartMonth = DomainErrorCode.New(3_800);
+
+    // Annual budget
+    public static readonly DomainErrorCode AnnualBudgetVersionConflict = DomainErrorCode.New(3_900);
+    public static readonly DomainErrorCode AnnualBudgetSubCategoryNotInAccount = DomainErrorCode.New(3_901);
+    public static readonly DomainErrorCode AnnualBudgetDuplicateSubCategory = DomainErrorCode.New(3_902);
+    public static readonly DomainErrorCode AnnualBudgetInvalidAmounts = DomainErrorCode.New(3_903);
+    public static readonly DomainErrorCode AnnualBudgetYearOutOfRange = DomainErrorCode.New(3_904);
 }

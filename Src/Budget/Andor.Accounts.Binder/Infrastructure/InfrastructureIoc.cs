@@ -1,6 +1,7 @@
 using Andor.Accounts.Application.Interfaces;
 using Andor.Accounts.Binder.Outbox;
 using Andor.Accounts.Domain.Accounts.Repositories;
+using Andor.Accounts.Domain.AnnualBudgets.Repositories;
 using Andor.Accounts.Domain.CashFlows.Repositories;
 using Andor.Accounts.Domain.Categories.Repositories;
 using Andor.Accounts.Domain.Currencies.Repositories;
@@ -39,6 +40,8 @@ internal static class InfrastructureIoc
         _ = services.AddScoped<ICommandsPaymentMethodRepository, CommandsPaymentMethodRepository>();
 
         _ = services.AddScoped<ICommandsCashFlowRepository, CommandsCashFlowRepository>();
+
+        _ = services.AddScoped<ICommandsAnnualBudgetRepository, CommandsAnnualBudgetRepository>();
 
         _ = services.AddScoped<IOutboxContextProvider, AccountsOutboxContextProvider>();
 

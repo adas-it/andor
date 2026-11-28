@@ -54,4 +54,14 @@ internal static class AccountErrorMessages
 
     // Start month
     public const string InvalidStartMonth = "The start month must be a valid month of a recent or the next year.";
+
+    // Subcategories
+    public const string SubCategoryNameAlreadyExists = "This category already has a subcategory with this name.";
+
+    // Annual budget
+    public const string AnnualBudgetVersionConflict = "The budget was saved by someone else. Reload it and try again.";
+    public const string AnnualBudgetSubCategoryNotInAccount = "Every budget line must be a subcategory of this account.";
+    public const string AnnualBudgetDuplicateSubCategory = "A subcategory can appear only once in the budget.";
+    public const string AnnualBudgetInvalidAmounts = "Each line needs 12 amounts, zero or positive, with at most 2 decimal places.";
+    public const string AnnualBudgetYearOutOfRange = "The budget year must be between the year before the account starts and five years from now.";
 }

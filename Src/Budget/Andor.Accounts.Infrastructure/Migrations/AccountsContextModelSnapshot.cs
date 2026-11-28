@@ -340,6 +340,104 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.ToTable("AccountUser", "Accounts");
                 });
 
+            modelBuilder.Entity("Andor.Accounts.Domain.AnnualBudgets.AnnualBudget", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId", "Year")
+                        .IsUnique();
+
+                    b.ToTable("AnnualBudget", "Accounts");
+                });
+
+            modelBuilder.Entity("Andor.Accounts.Domain.AnnualBudgets.AnnualBudgetLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AnnualBudgetId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("M01")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("M02")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("M03")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("M04")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("M05")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("M06")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("M07")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("M08")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("M09")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("M10")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("M11")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("M12")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid>("SubCategoryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SubCategoryId");
+
+                    b.HasIndex("AnnualBudgetId", "SubCategoryId")
+                        .IsUnique();
+
+                    b.ToTable("AnnualBudgetLine", "Accounts");
+                });
+
             modelBuilder.Entity("Andor.Accounts.Domain.CashFlows.CashFlow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -718,6 +816,30 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.Navigation("Account");
                 });
 
+            modelBuilder.Entity("Andor.Accounts.Domain.AnnualBudgets.AnnualBudget", b =>
+                {
+                    b.HasOne("Andor.Accounts.Domain.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Andor.Accounts.Domain.AnnualBudgets.AnnualBudgetLine", b =>
+                {
+                    b.HasOne("Andor.Accounts.Domain.AnnualBudgets.AnnualBudget", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("AnnualBudgetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Andor.Accounts.Domain.SubCategories.SubCategory", null)
+                        .WithMany()
+                        .HasForeignKey("SubCategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Andor.Accounts.Domain.FinancialMovements.FinancialMovement", b =>
                 {
                     b.HasOne("Andor.Accounts.Domain.Accounts.Account", "Account")
@@ -782,6 +904,11 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.Navigation("PaymentMethods");
 
                     b.Navigation("SubCategories");
+                });
+
+            modelBuilder.Entity("Andor.Accounts.Domain.AnnualBudgets.AnnualBudget", b =>
+                {
+                    b.Navigation("Lines");
                 });
 #pragma warning restore 612, 618
         }
