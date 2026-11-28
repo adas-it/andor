@@ -400,6 +400,16 @@ What's needed on the backend:
 - 🔵 **Fora do escopo:** preço anual e seletor Mensal/Anual; pagamento dentro do app (Payment Element, Express Checkout,
   3-D Secure); cupons além do de retenção; impostos.
 
+## 14. Orçamento anual: pendências (spec `specs/orcamento-anual/IMPLEMENTACAO.md`)
+
+- 🟡 **`AccountOutput.Currency.Iso` traz o símbolo.** `AccountMapperExtensions.ToAccountOutput` monta
+  `CurrencyOutput(id, name, symbol)`, então `iso` vale `"R$"`. O Kenobi usa esse campo como prefixo do valor nos
+  movimentos e meios de pagamento, por isso não foi corrigido aqui: ao corrigir, trocar esses usos por `symbol`.
+  `AnnualBudgetOutput.Currency` já vem certo (`iso` e `symbol`).
+- 🟡 **`GET .../sub-category` e `GET .../category` sem itens respondem 400 (códigos 12223 e 12225)** em vez de lista
+  vazia. O front do orçamento trata esses erros como "nenhum item".
+- 🔵 **Orçado x Realizado:** o `GET .../budget/{year}` não traz valores realizados (fora do escopo).
+
 ## Suggested order
 
 1. §1–§5 (Category/SubCategory/PaymentMethod update+delete, PaymentMethod kind/credit fields,

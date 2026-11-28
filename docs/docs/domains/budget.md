@@ -157,6 +157,9 @@ Subscriptions, limits are not enforced and features are off.
 | `EditFinancialMovementCommand` | `Ready` | In-place edit when month **and** type are unchanged (`...EditedDomainEvent`); otherwise remove + re-add (`Removed` + `Added`) so the CashFlow buckets stay correct. |
 | `DeleteFinancialMovementCommand` | `Ready` | Soft-deletes the movement, raises `AccountFinancialMovementRemovedDomainEvent`. |
 
+The annual budget has its own pair: `IAnnualBudgetService` → `AnnualBudgetManagerActor` → one `AnnualBudgetActor` per
+(`AccountId`, year), so saves of the same year run one at a time (see [Annual budget](#annual-budget-orcamento)).
+
 ## Endpoints
 
 All under `v1/account`. JWT required (global fallback policy — no `[AllowAnonymous]` here).
@@ -193,6 +196,13 @@ All under `v1/account`. JWT required (global fallback policy — no `[AllowAnony
 | `GET` | `/v1/account/{accountId}/sub-category` | `page`, `per_page`, `search`, `sort`, `dir`, `category` | Paginated sub-categories. |
 | `GET` | `/v1/account/{accountId}/payment-method/{paymentMethodId}` | — | Single payment method. |
 | `GET` | `/v1/account/{accountId}/payment-method` | `page`, `per_page`, `search`, `sort`, `dir`, `type` | Paginated payment methods. |
+
+### Annual budget
+
+| Method | Route | Policy | Description |
+|---|---|---|---|
+| `GET` | `/v1/account/{accountId}/budget/{year}` | `Budgets.View` | `AnnualBudgetOutput`. Never saved: `version: 0`, `lines: []` (200, not 404). |
+| `PUT` | `/v1/account/{accountId}/budget/{year}` | `Budgets.Edit` | `SaveAnnualBudgetInput` (`version`, `lines`); replaces the whole year and answers like the GET, with the new version. |
 
 ## Contracts
 
@@ -258,11 +268,14 @@ record CashFlowOutput {
 | 3002 | `AccountShouldHaveOneOwner` |
 | 3003 | `CurrencyNotFound` |
 | 3100–3105 | `CategoryCannotBeNull`, `CategoryMustBeTemplate`, `CategoryAlreadyAdded`, `CannotAddDeletedCategory`, `UserNotMember`, `InsufficientPermissions` |
-| 3200–3207 | `SubCategoryCannotBeNull`, `SubCategoryMustBeTemplate`, `SubCategoryAlreadyAdded`, `SubCategoryCategoryNotInAccount`, `PaymentMethodShouldBeSameTypeAsCategory`, `SubCategoryPaymentMethodNotInAccount`, `SubCategoryCategoryNotFound`, `SubCategoryDefaultPaymentMethodNotFound` |
+| 3200–3208 | `SubCategoryCannotBeNull`, `SubCategoryMustBeTemplate`, `SubCategoryAlreadyAdded`, `SubCategoryCategoryNotInAccount`, `PaymentMethodShouldBeSameTypeAsCategory`, `SubCategoryPaymentMethodNotInAccount`, `SubCategoryCategoryNotFound`, `SubCategoryDefaultPaymentMethodNotFound`, `SubCategoryNameAlreadyExists` |
 | 3300–3303 | `PaymentMethodCannotBeNull`, `PaymentMethodMustBeTemplate`, `PaymentMethodAlreadyAdded`, `CannotAddDeletedPaymentMethod` |
 | 3400–3402 | `UserCannotBeNull`, `UserAlreadyMember`, `OnlyOwnerCanLinkMembers` |
 | 3500–3505 | `InviteCannotBeNull`, `InviteAlreadyExists`, `OnlyOwnerCanInviteMembers`, `CannotInviteExistingMember`, `InviteNotFound`, `UserNotInvited` |
 | 3600–3607 | `FinancialMovementCannotBeNull`, `FinancialMovementSubCategoryNotInAccount`, `FinancialMovementPaymentMethodNotInAccount`, `FinancialMovementCategoryNotInAccount`, `FinancialMovementPaymentMethodTypeMismatch`, `FinancialMovementSubCategoryNotFound`, `FinancialMovementPaymentMethodNotFound`, `FinancialMovementNotFound` |
+| 3700 | `PlanLimitReached` |
+| 3800 | `InvalidStartMonth` |
+| 3900–3904 | `AnnualBudgetVersionConflict`, `AnnualBudgetSubCategoryNotInAccount`, `AnnualBudgetDuplicateSubCategory`, `AnnualBudgetInvalidAmounts`, `AnnualBudgetYearOutOfRange` |
 
 ### `Invite` (4001–4006)
 
@@ -303,6 +316,15 @@ record CashFlowOutput {
 | 14000 | `NotFound` | `404` |
 | 14001 | `AccountValidation` | `400` |
 | 14002 | `CurrencyNotFound` | `400` |
+| 16004 | `PlanLimitReached` | `400` |
+| 16005 | `ConcurrentChange` | `400` |
+| 16006 | `NotMember` | `400` |
+| 16020 | `SubCategoryNameTaken` | `400` |
+| 16021 | `BudgetVersionConflict` (the client offers "Recarregar") | `400` |
+| 16022 | `BudgetSubCategoryNotInAccount` | `400` |
+| 16023 | `BudgetDuplicateSubCategory` | `400` |
+| 16024 | `BudgetInvalidAmounts` | `400` |
+| 16025 | `BudgetYearOutOfRange` | `400` |
 
 ## Domain events
 
@@ -335,7 +357,7 @@ All published to topic **`andor-accounts-events`** with the event type as the me
 
 - Schema `Accounts`, one table per entity (`Account`, `AccountUser`, `AccountCategory`,
   `AccountSubCategory`, `AccountPaymentMethod`, `Category`, `SubCategory`, `PaymentMethod`,
-  `Invite`, `FinancialMovement`, `CashFlow`, `Currency`).
+  `Invite`, `FinancialMovement`, `CashFlow`, `Currency`, `AnnualBudget`, `AnnualBudgetLine`).
 - Transactional outbox in schema `AccountsOutbox`, relayed by the shared `OutboxDispatcher`.
 - Migrations: `Src/Budget/Andor.Accounts.Infrastructure/Migrations` (context `AccountsContext`).
 
@@ -354,7 +376,7 @@ on the aggregate but had no HTTP surface until now — only template attachment
 | Verb | Route | Action |
 |---|---|---|
 | `POST` | `v1/account/{accountId}/category` | `CreateCustomCategoryCommand`, from `CreateCategoryInput` (`Name`, `Description`, `TypeId`). |
-| `POST` | `v1/account/{accountId}/sub-category` | `CreateCustomSubCategoryCommand`, from `CreateSubCategoryInput` (`Name`, `Description`, `CategoryId`, optional `DefaultPaymentMethodId`). The `AccountActor` resolves the `Category`/`PaymentMethod` domain objects off the already-loaded `_account.Categories`/`PaymentMethods` before calling the domain method, failing fast with `SubCategoryCategoryNotFound` / `SubCategoryDefaultPaymentMethodNotFound` (3206/3207) if either id doesn't belong to the account. |
+| `POST` | `v1/account/{accountId}/sub-category` | `CreateCustomSubCategoryCommand`, from `CreateSubCategoryInput` (`Name`, optional `Description`, `CategoryId`, optional `DefaultPaymentMethodId`). Answers the created `SubCategoryOutput` (with its `id`, chosen up front by the command). A name already used by a non-deleted subcategory of the same category (case-insensitive) fails with `SubCategoryNameAlreadyExists` (3208 → 16020). The `AccountActor` resolves the `Category`/`PaymentMethod` domain objects off the already-loaded `_account.Categories`/`PaymentMethods` before calling the domain method, failing fast with `SubCategoryCategoryNotFound` / `SubCategoryDefaultPaymentMethodNotFound` (3206/3207) if either id doesn't belong to the account. |
 | `POST` | `v1/account/{accountId}/payment-method` | `CreateCustomPaymentMethodCommand`, from `CreatePaymentMethodInput` (`Name`, `Description`, `TypeId`). |
 
 **Persistence bug found and fixed while wiring this up**: `CommandsAccountRepository.PersistAsync`'s
@@ -365,6 +387,26 @@ seeded separately); a *custom* create needs the master row inserted too, or the 
 pointing at nothing and the category silently disappears from the next `Include`-based read.
 Fixed by reconciling the master entities the same way, scoped to the ids the account now
 references (see the three `ReconcileChildStatesAsync` calls added after each join-table one).
+
+## Annual budget (Orçamento)
+
+`AnnualBudget` (`AnnualBudgetId`) is the yearly plan of an account: one per (`AccountId`, `Year`), unique index on both.
+It stores a planned amount **per subcategory and month** (`AnnualBudgetLine`: `SubCategoryId` + `M01`…`M12`,
+`decimal(18,2)`); category and section (income/expense) totals are sums computed by the client.
+
+- **`Version`** (concurrency token): 0 while never saved, +1 on each save. `PUT` sends the version it loaded; another one
+  fails with `AnnualBudgetVersionConflict` (16021). Two instances saving the same year are caught by the token too.
+- **`Replace(expectedVersion, lines, usableSubCategories, userId)`** replaces the whole year: each line needs exactly 12
+  amounts, `0 ≤ amount ≤ 9 999 999 999.99`, at most 2 decimals; no repeated subcategory; every subcategory must be usable
+  by the account now (custom or linked template, not deleted). Lines that are all zeros are not stored. Raises
+  `AnnualBudgetSavedDomainEvent` (`AccountId`, `Year`, `Version`, `LineCount`).
+- **Year range:** from `Account.StartYear − 1` (current year − 1 without a start) to current year + 5
+  (`AnnualBudgetYearOutOfRange`, 16025), for both GET and PUT.
+- **Deleted subcategories:** a subcategory soft-deleted after it was planned keeps its line. The GET returns it with
+  `deleted: true` plus its old `name` and `categoryId` (the subcategory list no longer has them), so the client shows it
+  read-only and the totals don't change silently. A PUT may send it back only unchanged; leaving it out (or zeroing it)
+  removes it.
+- Planned values only: the actual amounts and the "planned x actual" view are a later step.
 
 ## Invites
 

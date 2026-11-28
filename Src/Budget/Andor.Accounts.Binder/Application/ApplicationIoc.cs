@@ -1,3 +1,4 @@
+using Andor.Accounts.Application.Budgets;
 using Andor.Accounts.Application.Commands;
 using Andor.Accounts.Application.Commands.Interfaces;
 using Andor.Accounts.Application.Interfaces;
@@ -17,6 +18,8 @@ internal static class ApplicationIoc
         _ = services.AddScoped<IAccountValidator, AccountValidator>();
 
         _ = services.AddScoped<IAccountCommandsService, AccountCommandsService>();
+
+        _ = services.AddScoped<IAnnualBudgetService, AnnualBudgetService>();
 
         _ = services.AddScoped<IAccountQueriesService, AccountQueriesService>();
 
