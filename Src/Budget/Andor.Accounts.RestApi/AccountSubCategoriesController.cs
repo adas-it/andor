@@ -37,7 +37,7 @@ public class AccountSubCategoriesController(IAccountSubCategoriesQueriesService 
     [Authorize(Policy = AccountOperations.CategoriesCreate)]
     [MapToApiVersion("1.0")]
     [Authorize]
-    [ProducesResponseType(typeof(DefaultResponse<AccountOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<SubCategoryOutput>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Create(
         [FromRoute] Guid accountId,
@@ -48,7 +48,7 @@ public class AccountSubCategoriesController(IAccountSubCategoriesQueriesService 
         var command = new CreateCustomSubCategoryCommand(
             AccountId.Load(accountId),
             new Name(input.Name),
-            new Description(input.Description),
+            string.IsNullOrWhiteSpace(input.Description) ? Description.Empty : new Description(input.Description),
             CategoryId.Load(input.CategoryId),
             input.DefaultPaymentMethodId.HasValue ? PaymentMethodId.Load(input.DefaultPaymentMethodId.Value) : null,
             currentUserService.GetCurrentUser(),

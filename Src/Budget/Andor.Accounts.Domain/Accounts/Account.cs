@@ -13,6 +13,7 @@ using Andor.Accounts.Domain.MovementTypes;
 using Andor.Accounts.Domain.PaymentMethods;
 using Andor.Accounts.Domain.PermissionTypes;
 using Andor.Accounts.Domain.SubCategories;
+using Andor.Accounts.Domain.SubCategories.ValueObjects;
 using Andor.Accounts.Domain.Users;
 using Andor.Accounts.Domain.Users.ValueObjects;
 using Andor.Foundation.Domain;
@@ -392,7 +393,8 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         Description description,
         Category category,
         PaymentMethod? defaultPaymentMethod,
-        Guid userId)
+        Guid userId,
+        SubCategoryId? subCategoryId = null)
     {
         ValidateMember(userId);
 
@@ -404,6 +406,16 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         if (category != null)
         {
             ValidateCategoryBelongsToAccount(category.Id, nameof(Category));
+
+            // Same name in the same category (case-insensitive), deleted subcategories aside.
+            var nameValue = name?.Value;
+            if (!string.IsNullOrEmpty(nameValue) && _subCategories.Any(x =>
+                    x.SubCategory is { IsDeleted: false } existing &&
+                    existing.CategoryId == category.Id &&
+                    string.Equals(existing.Name?.Value, nameValue, StringComparison.OrdinalIgnoreCase)))
+            {
+                AddNotification(nameof(Name), AccountErrorMessages.SubCategoryNameAlreadyExists, AccountErrorCode.SubCategoryNameAlreadyExists);
+            }
         }
 
         if (defaultPaymentMethod != null)
@@ -421,7 +433,7 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
             return result;
         }
 
-        var (subCategoryResult, subCategory) = SubCategory.New(name, description, category, Id);
+        var (subCategoryResult, subCategory) = SubCategory.New(subCategoryId ?? SubCategoryId.New(), name, description ?? Description.Empty, category, Id);
         if (subCategoryResult.IsFailure)
         {
             return subCategoryResult;

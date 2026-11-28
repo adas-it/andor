@@ -1,6 +1,7 @@
 using Andor.Accounts.Application.Commands.Contracts;
 using Andor.Accounts.Contracts.Accounts.Responses;
 using Andor.Accounts.Contracts.FinancialMovements.Response;
+using Andor.Accounts.Contracts.SubCategories.Responses;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
 using Andor.Foundation.Contracts.Results;
 
@@ -26,7 +27,8 @@ public interface IAccountCommandsService
 
     Task<ApplicationResult<AccountOutput?>> CreateCustomCategoryAsync(CreateCustomCategoryCommand command);
 
-    Task<ApplicationResult<AccountOutput?>> CreateCustomSubCategoryAsync(CreateCustomSubCategoryCommand command);
+    /// <summary>Creates a subcategory of the account and returns it (with its id).</summary>
+    Task<ApplicationResult<SubCategoryOutput?>> CreateCustomSubCategoryAsync(CreateCustomSubCategoryCommand command);
 
     Task<ApplicationResult<AccountOutput?>> CreateCustomPaymentMethodAsync(CreateCustomPaymentMethodCommand command);
 

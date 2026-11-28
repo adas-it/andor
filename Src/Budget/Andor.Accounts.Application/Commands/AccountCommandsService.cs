@@ -5,6 +5,7 @@ using Andor.Accounts.Application.Commands.Contracts;
 using Andor.Accounts.Application.Commands.Interfaces;
 using Andor.Accounts.Contracts.Accounts.Responses;
 using Andor.Accounts.Contracts.FinancialMovements.Response;
+using Andor.Accounts.Contracts.SubCategories.Responses;
 using Andor.Accounts.Domain.Accounts;
 using Andor.Accounts.Domain.Accounts.Repositories;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
@@ -46,8 +47,11 @@ public class AccountCommandsService(ActorRegistry registry, ICommandsAccountRepo
     public Task<ApplicationResult<AccountOutput?>> CreateCustomCategoryAsync(CreateCustomCategoryCommand command)
         => Handler(command);
 
-    public Task<ApplicationResult<AccountOutput?>> CreateCustomSubCategoryAsync(CreateCustomSubCategoryCommand command)
-        => Handler(command);
+    public Task<ApplicationResult<SubCategoryOutput?>> CreateCustomSubCategoryAsync(CreateCustomSubCategoryCommand command)
+        => Handler<Account, SubCategoryOutput?>(command, account => account.SubCategories
+            .Where(x => x.SubCategoryId == command.SubCategoryId)
+            .Select(x => x.SubCategory.ToSubCategoryOutput(x.Order))
+            .FirstOrDefault());
 
     public Task<ApplicationResult<AccountOutput?>> CreateCustomPaymentMethodAsync(CreateCustomPaymentMethodCommand command)
         => Handler(command);

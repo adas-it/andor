@@ -615,7 +615,7 @@ public class AccountActor : ReceiveActor, IWithUnboundedStash
             defaultPaymentMethod = accountPaymentMethod.PaymentMethod;
         }
 
-        var result = _account.CreateCustomSubCategory(cmd.Name, cmd.Description, accountCategory.Category, defaultPaymentMethod, cmd.CurrentUser.UserId);
+        var result = _account.CreateCustomSubCategory(cmd.Name, cmd.Description, accountCategory.Category, defaultPaymentMethod, cmd.CurrentUser.UserId, cmd.SubCategoryId);
 
         if (result.IsSuccess && _account.Events.Count > 0)
         {

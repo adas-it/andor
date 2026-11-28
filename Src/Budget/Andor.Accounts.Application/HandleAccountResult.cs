@@ -15,6 +15,12 @@ public static class HandleAccountResult
         { AccountErrorCode.CurrencyNotFound, AccountErrors.CurrencyNotFound() },
         { AccountErrorCode.PlanLimitReached, AccountErrors.PlanLimitReached() },
         { AccountErrorCode.UserNotMember, AccountErrors.NotMember() },
+        { AccountErrorCode.SubCategoryNameAlreadyExists, AccountErrors.SubCategoryNameTaken() },
+        { AccountErrorCode.AnnualBudgetVersionConflict, AccountErrors.BudgetVersionConflict() },
+        { AccountErrorCode.AnnualBudgetSubCategoryNotInAccount, AccountErrors.BudgetSubCategoryNotInAccount() },
+        { AccountErrorCode.AnnualBudgetDuplicateSubCategory, AccountErrors.BudgetDuplicateSubCategory() },
+        { AccountErrorCode.AnnualBudgetInvalidAmounts, AccountErrors.BudgetInvalidAmounts() },
+        { AccountErrorCode.AnnualBudgetYearOutOfRange, AccountErrors.BudgetYearOutOfRange() },
     };
 
     public static async Task HandleResultAccount<T>(DomainResult result,
