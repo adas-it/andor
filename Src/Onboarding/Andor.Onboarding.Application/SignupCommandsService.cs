@@ -1,9 +1,10 @@
+using System.Security.Cryptography;
+using System.Text;
 using Akka.Actor;
 using Akka.Hosting;
 using Andor.Authorizations.Domain;
 using Andor.Foundation.Contracts.Results;
 using Andor.Foundation.Domain.ValuesObjects;
-using Andor.Foundation.PasswordHasher;
 using Andor.Onboarding.Application.Actors;
 using Andor.Onboarding.Application.Commands;
 using Andor.Onboarding.Application.Interfaces;
@@ -14,9 +15,14 @@ using Andor.Onboarding.Domain.ValueObjects;
 
 namespace Andor.Onboarding.Application;
 
-public class SignupCommandsService(ActorRegistry registry, ICommandsSignupRequestRepository repository, IPasswordHasher passwordHasher) : ISignupCommandsService
+public class SignupCommandsService(ActorRegistry registry, ICommandsSignupRequestRepository repository,
+    TimeProvider? timeProvider = null) : ISignupCommandsService
 {
+    /// <summary>How long the browser has to create the password after verifying the e-mail.</summary>
+    public static readonly TimeSpan PasswordSetupTicketLifetime = TimeSpan.FromMinutes(30);
+
     private readonly IActorRef _signupActor = registry.Get<SignupManagerActor>();
+    private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
     public async Task<ApplicationResult<object?>> StartSignupAsync(string name, string email, string preferredLanguage,
         ApplicationUser currentUser, CancellationToken cancellationToken)
@@ -29,11 +35,11 @@ public class SignupCommandsService(ActorRegistry registry, ICommandsSignupReques
         return await Handler(command);
     }
 
-    public async Task<ApplicationResult<object?>> VerifySignupAsync(string email, string code, string password,
-        string preferredLanguage, string? preferredCurrency, bool marketingOptIn, bool termsAndConditionsAccepted,
+    public async Task<ApplicationResult<VerifySignupOutput?>> VerifySignupAsync(string email, string code,
+        string preferredLanguage, bool marketingOptIn, bool termsAndConditionsAccepted,
         bool privacyPolicyAccepted, ApplicationUser currentUser, CancellationToken cancellationToken)
     {
-        var response = ApplicationResult<object?>.Success();
+        var response = ApplicationResult<VerifySignupOutput?>.Success();
 
         var signupRequest = await repository.GetByEmailAsync(email, cancellationToken);
 
@@ -43,13 +49,34 @@ public class SignupCommandsService(ActorRegistry registry, ICommandsSignupReques
             return response;
         }
 
-        var passwordHash = passwordHasher.HashPassword(password);
+        // The id is minted here so the same one is returned to the browser (it needs it for the Identity call), carried
+        // by the event and used by Users.Service and Identity for their rows.
+        var userId = Guid.NewGuid();
+        var ticket = NewPasswordSetupTicket();
+        var expiresAt = _clock.GetUtcNow().UtcDateTime.Add(PasswordSetupTicketLifetime);
 
-        var command = new VerifySignupCommand(signupRequest.Id, code, passwordHash, preferredLanguage,
-            preferredCurrency, marketingOptIn, termsAndConditionsAccepted, privacyPolicyAccepted, currentUser, cancellationToken);
+        var command = new VerifySignupCommand(signupRequest.Id, code, userId, HashPasswordSetupTicket(ticket), expiresAt,
+            preferredLanguage, marketingOptIn, termsAndConditionsAccepted, privacyPolicyAccepted, currentUser,
+            cancellationToken);
 
-        return await Handler(command);
+        var result = await Handler(command);
+        if (result.IsFailure)
+        {
+            foreach (var error in result.Errors)
+                _ = response.AddError(error);
+            return response;
+        }
+
+        return response.SetData(new VerifySignupOutput(userId, ticket, expiresAt));
     }
+
+    /// <summary>32 random bytes, base64url without padding.</summary>
+    public static string NewPasswordSetupTicket()
+        => Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    /// <summary>Lowercase hex SHA-256 of the UTF-8 ticket string, the format Identity compares against.</summary>
+    public static string HashPasswordSetupTicket(string ticket)
+        => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(ticket)));
 
     private async Task<ApplicationResult<object?>> Handler(Andor.Foundation.Application.Commands.ICommands<SignupRequestId> command)
     {

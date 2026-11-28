@@ -9,7 +9,8 @@ namespace Andor.Onboarding.Domain;
 
 /// <summary>
 /// Represents a pending sign-up started from the public landing page: a name/email pair
-/// waiting for the 6-digit code (sent by e-mail) to be confirmed alongside a password.
+/// waiting for the 6-digit code (sent by e-mail) to be confirmed. The password is not part of it: it is set on
+/// Identity afterwards, authorized by the one-time ticket whose hash this aggregate publishes.
 /// </summary>
 public class SignupRequest : AggregateRoot<SignupRequestId>
 {
@@ -19,7 +20,8 @@ public class SignupRequest : AggregateRoot<SignupRequestId>
     public string PreferredLanguage { get; private set; }
     public Guid PreferredLanguageId => Language.GetByISO(PreferredLanguage).Id;
     public string? PreferredCurrency { get; private set; }
-    public Guid PreferredCurrencyId => Currency.GetByISO(PreferredCurrency).Id;
+    /// <summary>No longer collected at signup (the currency is chosen on the account after login); kept for old rows.</summary>
+    public Guid? PreferredCurrencyId => string.IsNullOrWhiteSpace(PreferredCurrency) ? null : Currency.GetByISO(PreferredCurrency).Id;
     public bool IsVerified { get; private set; }
     public DateTime CreatedAt { get; private set; }
 
@@ -135,14 +137,13 @@ public class SignupRequest : AggregateRoot<SignupRequestId>
     }
 
     /// <summary>
-    /// Confirms the code and, on success, raises <see cref="SignupVerifiedDomainEvent"/> (carrying
-    /// the given, already-provisioned user id and the already-hashed password) so Communications
-    /// can react to it too. <paramref name="userId"/> is supplied rather than minted here because
-    /// by the time this is called, the User it refers to must already exist — see
-    /// <see cref="CanVerify"/> for the check a caller should run before doing that provisioning.
+    /// Confirms the code and, on success, raises <see cref="SignupVerifiedDomainEvent"/> carrying the user id and the
+    /// SHA-256 of the one-time password setup ticket (never the ticket itself, never a password), so Users/Identity can
+    /// provision the account and Communications can react to it too.
     /// </summary>
-    public DomainResult Verify(VerificationCode code, string passwordHash, Guid userId, string preferredLanguage,
-        string? preferredCurrency, bool marketingOptIn, bool termsAndConditionsAccepted, bool privacyPolicyAccepted)
+    public DomainResult Verify(VerificationCode code, Guid userId, string passwordSetupTicketHash,
+        DateTime passwordSetupTicketExpiresAt, string preferredLanguage, bool marketingOptIn,
+        bool termsAndConditionsAccepted, bool privacyPolicyAccepted)
     {
         var precondition = CanVerify(code);
 
@@ -156,14 +157,9 @@ public class SignupRequest : AggregateRoot<SignupRequestId>
             PreferredLanguage = preferredLanguage;
         }
 
-        if (!string.IsNullOrWhiteSpace(preferredCurrency))
-        {
-            PreferredCurrency = preferredCurrency;
-        }
-
         IsVerified = true;
-        RaiseDomainEvent(SignupVerifiedDomainEvent.FromSignupRequest(this, userId, passwordHash,
-            marketingOptIn, termsAndConditionsAccepted, privacyPolicyAccepted));
+        RaiseDomainEvent(SignupVerifiedDomainEvent.FromSignupRequest(this, userId, passwordSetupTicketHash,
+            passwordSetupTicketExpiresAt, marketingOptIn, termsAndConditionsAccepted, privacyPolicyAccepted));
 
         return DomainResult.Success();
     }

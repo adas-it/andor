@@ -67,7 +67,8 @@ public class UserCommandsService(
 
         await messageSender.QueueSendAsync(
             "IdentityProvisioning",
-            new IdentityProvisioningRequested(user.Id, user.Email, name, command.PasswordHash),
+            new IdentityProvisioningRequested(
+                user.Id, user.Email, name, command.PasswordSetupTicketHash, command.PasswordSetupTicketExpiresAt),
             $"identity-{user.Id:N}",
             command.CancellationToken);
 

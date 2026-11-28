@@ -4,6 +4,7 @@ using Andor.Foundation.Api;
 using Andor.Foundation.Contracts.Results;
 using Andor.Onboarding.Application.Interfaces;
 using Andor.Onboarding.Contracts.Requests;
+using Andor.Onboarding.Contracts.Responses;
 using Andor.Shared.Lookups;
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
@@ -38,16 +39,17 @@ public class OnboardingController(ISignupCommandsService commandsService,
 
     [HttpPost("verify")]
     [MapToApiVersion("1.0")]
-    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<VerifySignupOutput>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> VerifyAsync([FromBody] VerifySignupInput input,
         CancellationToken cancellationToken)
     {
-        var output = await commandsService.VerifySignupAsync(input.Email, input.Code, input.Password,
-            input.PreferredLanguage, input.PreferredCurrency, input.OptIn.Marketing, input.OptIn.TermsAndConditions,
+        var output = await commandsService.VerifySignupAsync(input.Email, input.Code,
+            input.PreferredLanguage, input.OptIn.Marketing, input.OptIn.TermsAndConditions,
             input.OptIn.PrivacyPolicy, currentUserService.GetCurrentUser(), cancellationToken);
 
-        return Result<object?>(output);
+        Response.Headers.CacheControl = "no-store";
+        return Result(output);
     }
 
     [HttpGet("currency")]

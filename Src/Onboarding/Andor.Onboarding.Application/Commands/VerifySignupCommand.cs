@@ -4,8 +4,8 @@ using Andor.Onboarding.Domain.ValueObjects;
 
 namespace Andor.Onboarding.Application.Commands;
 
-// PasswordHash is already hashed by SignupCommandsService before this command is built —
-// the raw password never reaches the actor system or gets published on any event.
-public record VerifySignupCommand(SignupRequestId Id, string Code, string PasswordHash, string PreferredLanguage,
-    string? PreferredCurrency, bool MarketingOptIn, bool TermsAndConditionsAccepted, bool PrivacyPolicyAccepted,
-    ApplicationUser CurrentUser, CancellationToken CancellationToken) : ICommands<SignupRequestId>;
+// Only the SHA-256 of the password setup ticket reaches the actor system and the published event; the ticket itself is
+// returned to the browser by SignupCommandsService and never stored. No password travels through Onboarding.
+public record VerifySignupCommand(SignupRequestId Id, string Code, Guid UserId, string PasswordSetupTicketHash,
+    DateTime PasswordSetupTicketExpiresAt, string PreferredLanguage, bool MarketingOptIn, bool TermsAndConditionsAccepted,
+    bool PrivacyPolicyAccepted, ApplicationUser CurrentUser, CancellationToken CancellationToken) : ICommands<SignupRequestId>;

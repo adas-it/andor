@@ -121,12 +121,11 @@ public class SignupActor : ReceiveActor, IWithUnboundedStash
 
         // User/Identity/Account provisioning is no longer a synchronous dependency of Verify: it
         // happens out-of-band, triggered by consumers reacting to the SignupVerifiedDomainEvent
-        // raised below. The id is minted here so it's the one the aggregate (and thus the event)
-        // carries, and Users.Service creates its User row with this same id.
-        var userId = Guid.NewGuid();
-
-        var result = _signupRequest.Verify(cmd.Code, cmd.PasswordHash, userId, cmd.PreferredLanguage,
-            cmd.PreferredCurrency, cmd.MarketingOptIn, cmd.TermsAndConditionsAccepted, cmd.PrivacyPolicyAccepted);
+        // raised below. The user id comes from SignupCommandsService so it can also be returned to
+        // the browser, and Users.Service creates its User row with this same id.
+        var result = _signupRequest.Verify(cmd.Code, cmd.UserId, cmd.PasswordSetupTicketHash,
+            cmd.PasswordSetupTicketExpiresAt, cmd.PreferredLanguage, cmd.MarketingOptIn, cmd.TermsAndConditionsAccepted,
+            cmd.PrivacyPolicyAccepted);
 
         if (result.IsSuccess)
         {

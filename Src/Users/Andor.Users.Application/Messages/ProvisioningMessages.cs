@@ -5,7 +5,8 @@ namespace Andor.Users.Application.Messages;
 /// <c>Andor.Identity.Service</c> can create its Identity/credentials row. Per ADR-0006, the receiver
 /// declares its own local type for this rather than referencing this one directly.
 /// </summary>
-public sealed record IdentityProvisioningRequested(Guid UserId, string Email, string Name, string PasswordHash);
+public sealed record IdentityProvisioningRequested(
+    Guid UserId, string Email, string Name, string? PasswordSetupTicketHash, DateTime? PasswordSetupTicketExpiresAt);
 
 /// <summary>
 /// Published to the "request-account-creation" queue after a User is provisioned, so

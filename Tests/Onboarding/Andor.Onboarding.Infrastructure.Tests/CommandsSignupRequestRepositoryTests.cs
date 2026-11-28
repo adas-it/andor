@@ -80,7 +80,7 @@ public class CommandsSignupRequestRepositoryTests
         var secondScopeContext = CreateContext();
         var secondScopeRepository = new CommandsSignupRequestRepository(secondScopeContext);
         var loadedRequest = await secondScopeRepository.GetByIdAsync(request.Id, CancellationToken.None);
-        loadedRequest!.Verify(loadedRequest.VerificationCode, "hashed-password", Guid.NewGuid(), "en", null, true, true, true);
+        loadedRequest!.Verify(loadedRequest.VerificationCode, Guid.NewGuid(), "ticket-hash", DateTime.UtcNow.AddMinutes(30), "en", true, true, true);
         await secondScopeRepository.PersistAsync(loadedRequest, CancellationToken.None);
 
         await using var verifyContext = CreateContext();
