@@ -35,6 +35,10 @@ public class CategoryConfig : IEntityTypeConfiguration<Category>
         _ = entity.Property(k => k.Type)
             .HasConversion(id => id.Key, value => MovementType.GetByKey<MovementType>(value));
 
+        _ = entity.Property(k => k.Avatar).HasMaxLength(64);
+
+        _ = entity.Property(k => k.Color).HasMaxLength(7);
+
         _ = entity.Property(k => k.IsDeleted);
 
         _ = entity.Ignore(x => x.SubCategories);

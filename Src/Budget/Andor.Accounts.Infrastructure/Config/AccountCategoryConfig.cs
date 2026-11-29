@@ -11,6 +11,13 @@ public class AccountCategoryConfig : IEntityTypeConfiguration<AccountCategory>
     public void Configure(EntityTypeBuilder<AccountCategory> entity)
     {
         _ = entity.ToTable(nameof(AccountCategory), "Accounts");
+        _ = entity.Property(x => x.DisplayName).HasMaxLength(70);
+        _ = entity.Property(x => x.Avatar).HasMaxLength(64);
+        _ = entity.Property(x => x.Color).HasMaxLength(7);
+        _ = entity.Ignore(x => x.EffectiveName);
+        _ = entity.Ignore(x => x.EffectiveAvatar);
+        _ = entity.Ignore(x => x.EffectiveColor);
+
         _ = entity.HasKey(x => new { x.AccountId, x.CategoryId });
 
         _ = entity.Navigation(x => x.Category).AutoInclude();

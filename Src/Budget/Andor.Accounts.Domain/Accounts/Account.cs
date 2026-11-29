@@ -26,7 +26,7 @@ namespace Andor.Accounts.Domain.Accounts;
 /// Represents a financial account aggregate root that manages categories, subcategories, 
 /// payment methods, members, invites, and financial movements.
 /// </summary>
-public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
+public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
 {
     /// <summary>
     /// Gets the account name.
@@ -302,10 +302,18 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// <param name="userId">The ID of the user performing the action. Must be a member; the role permission matrix (ADR-0010) decides the rest.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
     public DomainResult CreateCustomCategory(Name name, Description description, MovementType type, Guid userId,
-        LimitValue? customCategoryLimit = null)
+        LimitValue? customCategoryLimit = null, string? avatar = null, string? color = null,
+        Andor.Accounts.Domain.Categories.ValueObjects.CategoryId? categoryId = null)
     {
         ValidateMember(userId);
         EnsureWithinPlanLimit(EntitlementCatalog.Limits.CustomCategoriesMax, customCategoryLimit, CustomCategoryCount);
+
+        if (name?.Value is { Length: > 0 } nameValue && CategoryNameTaken(nameValue, type, null))
+        {
+            AddNotification(nameof(Name), AccountErrorMessages.CategoryNameAlreadyExists, AccountErrorCode.CategoryNameAlreadyExists);
+        }
+
+        ValidateVisuals(avatar, color);
 
         var result = Validate();
         if (result.IsFailure)
@@ -313,7 +321,8 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
             return result;
         }
 
-        var (categoryResult, category) = Category.New(name, description, type, Id);
+        var (categoryResult, category) = Category.New(categoryId ?? Andor.Accounts.Domain.Categories.ValueObjects.CategoryId.New(),
+            name!, description, type, Id, avatar, color);
         if (categoryResult.IsFailure)
         {
             return categoryResult;
@@ -407,24 +416,27 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         {
             ValidateCategoryBelongsToAccount(category.Id, nameof(Category));
 
-            // Same name in the same category (case-insensitive), deleted subcategories aside.
+            // Same (effective) name in the same category (case-insensitive), deleted subcategories aside.
             var nameValue = name?.Value;
-            if (!string.IsNullOrEmpty(nameValue) && _subCategories.Any(x =>
-                    x.SubCategory is { IsDeleted: false } existing &&
-                    existing.CategoryId == category.Id &&
-                    string.Equals(existing.Name?.Value, nameValue, StringComparison.OrdinalIgnoreCase)))
+            if (!string.IsNullOrEmpty(nameValue) && SubCategoryNameTaken(nameValue, category.Id, null))
             {
                 AddNotification(nameof(Name), AccountErrorMessages.SubCategoryNameAlreadyExists, AccountErrorCode.SubCategoryNameAlreadyExists);
+            }
+
+            if (SubCategoryCount(category.Id) >= MaxSubCategoriesPerCategory)
+            {
+                AddNotification(nameof(Category), AccountErrorMessages.SubCategoryLimitReached, AccountErrorCode.SubCategoryLimitReached);
             }
         }
 
         if (defaultPaymentMethod != null)
         {
-            ValidatePaymentMethodBelongsToAccount(
-                defaultPaymentMethod.Id,
-                nameof(PaymentMethod),
-                AccountErrorCode.SubCategoryPaymentMethodNotInAccount,
-                AccountErrorMessages.SubCategoryPaymentMethodNotInAccount);
+            var link = _paymentMethods.FirstOrDefault(x => x.PaymentMethodId == defaultPaymentMethod.Id);
+            if (link is null || !link.IsActive || defaultPaymentMethod.IsLocked)
+            {
+                AddNotification(nameof(PaymentMethod), AccountErrorMessages.SubCategoryPaymentMethodNotInAccount,
+                    AccountErrorCode.SubCategoryPaymentMethodNotInAccount);
+            }
         }
 
         var result = Validate();
@@ -506,29 +518,9 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// <param name="type">The movement type for the payment method.</param>
     /// <param name="userId">The ID of the user performing the action. Must be a member; the role permission matrix (ADR-0010) decides the rest.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
+    /// <remarks>Legacy shape (entrada/saída): the type is discontinued; creates a cash method.</remarks>
     public DomainResult CreateCustomPaymentMethod(Name name, Description description, MovementType type, Guid userId)
-    {
-        ValidateMember(userId);
-
-        var result = Validate();
-        if (result.IsFailure)
-        {
-            return result;
-        }
-
-        var (paymentMethodResult, paymentMethod) = PaymentMethod.New(name, description, type, Id);
-        if (paymentMethodResult.IsFailure)
-        {
-            return paymentMethodResult;
-        }
-
-        var nextOrder = GetNextOrder(_paymentMethods, x => x.Order);
-
-        _paymentMethods.Add(new AccountPaymentMethod(this, paymentMethod!, nextOrder));
-        RaiseDomainEvent(AccountPaymentMethodAddedDomainEvent.FromAggregator(this, userId));
-
-        return DomainResult.Success();
-    }
+        => CreateCustomPaymentMethod(name, description, PaymentMethodKind.Cash, null, null, userId);
 
     /// <summary>
     /// Links (adds) a user as a member of this account with the specified permission level.
@@ -840,7 +832,7 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
 
     /// <summary>
     /// Adds a financial movement to this account. The movement's subcategory, payment method,
-    /// and category must all belong to this account. The payment method type must match the category type.
+    /// and category must all belong to this account. A payment method works for income and expenses.
     /// </summary>
     /// <param name="movement">The financial movement to add. Cannot be null.</param>
     /// <param name="userId">The ID of the user performing the action. Must be a member; the role permission matrix (ADR-0010) decides the rest.</param>
@@ -871,15 +863,6 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         if (movement != null && movement.SubCategory != null)
         {
             ValidateCategoryBelongsToAccount(movement.SubCategory.CategoryId, nameof(FinancialMovement));
-        }
-
-        // Validate payment method type matches category type
-        if (movement?.SubCategory?.Category != null && movement.PaymentMethod != null &&
-            movement.PaymentMethod.Type != movement.SubCategory.Type)
-        {
-            AddNotification(nameof(FinancialMovement),
-                FinancialMovementErrorMessages.PaymentMethodTypeMismatch,
-                FinancialMovementErrorCode.PaymentMethodTypeMismatch);
         }
 
         var result = Validate();

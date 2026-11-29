@@ -1,9 +1,13 @@
-﻿using Andor.Accounts.Domain.Accounts.ValueObjects;
+using Andor.Accounts.Domain.Accounts.ValueObjects;
 using Andor.Accounts.Domain.Categories;
 using Andor.Accounts.Domain.Categories.ValueObjects;
 
 namespace Andor.Accounts.Domain.Accounts;
 
+/// <summary>
+/// Links a category to the account. For a template (shared by every account), the account's own name, icon and color
+/// live here as overrides; a custom category is edited on the entity itself.
+/// </summary>
 public class AccountCategory
 {
     public AccountCategory()
@@ -24,4 +28,12 @@ public class AccountCategory
     public CategoryId CategoryId { get; set; }
     public Category? Category { get; set; }
     public int Order { get; set; }
+
+    public string? DisplayName { get; set; }
+    public string? Avatar { get; set; }
+    public string? Color { get; set; }
+
+    public string EffectiveName => DisplayName ?? Category?.Name?.Value ?? string.Empty;
+    public string? EffectiveAvatar => Avatar ?? Category?.Avatar;
+    public string? EffectiveColor => Color ?? Category?.Color;
 }

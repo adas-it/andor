@@ -29,6 +29,22 @@ public sealed record AccountErrorCode
     public static readonly DomainErrorCode SubCategoryDefaultPaymentMethodNotFound = DomainErrorCode.New(3_207);
     public static readonly DomainErrorCode SubCategoryNameAlreadyExists = DomainErrorCode.New(3_208);
 
+    // Categories and payment methods screen
+    public static readonly DomainErrorCode SubCategoryLimitReached = DomainErrorCode.New(3_209);
+    public static readonly DomainErrorCode CategoryNameAlreadyExists = DomainErrorCode.New(3_210);
+    public static readonly DomainErrorCode PaymentMethodNameAlreadyExists = DomainErrorCode.New(3_211);
+    public static readonly DomainErrorCode TemplateCannotBeDeleted = DomainErrorCode.New(3_212);
+    /// <summary>The notification message is the number of movements.</summary>
+    public static readonly DomainErrorCode HasMovements = DomainErrorCode.New(3_213);
+    public static readonly DomainErrorCode PaymentMethodLocked = DomainErrorCode.New(3_214);
+    public static readonly DomainErrorCode HolderNotMember = DomainErrorCode.New(3_215);
+    public static readonly DomainErrorCode PaymentMethodKindNotAllowed = DomainErrorCode.New(3_216);
+    public static readonly DomainErrorCode SubCategoryTypeMismatch = DomainErrorCode.New(3_217);
+    public static readonly DomainErrorCode CategoryNotFound = DomainErrorCode.New(3_218);
+    public static readonly DomainErrorCode SubCategoryNotFound = DomainErrorCode.New(3_219);
+    public static readonly DomainErrorCode PaymentMethodNotFound = DomainErrorCode.New(3_220);
+    public static readonly DomainErrorCode InvalidVisuals = DomainErrorCode.New(3_221);
+
     // AddTemplatePaymentMethod errors
     public static readonly DomainErrorCode PaymentMethodCannotBeNull = DomainErrorCode.New(3_300);
     public static readonly DomainErrorCode PaymentMethodMustBeTemplate = DomainErrorCode.New(3_301);

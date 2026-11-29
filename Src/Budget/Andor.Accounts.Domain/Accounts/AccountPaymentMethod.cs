@@ -1,9 +1,13 @@
-﻿using Andor.Accounts.Domain.Accounts.ValueObjects;
+using Andor.Accounts.Domain.Accounts.ValueObjects;
 using Andor.Accounts.Domain.PaymentMethods;
 using Andor.Accounts.Domain.PaymentMethods.ValueObjects;
 
 namespace Andor.Accounts.Domain.Accounts;
 
+/// <summary>
+/// Links a payment method to the account. <see cref="IsActive"/> hides it from the movement and subcategory pickers
+/// (history keeps it); <see cref="DisplayName"/> is the account's name for a template.
+/// </summary>
 public class AccountPaymentMethod
 {
     public AccountPaymentMethod()
@@ -24,4 +28,10 @@ public class AccountPaymentMethod
     public PaymentMethodId PaymentMethodId { get; set; }
     public PaymentMethod PaymentMethod { get; set; }
     public int Order { get; set; }
+
+    public bool IsActive { get; set; } = true;
+
+    public string? DisplayName { get; set; }
+
+    public string EffectiveName => DisplayName ?? PaymentMethod?.Name?.Value ?? string.Empty;
 }

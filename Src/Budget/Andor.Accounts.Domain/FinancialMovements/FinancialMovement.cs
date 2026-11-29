@@ -255,14 +255,6 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
                 FinancialMovementErrorCode.DateCannotBeTooFarInFuture);
         }
 
-        // Validate that PaymentMethod Type matches the Movement Type (from SubCategory)
-        if (PaymentMethod != null && SubCategory != null && PaymentMethod.Type != SubCategory.Type)
-        {
-            AddNotification(nameof(PaymentMethod),
-                FinancialMovementErrorMessages.PaymentMethodTypeMismatch,
-                FinancialMovementErrorCode.PaymentMethodTypeMismatch);
-        }
-
         return base.Validate();
     }
 }

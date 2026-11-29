@@ -29,6 +29,10 @@ public class AccountConfig : IEntityTypeConfiguration<Account>
 
         _ = entity.Property(k => k.IsDeleted);
 
+        _ = entity.Ignore(k => k.ModifiedCategoryIds);
+        _ = entity.Ignore(k => k.ModifiedSubCategoryIds);
+        _ = entity.Ignore(k => k.ModifiedPaymentMethodIds);
+
         _ = entity.Property(k => k.StartYear)
             .HasConversion(new ValueConverter<Year?, int?>(
                 year => year.HasValue ? year.Value.Value : null,

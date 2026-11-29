@@ -53,6 +53,12 @@ builder.Services.Configure<EntitlementsSyncSubscriptionOptions>(
 
 builder.Services.AddHostedService<EntitlementsSyncConsumer>();
 
+// Members' display names from the Users module (card holder, "lançado por", movement history).
+builder.Services.Configure<MemberProfileSyncSubscriptionOptions>(
+    builder.Configuration.GetSection(MemberProfileSyncSubscriptionOptions.SectionName));
+
+builder.Services.AddHostedService<MemberProfileSyncConsumer>();
+
 builder.Services.AddScoped<AccountProvisioningHandler>();
 builder.Services.AddOptions<AccountProvisioningQueueOptions>()
     .Bind(builder.Configuration.GetSection(AccountProvisioningQueueOptions.SectionName));

@@ -3,6 +3,7 @@ using Andor.Accounts.Domain.Categories.Errors;
 using Andor.Accounts.Domain.Categories.ValueObjects;
 using Andor.Accounts.Domain.MovementTypes;
 using Andor.Accounts.Domain.SubCategories;
+using Andor.Accounts.Domain.Visuals;
 using Andor.Foundation.Domain;
 using Andor.Foundation.Domain.SeedWork;
 using Andor.Foundation.Domain.Validation;
@@ -19,6 +20,12 @@ public class Category : Entity<CategoryId>, ISoftDeletableEntity
     public Name Name { get; private set; }
     public Description? Description { get; private set; }
     public MovementType Type { get; init; }
+
+    /// <summary>Icon key (<c>ShoppingCart</c>, or an old picker key such as <c>local_grocery_store</c>). Optional.</summary>
+    public string? Avatar { get; private set; }
+
+    /// <summary><c>#RRGGBB</c>. Optional.</summary>
+    public string? Color { get; private set; }
     public ICollection<SubCategory> SubCategories { get; private set; }
     public bool IsDeleted { get; private set; }
 
@@ -48,9 +55,15 @@ public class Category : Entity<CategoryId>, ISoftDeletableEntity
         Name name,
         Description description,
         MovementType type,
-        AccountId? owner)
+        AccountId? owner,
+        string? avatar = null,
+        string? color = null)
     {
-        var entity = new Category(id, name, description, type, owner);
+        var entity = new Category(id, name, description, type, owner)
+        {
+            Avatar = string.IsNullOrWhiteSpace(avatar) ? null : avatar,
+            Color = string.IsNullOrWhiteSpace(color) ? null : color,
+        };
         var result = entity.Validate();
 
         return result.IsFailure
@@ -62,8 +75,28 @@ public class Category : Entity<CategoryId>, ISoftDeletableEntity
         Name name,
         Description description,
         MovementType type,
-        AccountId? owner)
-        => New(CategoryId.New(), name, description, type, owner);
+        AccountId? owner,
+        string? avatar = null,
+        string? color = null)
+        => New(CategoryId.New(), name, description, type, owner, avatar, color);
+
+    /// <summary>Edits a custom category. The type never changes after creation.</summary>
+    public DomainResult Update(Name name, Description? description, string? avatar, string? color)
+    {
+        var previous = (Name, Description, Avatar, Color);
+        Name = name;
+        Description = description ?? Description.Empty;
+        Avatar = string.IsNullOrWhiteSpace(avatar) ? null : avatar;
+        Color = string.IsNullOrWhiteSpace(color) ? null : color;
+
+        var result = Validate();
+        if (result.IsFailure)
+        {
+            (Name, Description, Avatar, Color) = previous;
+        }
+
+        return result;
+    }
 
     public DomainResult SoftDelete()
     {
@@ -86,6 +119,16 @@ public class Category : Entity<CategoryId>, ISoftDeletableEntity
             AddNotification(nameof(Type),
                 CategoryErrorMessages.MovementTypeCannotBeUndefined,
                 CategoryErrorCode.MovementTypeCannotBeUndefined);
+        }
+
+        if (Avatar != null && !IconKey.IsValid(Avatar))
+        {
+            AddNotification(nameof(Avatar), CategoryErrorMessages.InvalidAvatar, CategoryErrorCode.InvalidAvatar);
+        }
+
+        if (Color != null && !HexColor.IsValid(Color))
+        {
+            AddNotification(nameof(Color), CategoryErrorMessages.InvalidColor, CategoryErrorCode.InvalidColor);
         }
 
         return base.Validate();

@@ -162,11 +162,15 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
 
         TrackOrMergeState(entity, EntityState.Modified);
 
+        // Links and entities edited or soft-deleted by the account (UpdateCategory, DeletePaymentMethod, ...) are saved
+        // as Modified; everything else stays Unchanged. The master lookups ignore the soft-delete filter: a row deleted
+        // in an earlier command is still in the table, and treating it as new would insert it again.
         await ReconcileChildStatesAsync(
             entity.Categories,
             x => x.CategoryId,
             context.Set<AccountCategory>().Where(x => x.AccountId == entity.Id).Select(x => x.CategoryId),
-            cancellationToken);
+            cancellationToken,
+            isModified: x => entity.ModifiedCategoryIds.Contains(x.CategoryId.Value));
 
         // The join row above (AccountCategory) is one thing; for a *custom* category (as opposed
         // to attaching an already-seeded template) the master Category row itself is also new and
@@ -177,34 +181,39 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
         await ReconcileChildStatesAsync(
             entity.Categories.Select(x => x.Category),
             x => x.Id,
-            context.Set<Category>().Where(x => categoryIds.Contains(x.Id)).Select(x => x.Id),
-            cancellationToken);
+            context.Set<Category>().IgnoreQueryFilters().Where(x => categoryIds.Contains(x.Id)).Select(x => x.Id),
+            cancellationToken,
+            isModified: x => entity.ModifiedCategoryIds.Contains(x.Id.Value) && !x.IsTemplate);
 
         await ReconcileChildStatesAsync(
             entity.SubCategories,
             x => x.SubCategoryId,
             context.Set<AccountSubCategory>().Where(x => x.AccountId == entity.Id).Select(x => x.SubCategoryId),
-            cancellationToken);
+            cancellationToken,
+            isModified: x => entity.ModifiedSubCategoryIds.Contains(x.SubCategoryId.Value));
 
         var subCategoryIds = entity.SubCategories.Select(x => x.SubCategoryId).ToList();
         await ReconcileChildStatesAsync(
             entity.SubCategories.Select(x => x.SubCategory),
             x => x.Id,
-            context.Set<SubCategory>().Where(x => subCategoryIds.Contains(x.Id)).Select(x => x.Id),
-            cancellationToken);
+            context.Set<SubCategory>().IgnoreQueryFilters().Where(x => subCategoryIds.Contains(x.Id)).Select(x => x.Id),
+            cancellationToken,
+            isModified: x => entity.ModifiedSubCategoryIds.Contains(x.Id.Value) && !x.IsTemplate);
 
         await ReconcileChildStatesAsync(
             entity.PaymentMethods,
             x => x.PaymentMethodId,
             context.Set<AccountPaymentMethod>().Where(x => x.AccountId == entity.Id).Select(x => x.PaymentMethodId),
-            cancellationToken);
+            cancellationToken,
+            isModified: x => entity.ModifiedPaymentMethodIds.Contains(x.PaymentMethodId.Value));
 
         var paymentMethodIds = entity.PaymentMethods.Select(x => x.PaymentMethodId).ToList();
         await ReconcileChildStatesAsync(
             entity.PaymentMethods.Select(x => x.PaymentMethod),
             x => x.Id,
-            context.Set<PaymentMethod>().Where(x => paymentMethodIds.Contains(x.Id)).Select(x => x.Id),
-            cancellationToken);
+            context.Set<PaymentMethod>().IgnoreQueryFilters().Where(x => paymentMethodIds.Contains(x.Id)).Select(x => x.Id),
+            cancellationToken,
+            isModified: x => entity.ModifiedPaymentMethodIds.Contains(x.Id.Value) && !x.IsTemplate);
 
         // Members and invites change after creation (role, accepted/rejected/cancelled invite), so existing rows are
         // saved as Modified; as Unchanged an accepted invite stayed pending in the database.
@@ -223,6 +232,7 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
             EntityState.Modified);
 
         _ = await context.SaveChangesAsync(cancellationToken);
+        entity.ClearModifiedClassification();
     }
 
     /// <summary>
@@ -254,7 +264,8 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
         Func<TChild, TKey> keySelector,
         IQueryable<TKey> existingKeysQuery,
         CancellationToken cancellationToken,
-        EntityState existingState = EntityState.Unchanged)
+        EntityState existingState = EntityState.Unchanged,
+        Func<TChild, bool>? isModified = null)
         where TChild : class
     {
         var childList = children.ToList();
@@ -272,7 +283,7 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
             // Include-loaded moments earlier in the same operation — which would otherwise throw
             // "already tracked" here exactly as it does for the FK-navigation entities above.
             TrackOrMergeState(child, existingKeys.Contains(keySelector(child))
-                ? existingState
+                ? (isModified?.Invoke(child) == true ? EntityState.Modified : existingState)
                 : EntityState.Added);
         }
     }

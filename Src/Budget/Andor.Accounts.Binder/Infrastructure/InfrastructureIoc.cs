@@ -43,6 +43,8 @@ internal static class InfrastructureIoc
 
         _ = services.AddScoped<ICommandsAnnualBudgetRepository, CommandsAnnualBudgetRepository>();
 
+        _ = services.AddScoped<Andor.Accounts.Domain.Members.IMemberProfileRepository, MemberProfileRepository>();
+
         _ = services.AddScoped<IOutboxContextProvider, AccountsOutboxContextProvider>();
 
         _ = services.AddHostedService<OutboxDispatcher>();

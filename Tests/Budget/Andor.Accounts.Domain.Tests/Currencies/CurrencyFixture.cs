@@ -37,7 +37,7 @@ internal static class CurrencyFixture
     /// <returns>A valid Currency instance.</returns>
     public static Currency CreateCurrency(string code, string name, string symbol)
     {
-        var (result, currency) = Currency.New(code, name, symbol);
+        var (result, currency) = Currency.New(name, code, symbol);
 
         if (result.IsFailure || currency == null)
         {

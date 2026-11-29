@@ -253,3 +253,22 @@ public sealed record AccountFinancialMovementEditedDomainEvent : DomainEvent
             Status = movement.Status.Key,
         };
 }
+
+/// <summary>A category, subcategory or payment method of the account was updated, deleted, (de)activated.</summary>
+public sealed record AccountClassificationChangedDomainEvent : DomainEvent
+{
+    public required string Entity { get; init; }
+    public required Guid EntityId { get; init; }
+    public required string Change { get; init; }
+
+    public static AccountClassificationChangedDomainEvent FromAggregator(Account entity, string kind, Guid entityId, string change, Guid userId)
+        => new()
+        {
+            EventName = nameof(AccountClassificationChangedDomainEvent),
+            Id = entity.Id,
+            Entity = kind,
+            EntityId = entityId,
+            Change = change,
+            UserId = userId,
+        };
+}

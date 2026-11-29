@@ -11,6 +11,10 @@ public class AccountPaymentMethodConfig : IEntityTypeConfiguration<AccountPaymen
     public void Configure(EntityTypeBuilder<AccountPaymentMethod> entity)
     {
         _ = entity.ToTable(nameof(AccountPaymentMethod), "Accounts");
+        _ = entity.Property(x => x.IsActive).HasDefaultValue(true);
+        _ = entity.Property(x => x.DisplayName).HasMaxLength(70);
+        _ = entity.Ignore(x => x.EffectiveName);
+
         _ = entity.HasKey(x => new { x.AccountId, x.PaymentMethodId });
 
         _ = entity.Navigation(x => x.PaymentMethod).AutoInclude();

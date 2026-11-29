@@ -1,9 +1,11 @@
-﻿using Andor.Accounts.Domain.Accounts.ValueObjects;
+using Andor.Accounts.Domain.Accounts.ValueObjects;
+using Andor.Accounts.Domain.PaymentMethods.ValueObjects;
 using Andor.Accounts.Domain.SubCategories;
 using Andor.Accounts.Domain.SubCategories.ValueObjects;
 
 namespace Andor.Accounts.Domain.Accounts;
 
+/// <summary>Links a subcategory to the account; <see cref="DisplayName"/> is the account's name for a template.</summary>
 public class AccountSubCategory
 {
     public AccountSubCategory()
@@ -24,4 +26,30 @@ public class AccountSubCategory
     public SubCategoryId SubCategoryId { get; set; }
     public SubCategory SubCategory { get; set; }
     public int Order { get; set; }
+
+    public string? DisplayName { get; set; }
+
+    /// <summary>Template only: the account's suggested payment method, when <see cref="HasDefaultPaymentMethodOverride"/>.</summary>
+    public PaymentMethodId? DefaultPaymentMethodId { get; set; }
+
+    /// <summary>True when the account chose its own suggestion (possibly none) for a template subcategory.</summary>
+    public bool HasDefaultPaymentMethodOverride { get; set; }
+
+    public string EffectiveName => DisplayName ?? SubCategory?.Name?.Value ?? string.Empty;
+
+    public PaymentMethodId? EffectiveDefaultPaymentMethodId
+        => HasDefaultPaymentMethodOverride ? DefaultPaymentMethodId : SubCategory?.DefaultPaymentMethodId;
+
+    public void SetDefaultPaymentMethodOverride(PaymentMethodId? paymentMethodId)
+    {
+        if (paymentMethodId == SubCategory?.DefaultPaymentMethodId)
+        {
+            HasDefaultPaymentMethodOverride = false;
+            DefaultPaymentMethodId = null;
+            return;
+        }
+
+        HasDefaultPaymentMethodOverride = true;
+        DefaultPaymentMethodId = paymentMethodId;
+    }
 }

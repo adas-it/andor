@@ -28,7 +28,7 @@ internal static class AccountMapperExtensions
             Name = entity.Name,
             Description = entity.Description,
             Deleted = entity.IsDeleted,
-            Currency = new CurrencyOutput(entity.Currency.Id.ToString(), entity.Currency.Name, entity.Currency.Symbol),
+            Currency = new CurrencyOutput(entity.Currency.Id.ToString(), entity.Currency.Name, entity.Currency.Iso, entity.Currency.Symbol),
             Participants = entity.Members
                 .Select(m => new ParticipantOutput()
                 {
