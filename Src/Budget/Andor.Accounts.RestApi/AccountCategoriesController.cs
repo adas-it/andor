@@ -8,6 +8,7 @@ using Andor.Accounts.Contracts.Accounts.Responses;
 using Andor.Accounts.Contracts.Categories;
 using Andor.Accounts.Contracts.Categories.Response;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
+using Andor.Accounts.Domain.Categories.ValueObjects;
 using Andor.Accounts.Domain.MovementTypes;
 using Andor.Authorizations.Domain;
 using Andor.Foundation.Api;
@@ -36,7 +37,7 @@ public class AccountCategoriesController(IAccountCategoriesQueriesService servic
     [Authorize(Policy = AccountOperations.CategoriesCreate)]
     [MapToApiVersion("1.0")]
     [Authorize]
-    [ProducesResponseType(typeof(DefaultResponse<AccountOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<CategoryOutput>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> Create(
@@ -58,15 +59,48 @@ public class AccountCategoriesController(IAccountCategoriesQueriesService servic
         var command = new CreateCustomCategoryCommand(
             AccountId.Load(accountId),
             new Name(input.Name),
-            new Description(input.Description),
+            string.IsNullOrWhiteSpace(input.Description) ? Description.Empty : new Description(input.Description),
             type,
             currentUserService.GetCurrentUser(),
-            cancellationToken);
+            cancellationToken)
+        {
+            Avatar = input.Avatar,
+            Color = input.Color,
+        };
 
         var output = await commandsService.CreateCustomCategoryAsync(command);
 
         return Result(output);
     }
+
+    /// <summary>Renames / re-icons a category. A template gets the values as overrides for this account. The type never changes.</summary>
+    [HttpPut("{accountId:guid}/category/{categoryId:guid}")]
+    [Authorize(Policy = AccountOperations.CategoriesEdit)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<CategoryOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Update(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid categoryId,
+        [FromBody] UpdateCategoryInput input,
+        CancellationToken cancellationToken)
+    {
+        var command = new UpdateCategoryCommand(AccountId.Load(accountId), CategoryId.Load(categoryId), new Name(input.Name),
+            string.IsNullOrWhiteSpace(input.Description) ? Description.Empty : new Description(input.Description), input.Avatar, input.Color,
+            currentUserService.GetCurrentUser(), cancellationToken);
+
+        return Result(await commandsService.UpdateCategoryAsync(command));
+    }
+
+    /// <summary>Deletes a custom category and its subcategories. Template → 400 (16033); with movements → 400 (16034, inner message = count).</summary>
+    [HttpDelete("{accountId:guid}/category/{categoryId:guid}")]
+    [Authorize(Policy = AccountOperations.CategoriesDelete)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Delete([FromRoute] Guid accountId, [FromRoute] Guid categoryId, CancellationToken cancellationToken)
+        => Result(await commandsService.DeleteCategoryAsync(new DeleteCategoryCommand(AccountId.Load(accountId),
+            CategoryId.Load(categoryId), currentUserService.GetCurrentUser(), cancellationToken)));
 
     [HttpGet("{accountId:guid}/category/{categoryId:guid}")]
     [Authorize(Policy = AccountOperations.CategoriesView)]

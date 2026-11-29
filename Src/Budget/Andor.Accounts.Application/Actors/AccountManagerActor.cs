@@ -74,6 +74,14 @@ public class AccountManagerActor : ReceiveActor
             Handler(serviceProvider, cmd);
         });
 
+        Receive<UpdateCategoryCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<DeleteCategoryCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<UpdateSubCategoryCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<DeleteSubCategoryCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<UpdatePaymentMethodCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<SetPaymentMethodActiveCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<DeletePaymentMethodCommand>(cmd => Handler(serviceProvider, cmd));
+
     }
 
     private static void Handler(IServiceProvider serviceProvider, ICommands<AccountId> cmd)

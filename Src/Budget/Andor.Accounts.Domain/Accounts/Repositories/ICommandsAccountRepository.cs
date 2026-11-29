@@ -13,4 +13,10 @@ public interface ICommandsAccountRepository : ICommandRepository<Account, Accoun
 
     /// <summary>Whether the user is a member of any account (the personal account was already provisioned).</summary>
     Task<bool> UserHasAnyAccountAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>Movements (not deleted) of the account using any of the subcategories, or the payment method.</summary>
+    Task<long> CountMovementsAsync(AccountId accountId,
+        IReadOnlyCollection<Andor.Accounts.Domain.SubCategories.ValueObjects.SubCategoryId>? subCategoryIds,
+        Andor.Accounts.Domain.PaymentMethods.ValueObjects.PaymentMethodId? paymentMethodId,
+        CancellationToken cancellationToken);
 }

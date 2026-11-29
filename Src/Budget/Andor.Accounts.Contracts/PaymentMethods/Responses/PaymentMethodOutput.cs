@@ -1,10 +1,37 @@
-﻿namespace Andor.Accounts.Contracts.PaymentMethods.Responses;
+namespace Andor.Accounts.Contracts.PaymentMethods.Responses;
 
 public record PaymentMethodOutput
 {
     public string Id { get; set; }
+
+    /// <summary>Effective name (the account's override for a template).</summary>
     public string Name { get; set; }
     public string Description { get; set; }
     public int? Order { get; set; }
     public bool IsTemplate { get; set; }
+
+    /// <summary><c>PaymentMethodKind</c> (1–9).</summary>
+    public int Kind { get; set; }
+    public int? ClosingDay { get; set; }
+    public int? DueDay { get; set; }
+    public decimal? Limit { get; set; }
+    public PaymentMethodHolderOutput? Holder { get; set; }
+    public string? Color { get; set; }
+    public bool IsActive { get; set; } = true;
+
+    /// <summary>System method ("Pagamento de fatura"): no toggle, no delete.</summary>
+    public bool IsLocked { get; set; }
+
+    /// <summary>False for Pix outside BRL accounts.</summary>
+    public bool IsAvailable { get; set; } = true;
+
+    /// <summary>Movements (not deleted) using it.</summary>
+    public int UsageCount { get; set; }
+
+    /// <summary>Credit only: the invoice still taking purchases.</summary>
+    public OpenInvoiceOutput? OpenInvoice { get; set; }
 }
+
+public record PaymentMethodHolderOutput(string UserId, string Name, string Initials);
+
+public record OpenInvoiceOutput(int Year, int Month, DateOnly From, DateOnly To, DateOnly DueDate, decimal Used);

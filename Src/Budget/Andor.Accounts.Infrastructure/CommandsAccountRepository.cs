@@ -7,6 +7,8 @@ using Andor.Accounts.Domain.FinancialMovements.ValueObjects;
 using Andor.Accounts.Domain.Invites;
 using Andor.Accounts.Domain.PaymentMethods;
 using Andor.Accounts.Domain.SubCategories;
+using Andor.Accounts.Domain.SubCategories.ValueObjects;
+using Andor.Accounts.Domain.PaymentMethods.ValueObjects;
 using Andor.Accounts.Infrastructure.Context;
 using Microsoft.EntityFrameworkCore;
 
@@ -54,6 +56,27 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
 
     public Task<bool> UserHasAnyAccountAsync(Guid userId, CancellationToken cancellationToken)
         => context.Set<AccountUser>().AnyAsync(x => x.UserId == userId, cancellationToken);
+
+    public async Task<long> CountMovementsAsync(AccountId accountId, IReadOnlyCollection<SubCategoryId>? subCategoryIds,
+        PaymentMethodId? paymentMethodId, CancellationToken cancellationToken)
+    {
+        var query = context.Set<FinancialMovement>().AsNoTracking().Where(x => x.AccountId == accountId);
+        if (subCategoryIds is { Count: > 0 })
+        {
+            query = query.Where(x => subCategoryIds.Contains(x.SubCategoryId));
+        }
+        else if (subCategoryIds is { Count: 0 } && paymentMethodId is null)
+        {
+            return 0;
+        }
+
+        if (paymentMethodId is { } pm)
+        {
+            query = query.Where(x => x.PaymentMethodId == pm);
+        }
+
+        return await query.LongCountAsync(cancellationToken);
+    }
 
     public async Task UpsertFinancialMovement(FinancialMovement entity, CancellationToken cancellationToken)
     {

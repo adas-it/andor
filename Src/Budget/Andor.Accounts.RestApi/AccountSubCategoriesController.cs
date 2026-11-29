@@ -59,6 +59,38 @@ public class AccountSubCategoriesController(IAccountSubCategoriesQueriesService 
         return Result(output);
     }
 
+    /// <summary>Edits a subcategory (a custom one may move to another category of the same type with room).</summary>
+    [HttpPut("{accountId:guid}/sub-category/{subCategoryId:guid}")]
+    [Authorize(Policy = AccountOperations.CategoriesEdit)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<SubCategoryOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Update(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid subCategoryId,
+        [FromBody] UpdateSubCategoryInput input,
+        CancellationToken cancellationToken)
+    {
+        var command = new UpdateSubCategoryCommand(AccountId.Load(accountId),
+            Andor.Accounts.Domain.SubCategories.ValueObjects.SubCategoryId.Load(subCategoryId), new Name(input.Name),
+            string.IsNullOrWhiteSpace(input.Description) ? Description.Empty : new Description(input.Description),
+            CategoryId.Load(input.CategoryId),
+            input.DefaultPaymentMethodId.HasValue ? PaymentMethodId.Load(input.DefaultPaymentMethodId.Value) : null,
+            currentUserService.GetCurrentUser(), cancellationToken);
+
+        return Result(await commandsService.UpdateSubCategoryAsync(command));
+    }
+
+    [HttpDelete("{accountId:guid}/sub-category/{subCategoryId:guid}")]
+    [Authorize(Policy = AccountOperations.CategoriesDelete)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Delete([FromRoute] Guid accountId, [FromRoute] Guid subCategoryId, CancellationToken cancellationToken)
+        => Result(await commandsService.DeleteSubCategoryAsync(new DeleteSubCategoryCommand(AccountId.Load(accountId),
+            Andor.Accounts.Domain.SubCategories.ValueObjects.SubCategoryId.Load(subCategoryId),
+            currentUserService.GetCurrentUser(), cancellationToken)));
+
     [HttpGet("{accountId:guid}/sub-category/{subCategoryId:guid}")]
     [Authorize(Policy = AccountOperations.CategoriesView)]
     [MapToApiVersion("1.0")]
@@ -104,6 +136,8 @@ public class AccountSubCategoriesController(IAccountSubCategoriesQueriesService 
         if (category is not null)
             input.CategoryId = (CategoryId)category.Value;
         input.AccountId = accountId;
+
+        input.Normalize();
 
         var output = await _service.GetByAccountIdAndSubCategoryAsync(input, cancellationToken);
 

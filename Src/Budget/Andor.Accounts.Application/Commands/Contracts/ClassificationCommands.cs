@@ -1,0 +1,67 @@
+using Andor.Accounts.Domain.Accounts.ValueObjects;
+using Andor.Accounts.Domain.Categories.ValueObjects;
+using Andor.Accounts.Domain.PaymentMethods;
+using Andor.Accounts.Domain.PaymentMethods.ValueObjects;
+using Andor.Accounts.Domain.SubCategories.ValueObjects;
+using Andor.Authorizations.Domain;
+using Andor.Foundation.Application.Commands;
+using Andor.Foundation.Domain.ValuesObjects;
+
+namespace Andor.Accounts.Application.Commands.Contracts;
+
+// Editing the account's categories, subcategories and payment methods (spec "Categorias e Formas de Pagamento").
+
+public record UpdateCategoryCommand(
+    AccountId Id,
+    CategoryId CategoryId,
+    Name Name,
+    Description? Description,
+    string? Avatar,
+    string? Color,
+    ApplicationUser CurrentUser,
+    CancellationToken CancellationToken) : ICommands<AccountId>;
+
+public record DeleteCategoryCommand(
+    AccountId Id,
+    CategoryId CategoryId,
+    ApplicationUser CurrentUser,
+    CancellationToken CancellationToken) : ICommands<AccountId>;
+
+public record UpdateSubCategoryCommand(
+    AccountId Id,
+    SubCategoryId SubCategoryId,
+    Name Name,
+    Description? Description,
+    CategoryId CategoryId,
+    PaymentMethodId? DefaultPaymentMethodId,
+    ApplicationUser CurrentUser,
+    CancellationToken CancellationToken) : ICommands<AccountId>;
+
+public record DeleteSubCategoryCommand(
+    AccountId Id,
+    SubCategoryId SubCategoryId,
+    ApplicationUser CurrentUser,
+    CancellationToken CancellationToken) : ICommands<AccountId>;
+
+public record UpdatePaymentMethodCommand(
+    AccountId Id,
+    PaymentMethodId PaymentMethodId,
+    Name Name,
+    Description? Description,
+    CreditCardDetails? Card,
+    string? Color,
+    ApplicationUser CurrentUser,
+    CancellationToken CancellationToken) : ICommands<AccountId>;
+
+public record SetPaymentMethodActiveCommand(
+    AccountId Id,
+    PaymentMethodId PaymentMethodId,
+    bool IsActive,
+    ApplicationUser CurrentUser,
+    CancellationToken CancellationToken) : ICommands<AccountId>;
+
+public record DeletePaymentMethodCommand(
+    AccountId Id,
+    PaymentMethodId PaymentMethodId,
+    ApplicationUser CurrentUser,
+    CancellationToken CancellationToken) : ICommands<AccountId>;

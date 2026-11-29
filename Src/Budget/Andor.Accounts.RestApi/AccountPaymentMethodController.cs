@@ -8,6 +8,8 @@ using Andor.Accounts.Contracts.Accounts.Responses;
 using Andor.Accounts.Contracts.PaymentMethods;
 using Andor.Accounts.Contracts.PaymentMethods.Responses;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
+using Andor.Accounts.Domain.PaymentMethods;
+using Andor.Accounts.Domain.PaymentMethods.ValueObjects;
 using Andor.Accounts.Domain.MovementTypes;
 using Andor.Authorizations.Domain;
 using Andor.Foundation.Api;
@@ -36,7 +38,7 @@ public class AccountPaymentMethodController(IAccountPaymentMethodQueriesService 
     [Authorize(Policy = AccountOperations.PaymentMethodsCreate)]
     [MapToApiVersion("1.0")]
     [Authorize]
-    [ProducesResponseType(typeof(DefaultResponse<AccountOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<PaymentMethodOutput>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> Create(
@@ -45,12 +47,9 @@ public class AccountPaymentMethodController(IAccountPaymentMethodQueriesService 
         CancellationToken cancellationToken
     )
     {
-        MovementType type;
-        try
-        {
-            type = MovementType.GetByKey<MovementType>(input.TypeId);
-        }
-        catch (InvalidOperationException)
+        // The old body (typeId, no kind) still works: it creates a cash method.
+        var kind = input.Kind == 0 ? PaymentMethodKind.Cash : (PaymentMethodKind)input.Kind;
+        if (!Enum.IsDefined(kind))
         {
             return UnprocessableEntity();
         }
@@ -58,8 +57,10 @@ public class AccountPaymentMethodController(IAccountPaymentMethodQueriesService 
         var command = new CreateCustomPaymentMethodCommand(
             AccountId.Load(accountId),
             new Name(input.Name),
-            new Description(input.Description),
-            type,
+            string.IsNullOrWhiteSpace(input.Description) ? Description.Empty : new Description(input.Description),
+            kind,
+            CardOf(input.ClosingDay, input.DueDay, input.Limit, input.HolderUserId, input.Color),
+            input.Color,
             currentUserService.GetCurrentUser(),
             cancellationToken);
 
@@ -67,6 +68,56 @@ public class AccountPaymentMethodController(IAccountPaymentMethodQueriesService 
 
         return Result(output);
     }
+
+    /// <summary>Edits a payment method; the kind never changes. A template only takes the name; a locked one → 400 (16035).</summary>
+    [HttpPut("{accountId:guid}/payment-method/{paymentMethodId:guid}")]
+    [Authorize(Policy = AccountOperations.PaymentMethodsEdit)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<PaymentMethodOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Update(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid paymentMethodId,
+        [FromBody] UpdatePaymentMethodInput input,
+        CancellationToken cancellationToken)
+    {
+        var command = new UpdatePaymentMethodCommand(AccountId.Load(accountId), PaymentMethodId.Load(paymentMethodId),
+            new Name(input.Name),
+            string.IsNullOrWhiteSpace(input.Description) ? Description.Empty : new Description(input.Description),
+            CardOf(input.ClosingDay, input.DueDay, input.Limit, input.HolderUserId, input.Color), input.Color,
+            currentUserService.GetCurrentUser(), cancellationToken);
+
+        return Result(await commandsService.UpdatePaymentMethodAsync(command));
+    }
+
+    /// <summary>Hides (or shows again) the method in the pickers; history keeps it. "Pagamento de fatura" → 400.</summary>
+    [HttpPatch("{accountId:guid}/payment-method/{paymentMethodId:guid}/active")]
+    [Authorize(Policy = AccountOperations.PaymentMethodsEdit)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<PaymentMethodOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> SetActive(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid paymentMethodId,
+        [FromBody] SetPaymentMethodActiveInput input,
+        CancellationToken cancellationToken)
+        => Result(await commandsService.SetPaymentMethodActiveAsync(new SetPaymentMethodActiveCommand(AccountId.Load(accountId),
+            PaymentMethodId.Load(paymentMethodId), input.IsActive, currentUserService.GetCurrentUser(), cancellationToken)));
+
+    /// <summary>Template/locked → 400; used by movements → 400 (16034, inner message = count). Clears the subcategory suggestions.</summary>
+    [HttpDelete("{accountId:guid}/payment-method/{paymentMethodId:guid}")]
+    [Authorize(Policy = AccountOperations.PaymentMethodsDelete)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Delete([FromRoute] Guid accountId, [FromRoute] Guid paymentMethodId, CancellationToken cancellationToken)
+        => Result(await commandsService.DeletePaymentMethodAsync(new DeletePaymentMethodCommand(AccountId.Load(accountId),
+            PaymentMethodId.Load(paymentMethodId), currentUserService.GetCurrentUser(), cancellationToken)));
+
+    private static CreditCardDetails? CardOf(int? closingDay, int? dueDay, decimal? limit, Guid? holderUserId, string? color)
+        => closingDay is null && dueDay is null && limit is null && holderUserId is null
+            ? null
+            : new CreditCardDetails(closingDay ?? 0, dueDay ?? 0, limit, holderUserId, color);
 
     [HttpGet("{accountId:guid}/payment-method/{paymentMethodId:guid}")]
     [Authorize(Policy = AccountOperations.PaymentMethodsView)]
@@ -96,7 +147,9 @@ public class AccountPaymentMethodController(IAccountPaymentMethodQueriesService 
         [FromQuery] string? search = null,
         [FromQuery] string? sort = null,
         [FromQuery(Name = "type")] int? type = null,
-        [FromQuery] SearchOrder? dir = null
+        [FromQuery] SearchOrder? dir = null,
+        [FromQuery(Name = "kind")] int? kind = null,
+        [FromQuery(Name = "includeInactive")] bool includeInactive = false
     )
     {
         var input = new ListPaymentMethodsQuery();
@@ -112,8 +165,13 @@ public class AccountPaymentMethodController(IAccountPaymentMethodQueriesService 
             input.Order = (Andor.Foundation.Application.Queries.SearchOrder)dir.Value;
         if (type is not null)
             input.Type = type.Value;
+        if (kind is not null)
+            input.Kind = kind.Value;
+        input.IncludeInactive = includeInactive;
 
         input.AccountId = accountId;
+
+        input.Normalize();
 
         var output = await _service.GetByAccountIdAndPaymentMethodAsync(input, cancellationToken);
 

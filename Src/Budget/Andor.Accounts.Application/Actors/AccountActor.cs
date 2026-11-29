@@ -18,7 +18,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Andor.Accounts.Application.Actors;
 
-public class AccountActor : ReceiveActor, IWithUnboundedStash
+public partial class AccountActor : ReceiveActor, IWithUnboundedStash
 {
     private readonly AccountId _id;
     private Account? _account;
@@ -93,6 +93,7 @@ public class AccountActor : ReceiveActor, IWithUnboundedStash
         ReceiveAsync<CreateCustomPaymentMethodCommand>(HandleCreateCustomPaymentMethodAsync);
         ReceiveAsync<UpdateAccountDetailsCommand>(HandleUpdateAccountDetailsAsync);
         ReceiveAsync<SetAccountStartMonthCommand>(HandleSetStartMonthAsync);
+        ReadyClassification();
     }
 
     private async Task HandleSetStartMonthAsync(SetAccountStartMonthCommand cmd)
@@ -551,7 +552,8 @@ public class AccountActor : ReceiveActor, IWithUnboundedStash
         using var limitScope = _serviceProvider.CreateScope();
         var categoryLimit = await LimitAsync(limitScope.ServiceProvider, _account!.BillingOwnerUserId,
             EntitlementCatalog.Limits.CustomCategoriesMax, cmd.CancellationToken);
-        var result = _account!.CreateCustomCategory(cmd.Name, cmd.Description, cmd.Type, cmd.CurrentUser.UserId, categoryLimit);
+        var result = _account!.CreateCustomCategory(cmd.Name, cmd.Description, cmd.Type, cmd.CurrentUser.UserId, categoryLimit,
+            cmd.Avatar, cmd.Color, cmd.CategoryId);
 
         if (result.IsSuccess && _account.Events.Count > 0)
         {
@@ -565,7 +567,8 @@ public class AccountActor : ReceiveActor, IWithUnboundedStash
 
     private async Task HandleCreateCustomPaymentMethodAsync(CreateCustomPaymentMethodCommand cmd)
     {
-        var result = _account!.CreateCustomPaymentMethod(cmd.Name, cmd.Description, cmd.Type, cmd.CurrentUser.UserId);
+        var result = _account!.CreateCustomPaymentMethod(cmd.Name, cmd.Description, cmd.Kind, cmd.Card, cmd.Color,
+            cmd.CurrentUser.UserId, cmd.PaymentMethodId);
 
         if (result.IsSuccess && _account.Events.Count > 0)
         {

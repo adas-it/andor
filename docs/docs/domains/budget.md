@@ -268,6 +268,7 @@ record CashFlowOutput {
 | 3002 | `AccountShouldHaveOneOwner` |
 | 3003 | `CurrencyNotFound` |
 | 3100–3105 | `CategoryCannotBeNull`, `CategoryMustBeTemplate`, `CategoryAlreadyAdded`, `CannotAddDeletedCategory`, `UserNotMember`, `InsufficientPermissions` |
+| 3209–3221 | `SubCategoryLimitReached`, `CategoryNameAlreadyExists`, `PaymentMethodNameAlreadyExists`, `TemplateCannotBeDeleted`, `HasMovements` (message = count), `PaymentMethodLocked`, `HolderNotMember`, `PaymentMethodKindNotAllowed`, `SubCategoryTypeMismatch`, `CategoryNotFound`, `SubCategoryNotFound`, `PaymentMethodNotFound`, `InvalidVisuals` |
 | 3200–3208 | `SubCategoryCannotBeNull`, `SubCategoryMustBeTemplate`, `SubCategoryAlreadyAdded`, `SubCategoryCategoryNotInAccount`, `PaymentMethodShouldBeSameTypeAsCategory`, `SubCategoryPaymentMethodNotInAccount`, `SubCategoryCategoryNotFound`, `SubCategoryDefaultPaymentMethodNotFound`, `SubCategoryNameAlreadyExists` |
 | 3300–3303 | `PaymentMethodCannotBeNull`, `PaymentMethodMustBeTemplate`, `PaymentMethodAlreadyAdded`, `CannotAddDeletedPaymentMethod` |
 | 3400–3402 | `UserCannotBeNull`, `UserAlreadyMember`, `OnlyOwnerCanLinkMembers` |
@@ -325,6 +326,7 @@ record CashFlowOutput {
 | 16023 | `BudgetDuplicateSubCategory` | `400` |
 | 16024 | `BudgetInvalidAmounts` | `400` |
 | 16025 | `BudgetYearOutOfRange` | `400` |
+| 16030–16044 | `SubCategoryLimitReached`, `CategoryNameTaken`, `PaymentMethodNameTaken`, `TemplateCannotBeDeleted`, `HasMovements`, `PaymentMethodLocked`, `HolderNotMember`, `PaymentMethodKindNotAllowed`, `SubCategoryTypeMismatch`, `CategoryNotFound`, `SubCategoryNotFound`, `PaymentMethodNotFound`, `InvalidVisuals`, `InvalidCardFields`, `PaymentMethodNotUsable` | `400` |
 
 ## Domain events
 
@@ -387,6 +389,46 @@ seeded separately); a *custom* create needs the master row inserted too, or the 
 pointing at nothing and the category silently disappears from the next `Include`-based read.
 Fixed by reconciling the master entities the same way, scoped to the ids the account now
 references (see the three `ReconcileChildStatesAsync` calls added after each join-table one).
+
+## Categorias e formas de pagamento
+
+Spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`. All under `v1/account/{accountId}`.
+
+| Method | Route | Policy | Notes |
+|---|---|---|---|
+| `GET` | `.../category` | `Categories.View` | Effective name/icon/color (template overrides), `isTemplate`, `subCategoryCount`. Empty → `[]`. |
+| `POST` | `.../category` | `Categories.Create` | `{ name, description?, typeId, avatar?, color? }` → the created `CategoryOutput`. Repeated name in the type → 16031. |
+| `PUT` | `.../category/{id}` | `Categories.Edit` | `{ name, description?, avatar?, color? }`. Template → override on `AccountCategory`. Type never changes. |
+| `DELETE` | `.../category/{id}` | `Categories.Delete` | Soft delete with its subcategories. Template → 16033; with movements → 16034 (`innerMessage` = count). |
+| `GET` | `.../sub-category` | `Categories.View` | Effective name and suggested payment method, `isTemplate`. |
+| `POST` | `.../sub-category` | `Categories.Create` | Up to 20 per category (16030); repeated name → 16020. |
+| `PUT` | `.../sub-category/{id}` | `Categories.Edit` | `{ name, description?, categoryId, defaultPaymentMethodId? }`. A custom one may move to a category of the same type (16038) with room. Template → name/suggestion overrides on the link. |
+| `DELETE` | `.../sub-category/{id}` | `Categories.Delete` | Same rules as the category. |
+| `GET` | `.../payment-method` | `PaymentMethods.View` | `kind`, card fields, `holder { userId, name, initials }`, `color`, `isActive`, `isTemplate`, `isLocked`, `isAvailable` (Pix outside BRL = false), `usageCount`, `openInvoice { year, month, from, to, dueDate, used }`. Only active unless `?includeInactive=true`; `?kind=` filter. |
+| `POST` | `.../payment-method` | `PaymentMethods.Create` | `{ name, description?, kind, closingDay?, dueDay?, limit?, holderUserId?, color? }` (`typeId` ignored). `InvoicePayment` or Pix outside BRL → 16037; holder not a member → 16036; card days/limit → 16043. |
+| `PUT` | `.../payment-method/{id}` | `PaymentMethods.Edit` | Same fields, kind never changes. Template → name override only. Locked → 16035. |
+| `PATCH` | `.../payment-method/{id}/active` | `PaymentMethods.Edit` | `{ isActive }`. Locked → 16035. |
+| `DELETE` | `.../payment-method/{id}` | `PaymentMethods.Delete` | Template → 16033, locked → 16035, used → 16034 (count). Clears the subcategory suggestions. |
+
+- **`PaymentMethodKind`:** `Cash=1, Debit=2, Credit=3, Pix=4, Transfer=5, AutomaticDebit=6, Boleto=7, WithheldAtSource=8,
+  InvoicePayment=9`. `InvoicePayment` ("Pagamento de fatura") is a system template: locked, not creatable.
+  `PaymentMethod.Type` (entrada/saída) is discontinued: no longer checked against the category in subcategories or
+  movements.
+- **Cards:** a card is a payment method with `Kind = Credit` (`ClosingDay`, `DueDay` 1–31 required; `Limit` ≥ 0;
+  `HolderUserId` a member; `Color`). `InvoicePeriod` (domain): the invoice is the **closing month**; a purchase up to the
+  closing day (inclusive) is in that month's invoice, after it in the next; a closing day beyond the month is its last
+  day; due date in the closing month when `dueDay > closingDay`, else the next.
+- **Templates:** overrides live on the links (`AccountCategory.DisplayName/Avatar/Color`,
+  `AccountSubCategory.DisplayName/DefaultPaymentMethodId`, `AccountPaymentMethod.DisplayName/IsActive`); the shared template
+  rows never change.
+- **Names:** repeated names (case-insensitive, deleted ones aside) are rejected per type (categories), per category
+  (subcategories) and per account (payment methods).
+- **Members:** `MemberProfile` keeps display names from the Users `UserCreatedDomainEvent` (subscription
+  `accounts-member-profiles` on `andor-users-events`).
+- **Migration `CategoriesAndPaymentMethods`:** new columns; `Kind` inferred for existing methods (unrecognised →
+  `Transfer`, listed in `Accounts.PaymentMethodKindBackfill`); templates `payment_method_pix`, `payment_method_boleto`,
+  `payment_method_invoice_payment` linked to every account; duplicated "Dinheiro"/"Transferência" templates unified
+  (movements, suggestions and links repointed; the leftover link of accounts that had both is removed).
 
 ## Annual budget (Orçamento)
 

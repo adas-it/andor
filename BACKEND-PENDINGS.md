@@ -14,7 +14,7 @@ Legend: 🔴 blocks a shipped frontend screen today · 🟡 nice-to-have / edge 
 
 ---
 
-## 1. Category — update & delete 🔴
+## 1. Category — update & delete ✅ resolvido (spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`; ver `docs/docs/domains/budget.md` › Categorias e formas de pagamento)
 
 Today `Andor.Accounts.RestApi/AccountCategoriesController` only has Create + Read
 (`POST`/`GET v1/account/{accountId}/category`). The new "Configurations → Categories" screen
@@ -48,7 +48,7 @@ is enough for now.
 Frontend call sites: `kenobi/src/store/slices/categoriesMovement.ts`
 (`useUpdateAccountCategoryMutation`, `useDeleteAccountCategoryMutation`).
 
-## 2. SubCategory — update & delete 🔴
+## 2. SubCategory — update & delete ✅ resolvido (spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`; ver `docs/docs/domains/budget.md` › Categorias e formas de pagamento)
 
 Same gap as above, mirrored for `AccountSubCategoriesController`:
 
@@ -70,7 +70,7 @@ the "New Category" modal (spec §1b) can create a category + several sub-categor
 right now by issuing one `POST .../category` followed by N `POST .../sub-category` calls — no
 new "combined" endpoint is needed for create, only for edit/delete.
 
-## 3. Category — Avatar/Color fields 🔴
+## 3. Category — Avatar/Color fields ✅ resolvido (spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`; ver `docs/docs/domains/budget.md` › Categorias e formas de pagamento)
 
 The design spec's "New Category" modal (`02-criar-categoria.md`) has an "Icon & Color" picker
 that has no backend field to persist into. Today's `Category` domain entity and `CategoryOutput`
@@ -86,7 +86,7 @@ Suggested: add two nullable string columns to `Category` (`Avatar`, `Color`), re
 if you want to be strict, otherwise a free string is fine since the frontend already falls back
 to a default icon/color when the value is unknown.
 
-## 4. PaymentMethod — kind + credit card fields 🔴🟡
+## 4. PaymentMethod — kind + credit card fields ✅ resolvido (spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`; ver `docs/docs/domains/budget.md` › Categorias e formas de pagamento)
 
 This is the biggest gap and has a **naming clash** worth resolving deliberately, not blindly:
 
@@ -124,7 +124,7 @@ Validation per the design spec (`03-metodo-pagamento.md` → "Validação / erro
 `DueDay` required and in `1..31` only when `Kind == Credit`; `Limit` optional but must be `>= 0`
 when present; `Name` required and unique among the account's payment methods.
 
-## 5. PaymentMethod — update & delete 🔴
+## 5. PaymentMethod — update & delete ✅ resolvido (spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`; ver `docs/docs/domains/budget.md` › Categorias e formas de pagamento)
 
 Same Create-only gap as Category/SubCategory:
 
@@ -336,7 +336,7 @@ Progress on the 6-stage design handoff (`Categoria e método de pagamento/design
   sessions-list concept (list + revoke a specific refresh token/session) that doesn't exist
   anywhere in `Andor.Users`/`Andor.Authentication.Jwt` today. Not started on either side yet.
 
-## 12. Template vs. custom Category/SubCategory/PaymentMethod — `IsTemplate` not exposed on any output 🔴
+## 12. Template vs. custom Category/SubCategory/PaymentMethod — `IsTemplate` not exposed on any output ✅ resolvido (spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`; ver `docs/docs/domains/budget.md` › Categorias e formas de pagamento)
 
 Confirmed business rule (per the project owner): **template** categories/sub-categories/payment
 methods — the seeded, shared ones with `Owner == null` (`Category.IsTemplate`,
@@ -402,13 +402,27 @@ What's needed on the backend:
 
 ## 14. Orçamento anual: pendências (spec `specs/orcamento-anual/IMPLEMENTACAO.md`)
 
-- 🟡 **`AccountOutput.Currency.Iso` traz o símbolo.** `AccountMapperExtensions.ToAccountOutput` monta
+- ✅ ~~**`AccountOutput.Currency.Iso` traz o símbolo.**~~ Corrigido (spec de categorias e pagamentos). `AccountMapperExtensions.ToAccountOutput` monta
   `CurrencyOutput(id, name, symbol)`, então `iso` vale `"R$"`. O Kenobi usa esse campo como prefixo do valor nos
   movimentos e meios de pagamento, por isso não foi corrigido aqui: ao corrigir, trocar esses usos por `symbol`.
   `AnnualBudgetOutput.Currency` já vem certo (`iso` e `symbol`).
-- 🟡 **`GET .../sub-category` e `GET .../category` sem itens respondem 400 (códigos 12223 e 12225)** em vez de lista
-  vazia. O front do orçamento trata esses erros como "nenhum item".
+- ✅ ~~`GET .../sub-category` e `GET .../category` sem itens respondem 400~~: agora respondem lista vazia (também
+  `GET .../payment-method`).
 - 🔵 **Orçado x Realizado:** o `GET .../budget/{year}` não traz valores realizados (fora do escopo).
+
+## 15. Categorias e formas de pagamento: pendências
+
+- 🟡 **Assinatura `accounts-member-profiles`** no tópico `andor-users-events` (Service Bus): precisa ser criada em cada
+  ambiente para o `MemberProfileSyncConsumer` (nomes dos membros). Os membros que já existiam aparecem como "Membro"
+  até o próximo `UserCreated`.
+- 🟡 **Users: evento de alteração de nome (`UserUpdated`).** Hoje só o `UserCreatedDomainEvent` alimenta o
+  `MemberProfile`; um nome trocado no perfil não chega ao Accounts.
+- 🟡 **Revisar `Accounts.PaymentMethodKindBackfill`** depois da migration `CategoriesAndPaymentMethods`: formas cujo tipo
+  não foi reconhecido pelo nome ficaram como `Transfer` (inclui os templates "(f)"/"(g)" de fatura).
+- 🔵 **Migrar "(f) Fatura deste mês" / "(g) do próximo mês" para um cartão:** script manual
+  `tools/sql/move-invoice-methods-to-card.sql` (uma conta por vez, idempotente; não roda sozinho).
+- 🟡 **Matriz de papéis:** por padrão o Editor cria, mas não edita nem exclui categorias e formas de pagamento
+  (`categories.edit/delete`, `paymentMethods.edit/delete` só no Owner). Ajustável no Admin Portal.
 
 ## Suggested order
 
