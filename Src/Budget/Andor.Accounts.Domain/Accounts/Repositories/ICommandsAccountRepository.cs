@@ -19,6 +19,19 @@ public interface ICommandsAccountRepository : ICommandRepository<Account, Accoun
 
     void AddAttachment(FinancialMovementAttachment attachment);
 
+    void AddRecurrence(Andor.Accounts.Domain.RecurringMovements.RecurringMovement recurrence);
+
+    /// <summary>Marks a changed recurrence to be saved (the persist runs with manual state management).</summary>
+    void UpdateRecurrence(Andor.Accounts.Domain.RecurringMovements.RecurringMovement recurrence);
+
+    Task<Andor.Accounts.Domain.RecurringMovements.RecurringMovement?> GetRecurrenceAsync(Guid recurrenceId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Andor.Accounts.Domain.RecurringMovements.RecurringMovement>> ActiveRecurrencesAsync(AccountId accountId,
+        CancellationToken cancellationToken);
+
+    /// <summary>Every movement of a recurrence, deleted ones included (a deleted month is not generated again).</summary>
+    Task<IReadOnlyList<FinancialMovement>> RecurrenceMovementsAsync(Guid recurrenceId, CancellationToken cancellationToken);
+
     void RemoveAttachment(FinancialMovementAttachment attachment);
 
     Task<FinancialMovementAttachment?> GetAttachmentAsync(Guid attachmentId, CancellationToken cancellationToken);

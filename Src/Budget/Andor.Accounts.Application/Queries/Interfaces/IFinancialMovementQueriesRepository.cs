@@ -25,4 +25,8 @@ public interface IFinancialMovementQueriesRepository :
         IReadOnlyCollection<(Guid CardId, int Year, int Month)> invoices, CancellationToken cancellationToken);
 
     Task<List<FinancialMovementEvent>> GetEventsAsync(FinancialMovementId id, CancellationToken cancellationToken);
+
+    /// <summary>Movements (not deleted) since <paramref name="since"/> whose name contains <paramref name="term"/>, newest first.</summary>
+    Task<List<FinancialMovement>> SearchByNameAsync(AccountId accountId, string term, DateTime since, int take,
+        CancellationToken cancellationToken);
 }

@@ -36,6 +36,9 @@ public record AddFinancialMovementCommand(
     public FinancialMovementId FinancialMovementId { get; init; } = FinancialMovementId.New();
     public MovementOrigin Origin { get; init; } = MovementOrigin.Manual;
     public string? OriginDetail { get; init; }
+
+    /// <summary>"Repetir todo mês": creates the recurrence and links this movement to it.</summary>
+    public bool RepeatMonthly { get; init; }
 }
 
 public record EditFinancialMovementCommand(
@@ -47,7 +50,24 @@ public record EditFinancialMovementCommand(
 {
     /// <summary>The <c>X-Client: mobile</c> header (history origin).</summary>
     public bool Mobile { get; init; }
+
+    /// <summary>True starts repeating, false stops (from this month), null keeps it as it is.</summary>
+    public bool? RepeatMonthly { get; init; }
+
+    /// <summary>"Este e os próximos": the recurrence and its future planned movements follow this edit.</summary>
+    public bool ApplyToFuture { get; init; }
 }
+
+/// <summary>Keeps the planned movements of the next months of each active recurrence (daily job, idempotent).</summary>
+public record GenerateRecurringMovementsCommand(AccountId Id, CancellationToken CancellationToken) : ICommands<AccountId>
+{
+    /// <summary>The job acts as the system; movements are authored by whoever created each recurrence.</summary>
+    public ApplicationUser CurrentUser { get; init; } = new(Guid.Empty, "system", false, string.Empty);
+}
+
+/// <summary>Stops a recurrence from this month and removes its future planned movements nobody edited.</summary>
+public record StopRecurringMovementCommand(AccountId Id, Guid RecurrenceId, ApplicationUser CurrentUser,
+    CancellationToken CancellationToken) : ICommands<AccountId>;
 
 public record DeleteFinancialMovementCommand(
     AccountId Id,

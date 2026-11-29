@@ -15,5 +15,8 @@ public interface IAccountFinancialMovementsQueriesService
     Task<ApplicationResult<List<InvoicePurchaseOutput>?>> GetInvoicePurchasesAsync(AccountId accountId, FinancialMovementId financialMovementId, CancellationToken cancellationToken);
 
     /// <summary>History, newest first; <paramref name="canEdit"/> decides <c>canRevert</c>.</summary>
+    Task<ApplicationResult<List<NameSuggestionOutput>?>> NameSuggestionsAsync(AccountId accountId, string? term,
+        CancellationToken cancellationToken);
+
     Task<ApplicationResult<List<MovementHistoryEventOutput>?>> GetHistoryAsync(AccountId accountId, FinancialMovementId financialMovementId, bool canEdit, CancellationToken cancellationToken);
 }

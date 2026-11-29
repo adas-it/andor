@@ -92,6 +92,12 @@ public partial class AccountActor
         }
 
         var now = DateTime.UtcNow;
+        Guid? recurrenceId = cmd.RepeatMonthly ? Guid.NewGuid() : null;
+        if (recurrenceId is not null)
+        {
+            details = details with { RecurrenceId = recurrenceId };
+        }
+
         var (created, movement) = FinancialMovement.Create(cmd.FinancialMovementId, details, _account!, cmd.CurrentUser.UserId, now,
             cmd.Origin, cmd.OriginDetail);
         if (movement == null)
@@ -114,7 +120,17 @@ public partial class AccountActor
             await repo.UpsertFinancialMovement(movement, cmd.CancellationToken);
             repo.AddMovementEvent(FinancialMovementEvent.New(movement, MovementEventAction.Created, cmd.CurrentUser.UserId,
                 FinancialMovementEvent.OriginOf(cmd.Origin), now, MovementState.Diff(null, MovementState.Of(movement)), cmd.OriginDetail));
+            if (recurrenceId is { } rid)
+            {
+                repo.AddRecurrence(Andor.Accounts.Domain.RecurringMovements.RecurringMovement.FromMovement(rid, movement,
+                    cmd.CurrentUser.UserId, now));
+            }
+
             await repo.PersistAsync(_account, cmd.CancellationToken);
+            if (recurrenceId is not null)
+            {
+                await GenerateRecurrencesAsync(DateOnly.FromDateTime(now), cmd.CancellationToken);
+            }
         }
 
         Sender.Tell((result, result.IsSuccess ? movement : null));
@@ -150,6 +166,12 @@ public partial class AccountActor
         }
 
         var now = DateTime.UtcNow;
+        var previousRecurrence = movement.RecurrenceId;
+        var stop = previousRecurrence is not null && cmd.RepeatMonthly == false;
+        var start = previousRecurrence is null && cmd.RepeatMonthly == true;
+        Guid? recurrenceId = stop ? null : start ? Guid.NewGuid() : previousRecurrence;
+        details = details with { RecurrenceId = recurrenceId };
+
         var before = MovementState.Of(movement);
         var result = _account!.ReviseFinancialMovement(movement, details, cmd.CurrentUser.UserId, now);
 
@@ -159,7 +181,26 @@ public partial class AccountActor
             await repo.UpsertFinancialMovement(movement, cmd.CancellationToken);
             repo.AddMovementEvent(FinancialMovementEvent.New(movement, MovementEventAction.Edited, cmd.CurrentUser.UserId,
                 cmd.Mobile ? MovementEventOrigin.Mobile : MovementEventOrigin.Web, now, MovementState.Diff(before, after), before: before));
+
+            if (start)
+            {
+                repo.AddRecurrence(Andor.Accounts.Domain.RecurringMovements.RecurringMovement.FromMovement(recurrenceId!.Value, movement,
+                    cmd.CurrentUser.UserId, now));
+            }
+            else if (stop)
+            {
+                await StopRecurrenceAsync(repo, previousRecurrence!.Value, movement.Date, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
+            }
+            else if (cmd.ApplyToFuture && recurrenceId is { } rid)
+            {
+                await ApplyToFutureAsync(repo, rid, movement, details, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
+            }
+
             await repo.PersistAsync(_account, cmd.CancellationToken);
+            if (start)
+            {
+                await GenerateRecurrencesAsync(DateOnly.FromDateTime(now), cmd.CancellationToken);
+            }
         }
 
         Sender.Tell((result, result.IsSuccess ? movement : null));

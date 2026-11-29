@@ -192,6 +192,42 @@ public class AccountFinancialMovementsQueriesService(
             MovementOutputBuilder.Member(purchases[i].CreatedByUserId, profiles), x.Value, x.Category?.Icon, x.Category?.Color)).ToList());
     }
 
+    /// <summary>
+    /// "LANÇADOS ANTES": names of the last 12 months (compared upper-case, without changing the data), the most used
+    /// first; the latest movement of each name is the template the form copies (category or split, method, value).
+    /// </summary>
+    public async Task<ApplicationResult<List<NameSuggestionOutput>?>> NameSuggestionsAsync(AccountId accountId, string? term,
+        CancellationToken cancellationToken)
+    {
+        var account = await AccountOfMemberAsync(accountId, cancellationToken);
+        if (account == null)
+        {
+            return ApplicationResult<List<NameSuggestionOutput>?>.Failure([NoAccess(accountId)]);
+        }
+
+        var text = term?.Trim() ?? string.Empty;
+        if (text.Length == 0)
+        {
+            return ApplicationResult<List<NameSuggestionOutput>?>.Success().SetData([]);
+        }
+
+        var found = await movements.SearchByNameAsync(accountId, text, DateTime.UtcNow.AddMonths(-12), 500, cancellationToken);
+        var groups = found
+            .GroupBy(x => x.Name.Trim().ToUpperInvariant())
+            .Select(g => (Latest: g.OrderByDescending(x => x.Date).First(), Count: g.Count()))
+            .OrderByDescending(g => g.Latest.Name.StartsWith(text, StringComparison.OrdinalIgnoreCase))
+            .ThenByDescending(g => g.Count)
+            .ThenByDescending(g => g.Latest.Date)
+            .Take(5)
+            .ToList();
+        var templates = groups.Select(g => g.Latest).ToList();
+        var files = await attachments.ListAsync(templates.Select(x => x.Id.Value).ToList(), cancellationToken);
+        var outputs = await builder.BuildAsync(account, templates, files, cancellationToken);
+
+        return ApplicationResult<List<NameSuggestionOutput>?>.Success().SetData(groups.Select((g, i) =>
+            new NameSuggestionOutput(g.Latest.Name, g.Count, g.Latest.Date.Day, g.Latest.Date, outputs[i])).ToList());
+    }
+
     public async Task<ApplicationResult<List<MovementHistoryEventOutput>?>> GetHistoryAsync(AccountId accountId,
         FinancialMovementId financialMovementId, bool canEdit, CancellationToken cancellationToken)
     {

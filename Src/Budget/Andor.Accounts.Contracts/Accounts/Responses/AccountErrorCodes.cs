@@ -58,6 +58,7 @@ internal sealed record AccountErrorCodes : ApplicationErrorCode
     public static readonly AccountErrorCodes AiUnavailable = new(16_070);
     public static readonly AccountErrorCodes AiUnreadable = new(16_071);
     public static readonly AccountErrorCodes AiDraftNotFound = new(16_072);
+    public static readonly AccountErrorCodes RecurrenceNotFound = new(16_073);
 }
 
 public record AccountErrors
@@ -124,6 +125,7 @@ public record AccountErrors
     public static ErrorModel AiNotConfigured() => new(AccountErrorCodes.AiNotConfigured, "AI import is not configured.");
     public static ErrorModel AiUnavailable() => new(AccountErrorCodes.AiUnavailable, "Could not read it now; try again or fill it in by hand.");
     public static ErrorModel AiUnreadable() => new(AccountErrorCodes.AiUnreadable, "No value or date found in this file.");
+    public static ErrorModel RecurrenceNotFound() => new(AccountErrorCodes.RecurrenceNotFound, "Recurring movement not found.");
     public static ErrorModel AiDraftNotFound() => new(AccountErrorCodes.AiDraftNotFound, "The import expired; import the file again.");
 
     public static ErrorModel PaymentMethodNotUsable() => new(AccountErrorCodes.PaymentMethodNotUsable, "The payment method is not active in this account.");

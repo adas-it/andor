@@ -34,6 +34,7 @@ public static class HandleAccountResult
         { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.NotDeleted, AccountErrors.MovementNotDeleted() },
         { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.NotRevertable, AccountErrors.MovementNotRevertable() },
         { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.AttachmentNotFound, AccountErrors.AttachmentNotFound() },
+        { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.RecurrenceNotFound, AccountErrors.RecurrenceNotFound() },
         { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.ValueMustBeGreaterThanZero, AccountErrors.MovementInvalidValue() },
         { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.SubCategoryNotInAccount, AccountErrors.SubCategoryNotFound() },
         { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.PaymentMethodNotInAccount, AccountErrors.PaymentMethodNotFound() },

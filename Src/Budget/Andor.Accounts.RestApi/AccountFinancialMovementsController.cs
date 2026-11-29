@@ -32,6 +32,7 @@ namespace Andor.Accounts.RestApi;
 [Consumes(MediaTypeNames.Application.Json)]
 public class AccountFinancialMovementsController(IAccountFinancialMovementsQueriesService service,
     IFinancialMovementCommandsService movements,
+    IRecurringMovementsService recurrences,
     Andor.Accounts.Application.Ai.IAiDraftService aiDrafts,
     IPermissionService permissions,
     ICurrentUserService currentUserService) : BaseController
@@ -70,6 +71,7 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
             cancellationToken)
         {
             Origin = FromMobile ? MovementOrigin.Mobile : MovementOrigin.Manual,
+            RepeatMonthly = input.RepeatMonthly == true,
         };
 
         return Result(input.DraftId is { } draftId
@@ -88,7 +90,12 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
         [FromRoute] Guid id,
         CancellationToken cancellationToken)
         => Result(await movements.EditAsync(new EditFinancialMovementCommand(AccountId.Load(accountId), FinancialMovementId.Load(id),
-            DataOf(input), currentUserService.GetCurrentUser(), cancellationToken) { Mobile = FromMobile }));
+            DataOf(input), currentUserService.GetCurrentUser(), cancellationToken)
+        {
+            Mobile = FromMobile,
+            RepeatMonthly = input.RepeatMonthly,
+            ApplyToFuture = input.ApplyToFuture,
+        }));
 
     /// <summary>Moves the movement to the trash (30 days, restorable).</summary>
     [HttpDelete("{accountId:guid}/financial-movement/{id:guid}")]
@@ -120,6 +127,32 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
         CancellationToken cancellationToken)
         => Result(await movements.RevertEditAsync(new RevertFinancialMovementEditCommand(AccountId.Load(accountId),
             FinancialMovementId.Load(id), eventId, currentUserService.GetCurrentUser(), cancellationToken)));
+
+    [HttpGet("{accountId:guid}/recurring-movement/{recurrenceId:guid}")]
+    [Authorize(Policy = AccountOperations.TransactionsView)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<RecurringMovementOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetRecurringMovement([FromRoute] Guid accountId, [FromRoute] Guid recurrenceId,
+        CancellationToken cancellationToken)
+        => Result(await recurrences.GetAsync(AccountId.Load(accountId), recurrenceId, cancellationToken));
+
+    /// <summary>Stops repeating from this month and removes the future planned movements nobody edited.</summary>
+    [HttpDelete("{accountId:guid}/recurring-movement/{recurrenceId:guid}")]
+    [Authorize(Policy = AccountOperations.TransactionsEdit)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<RecurringMovementOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> StopRecurringMovement([FromRoute] Guid accountId, [FromRoute] Guid recurrenceId,
+        CancellationToken cancellationToken)
+        => Result(await recurrences.StopAsync(AccountId.Load(accountId), recurrenceId, currentUserService.GetCurrentUser(),
+            cancellationToken));
+
+    /// <summary>Autocomplete of the name: up to 5 names of the last 12 months, each with its latest movement as template.</summary>
+    [HttpGet("{accountId:guid}/financial-movement/name-suggestions")]
+    [Authorize(Policy = AccountOperations.TransactionsView)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<List<NameSuggestionOutput>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> NameSuggestions([FromRoute] Guid accountId, [FromQuery] string? q, CancellationToken cancellationToken)
+        => Result(await service.NameSuggestionsAsync(AccountId.Load(accountId), q, cancellationToken));
 
     [HttpGet("{accountId:guid}/financial-movement/{financialMovementId:guid}/history")]
     [Authorize(Policy = AccountOperations.TransactionsView)]

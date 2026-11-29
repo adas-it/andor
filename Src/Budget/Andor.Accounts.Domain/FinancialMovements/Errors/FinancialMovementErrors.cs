@@ -29,6 +29,7 @@ public static class FinancialMovementErrorMessages
     public const string NotDeleted = "The movement is not in the trash.";
     public const string NotRevertable = "Only the latest edit that was not reverted yet can be restored.";
     public const string AttachmentNotFound = "Attachment not found.";
+    public const string RecurrenceNotFound = "Recurring movement not found.";
 }
 
 /// <summary>
@@ -57,4 +58,5 @@ public sealed record FinancialMovementErrorCode
     public static readonly DomainErrorCode NotDeleted = DomainErrorCode.New(5_016);
     public static readonly DomainErrorCode NotRevertable = DomainErrorCode.New(5_017);
     public static readonly DomainErrorCode AttachmentNotFound = DomainErrorCode.New(5_018);
+    public static readonly DomainErrorCode RecurrenceNotFound = DomainErrorCode.New(5_019);
 }

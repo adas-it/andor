@@ -85,6 +85,34 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
     public void AddMovementEvent(FinancialMovementEvent movementEvent)
         => context.Set<FinancialMovementEvent>().Add(movementEvent);
 
+    public void AddRecurrence(Andor.Accounts.Domain.RecurringMovements.RecurringMovement recurrence)
+        => context.Set<Andor.Accounts.Domain.RecurringMovements.RecurringMovement>().Add(recurrence);
+
+    public void UpdateRecurrence(Andor.Accounts.Domain.RecurringMovements.RecurringMovement recurrence)
+        => context.Entry(recurrence).State = EntityState.Modified;
+
+    public Task<Andor.Accounts.Domain.RecurringMovements.RecurringMovement?> GetRecurrenceAsync(Guid recurrenceId,
+        CancellationToken cancellationToken)
+        => context.Set<Andor.Accounts.Domain.RecurringMovements.RecurringMovement>()
+            .FirstOrDefaultAsync(x => x.Id == recurrenceId, cancellationToken);
+
+    public async Task<IReadOnlyList<Andor.Accounts.Domain.RecurringMovements.RecurringMovement>> ActiveRecurrencesAsync(AccountId accountId,
+        CancellationToken cancellationToken)
+        => await context.Set<Andor.Accounts.Domain.RecurringMovements.RecurringMovement>()
+            .Where(x => x.AccountId == accountId.Value && x.IsActive)
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<FinancialMovement>> RecurrenceMovementsAsync(Guid recurrenceId, CancellationToken cancellationToken)
+        => await context.Set<FinancialMovement>()
+            .IgnoreQueryFilters()
+            .Include(x => x.SubCategory).ThenInclude(x => x!.Category)
+            .Include(x => x.Lines).ThenInclude(x => x.SubCategory).ThenInclude(x => x.Category)
+            .Include(x => x.PaymentMethod)
+            .Include(x => x.Account)
+            .AsNoTracking()
+            .Where(x => x.RecurrenceId == recurrenceId)
+            .ToListAsync(cancellationToken);
+
     public void AddAttachment(FinancialMovementAttachment attachment)
         => context.Set<FinancialMovementAttachment>().Add(attachment);
 

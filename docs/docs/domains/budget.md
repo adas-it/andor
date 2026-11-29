@@ -470,6 +470,19 @@ Spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`. All under `v1/account/{acco
   só quando a chamada dá certo, com tokens e modelo para acompanhar o custo.
 - Erros da API 16066–16072 (arquivo, páginas, cota, não configurada, indisponível, ilegível, rascunho expirado).
 
+## Repetir todo mês e autocompletar do nome
+
+- `RecurringMovement` (tabela própria, por conta): modelo do movimento (nome, valor, subcategoria ou linhas, forma,
+  cartão, descrição), `DayOfMonth` (meses curtos usam o último dia), `StartMonth`, `EndMonth`, `IsActive`, autoria.
+- `POST /financial-movement` com `repeatMonthly: true` cria a recorrência, liga o movimento (`RecurrenceId`) e já gera
+  os previstos dos próximos 3 meses. O `RecurringMovementJob` (diário, no accounts-api) mantém essa janela, idempotente
+  por recorrência + mês (um mês excluído não volta), e realiza as compras no cartão quando a data chega.
+- `PUT` com `repeatMonthly`: `true` começa, `false` para a partir deste mês (apaga os previstos futuros que ninguém
+  editou), `null` mantém; `applyToFuture: true` ("este e os próximos") leva a edição para a recorrência e os previstos
+  futuros. `GET/DELETE /recurring-movement/{id}` consulta ou para.
+- `GET /financial-movement/name-suggestions?q=` → até 5 nomes dos últimos 12 meses (comparados em maiúsculas), os mais
+  usados primeiro, cada um com o último movimento como modelo (`template`), a contagem e o dia do mês.
+
 ## Annual budget (Orçamento)
 
 `AnnualBudget` (`AnnualBudgetId`) is the yearly plan of an account: one per (`AccountId`, `Year`), unique index on both.

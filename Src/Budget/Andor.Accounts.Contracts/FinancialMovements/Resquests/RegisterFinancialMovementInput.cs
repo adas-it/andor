@@ -29,6 +29,12 @@ public record MovementFieldsInput
 
     public MovementInstallmentInput? Installment { get; set; }
     public Guid? RecurrenceId { get; set; }
+
+    /// <summary>"Repetir todo mês". On an edit: true starts, false stops (from this month), null keeps.</summary>
+    public bool? RepeatMonthly { get; set; }
+
+    /// <summary>Edit of a recurring movement: "este e os próximos" (true) or "só este" (false).</summary>
+    public bool ApplyToFuture { get; set; }
 }
 
 public record MovementLineInput(Guid SubCategoryId, decimal Value, string? Description = null);

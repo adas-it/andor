@@ -49,6 +49,8 @@ internal static class InfrastructureIoc
 
         _ = services.AddScoped<Andor.Accounts.Application.Movements.IAttachmentQueries, AttachmentQueries>();
 
+        _ = services.AddScoped<Andor.Accounts.Application.Movements.IRecurringMovementQueries, RecurringMovementQueries>();
+
         // Azure Blob when the movements-blob-connection secret is set; otherwise in memory (local runs, tests).
         _ = services.Configure<AttachmentStorageOptions>(configuration.GetSection(AttachmentStorageOptions.SectionName));
         if (!string.IsNullOrWhiteSpace(configuration[$"{AttachmentStorageOptions.SectionName}:ConnectionString"]))
