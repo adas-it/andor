@@ -14,9 +14,27 @@ namespace Andor.Accounts.ComponentTests;
 [Trait("Category", "External")]
 public sealed class AnthropicExtractorExternalTests(Xunit.ITestOutputHelper output)
 {
+    private const string NoKey = "Needs ANTHROPIC_API_KEY (environment variable or user secrets); never set in the pipeline.";
+
+    /// <summary>The key from the environment or the user secrets; null (never an exception) when there is none.</summary>
     private static string? ApiKey()
-        => Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY")
-           ?? new ConfigurationBuilder().AddUserSecrets<AnthropicExtractorExternalTests>(optional: true).Build()["ANTHROPIC_API_KEY"];
+    {
+        var fromEnvironment = Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY");
+        if (!string.IsNullOrWhiteSpace(fromEnvironment))
+        {
+            return fromEnvironment;
+        }
+
+        try
+        {
+            var fromSecrets = new ConfigurationBuilder().AddUserSecrets<AnthropicExtractorExternalTests>(optional: true).Build()["ANTHROPIC_API_KEY"];
+            return string.IsNullOrWhiteSpace(fromSecrets) ? null : fromSecrets;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
 
     /// <summary><c>Fixtures/Private/</c> is git-ignored: real documents with personal data stay on this machine.</summary>
     private static string PrivateFixture(string fileName, [System.Runtime.CompilerServices.CallerFilePath] string here = "")
@@ -57,14 +75,12 @@ public sealed class AnthropicExtractorExternalTests(Xunit.ITestOutputHelper outp
     [Fact]
     public async Task RealApi_ReadsASimpleInvoice()
     {
+        // skipped (not failed) when there is no key: the pipeline never calls the real API
         var key = ApiKey();
-        if (string.IsNullOrWhiteSpace(key))
-        {
-            return;
-        }
+        Assert.SkipWhen(key is null, NoKey);
 
         var logger = new ListLogger();
-        var extractor = new AnthropicDocumentExtractor(Options.Create(new AiOptions { ApiKey = key }), logger);
+        var extractor = new AnthropicDocumentExtractor(Options.Create(new AiOptions { ApiKey = key! }), logger);
         var tv = Guid.NewGuid();
         var internet = Guid.NewGuid();
         var debit = Guid.NewGuid();
@@ -93,16 +109,14 @@ public sealed class AnthropicExtractorExternalTests(Xunit.ITestOutputHelper outp
     [Fact]
     public async Task RealApi_ReadsAPayslip()
     {
+        // skipped (not failed) without the key or the file: Fixtures/Private/ is git-ignored, so it never exists in the pipeline
         var key = ApiKey();
         var path = PrivateFixture("Payslip_2026-10-22.pdf");
-        if (string.IsNullOrWhiteSpace(key) || !File.Exists(path))
-        {
-            output.WriteLine("Skipped: needs ANTHROPIC_API_KEY and Fixtures/Private/Payslip_2026-10-22.pdf");
-            return;
-        }
+        Assert.SkipWhen(key is null, NoKey);
+        Assert.SkipUnless(File.Exists(path), $"Needs the private fixture {Path.GetFileName(path)} in Fixtures/Private/ (git-ignored).");
 
         var logger = new ListLogger();
-        var extractor = new AnthropicDocumentExtractor(Options.Create(new AiOptions { ApiKey = key }), logger);
+        var extractor = new AnthropicDocumentExtractor(Options.Create(new AiOptions { ApiKey = key! }), logger);
         var salary = Guid.NewGuid();
         var bonus = Guid.NewGuid();
         var transfer = Guid.NewGuid();
