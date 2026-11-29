@@ -24,21 +24,21 @@ public static class SeedData
         new(Guid.Parse("1f4d3b1e-0c6a-4d0e-9f53-7e2a10000001"), Guid.Parse("1f4d3b1e-0c6a-4d0e-9f53-7e2a20000001"),
             "free", "Free", 1, true, 0, Values(
                 features: (false, false, false, false),
-                budgets: 3, members: 1, categories: 5, transactions: 100, history: 3, attachments: 50)),
+                budgets: 3, members: 1, categories: 5, transactions: 100, history: 3, attachments: 50, aiImports: 15)),
         new(Guid.Parse("1f4d3b1e-0c6a-4d0e-9f53-7e2a10000002"), Guid.Parse("1f4d3b1e-0c6a-4d0e-9f53-7e2a20000002"),
             "pro", "Pro", 2, false, 499, Values(
                 features: (true, false, true, false),
-                budgets: 10, members: 3, categories: 20, transactions: 1_000, history: 12, attachments: 500)),
+                budgets: 10, members: 3, categories: 20, transactions: 1_000, history: 12, attachments: 500, aiImports: 300)),
         new(Guid.Parse("1f4d3b1e-0c6a-4d0e-9f53-7e2a10000003"), Guid.Parse("1f4d3b1e-0c6a-4d0e-9f53-7e2a20000003"),
             "plus", "Plus", 3, false, 999, Values(
                 features: (true, true, true, true),
-                budgets: 20, members: 6, categories: -50, transactions: -5_000, history: -36, attachments: 5_000)),
+                budgets: 20, members: 6, categories: -50, transactions: -5_000, history: -36, attachments: 5_000, aiImports: null)),
     ];
 
     /// <summary>A negative number means "unlimited, remembering that value" (the prototype keeps it behind the toggle).</summary>
     private static IReadOnlyDictionary<string, EntitlementSetting> Values(
         (bool Export, bool Advanced, bool AutoImport, bool Priority) features,
-        long budgets, long members, long categories, long transactions, long history, long attachments)
+        long budgets, long members, long categories, long transactions, long history, long attachments, long? aiImports)
     {
         static EntitlementSetting Limit(long value) => value < 0 ? EntitlementSetting.NoLimit(-value) : EntitlementSetting.Limited(value);
 
@@ -54,6 +54,7 @@ public static class SeedData
             [Limits.MonthlyTransactionsMax] = Limit(transactions),
             [Limits.HistoryMonths] = Limit(history),
             [Limits.AttachmentsStorageMb] = Limit(attachments),
+            [Limits.AiImportsMonthly] = aiImports is { } ai ? Limit(ai) : EntitlementSetting.NoLimit(null),
         };
     }
 }

@@ -51,6 +51,13 @@ internal sealed record AccountErrorCodes : ApplicationErrorCode
     public static readonly AccountErrorCodes MovementNotFound = new(16_063);
     public static readonly AccountErrorCodes MovementInvalidValue = new(16_064);
     public static readonly AccountErrorCodes AttachmentNotFound = new(16_065);
+    public static readonly AccountErrorCodes AiFileInvalid = new(16_066);
+    public static readonly AccountErrorCodes AiTooManyPages = new(16_067);
+    public static readonly AccountErrorCodes AiQuota = new(16_068);
+    public static readonly AccountErrorCodes AiNotConfigured = new(16_069);
+    public static readonly AccountErrorCodes AiUnavailable = new(16_070);
+    public static readonly AccountErrorCodes AiUnreadable = new(16_071);
+    public static readonly AccountErrorCodes AiDraftNotFound = new(16_072);
 }
 
 public record AccountErrors
@@ -111,6 +118,13 @@ public record AccountErrors
     public static ErrorModel MovementNotFound() => new(AccountErrorCodes.MovementNotFound, "Movement not found.");
     public static ErrorModel MovementInvalidValue() => new(AccountErrorCodes.MovementInvalidValue, "The value must be greater than zero, with 2 decimal places.");
     public static ErrorModel AttachmentNotFound() => new(AccountErrorCodes.AttachmentNotFound, "Attachment not found.");
+    public static ErrorModel AiFileInvalid() => new(AccountErrorCodes.AiFileInvalid, "Send a PDF, JPG, PNG or WEBP of up to 10 MB.");
+    public static ErrorModel AiTooManyPages() => new(AccountErrorCodes.AiTooManyPages, "Send only the pages of the bill (up to 10).");
+    public static ErrorModel AiQuota(long limit) => new(AccountErrorCodes.AiQuota, $"You used the {limit} imports of this month.");
+    public static ErrorModel AiNotConfigured() => new(AccountErrorCodes.AiNotConfigured, "AI import is not configured.");
+    public static ErrorModel AiUnavailable() => new(AccountErrorCodes.AiUnavailable, "Could not read it now; try again or fill it in by hand.");
+    public static ErrorModel AiUnreadable() => new(AccountErrorCodes.AiUnreadable, "No value or date found in this file.");
+    public static ErrorModel AiDraftNotFound() => new(AccountErrorCodes.AiDraftNotFound, "The import expired; import the file again.");
 
     public static ErrorModel PaymentMethodNotUsable() => new(AccountErrorCodes.PaymentMethodNotUsable, "The payment method is not active in this account.");
 }

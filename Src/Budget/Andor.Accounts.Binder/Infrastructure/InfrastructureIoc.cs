@@ -62,6 +62,12 @@ internal static class InfrastructureIoc
 
         _ = services.AddHostedService<FinancialMovementPurgeJob>();
 
+        // AI import: Claude through the official SDK; without the anthropic-api-key secret the endpoint answers "not configured".
+        _ = services.Configure<Andor.Accounts.Application.Ai.AiOptions>(configuration.GetSection(Andor.Accounts.Application.Ai.AiOptions.SectionName));
+        _ = services.AddSingleton<Andor.Accounts.Application.Ai.IDocumentExtractor, Andor.Accounts.Infrastructure.Ai.AnthropicDocumentExtractor>();
+        _ = services.AddScoped<Andor.Accounts.Application.Ai.IAiDraftRepository, Andor.Accounts.Infrastructure.Ai.AiDraftRepository>();
+        _ = services.AddHostedService<Andor.Accounts.Infrastructure.Ai.AiDraftCleanupJob>();
+
         _ = services.AddScoped<IOutboxContextProvider, AccountsOutboxContextProvider>();
 
         _ = services.AddHostedService<OutboxDispatcher>();

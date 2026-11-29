@@ -32,6 +32,7 @@ namespace Andor.Accounts.RestApi;
 [Consumes(MediaTypeNames.Application.Json)]
 public class AccountFinancialMovementsController(IAccountFinancialMovementsQueriesService service,
     IFinancialMovementCommandsService movements,
+    Andor.Accounts.Application.Ai.IAiDraftService aiDrafts,
     IPermissionService permissions,
     ICurrentUserService currentUserService) : BaseController
 {
@@ -71,7 +72,9 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
             Origin = FromMobile ? MovementOrigin.Mobile : MovementOrigin.Manual,
         };
 
-        return Result(await movements.AddAsync(command));
+        return Result(input.DraftId is { } draftId
+            ? await aiDrafts.AddFromDraftAsync(command, draftId)
+            : await movements.AddAsync(command));
     }
 
     [HttpPut("{accountId:guid}/financial-movement/{id:guid}")]

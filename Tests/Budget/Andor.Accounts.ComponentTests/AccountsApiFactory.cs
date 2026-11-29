@@ -11,8 +11,14 @@ namespace Andor.Accounts.ComponentTests;
 
 public sealed class AccountsApiFactory : ComponentTestWebApplicationFactory<Program, AccountsContext>
 {
+    /// <summary>Extra replacements for one test class (e.g. a fake AI extractor). Set before the first request.</summary>
+    public Action<IServiceCollection>? TestServices { get; set; }
+
     protected override void ConfigureAdditionalTestServices(IServiceCollection services)
-        => services.AddControllers().AddApplicationPart(typeof(ExportProbeController).Assembly);
+    {
+        _ = services.AddControllers().AddApplicationPart(typeof(ExportProbeController).Assembly);
+        TestServices?.Invoke(services);
+    }
 
     /// <summary>Applies a Subscriptions <c>PlanCatalogChanged</c> as the consumer would.</summary>
     public async Task PublishPlansAsync(int version, params PlanSnapshotInput[] plans)

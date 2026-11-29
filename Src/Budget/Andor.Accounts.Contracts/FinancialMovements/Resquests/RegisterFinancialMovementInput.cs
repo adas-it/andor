@@ -37,4 +37,8 @@ public record MovementInvoiceInput(int Year, int Month);
 
 public record MovementInstallmentInput(int Number, int Total, Guid? GroupId = null);
 
-public record RegisterFinancialMovementInput : MovementFieldsInput;
+public record RegisterFinancialMovementInput : MovementFieldsInput
+{
+    /// <summary>From "Importar de PDF": the file becomes the attachment and the origin is <c>pdf_import_ai</c>.</summary>
+    public Guid? DraftId { get; init; }
+}

@@ -453,6 +453,23 @@ Spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`. All under `v1/account/{acco
   pagamentos de fatura; o cash flow ignora compras no cartão (`AffectsBalance`).
 - Erros de domínio 5007–5018; da API 16050–16065.
 
+## Importação por IA ("Importar de PDF")
+
+- `POST /financial-movement/ai-draft` (multipart `file`: PDF/JPG/PNG/WEBP ≤10 MB, ≤10 páginas) → `{ draftId, draft,
+  warnings, usage, fromCache }`. `DELETE /ai-draft/{draftId}` descarta; `GET /ai-draft/status` → `{ enabled, used,
+  limit }`. A IA nunca grava movimento: o `POST /financial-movement` com `draftId` salva, liga o arquivo como anexo
+  (Fatura, ou Comprovante) e marca a origem `pdf_import_ai` com o nome do arquivo.
+- `IDocumentExtractor` (Application/Ai) → `AnthropicDocumentExtractor` (Infrastructure/Ai, SDK oficial `Anthropic`,
+  structured outputs com o schema da spec §1.3). O contexto enviado tem só ids e nomes: subcategorias com tipo, formas
+  ativas com `kind` (cartão = `credit`, com fechamento/vencimento), moeda e até 50 estabelecimentos conhecidos.
+- `MovementDraftBuilder` valida: ids fora do contexto viram null, linhas que não somam caem para uma categoria, datas
+  fora de ±2 anos saem, confiança < 0.6 não preenche (com aviso), moeda diferente avisa; fatura com vencimento futuro
+  é prevista no vencimento; no cartão o status vem da data e a fatura do fechamento.
+- Cache por SHA-256 do arquivo + conta (24 h, `AiDraft`, blob em `ai-drafts/`); `AiDraftCleanupJob` apaga os vencidos.
+  Cota `ai.imports.monthly` (escopo responsável pela cobrança; Free 15, Pro 300, Plus ilimitado) contada em `AiUsage`
+  só quando a chamada dá certo, com tokens e modelo para acompanhar o custo.
+- Erros da API 16066–16072 (arquivo, páginas, cota, não configurada, indisponível, ilegível, rascunho expirado).
+
 ## Annual budget (Orçamento)
 
 `AnnualBudget` (`AnnualBudgetId`) is the yearly plan of an account: one per (`AccountId`, `Year`), unique index on both.

@@ -50,5 +50,6 @@ internal static class PlanCatalogFixture
             [Limits.MonthlyTransactionsMax] = transactions is { } t ? EntitlementSetting.Limited(t) : EntitlementSetting.NoLimit(5_000),
             [Limits.HistoryMonths] = EntitlementSetting.Limited(12),
             [Limits.AttachmentsStorageMb] = EntitlementSetting.Limited(500),
+            [Limits.AiImportsMonthly] = EntitlementSetting.Limited(300),
         };
 }

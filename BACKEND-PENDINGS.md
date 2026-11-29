@@ -438,6 +438,17 @@ What's needed on the backend:
 - 🔵 **Purga da lixeira** (`FinancialMovementPurgeJob`, a cada 6 h) roda em cada instância do `accounts-api`; é
   idempotente, mas com várias réplicas vale mover para um job único.
 
+## 17. Adicionar movimentação / importação por IA: pendências (spec `specs/adicionar-movimentacao/IMPLEMENTACAO.md`)
+
+- 🟡 **Secret `anthropic-api-key`** (ConfigVault → `Ai:ApiKey`). Sem ele o `ai-draft/status` responde `enabled: false` e o
+  front esconde "Importar de PDF". Modelo e parâmetros em `Ai:*` do `appsettings` do accounts-api (padrão
+  `claude-haiku-5-5`, effort `low`, 4000 tokens, 45 s).
+- 🔵 **Teste com a API real:** `AnthropicExtractorExternalTests` (`dotnet test --filter Category=External` com
+  `ANTHROPIC_API_KEY`); sem a variável o teste não faz nada. Rodar uma vez por ambiente depois de configurar a chave.
+- 🔵 **Contagem de páginas** do PDF é heurística (`/Type /Page`); PDFs com a árvore de páginas comprimida passam e a API
+  é quem recusa o que for grande demais.
+- 🔵 **Transferência** entre contas/formas: fora do escopo do modal v3 (aba desabilitada "Em breve").
+
 ## Suggested order
 
 1. §1–§5 (Category/SubCategory/PaymentMethod update+delete, PaymentMethod kind/credit fields,
