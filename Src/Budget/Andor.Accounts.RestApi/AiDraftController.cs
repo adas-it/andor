@@ -34,6 +34,21 @@ public class AiDraftController(IAiDraftService drafts, ICurrentUserService curre
         return Result(await drafts.CreateAsync(AccountId.Load(accountId), document, currentUserService.GetCurrentUser(), cancellationToken));
     }
 
+    /// <summary>
+    /// Saves a payslip read by the AI: the gross income (split in its items) and one expense per deduction ("Retido na
+    /// fonte"), all or nothing; the file becomes the attachment of the first movement. Saving twice does nothing new.
+    /// </summary>
+    [HttpPost("{draftId:guid}/movements")]
+    [Authorize(Policy = AccountOperations.TransactionsCreate)]
+    [MapToApiVersion("1.0")]
+    [Consumes("application/json")]
+    [ProducesResponseType(typeof(DefaultResponse<Andor.Accounts.Contracts.FinancialMovements.Import.ImportResultOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<Andor.Accounts.Contracts.FinancialMovements.Import.ImportResultOutput>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> SaveMovements([FromRoute] Guid accountId, [FromRoute] Guid draftId, [FromBody] AiDraftMovementsInput input,
+        CancellationToken cancellationToken)
+        => Result(await drafts.AddManyFromDraftAsync(AccountId.Load(accountId), draftId,
+            input.Movements.Select(AccountFinancialMovementsController.DataOf).ToList(), currentUserService.GetCurrentUser(), cancellationToken));
+
     [HttpDelete("{draftId:guid}")]
     [Authorize(Policy = AccountOperations.TransactionsCreate)]
     [MapToApiVersion("1.0")]

@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using Akka.Actor;
+using Andor.Foundation.Domain.ValuesObjects;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -61,6 +63,13 @@ public interface IAiDraftService
     /// attachment (Fatura, or Comprovante when the AI classified it so). The draft is gone afterwards.
     /// </summary>
     Task<ApplicationResult<FinancialMovementOutput?>> AddFromDraftAsync(AddFinancialMovementCommand command, Guid draftId);
+
+    /// <summary>
+    /// Saves several movements from one draft (a payslip: the gross income and each deduction), all or nothing, with
+    /// origin <c>pdf_import_ai</c>; the file becomes the attachment of the first movement.
+    /// </summary>
+    Task<ApplicationResult<Contracts.FinancialMovements.Import.ImportResultOutput?>> AddManyFromDraftAsync(AccountId accountId, Guid draftId,
+        IReadOnlyList<MovementData> rows, ApplicationUser user, CancellationToken cancellationToken);
 }
 
 public partial class AiDraftService(
@@ -72,6 +81,7 @@ public partial class AiDraftService(
     IAccountSubCategoriesQueriesService subCategories,
     IAccountPaymentMethodQueriesService paymentMethods,
     IFinancialMovementCommandsService movements,
+    Akka.Hosting.ActorRegistry actorRegistry,
     ILogger<AiDraftService> logger) : IAiDraftService
 {
     public const long MaxSizeBytes = 10 * 1024 * 1024;
@@ -230,6 +240,57 @@ public partial class AiDraftService(
         drafts.Remove(draft);
         await drafts.SaveChangesAsync(command.CancellationToken);
         return attached.IsSuccess ? attached : created;
+    }
+
+    public const int MaxDraftMovements = 30;
+
+    public async Task<ApplicationResult<Contracts.FinancialMovements.Import.ImportResultOutput?>> AddManyFromDraftAsync(AccountId accountId,
+        Guid draftId, IReadOnlyList<MovementData> rows, ApplicationUser user, CancellationToken cancellationToken)
+    {
+        var draft = await drafts.GetAsync(accountId.Value, draftId, cancellationToken);
+        if (draft is null || draft.IsExpired(DateTime.UtcNow))
+        {
+            return Fail<Contracts.FinancialMovements.Import.ImportResultOutput>(AccountErrors.AiDraftNotFound());
+        }
+
+        if (rows.Count is 0 or > MaxDraftMovements)
+        {
+            return Fail<Contracts.FinancialMovements.Import.ImportResultOutput>(AccountErrors.ImportTooManyRows());
+        }
+
+        // the draft id is the idempotency key: saving twice never doubles the payslip
+        var command = new Import.ImportFinancialMovementsCommand(accountId, $"ai-draft:{draftId:N}", draft.FileName,
+            rows.Select((m, i) => new Import.ImportRowData(i + 1, m)).ToList(), user, cancellationToken)
+        {
+            Origin = MovementOrigin.PdfImportAi,
+        };
+        var (result, output) = await actorRegistry.Get<Actors.AccountManagerActor>()
+            .Ask<(DomainResult, Contracts.FinancialMovements.Import.ImportResultOutput?)>(command, TimeSpan.FromMinutes(1), cancellationToken);
+        if (output is { Errors.Count: > 0 })
+        {
+            return ApplicationResult<Contracts.FinancialMovements.Import.ImportResultOutput?>.Success()
+                .SetData(output)
+                .AddError(AccountErrors.ImportRowsInvalid(output.Errors.Select(e => e.Line).Distinct().Count()));
+        }
+
+        if (result.IsFailure || output is null)
+        {
+            var response = ApplicationResult<Contracts.FinancialMovements.Import.ImportResultOutput?>.Success();
+            await HandleAccountResult.HandleResultAccount(result, response);
+            return response;
+        }
+
+        if (output.MovementIds.Count > 0)
+        {
+            var first = Domain.FinancialMovements.ValueObjects.FinancialMovementId.Load(Guid.Parse(output.MovementIds[0]));
+            _ = await movements.RunAttachmentAsync(new AddMovementAttachmentCommand(accountId, first,
+                draft.IsReceipt ? AttachmentKind.Receipt : AttachmentKind.Invoice, draft.FileName, draft.ContentType, draft.SizeBytes,
+                draft.BlobName, user, cancellationToken));
+        }
+
+        drafts.Remove(draft);
+        await drafts.SaveChangesAsync(cancellationToken);
+        return ApplicationResult<Contracts.FinancialMovements.Import.ImportResultOutput?>.Success().SetData(output);
     }
 
     private static string KindCode(int kind) => (PaymentMethodKind)kind switch

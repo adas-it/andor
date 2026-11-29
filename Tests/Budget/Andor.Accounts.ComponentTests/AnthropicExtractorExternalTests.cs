@@ -111,8 +111,14 @@ public sealed class AnthropicExtractorExternalTests(Xunit.ITestOutputHelper outp
                 new ContextSubCategory(salary, "Salário", Guid.NewGuid(), "Renda", "income", null, null),
                 new ContextSubCategory(bonus, "Bónus", Guid.NewGuid(), "Renda", "income", null, null),
                 new ContextSubCategory(Guid.NewGuid(), "Supermercado", Guid.NewGuid(), "Alimentação", "expense", null, null),
+                new ContextSubCategory(Guid.NewGuid(), "IRS", Guid.NewGuid(), "Impostos", "expense", null, null),
+                new ContextSubCategory(Guid.NewGuid(), "Segurança Social", Guid.NewGuid(), "Impostos", "expense", null, null),
+                new ContextSubCategory(Guid.NewGuid(), "Seguro saúde", Guid.NewGuid(), "Saúde", "expense", null, null),
             ],
-            [new ContextPaymentMethod(transfer, "Transferência", 5, "transfer", null, null, null)],
+            [
+                new ContextPaymentMethod(transfer, "Transferência", 5, "transfer", null, null, null),
+                new ContextPaymentMethod(Guid.NewGuid(), "Retido na fonte", 8, "withheld_at_source", null, null, null),
+            ],
             []);
 
         var result = await extractor.ExtractAsync(new DocumentFile(await File.ReadAllBytesAsync(path), "application/pdf", Path.GetFileName(path)),
@@ -126,12 +132,27 @@ public sealed class AnthropicExtractorExternalTests(Xunit.ITestOutputHelper outp
                          $"date={draft.Date:yyyy-MM-dd} status={draft.Status} subCategory={draft.SubCategory?.Name} " +
                          $"payment={draft.PaymentMethod?.Name} repeat={draft.RepeatMonthly}");
         output.WriteLine($"aiFields: {string.Join(", ", draft.AiFields)} · warnings: {string.Join(", ", built.Warnings)}");
+        foreach (var line in draft.Lines ?? [])
+        {
+            output.WriteLine($"  + {line.Label}: {line.Value} ({line.SubCategory?.Name ?? "sem subcategoria"})");
+        }
+
+        foreach (var withholding in draft.Withholdings ?? [])
+        {
+            output.WriteLine($"  - {withholding.Label}: {withholding.Value} ({withholding.SubCategory?.Name ?? "sem subcategoria"})");
+        }
+
+        output.WriteLine($"net: {draft.NetValue}");
 
         built.IsUnreadable.Should().BeFalse();
         draft.Kind.Should().Be("income");
         draft.Value.Should().BeGreaterThan(0);
         draft.Date.Should().NotBeNull();
-        draft.SubCategory?.Id.Should().BeOneOf(salary.ToString(), bonus.ToString());
+        draft.DocumentType.Should().Be("payslip");
+        draft.Withholdings.Should().NotBeNullOrEmpty("a payslip has deductions (tax, social security…)");
+        draft.NetValue.Should().BeGreaterThan(0);
+        (draft.Value - draft.Withholdings!.Sum(w => w.Value)).Should().Be(draft.NetValue, "gross − deductions = net");
+        built.Warnings.Should().NotContain(MovementDraftBuilder.Warnings.PayslipTotalsMismatch);
     }
 
     private sealed class ListLogger : Microsoft.Extensions.Logging.ILogger<AnthropicDocumentExtractor>

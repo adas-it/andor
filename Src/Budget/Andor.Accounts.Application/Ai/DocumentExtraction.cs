@@ -57,6 +57,19 @@ public sealed record ProposedMovement
     public List<ProposedLine>? Lines { get; init; }
     public bool? RepeatMonthly { get; init; }
     public ProposedConfidence? Confidence { get; init; }
+
+    /// <summary>Payslip: the deductions (tax, social security, health insurance…), positive amounts.</summary>
+    public List<ProposedWithholding>? Withholdings { get; init; }
+
+    /// <summary>Payslip: the net pay printed on the document (gross − withholdings).</summary>
+    public decimal? NetAmount { get; init; }
+}
+
+public sealed record ProposedWithholding
+{
+    public string? Label { get; init; }
+    public string? SubCategoryId { get; init; }
+    public decimal Amount { get; init; }
 }
 
 public sealed record ProposedLine

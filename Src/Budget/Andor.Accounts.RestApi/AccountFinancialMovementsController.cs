@@ -40,7 +40,7 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
     /// <summary><c>X-Client: mobile|web</c> (default web): the origin written in the movement and its history.</summary>
     private bool FromMobile => string.Equals(Request.Headers["X-Client"].ToString(), "mobile", StringComparison.OrdinalIgnoreCase);
 
-    private static MovementData DataOf(MovementFieldsInput input)
+    internal static MovementData DataOf(MovementFieldsInput input)
         => new(
             input.Date,
             string.IsNullOrWhiteSpace(input.Name) ? input.Description : input.Name,

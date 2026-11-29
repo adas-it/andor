@@ -8,6 +8,7 @@ using Andor.Accounts.Application.Queries.Contracts;
 using Andor.Accounts.Contracts.Accounts.Responses;
 using Andor.Accounts.Contracts.FinancialMovements.Import;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
+using Andor.Accounts.Domain.FinancialMovements;
 using Andor.Accounts.Domain.MovementStatuses;
 using Andor.Accounts.Domain.MovementTypes;
 using Andor.Accounts.Domain.PaymentMethods;
@@ -30,7 +31,11 @@ public record ImportFinancialMovementsCommand(
     string FileName,
     IReadOnlyList<ImportRowData> Rows,
     ApplicationUser CurrentUser,
-    CancellationToken CancellationToken) : ICommands<AccountId>;
+    CancellationToken CancellationToken) : ICommands<AccountId>
+{
+    /// <summary>Spreadsheet import by default; a payslip read by the AI uses <c>PdfImportAi</c>.</summary>
+    public MovementOrigin Origin { get; init; } = MovementOrigin.SpreadsheetImport;
+}
 
 public interface IMovementImportService
 {

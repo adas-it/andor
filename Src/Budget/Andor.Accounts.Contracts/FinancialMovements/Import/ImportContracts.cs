@@ -78,7 +78,11 @@ public record ImportResultOutput(
     string? BatchId,
     int CreditPurchases,
     IReadOnlyList<ImportInvoiceOutput> Invoices,
-    IReadOnlyList<ImportLineErrorOutput> Errors);
+    IReadOnlyList<ImportLineErrorOutput> Errors)
+{
+    /// <summary>The created movements, in the order of the rows.</summary>
+    public IReadOnlyList<string> MovementIds { get; init; } = [];
+}
 
 public record ImportInvoiceOutput(string CardId, string Card, int Year, int Month, int Count);
 

@@ -448,6 +448,8 @@ What's needed on the backend:
 - 🔵 **Contagem de páginas** do PDF é heurística (`/Type /Page`); PDFs com a árvore de páginas comprimida passam e a API
   é quem recusa o que for grande demais.
 - 🔵 **Transferência** entre contas/formas: fora do escopo do modal v3 (aba desabilitada "Em breve").
+- 🔵 **Holerite + "Repetir todo mês":** a gravação do holerite (`POST ai-draft/{id}/movements`) não cria recorrência;
+  cada holerite é importado no seu mês. Se quiser previsão de salário, falta ligar a recorrência ao lote.
 
 ## 18. Importar movimentos (planilha): pendências (spec `specs/importar-movimentos/IMPLEMENTACAO.md`)
 

@@ -66,7 +66,7 @@ public partial class AccountActor
             }
 
             var (created, movement) = FinancialMovement.Create(FinancialMovementId.New(), details, _account, cmd.CurrentUser.UserId, now,
-                MovementOrigin.SpreadsheetImport, Path.GetFileName(cmd.FileName));
+                cmd.Origin, Path.GetFileName(cmd.FileName));
             if (movement == null)
             {
                 errors.AddRange(Errors(row.Line, created));
@@ -102,7 +102,7 @@ public partial class AccountActor
         {
             await repo.UpsertFinancialMovement(movement, cmd.CancellationToken);
             repo.AddMovementEvent(FinancialMovementEvent.New(movement, MovementEventAction.Created, cmd.CurrentUser.UserId,
-                MovementEventOrigin.SpreadsheetImport, now, MovementState.Diff(null, MovementState.Of(movement)), Path.GetFileName(cmd.FileName)));
+                FinancialMovementEvent.OriginOf(cmd.Origin), now, MovementState.Diff(null, MovementState.Of(movement)), Path.GetFileName(cmd.FileName)));
         }
 
         var invoices = movements.Where(m => m.IsCreditPurchase && m.InvoiceYear is not null && m.InvoiceMonth is not null)
@@ -110,9 +110,15 @@ public partial class AccountActor
             .OrderBy(g => g.Key.Year).ThenBy(g => g.Key.Month).ThenBy(g => g.Key.Card)
             .Select(g => new ImportInvoiceOutput(g.Key.CardId.ToString(), g.Key.Card, g.Key.Year, g.Key.Month, g.Count()))
             .ToList();
-        var output = new ImportResultOutput(movements.Count, batchId.ToString(), movements.Count(m => m.IsCreditPurchase), invoices, []);
+        var output = new ImportResultOutput(movements.Count, batchId.ToString(), movements.Count(m => m.IsCreditPurchase), invoices, [])
+        {
+            MovementIds = movements.Select(m => m.Id.Value.ToString()).ToList(),
+        };
 
-        _account.RaiseFinancialMovementsImported(batchId, movements.Count, Path.GetFileName(cmd.FileName), cmd.CurrentUser.UserId);
+        if (cmd.Origin == MovementOrigin.SpreadsheetImport)
+        {
+            _account.RaiseFinancialMovementsImported(batchId, movements.Count, Path.GetFileName(cmd.FileName), cmd.CurrentUser.UserId);
+        }
         repo.AddImportBatch(ImportBatch.New(batchId, _account.Id.Value, cmd.IdempotencyKey, cmd.FileName, movements.Count,
             cmd.CurrentUser.UserId, now, JsonSerializer.Serialize(output, ImportJson)));
         await repo.PersistAsync(_account, cmd.CancellationToken);

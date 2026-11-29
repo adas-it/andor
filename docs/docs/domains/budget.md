@@ -468,6 +468,13 @@ Spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`. All under `v1/account/{acco
 - Cache por SHA-256 do arquivo + conta (24 h, `AiDraft`, blob em `ai-drafts/`); `AiDraftCleanupJob` apaga os vencidos.
   Cota `ai.imports.monthly` (escopo responsável pela cobrança; Free 15, Pro 300, Plus ilimitado) contada em `AiUsage`
   só quando a chamada dá certo, com tokens e modelo para acompanhar o custo.
+- **Holerite** (`documentType = payslip`): a IA devolve o bruto (`value`) dividido nos itens de receita (`lines`, que podem
+  vir sem subcategoria), os descontos (`withholdings`, cada um com subcategoria de despesa quando houver) e o líquido do
+  documento (`netValue`); o servidor confere bruto − descontos = líquido (aviso `payslip_totals_mismatch`) e indica a
+  forma "Retido na fonte" da conta (`withholdingPaymentMethod`, aviso `no_withheld_method` se não houver).
+  `POST /ai-draft/{draftId}/movements` grava tudo de uma vez (tudo ou nada, idempotente pelo `draftId`): a receita bruta
+  e uma despesa por desconto, origem `pdf_import_ai`; o arquivo vira anexo da receita. O saldo muda pelo líquido e cada
+  desconto entra na sua categoria. O schema tem 15 parâmetros com união (limite da API: 16).
 - Erros da API 16066–16072 (arquivo, páginas, cota, não configurada, indisponível, ilegível, rascunho expirado).
 
 ## Repetir todo mês e autocompletar do nome

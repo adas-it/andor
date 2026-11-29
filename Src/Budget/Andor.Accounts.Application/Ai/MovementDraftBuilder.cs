@@ -23,6 +23,8 @@ public static class MovementDraftBuilder
         public const string CurrencyMismatch = "currency_mismatch";
         public const string LinesDiscarded = "lines_discarded";
         public const string DateDiscarded = "date_discarded";
+        public const string PayslipTotalsMismatch = "payslip_totals_mismatch";
+        public const string NoWithheldMethod = "no_withheld_method";
     }
 
     public sealed record Result(MovementDraftOutput Draft, IReadOnlyList<string> Warnings)
@@ -38,12 +40,16 @@ public static class MovementDraftBuilder
         var warnings = new List<string>();
         var aiFields = new List<string>();
         var confidence = proposal.Confidence ?? new ProposedConfidence();
-        var kind = string.Equals(proposal.Type, "income", StringComparison.OrdinalIgnoreCase) ? "income" : "expense";
+        var kind = string.Equals(proposal.Type, "income", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(proposal.DocumentType, "payslip", StringComparison.OrdinalIgnoreCase)
+            ? "income"
+            : "expense";
         var documentType = proposal.DocumentType?.ToLowerInvariant() switch
         {
             "invoice" => "invoice",
             "receipt" => "receipt",
             "payment_proof" => "payment_proof",
+            "payslip" => "payslip",
             _ => "other",
         };
 
@@ -171,13 +177,15 @@ public static class MovementDraftBuilder
             var resolved = proposedLines
                 .Select(l => (Line: l, Sub: Find(context.SubCategories, l.SubCategoryId, x => x.Id)))
                 .ToList();
+            // a payslip keeps its income items even without a subcategory (the person picks it in the review)
+            var payslip = documentType == "payslip";
             var valid = resolved.Count is >= 2 and <= 20
                         && value is not null
-                        && resolved.All(r => r.Sub is not null && r.Sub.Type == kind && r.Line.Amount > 0)
+                        && resolved.All(r => r.Line.Amount > 0 && (payslip ? r.Sub is null || r.Sub.Type == kind : r.Sub is not null && r.Sub.Type == kind))
                         && resolved.Sum(r => Math.Round(r.Line.Amount, 2, MidpointRounding.AwayFromZero)) == value;
             if (valid)
             {
-                lines = resolved.Select(r => new DraftLineOutput(r.Line.Label?.Trim(), Output(r.Sub!),
+                lines = resolved.Select(r => new DraftLineOutput(r.Line.Label?.Trim(), r.Sub is null ? null : Output(r.Sub),
                     Math.Round(r.Line.Amount, 2, MidpointRounding.AwayFromZero))).ToList();
             }
             else
@@ -210,6 +218,42 @@ public static class MovementDraftBuilder
             aiFields.Add("repeatMonthly");
         }
 
+        // payslip: gross (value + income lines) and the deductions, each one an expense "withheld at source"
+        List<DraftWithholdingOutput>? withholdings = null;
+        decimal? netValue = null;
+        DraftPaymentMethodOutput? withheldMethod = null;
+        if (documentType == "payslip" && proposal.Withholdings is { Count: > 0 } proposedWithholdings)
+        {
+            withholdings = proposedWithholdings
+                .Where(w => w.Amount > 0)
+                .Select(w =>
+                {
+                    var sub = Find(context.SubCategories, w.SubCategoryId, x => x.Id);
+                    return new DraftWithholdingOutput(
+                        string.IsNullOrWhiteSpace(w.Label) ? "—" : w.Label.Trim(),
+                        sub is { Type: "expense" } ? Output(sub) : null,
+                        Math.Round(w.Amount, 2, MidpointRounding.AwayFromZero));
+                })
+                .ToList();
+            netValue = proposal.NetAmount is > 0 ? Math.Round(proposal.NetAmount.Value, 2, MidpointRounding.AwayFromZero) : null;
+            if (value is null || netValue is null || value - withholdings.Sum(w => w.Value) != netValue)
+            {
+                warnings.Add(Warnings.PayslipTotalsMismatch);
+            }
+
+            var withheld = context.PaymentMethods.FirstOrDefault(m => m.Kind == (int)PaymentMethodKind.WithheldAtSource);
+            if (withheld is null)
+            {
+                warnings.Add(Warnings.NoWithheldMethod);
+            }
+            else
+            {
+                withheldMethod = new DraftPaymentMethodOutput(withheld.Id.ToString(), withheld.Name, withheld.Kind);
+            }
+
+            aiFields.Add("withholdings");
+        }
+
         var draft = new MovementDraftOutput(
             documentType,
             kind,
@@ -224,7 +268,12 @@ public static class MovementDraftBuilder
             invoice,
             lines,
             repeat,
-            aiFields);
+            aiFields)
+        {
+            Withholdings = withholdings,
+            NetValue = netValue,
+            WithholdingPaymentMethod = withheldMethod,
+        };
         return new Result(draft, warnings.Distinct().ToList());
     }
 
