@@ -25,6 +25,8 @@ internal static class ApplicationIoc
 
         _ = services.AddScoped<Andor.Accounts.Application.Movements.IFinancialMovementCommandsService, Andor.Accounts.Application.Movements.FinancialMovementCommandsService>();
 
+        _ = services.AddScoped<Andor.Accounts.Application.Movements.IMovementAttachmentsService, Andor.Accounts.Application.Movements.MovementAttachmentsService>();
+
         _ = services.AddScoped<IAccountQueriesService, AccountQueriesService>();
 
         _ = services.AddScoped<IAccountSubCategoriesQueriesService, AccountSubCategoriesQueriesService>();

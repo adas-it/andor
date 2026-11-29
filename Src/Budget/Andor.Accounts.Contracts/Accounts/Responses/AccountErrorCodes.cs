@@ -35,6 +35,22 @@ internal sealed record AccountErrorCodes : ApplicationErrorCode
     public static readonly AccountErrorCodes InvalidVisuals = new(16_042);
     public static readonly AccountErrorCodes InvalidCardFields = new(16_043);
     public static readonly AccountErrorCodes PaymentMethodNotUsable = new(16_044);
+    public static readonly AccountErrorCodes MovementNameRequired = new(16_050);
+    public static readonly AccountErrorCodes MovementCategoryOrLines = new(16_051);
+    public static readonly AccountErrorCodes MovementLinesMustAddUp = new(16_052);
+    public static readonly AccountErrorCodes MovementLinesMixTypes = new(16_053);
+    public static readonly AccountErrorCodes MovementInvoiceRequired = new(16_054);
+    public static readonly AccountErrorCodes MovementInvoicePaymentShape = new(16_055);
+    public static readonly AccountErrorCodes MovementPaymentMethodInactive = new(16_056);
+    public static readonly AccountErrorCodes MovementInvalidInstallment = new(16_057);
+    public static readonly AccountErrorCodes MovementRestoreWindowOver = new(16_058);
+    public static readonly AccountErrorCodes MovementNotDeleted = new(16_059);
+    public static readonly AccountErrorCodes MovementNotRevertable = new(16_060);
+    public static readonly AccountErrorCodes AttachmentInvalid = new(16_061);
+    public static readonly AccountErrorCodes AttachmentQuota = new(16_062);
+    public static readonly AccountErrorCodes MovementNotFound = new(16_063);
+    public static readonly AccountErrorCodes MovementInvalidValue = new(16_064);
+    public static readonly AccountErrorCodes AttachmentNotFound = new(16_065);
 }
 
 public record AccountErrors
@@ -79,5 +95,22 @@ public record AccountErrors
     public static ErrorModel PaymentMethodNotFound() => new(AccountErrorCodes.PaymentMethodNotFound, "Payment method not found.");
     public static ErrorModel InvalidVisuals() => new(AccountErrorCodes.InvalidVisuals, "Unknown icon or color.");
     public static ErrorModel InvalidCardFields() => new(AccountErrorCodes.InvalidCardFields, "Closing and due days must be 1–31 and the limit ≥ 0.");
+    public static ErrorModel MovementNameRequired() => new(AccountErrorCodes.MovementNameRequired, "The movement needs a name (up to 120 characters).");
+    public static ErrorModel MovementCategoryOrLines() => new(AccountErrorCodes.MovementCategoryOrLines, "Either one subcategory or 2 to 20 lines.");
+    public static ErrorModel MovementLinesMustAddUp() => new(AccountErrorCodes.MovementLinesMustAddUp, "The lines must add up to the value.");
+    public static ErrorModel MovementLinesMixTypes() => new(AccountErrorCodes.MovementLinesMixTypes, "All lines must be of the same type.");
+    public static ErrorModel MovementInvoiceRequired() => new(AccountErrorCodes.MovementInvoiceRequired, "A card purchase needs its invoice.");
+    public static ErrorModel MovementInvoicePaymentShape() => new(AccountErrorCodes.MovementInvoicePaymentShape, "An invoice payment needs the card and the month, and no category.");
+    public static ErrorModel MovementPaymentMethodInactive() => new(AccountErrorCodes.MovementPaymentMethodInactive, "This payment method is deactivated.");
+    public static ErrorModel MovementInvalidInstallment() => new(AccountErrorCodes.MovementInvalidInstallment, "Invalid installment.");
+    public static ErrorModel MovementRestoreWindowOver() => new(AccountErrorCodes.MovementRestoreWindowOver, "Deleted movements can be restored for 30 days.");
+    public static ErrorModel MovementNotDeleted() => new(AccountErrorCodes.MovementNotDeleted, "The movement is not in the trash.");
+    public static ErrorModel MovementNotRevertable() => new(AccountErrorCodes.MovementNotRevertable, "Only the latest edit can be restored, once.");
+    public static ErrorModel AttachmentInvalid() => new(AccountErrorCodes.AttachmentInvalid, "Send a JPG, PNG, HEIC or PDF of up to 10 MB.");
+    public static ErrorModel AttachmentQuota() => new(AccountErrorCodes.AttachmentQuota, "The attachments storage of the plan is full.");
+    public static ErrorModel MovementNotFound() => new(AccountErrorCodes.MovementNotFound, "Movement not found.");
+    public static ErrorModel MovementInvalidValue() => new(AccountErrorCodes.MovementInvalidValue, "The value must be greater than zero, with 2 decimal places.");
+    public static ErrorModel AttachmentNotFound() => new(AccountErrorCodes.AttachmentNotFound, "Attachment not found.");
+
     public static ErrorModel PaymentMethodNotUsable() => new(AccountErrorCodes.PaymentMethodNotUsable, "The payment method is not active in this account.");
 }

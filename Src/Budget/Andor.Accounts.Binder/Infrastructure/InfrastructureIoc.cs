@@ -47,6 +47,21 @@ internal static class InfrastructureIoc
 
         _ = services.AddScoped<Andor.Accounts.Application.Queries.IMovementAttachmentsReader, MovementAttachmentsReader>();
 
+        _ = services.AddScoped<Andor.Accounts.Application.Movements.IAttachmentQueries, AttachmentQueries>();
+
+        // Azure Blob when the movements-blob-connection secret is set; otherwise in memory (local runs, tests).
+        _ = services.Configure<AttachmentStorageOptions>(configuration.GetSection(AttachmentStorageOptions.SectionName));
+        if (!string.IsNullOrWhiteSpace(configuration[$"{AttachmentStorageOptions.SectionName}:ConnectionString"]))
+        {
+            _ = services.AddSingleton<Andor.Accounts.Application.Movements.IAttachmentStorage, AzureBlobAttachmentStorage>();
+        }
+        else
+        {
+            _ = services.AddSingleton<Andor.Accounts.Application.Movements.IAttachmentStorage, InMemoryAttachmentStorage>();
+        }
+
+        _ = services.AddHostedService<FinancialMovementPurgeJob>();
+
         _ = services.AddScoped<IOutboxContextProvider, AccountsOutboxContextProvider>();
 
         _ = services.AddHostedService<OutboxDispatcher>();

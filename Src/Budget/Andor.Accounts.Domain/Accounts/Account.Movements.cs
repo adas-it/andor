@@ -72,6 +72,20 @@ public partial class Account
         return result;
     }
 
+    /// <summary>Validates that the user is a member (for operations whose rule lives outside the aggregate).</summary>
+    public DomainResult CheckMember(Guid userId)
+    {
+        ValidateMember(userId);
+        return Validate();
+    }
+
+    /// <summary>The status changed outside an edit (receipt attached): the cash flow moves the value between buckets.</summary>
+    public void RecordStatusChange(FinancialMovement movement, MovementStatuses.MovementStatus previousStatus, Guid userId)
+    {
+        RaiseDomainEvent(AccountFinancialMovementEditedDomainEvent.FromAggregator(this, movement, movement.Value, previousStatus, userId));
+        LastUpdate = DateTime.UtcNow;
+    }
+
     /// <summary>Tells (Outbox → Communications) the person whose edit was reverted.</summary>
     public void RaiseFinancialMovementEditReverted(FinancialMovement movement, Guid? editorUserId, Guid userId, IReadOnlyList<string> fields)
         => RaiseDomainEvent(new FinancialMovementEditRevertedDomainEvent

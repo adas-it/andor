@@ -430,6 +430,29 @@ Spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`. All under `v1/account/{acco
   `payment_method_invoice_payment` linked to every account; duplicated "Dinheiro"/"Transferência" templates unified
   (movements, suggestions and links repointed; the leftover link of accounts that had both is removed).
 
+## Movimentos (lista, histórico, lixeira, anexos)
+
+- **Forma do movimento:** `Name` (obrigatório, ≤120) + `Description` opcional; ou uma `SubCategoryId`, ou de 2 a 20
+  `Lines` (`FinancialMovementLine`) do mesmo tipo que somam o valor. `Type` é guardado (vem da categoria). Compra no
+  cartão (`Kind = Credit`) cai na fatura do mês de fechamento (`InvoicePeriod.ForPurchase`), não afeta o saldo e tem
+  status pela data. Pagamento de fatura (`Kind = InvoicePayment`) não tem categoria e aponta para cartão + mês.
+- **Autoria e origem:** `Created/Updated/Deleted By/At`, `Origin` (manual, mobile, importação PDF/planilha, recorrência,
+  sistema) + `OriginDetail` (ex.: nome do arquivo). `EditedByOther` = última edição de outro membro.
+- **Histórico** (`FinancialMovementEvent`, append-only, mesmo `SaveChanges` da mudança): created, edited (com o estado
+  anterior em `BeforeJson`), status_changed, attachment_added/removed, deleted, restored, reverted. Só a última edição
+  não revertida pode ser desfeita (`POST /{id}/history/{eventId}/revert`), e isso publica
+  `FinancialMovementEditRevertedDomainEvent`.
+- **Lixeira:** `DELETE` é soft delete; `POST /{id}/restore` até 30 dias; `FinancialMovementPurgeJob` apaga de vez depois
+  (linhas, histórico, anexos e arquivos).
+- **Anexos:** `POST /{id}/attachments` (multipart `file` + `kind` = invoice|receipt|other; JPG/PNG/HEIC/PDF ≤10 MB),
+  `GET`/`DELETE /{id}/attachments/{attachmentId}`. Blob privado (`movements-blob-connection`), cota
+  `attachments.storage.mb` somada por billing owner. Comprovante num movimento previsto já vencido o marca realizado
+  (evento `status_changed` de origem sistema).
+- **Lista:** `GET /financial-movement?year&month&search&memberId&payment=card|account|<id>&status&audit=edited_by_others|deleted`
+  devolve `items` + `summary` (mês, filtrado, contagens de auditoria). Relatórios somam pelas linhas e ignoram
+  pagamentos de fatura; o cash flow ignora compras no cartão (`AffectsBalance`).
+- Erros de domínio 5007–5018; da API 16050–16065.
+
 ## Annual budget (Orçamento)
 
 `AnnualBudget` (`AnnualBudgetId`) is the yearly plan of an account: one per (`AccountId`, `Year`), unique index on both.

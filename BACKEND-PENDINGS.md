@@ -424,6 +424,20 @@ What's needed on the backend:
 - 🟡 **Matriz de papéis:** por padrão o Editor cria, mas não edita nem exclui categorias e formas de pagamento
   (`categories.edit/delete`, `paymentMethods.edit/delete` só no Owner). Ajustável no Admin Portal.
 
+## 16. Lista de movimentos: pendências (spec `specs/lista-movimentos/IMPLEMENTACAO.md`)
+
+- 🟡 **Aviso de "edição revertida" (Communications).** O Accounts já grava `FinancialMovementEditRevertedDomainEvent`
+  no Outbox (movimento, nome, quem editou, campos). Falta no Communications: assinatura no tópico do Accounts, o
+  `NotificationType` "movement-edit-reverted" com template (pt-br/en/es) e o consumer que cria a notificação para
+  `EditorUserId`.
+- 🟡 **Secret `movements-blob-connection`** (ConfigVault → `Attachments:ConnectionString`). Sem ele os anexos ficam em
+  memória (só serve para rodar localmente); o container `movement-attachments` é criado privado no primeiro upload.
+- 🔵 **Backfill da fatura** de compras no cartão antigas: não havia cartão antes da migration `MovementsList`, então
+  `InvoiceYear/Month` ficam nulos nos movimentos antigos; se alguém migrar formas "(f)/(g)" para cartão
+  (`tools/sql/move-invoice-methods-to-card.sql`), a fatura é calculada na próxima edição do movimento.
+- 🔵 **Purga da lixeira** (`FinancialMovementPurgeJob`, a cada 6 h) roda em cada instância do `accounts-api`; é
+  idempotente, mas com várias réplicas vale mover para um job único.
+
 ## Suggested order
 
 1. §1–§5 (Category/SubCategory/PaymentMethod update+delete, PaymentMethod kind/credit fields,

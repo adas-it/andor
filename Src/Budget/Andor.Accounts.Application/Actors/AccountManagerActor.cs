@@ -75,6 +75,8 @@ public class AccountManagerActor : ReceiveActor
         });
 
         Receive<RestoreFinancialMovementCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<Andor.Accounts.Application.Movements.AddMovementAttachmentCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<Andor.Accounts.Application.Movements.RemoveMovementAttachmentCommand>(cmd => Handler(serviceProvider, cmd));
         Receive<RevertFinancialMovementEditCommand>(cmd => Handler(serviceProvider, cmd));
         Receive<UpdateCategoryCommand>(cmd => Handler(serviceProvider, cmd));
         Receive<DeleteCategoryCommand>(cmd => Handler(serviceProvider, cmd));

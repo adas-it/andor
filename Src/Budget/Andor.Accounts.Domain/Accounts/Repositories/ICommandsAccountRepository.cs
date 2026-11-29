@@ -17,6 +17,12 @@ public interface ICommandsAccountRepository : ICommandRepository<Account, Accoun
     /// <summary>Adds a history event; saved with the next persist (same unit of work as the change).</summary>
     void AddMovementEvent(FinancialMovementEvent movementEvent);
 
+    void AddAttachment(FinancialMovementAttachment attachment);
+
+    void RemoveAttachment(FinancialMovementAttachment attachment);
+
+    Task<FinancialMovementAttachment?> GetAttachmentAsync(Guid attachmentId, CancellationToken cancellationToken);
+
     /// <summary>History of a movement, newest first.</summary>
     Task<IReadOnlyList<FinancialMovementEvent>> GetMovementEventsAsync(FinancialMovementId movementId, CancellationToken cancellationToken);
 

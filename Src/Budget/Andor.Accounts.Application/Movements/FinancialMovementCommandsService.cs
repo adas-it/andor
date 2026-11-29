@@ -20,6 +20,9 @@ public interface IFinancialMovementCommandsService
     Task<ApplicationResult<FinancialMovementOutput?>> DeleteAsync(DeleteFinancialMovementCommand command);
     Task<ApplicationResult<FinancialMovementOutput?>> RestoreAsync(RestoreFinancialMovementCommand command);
     Task<ApplicationResult<FinancialMovementOutput?>> RevertEditAsync(RevertFinancialMovementEditCommand command);
+
+    /// <summary>Attachment commands (rows + history), answered with the movement.</summary>
+    Task<ApplicationResult<FinancialMovementOutput?>> RunAttachmentAsync(ICommands<AccountId> command);
 }
 
 /// <summary>Movement commands through the account actor, answered with the full list item.</summary>
@@ -40,6 +43,8 @@ public class FinancialMovementCommandsService(
     public Task<ApplicationResult<FinancialMovementOutput?>> RestoreAsync(RestoreFinancialMovementCommand command) => RunAsync(command);
 
     public Task<ApplicationResult<FinancialMovementOutput?>> RevertEditAsync(RevertFinancialMovementEditCommand command) => RunAsync(command);
+
+    public Task<ApplicationResult<FinancialMovementOutput?>> RunAttachmentAsync(ICommands<AccountId> command) => RunAsync(command);
 
     private async Task<ApplicationResult<FinancialMovementOutput?>> RunAsync(ICommands<AccountId> command)
     {

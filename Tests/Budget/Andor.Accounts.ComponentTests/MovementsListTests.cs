@@ -240,6 +240,82 @@ public sealed class MovementsListTests : IAsyncLifetime
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
+    private static MultipartFormDataContent FileContent(string contentType, string fileName, string kind, int size = 2048)
+    {
+        var file = new ByteArrayContent(Enumerable.Repeat((byte)7, size).ToArray());
+        file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+        return new MultipartFormDataContent { { file, "file", fileName }, { new StringContent(kind), "kind" } };
+    }
+
+    [Fact]
+    public async Task Attachment_ReceiptRealizesTheMovement_DownloadsAndRemoves()
+    {
+        var b = await CreateAsync();
+        var created = await ReadAsync<FinancialMovementOutput>(await PostAsync(b.Owner, b.AccountId, Simple("NET", b.Internet, b.Debit, 30, 2)));
+        created.StatusCode.Should().NotBe("realized");
+        var url = $"v1/account/{b.AccountId}/financial-movement/{created.Id}/attachments";
+
+        var withReceipt = await ReadAsync<FinancialMovementOutput>(await b.Owner.PostAsync(url, FileContent("application/pdf", "recibo.pdf", "receipt")));
+
+        withReceipt.StatusCode.Should().Be("realized");
+        var attachment = withReceipt.Attachments.Should().ContainSingle().Subject;
+        attachment.Kind.Should().Be("receipt");
+        attachment.FileName.Should().Be("recibo.pdf");
+
+        var download = await b.Owner.GetAsync($"{url}/{attachment.Id}");
+        download.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await download.Content.ReadAsByteArrayAsync()).Length.Should().Be(2048);
+
+        var history = await ReadAsync<List<MovementHistoryEventOutput>>(
+            await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/{created.Id}/history"));
+        history.Select(x => x.Action).Should().Contain(["attachment_added", "status_changed"]);
+
+        var removed = await ReadAsync<FinancialMovementOutput>(await b.Owner.DeleteAsync($"{url}/{attachment.Id}"));
+        removed.Attachments.Should().BeEmpty();
+        (await b.Owner.GetAsync($"{url}/{attachment.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Attachment_WrongTypeOrTooBig_IsRejected()
+    {
+        var b = await CreateAsync();
+        var created = await ReadAsync<FinancialMovementOutput>(await PostAsync(b.Owner, b.AccountId, Simple("NET", b.Internet, b.Debit, 30)));
+        var url = $"v1/account/{b.AccountId}/financial-movement/{created.Id}/attachments";
+
+        (await b.Owner.PostAsync(url, FileContent("application/zip", "x.zip", "other"))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await b.Owner.PostAsync(url, FileContent("image/png", "big.png", "invoice", 10 * 1024 * 1024 + 1))).StatusCode
+            .Should().NotBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Purge_RemovesMovementsDeletedMoreThan30DaysAgo()
+    {
+        var b = await CreateAsync();
+        var old = await ReadAsync<FinancialMovementOutput>(await PostAsync(b.Owner, b.AccountId, Simple("OLD", b.Internet, b.Debit, 30)));
+        var recent = await ReadAsync<FinancialMovementOutput>(await PostAsync(b.Owner, b.AccountId, Simple("RECENT", b.Internet, b.Debit, 30)));
+        (await b.Owner.DeleteAsync($"v1/account/{b.AccountId}/financial-movement/{old.Id}")).EnsureSuccessStatusCode();
+        (await b.Owner.DeleteAsync($"v1/account/{b.AccountId}/financial-movement/{recent.Id}")).EnsureSuccessStatusCode();
+
+        var scopes = _factory.Services.GetRequiredService<IServiceScopeFactory>();
+        using (var scope = scopes.CreateScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<AccountsContext>();
+            var movement = await context.Set<Andor.Accounts.Domain.FinancialMovements.FinancialMovement>().IgnoreQueryFilters()
+                .SingleAsync(x => x.Name == "OLD");
+            context.Entry(movement).Property(x => x.DeletedAt).CurrentValue = DateTime.UtcNow.AddDays(-31);
+            _ = await context.SaveChangesAsync();
+        }
+
+        var job = new Andor.Accounts.Infrastructure.FinancialMovementPurgeJob(scopes,
+            _factory.Services.GetRequiredService<Andor.Accounts.Application.Movements.IAttachmentStorage>(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Andor.Accounts.Infrastructure.FinancialMovementPurgeJob>.Instance);
+
+        (await job.PurgeAsync(DateTime.UtcNow, CancellationToken.None)).Should().Be(1);
+
+        var (deleted, _) = await ListAsync(b.Owner, b.AccountId, "&audit=deleted");
+        deleted.Select(x => x.Name).Should().Equal("RECENT");
+    }
+
     private async Task<Guid> SeedInvoicePaymentAsync(Guid accountId, HttpClient owner)
     {
         using (var scope = _factory.Services.CreateScope())

@@ -85,6 +85,15 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
     public void AddMovementEvent(FinancialMovementEvent movementEvent)
         => context.Set<FinancialMovementEvent>().Add(movementEvent);
 
+    public void AddAttachment(FinancialMovementAttachment attachment)
+        => context.Set<FinancialMovementAttachment>().Add(attachment);
+
+    public void RemoveAttachment(FinancialMovementAttachment attachment)
+        => context.Entry(attachment).State = EntityState.Deleted;
+
+    public Task<FinancialMovementAttachment?> GetAttachmentAsync(Guid attachmentId, CancellationToken cancellationToken)
+        => context.Set<FinancialMovementAttachment>().FirstOrDefaultAsync(x => x.Id == attachmentId, cancellationToken);
+
     public async Task<IReadOnlyList<FinancialMovementEvent>> GetMovementEventsAsync(FinancialMovementId movementId,
         CancellationToken cancellationToken)
         => await context.Set<FinancialMovementEvent>().AsNoTracking()

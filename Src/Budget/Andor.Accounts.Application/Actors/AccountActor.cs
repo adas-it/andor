@@ -96,6 +96,7 @@ public partial class AccountActor : ReceiveActor, IWithUnboundedStash
         ReceiveAsync<UpdateAccountDetailsCommand>(HandleUpdateAccountDetailsAsync);
         ReceiveAsync<SetAccountStartMonthCommand>(HandleSetStartMonthAsync);
         ReadyClassification();
+        ReadyAttachments();
     }
 
     private async Task HandleSetStartMonthAsync(SetAccountStartMonthCommand cmd)
