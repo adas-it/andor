@@ -2,18 +2,26 @@ using System.Text;
 using Andor.Accounts.Application.Ai;
 using Andor.Accounts.Infrastructure.Ai;
 using FluentAssertions;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 
 namespace Andor.Accounts.ComponentTests;
 
 /// <summary>
-/// Manual check against the real API (costs a fraction of a cent). Runs only with <c>ANTHROPIC_API_KEY</c> set:
-/// <c>dotnet test --filter Category=External</c>. The PDF is generated here, with no personal data.
+/// Manual check against the real API (costs a fraction of a cent). Runs only when <c>ANTHROPIC_API_KEY</c> is set, as an
+/// environment variable or in the user secrets of this project: <c>dotnet test --filter Category=External</c>. The PDF is generated here, with no personal data.
 /// </summary>
 [Trait("Category", "External")]
-public sealed class AnthropicExtractorExternalTests
+public sealed class AnthropicExtractorExternalTests(Xunit.ITestOutputHelper output)
 {
+    private static string? ApiKey()
+        => Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY")
+           ?? new ConfigurationBuilder().AddUserSecrets<AnthropicExtractorExternalTests>(optional: true).Build()["ANTHROPIC_API_KEY"];
+
+    /// <summary><c>Fixtures/Private/</c> is git-ignored: real documents with personal data stay on this machine.</summary>
+    private static string PrivateFixture(string fileName, [System.Runtime.CompilerServices.CallerFilePath] string here = "")
+        => Path.Combine(Path.GetDirectoryName(here)!, "Fixtures", "Private", fileName);
+
     private static byte[] SampleInvoicePdf()
     {
         const string text = "BT /F1 12 Tf 50 750 Td (MEO - Fatura FT 2026/091842) Tj 0 -20 Td (Data de emissao: 2026-09-01) Tj " +
@@ -49,14 +57,14 @@ public sealed class AnthropicExtractorExternalTests
     [Fact]
     public async Task RealApi_ReadsASimpleInvoice()
     {
-        var key = Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY");
+        var key = ApiKey();
         if (string.IsNullOrWhiteSpace(key))
         {
             return;
         }
 
-        var extractor = new AnthropicDocumentExtractor(Options.Create(new AiOptions { ApiKey = key }),
-            NullLogger<AnthropicDocumentExtractor>.Instance);
+        var logger = new ListLogger();
+        var extractor = new AnthropicDocumentExtractor(Options.Create(new AiOptions { ApiKey = key }), logger);
         var tv = Guid.NewGuid();
         var internet = Guid.NewGuid();
         var debit = Guid.NewGuid();
@@ -71,10 +79,71 @@ public sealed class AnthropicExtractorExternalTests
         var result = await extractor.ExtractAsync(new DocumentFile(SampleInvoicePdf(), "application/pdf", "meo.pdf"), context,
             CancellationToken.None);
 
-        result.Status.Should().Be(ExtractionStatus.Ok);
+        result.Status.Should().Be(ExtractionStatus.Ok, string.Join(" | ", logger.Messages));
         var draft = MovementDraftBuilder.Build(result.Proposal!, context).Draft;
         draft.Value.Should().Be(95);
         draft.Name.Should().NotBeNullOrWhiteSpace();
         draft.Status.Should().Be("planned");
+    }
+
+    /// <summary>
+    /// A real payslip (income) read by the AI. Skipped when the key or the file is missing; the file lives only in the
+    /// git-ignored <c>Fixtures/Private/</c>. The draft goes to the test output, never to an assertion message in CI.
+    /// </summary>
+    [Fact]
+    public async Task RealApi_ReadsAPayslip()
+    {
+        var key = ApiKey();
+        var path = PrivateFixture("Payslip_2026-10-22.pdf");
+        if (string.IsNullOrWhiteSpace(key) || !File.Exists(path))
+        {
+            output.WriteLine("Skipped: needs ANTHROPIC_API_KEY and Fixtures/Private/Payslip_2026-10-22.pdf");
+            return;
+        }
+
+        var logger = new ListLogger();
+        var extractor = new AnthropicDocumentExtractor(Options.Create(new AiOptions { ApiKey = key }), logger);
+        var salary = Guid.NewGuid();
+        var bonus = Guid.NewGuid();
+        var transfer = Guid.NewGuid();
+        var context = new ExtractionContext("EUR", new DateOnly(2026, 10, 25),
+            [
+                new ContextSubCategory(salary, "Salário", Guid.NewGuid(), "Renda", "income", null, null),
+                new ContextSubCategory(bonus, "Bónus", Guid.NewGuid(), "Renda", "income", null, null),
+                new ContextSubCategory(Guid.NewGuid(), "Supermercado", Guid.NewGuid(), "Alimentação", "expense", null, null),
+            ],
+            [new ContextPaymentMethod(transfer, "Transferência", 5, "transfer", null, null, null)],
+            []);
+
+        var result = await extractor.ExtractAsync(new DocumentFile(await File.ReadAllBytesAsync(path), "application/pdf", Path.GetFileName(path)),
+            context, CancellationToken.None);
+
+        result.Status.Should().Be(ExtractionStatus.Ok, string.Join(" | ", logger.Messages));
+        var built = MovementDraftBuilder.Build(result.Proposal!, context);
+        var draft = built.Draft;
+        output.WriteLine($"tokens: {result.InputTokens} in / {result.OutputTokens} out");
+        output.WriteLine($"documentType={draft.DocumentType} kind={draft.Kind} name={draft.Name} value={draft.Value} {draft.Currency} " +
+                         $"date={draft.Date:yyyy-MM-dd} status={draft.Status} subCategory={draft.SubCategory?.Name} " +
+                         $"payment={draft.PaymentMethod?.Name} repeat={draft.RepeatMonthly}");
+        output.WriteLine($"aiFields: {string.Join(", ", draft.AiFields)} · warnings: {string.Join(", ", built.Warnings)}");
+
+        built.IsUnreadable.Should().BeFalse();
+        draft.Kind.Should().Be("income");
+        draft.Value.Should().BeGreaterThan(0);
+        draft.Date.Should().NotBeNull();
+        draft.SubCategory?.Id.Should().BeOneOf(salary.ToString(), bonus.ToString());
+    }
+
+    private sealed class ListLogger : Microsoft.Extensions.Logging.ILogger<AnthropicDocumentExtractor>
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter)
+            => Messages.Add(formatter(state, exception));
     }
 }

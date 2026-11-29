@@ -53,10 +53,13 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor
           subcategories (e.g. TV + internet + phone); their amounts must add up to amount. Otherwise null.
         - Prefer the subcategory and payment method of a known merchant with the same name.
         - repeatMonthly: true for monthly bills (telecom, energy, water, subscriptions, rent).
-        - confidence: 0..1 for each field you filled; lower it when you are guessing.
+        - confidence: 0..1 for each field you filled (0 for a field you left null); lower it when you are guessing.
         """;
 
-    /// <summary>The strict schema of the spec (§1.3): every property required, nullable where optional.</summary>
+    /// <summary>
+    /// The strict schema of the spec (§1.3): every property required, nullable where optional. The API accepts at most
+    /// 16 union-typed (nullable/anyOf) parameters; this schema has 12.
+    /// </summary>
     internal static readonly Dictionary<string, JsonElement> Schema = BuildSchema();
 
     private static Dictionary<string, JsonElement> BuildSchema()
@@ -67,13 +70,14 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor
             type = "object",
             additionalProperties = false,
             required = new[] { "amount", "name", "date", "category", "paymentMethod" },
+            // plain numbers (0 when the field was left null): the API allows at most 16 union-typed parameters
             properties = new Dictionary<string, object>
             {
-                ["amount"] = Nullable("number"),
-                ["name"] = Nullable("number"),
-                ["date"] = Nullable("number"),
-                ["category"] = Nullable("number"),
-                ["paymentMethod"] = Nullable("number"),
+                ["amount"] = new { type = "number" },
+                ["name"] = new { type = "number" },
+                ["date"] = new { type = "number" },
+                ["category"] = new { type = "number" },
+                ["paymentMethod"] = new { type = "number" },
             },
         };
         var line = new
@@ -198,7 +202,8 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning("AI extraction failed: {Error}", ex.GetType().Name);
+            // API errors carry the status and the reason (never the document or the answer)
+            _logger.LogWarning("AI extraction failed: {Error}: {Message}", ex.GetType().Name, ex.Message);
             return ExtractionResult.Failed(ExtractionStatus.Unavailable, _options.Model);
         }
     }
