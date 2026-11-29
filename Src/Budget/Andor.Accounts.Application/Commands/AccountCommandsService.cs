@@ -28,15 +28,6 @@ public class AccountCommandsService(ActorRegistry registry, ICommandsAccountRepo
     public Task<ApplicationResult<AccountOutput?>> SeedAccountDefaultsAsync(SeedAccountDefaultsCommand command)
         => Handler(command);
 
-    public Task<ApplicationResult<AccountOutput?>> AddFinancialMovementAsync(AddFinancialMovementCommand command)
-        => Handler(command);
-
-    public Task<ApplicationResult<FinancialMovementOutput?>> EditFinancialMovementAsync(EditFinancialMovementCommand command)
-        => Handler<FinancialMovement, FinancialMovementOutput?>(command, x => x.ToFinancialMovementOutput());
-
-    public Task<ApplicationResult<FinancialMovementOutput?>> DeleteFinancialMovementAsync(DeleteFinancialMovementCommand command)
-        => Handler<FinancialMovement, FinancialMovementOutput?>(command, x => x.ToFinancialMovementOutput());
-
     public Task<ApplicationResult<AccountOutput?>> InviteMemberByEmailAsync(InviteMemberByEmailCommand command)
         => Handler(command);
 

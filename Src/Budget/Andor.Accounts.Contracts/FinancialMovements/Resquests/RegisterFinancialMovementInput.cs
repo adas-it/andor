@@ -1,12 +1,40 @@
 ﻿namespace Andor.Accounts.Contracts.FinancialMovements.Resquests;
 
-public record RegisterFinancialMovementInput
+/// <summary>Fields of a movement, shared by POST and PUT.</summary>
+public record MovementFieldsInput
 {
     public DateTime Date { get; set; }
+
+    /// <summary>As it appears on the statement (≤ 120). Old clients send only the description, used as the name.</summary>
+    public string? Name { get; set; }
+
     public string? Description { get; set; }
     public decimal Value { get; set; }
-    public Guid SubCategoryId { get; set; }
+
+    /// <summary>Simple movement. Leave empty when <see cref="Lines"/> is sent or for an invoice payment.</summary>
+    public Guid? SubCategoryId { get; set; }
+
+    /// <summary>Split movement: 2–20 lines adding up to <see cref="Value"/>.</summary>
+    public List<MovementLineInput>? Lines { get; set; }
+
     public int StatusId { get; set; }
     public Guid PaymentMethodId { get; set; }
     public Guid AccountId { get; set; }
+
+    /// <summary>Credit purchase (computed from the card's closing day when absent) or the invoice an invoice payment pays.</summary>
+    public MovementInvoiceInput? Invoice { get; set; }
+
+    /// <summary>Invoice payment: the card being paid.</summary>
+    public Guid? InvoiceCardId { get; set; }
+
+    public MovementInstallmentInput? Installment { get; set; }
+    public Guid? RecurrenceId { get; set; }
 }
+
+public record MovementLineInput(Guid SubCategoryId, decimal Value, string? Description = null);
+
+public record MovementInvoiceInput(int Year, int Month);
+
+public record MovementInstallmentInput(int Number, int Total, Guid? GroupId = null);
+
+public record RegisterFinancialMovementInput : MovementFieldsInput;

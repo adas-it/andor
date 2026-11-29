@@ -188,6 +188,9 @@ public sealed record AccountFinancialMovementAddedDomainEvent : DomainEvent
     public int Status { get; init; }
     public int Type { get; init; }
 
+    /// <summary>False for a credit card purchase: the cash flow ignores it (its invoice payment counts).</summary>
+    public bool AffectsBalance { get; init; } = true;
+
     public static AccountFinancialMovementAddedDomainEvent FromAggregator(Account entity, FinancialMovement movement, Guid userId)
         => new AccountFinancialMovementAddedDomainEvent() with
         {
@@ -197,7 +200,8 @@ public sealed record AccountFinancialMovementAddedDomainEvent : DomainEvent
             FinancialMovementId = movement.Id,
             Date = movement.Date,
             Description = movement.Description,
-            SubCategoryId = movement.SubCategoryId,
+            SubCategoryId = movement.SubCategoryId?.Value ?? Guid.Empty,
+            AffectsBalance = movement.AffectsBalance,
             PaymentMethodId = movement.PaymentMethodId,
             Value = movement.Value,
             Status = movement.Status.Key,
@@ -212,10 +216,12 @@ public sealed record AccountFinancialMovementRemovedDomainEvent : DomainEvent
     public decimal Value { get; init; }
     public int Status { get; init; }
     public int Type { get; init; }
+    public bool AffectsBalance { get; init; } = true;
 
     public static AccountFinancialMovementRemovedDomainEvent FromAggregator(Account entity, FinancialMovement movement, Guid userId)
         => new AccountFinancialMovementRemovedDomainEvent() with
         {
+            AffectsBalance = movement.AffectsBalance,
             Id = entity.Id,
             Name = entity.Name!,
             UserId = userId,
@@ -236,11 +242,13 @@ public sealed record AccountFinancialMovementEditedDomainEvent : DomainEvent
     public int PreviousStatus { get; init; }
     public decimal Value { get; init; }
     public int Status { get; init; }
+    public bool AffectsBalance { get; init; } = true;
 
     public static AccountFinancialMovementEditedDomainEvent FromAggregator(
         Account entity, FinancialMovement movement, decimal previousValue, MovementStatus previousStatus, Guid userId)
         => new AccountFinancialMovementEditedDomainEvent() with
         {
+            AffectsBalance = movement.AffectsBalance,
             Id = entity.Id,
             Name = entity.Name!,
             UserId = userId,
@@ -271,4 +279,14 @@ public sealed record AccountClassificationChangedDomainEvent : DomainEvent
             Change = change,
             UserId = userId,
         };
+}
+
+/// <summary>Someone restored the version before another member's edit; that member is notified.</summary>
+public sealed record FinancialMovementEditRevertedDomainEvent : DomainEvent
+{
+    public required Guid FinancialMovementId { get; init; }
+    public required string MovementName { get; init; }
+    /// <summary>Who made the reverted edit (to notify).</summary>
+    public Guid? EditorUserId { get; init; }
+    public IReadOnlyList<string> Fields { get; init; } = [];
 }

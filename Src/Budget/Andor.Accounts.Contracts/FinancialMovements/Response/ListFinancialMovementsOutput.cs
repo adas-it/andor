@@ -13,4 +13,7 @@ public record ListFinancialMovementsOutput
         : base(page, perPage, total, items)
     {
     }
+
+    /// <summary>Totals of the month and of the filter (computed on the server).</summary>
+    public MovementsSummaryOutput? Summary { get; init; }
 }

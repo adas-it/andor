@@ -15,11 +15,8 @@ public interface IAccountCommandsService
 
     Task<ApplicationResult<AccountOutput?>> SeedAccountDefaultsAsync(SeedAccountDefaultsCommand command);
 
-    Task<ApplicationResult<AccountOutput?>> AddFinancialMovementAsync(AddFinancialMovementCommand command);
 
-    Task<ApplicationResult<FinancialMovementOutput?>> EditFinancialMovementAsync(EditFinancialMovementCommand command);
 
-    Task<ApplicationResult<FinancialMovementOutput?>> DeleteFinancialMovementAsync(DeleteFinancialMovementCommand command);
 
     Task<ApplicationResult<AccountOutput?>> InviteMemberByEmailAsync(InviteMemberByEmailCommand command);
 

@@ -587,23 +587,70 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.Property<Guid>("AccountId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime>("Date")
                         .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("DeletedByUserId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Description")
                         .HasMaxLength(250)
                         .HasColumnType("nvarchar(250)");
 
+                    b.Property<Guid?>("InvoiceCardId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("InvoiceMonth")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("InvoiceYear")
+                        .HasColumnType("int");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<int>("Origin")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<string>("OriginDetail")
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)");
+
                     b.Property<Guid>("PaymentMethodId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("RecurrenceId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
-                    b.Property<Guid>("SubCategoryId")
+                    b.Property<Guid?>("SubCategoryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<decimal>("Value")
@@ -611,13 +658,143 @@ namespace Andor.Accounts.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("AccountId");
-
                     b.HasIndex("PaymentMethodId");
 
                     b.HasIndex("SubCategoryId");
 
+                    b.HasIndex("AccountId", "Date");
+
+                    b.HasIndex("AccountId", "InvoiceCardId", "InvoiceYear", "InvoiceMonth");
+
+                    b.HasIndex("AccountId", "PaymentMethodId", "InvoiceYear", "InvoiceMonth");
+
                     b.ToTable("FinancialMovement", "Accounts");
+                });
+
+            modelBuilder.Entity("Andor.Accounts.Domain.FinancialMovements.FinancialMovementAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("BlobName")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid>("FinancialMovementId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("UploadedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UploadedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("FinancialMovementId");
+
+                    b.ToTable("FinancialMovementAttachment", "Accounts");
+                });
+
+            modelBuilder.Entity("Andor.Accounts.Domain.FinancialMovements.FinancialMovementEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Action")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("BeforeJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("DiffsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("FileName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid>("FinancialMovementId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Origin")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OriginDetail")
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)");
+
+                    b.Property<Guid?>("RevertOfEventId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FinancialMovementId", "OccurredAt");
+
+                    b.ToTable("FinancialMovementEvent", "Accounts");
+                });
+
+            modelBuilder.Entity("Andor.Accounts.Domain.FinancialMovements.FinancialMovementLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<Guid>("FinancialMovementId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("SubCategoryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Value")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FinancialMovementId");
+
+                    b.HasIndex("SubCategoryId");
+
+                    b.ToTable("FinancialMovementLine", "Accounts");
                 });
 
             modelBuilder.Entity("Andor.Accounts.Domain.Invites.Invite", b =>
@@ -940,13 +1117,55 @@ namespace Andor.Accounts.Infrastructure.Migrations
 
                     b.HasOne("Andor.Accounts.Domain.SubCategories.SubCategory", "SubCategory")
                         .WithMany()
-                        .HasForeignKey("SubCategoryId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .HasForeignKey("SubCategoryId");
+
+                    b.OwnsOne("Andor.Accounts.Domain.FinancialMovements.MovementInstallment", "Installment", b1 =>
+                        {
+                            b1.Property<Guid>("FinancialMovementId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<Guid>("GroupId")
+                                .HasColumnType("uniqueidentifier")
+                                .HasColumnName("InstallmentGroupId");
+
+                            b1.Property<int>("Number")
+                                .HasColumnType("int")
+                                .HasColumnName("InstallmentNumber");
+
+                            b1.Property<int>("Total")
+                                .HasColumnType("int")
+                                .HasColumnName("InstallmentTotal");
+
+                            b1.HasKey("FinancialMovementId");
+
+                            b1.ToTable("FinancialMovement", "Accounts");
+
+                            b1.WithOwner()
+                                .HasForeignKey("FinancialMovementId");
+                        });
 
                     b.Navigation("Account");
 
+                    b.Navigation("Installment");
+
                     b.Navigation("PaymentMethod");
+
+                    b.Navigation("SubCategory");
+                });
+
+            modelBuilder.Entity("Andor.Accounts.Domain.FinancialMovements.FinancialMovementLine", b =>
+                {
+                    b.HasOne("Andor.Accounts.Domain.FinancialMovements.FinancialMovement", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("FinancialMovementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Andor.Accounts.Domain.SubCategories.SubCategory", "SubCategory")
+                        .WithMany()
+                        .HasForeignKey("SubCategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
 
                     b.Navigation("SubCategory");
                 });
@@ -991,6 +1210,11 @@ namespace Andor.Accounts.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("Andor.Accounts.Domain.AnnualBudgets.AnnualBudget", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("Andor.Accounts.Domain.FinancialMovements.FinancialMovement", b =>
                 {
                     b.Navigation("Lines");
                 });

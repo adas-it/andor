@@ -74,6 +74,8 @@ public class AccountManagerActor : ReceiveActor
             Handler(serviceProvider, cmd);
         });
 
+        Receive<RestoreFinancialMovementCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<RevertFinancialMovementEditCommand>(cmd => Handler(serviceProvider, cmd));
         Receive<UpdateCategoryCommand>(cmd => Handler(serviceProvider, cmd));
         Receive<DeleteCategoryCommand>(cmd => Handler(serviceProvider, cmd));
         Receive<UpdateSubCategoryCommand>(cmd => Handler(serviceProvider, cmd));

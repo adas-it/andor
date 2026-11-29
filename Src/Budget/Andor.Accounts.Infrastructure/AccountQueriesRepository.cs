@@ -58,7 +58,7 @@ public class AccountQueriesRepository : QueryHelper<Account, AccountId>, IAccoun
         var end = to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
         var values = await context.Set<Andor.Accounts.Domain.FinancialMovements.FinancialMovement>().AsNoTracking()
             .Where(x => x.AccountId == account && x.PaymentMethodId == paymentMethodId && x.Date >= start && x.Date < end)
-            .Where(x => x.SubCategory.Category.Type == Andor.Accounts.Domain.MovementTypes.MovementType.MoneySpending)
+            .Where(x => x.Type == Andor.Accounts.Domain.MovementTypes.MovementType.MoneySpending)
             .Select(x => x.Value)
             .ToListAsync(cancellationToken);
         return values.Sum();

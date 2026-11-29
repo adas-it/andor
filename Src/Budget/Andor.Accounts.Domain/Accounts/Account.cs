@@ -852,17 +852,7 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
 
         if (movement != null)
         {
-            ValidateSubCategoryBelongsToAccount(movement.SubCategoryId, nameof(FinancialMovement));
-            ValidatePaymentMethodBelongsToAccount(
-                movement.PaymentMethodId,
-                nameof(FinancialMovement),
-                FinancialMovementErrorCode.PaymentMethodNotInAccount,
-                FinancialMovementErrorMessages.PaymentMethodNotInAccount);
-        }
-
-        if (movement != null && movement.SubCategory != null)
-        {
-            ValidateCategoryBelongsToAccount(movement.SubCategory.CategoryId, nameof(FinancialMovement));
+            ValidateMovementParts(movement, previousPaymentMethodId: null);
         }
 
         var result = Validate();
@@ -891,12 +881,15 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
             AddNotification(nameof(FinancialMovement), AccountErrorMessages.FinancialMovementCannotBeNull, AccountErrorCode.FinancialMovementCannotBeNull);
         }
 
-        _ = movement.SoftDelete();
-
         var result = Validate();
 
         if (result.IsSuccess)
         {
+            if (!movement!.IsDeleted)
+            {
+                _ = movement.Delete(userId, DateTime.UtcNow);
+            }
+
             RaiseDomainEvent(AccountFinancialMovementRemovedDomainEvent.FromAggregator(this, movement!, userId));
             LastUpdate = DateTime.UtcNow;
         }
@@ -919,7 +912,8 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         FinancialMovement movement,
         decimal previousValue,
         MovementStatus previousStatus,
-        Guid userId)
+        Guid userId,
+        Andor.Accounts.Domain.PaymentMethods.ValueObjects.PaymentMethodId? previousPaymentMethodId = null)
     {
         ValidateMember(userId);
 
@@ -932,17 +926,7 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
 
         if (movement != null)
         {
-            ValidateSubCategoryBelongsToAccount(movement.SubCategoryId, nameof(FinancialMovement));
-            ValidatePaymentMethodBelongsToAccount(
-                movement.PaymentMethodId,
-                nameof(FinancialMovement),
-                FinancialMovementErrorCode.PaymentMethodNotInAccount,
-                FinancialMovementErrorMessages.PaymentMethodNotInAccount);
-        }
-
-        if (movement != null && movement.SubCategory != null)
-        {
-            ValidateCategoryBelongsToAccount(movement.SubCategory.CategoryId, nameof(FinancialMovement));
+            ValidateMovementParts(movement, previousPaymentMethodId ?? movement.PaymentMethodId);
         }
 
         var result = Validate();
@@ -1071,6 +1055,48 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
             AddNotification(propertyName,
                 AccountErrorMessages.FinancialMovementSubCategoryNotInAccount,
                 AccountErrorCode.FinancialMovementSubCategoryNotInAccount);
+        }
+    }
+
+    /// <summary>
+    /// The subcategory or every line, the payment method and the invoice card belong to the account; the payment method
+    /// is active, unless it is the one the movement already had (editing an old movement keeps it).
+    /// </summary>
+    private void ValidateMovementParts(FinancialMovement movement,
+        Andor.Accounts.Domain.PaymentMethods.ValueObjects.PaymentMethodId? previousPaymentMethodId)
+    {
+        if (movement.SubCategoryId is { } subCategoryId)
+        {
+            ValidateSubCategoryBelongsToAccount(subCategoryId, nameof(FinancialMovement));
+        }
+
+        foreach (var line in movement.Lines)
+        {
+            ValidateSubCategoryBelongsToAccount(line.SubCategoryId, nameof(FinancialMovement));
+        }
+
+        if (movement.SubCategory != null)
+        {
+            ValidateCategoryBelongsToAccount(movement.SubCategory.CategoryId, nameof(FinancialMovement));
+        }
+
+        ValidatePaymentMethodBelongsToAccount(
+            movement.PaymentMethodId,
+            nameof(FinancialMovement),
+            FinancialMovementErrorCode.PaymentMethodNotInAccount,
+            FinancialMovementErrorMessages.PaymentMethodNotInAccount);
+
+        var link = _paymentMethods.FirstOrDefault(x => x.PaymentMethodId == movement.PaymentMethodId);
+        if (link is { IsActive: false } && previousPaymentMethodId != movement.PaymentMethodId)
+        {
+            AddNotification(nameof(FinancialMovement.PaymentMethod), FinancialMovementErrorMessages.PaymentMethodInactive,
+                FinancialMovementErrorCode.PaymentMethodInactive);
+        }
+
+        if (movement.InvoiceCardId is { } card)
+        {
+            ValidatePaymentMethodBelongsToAccount(card, nameof(FinancialMovement.InvoiceCardId),
+                FinancialMovementErrorCode.PaymentMethodNotInAccount, FinancialMovementErrorMessages.PaymentMethodNotInAccount);
         }
     }
 

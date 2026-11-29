@@ -1,71 +1,255 @@
 using Andor.Accounts.Application.Interfaces;
+using Andor.Accounts.Application.Movements;
 using Andor.Accounts.Application.Queries.Contracts;
 using Andor.Accounts.Contracts.FinancialMovements.Response;
+using Andor.Accounts.Domain.Accounts;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
+using Andor.Accounts.Domain.FinancialMovements;
 using Andor.Accounts.Domain.FinancialMovements.Repositories;
 using Andor.Accounts.Domain.FinancialMovements.ValueObjects;
+using Andor.Accounts.Domain.Members;
+using Andor.Accounts.Domain.MovementStatuses;
+using Andor.Accounts.Domain.MovementTypes;
 using Andor.Authorizations.Domain;
 using Andor.Foundation.Application.Queries;
 using Andor.Foundation.Contracts.Results;
-using Andor.Foundation.Domain.ValuesObjects;
 
 namespace Andor.Accounts.Application.Queries;
 
-public class AccountFinancialMovementsQueriesService(IAccountQueriesRepository accountQueriesRepository,
-    IFinancialMovementQueriesRepository financialMovementQueriesRepository,
+public class AccountFinancialMovementsQueriesService(
+    IAccountQueriesRepository accountQueriesRepository,
+    IFinancialMovementQueriesRepository movements,
+    IMovementOutputBuilder builder,
+    IMovementAttachmentsReader attachments,
+    IMemberProfileRepository members,
     ICurrentUserService currentUserService) : IAccountFinancialMovementsQueriesService
 {
-    private readonly IAccountQueriesRepository _accountQueriesRepository = accountQueriesRepository;
-    private readonly IFinancialMovementQueriesRepository _financialMovementQueriesRepository = financialMovementQueriesRepository;
-    private readonly ICurrentUserService _currentUserService = currentUserService;
+    private static ErrorModel NoAccess(AccountId accountId)
+        => new(ApplicationErrorCode.New(12228), $"Account with ID '{accountId}' not found or user does not have access.");
 
-    public async Task<ApplicationResult<ListFinancialMovementsOutput?>> GetByAccountIdAndFinancialMovementAsync(ListFinancialMovementsQuery query, CancellationToken cancellationToken)
+    private static ErrorModel NotFound(FinancialMovementId id)
+        => new(ApplicationErrorCode.New(12229), $"Financial movement with ID '{id}' not found.");
+
+    private async Task<Account?> AccountOfMemberAsync(AccountId accountId, CancellationToken cancellationToken)
     {
-        var user = _currentUserService.GetCurrentUser();
+        var user = currentUserService.GetCurrentUser();
+        var account = await accountQueriesRepository.GetByIdAsync(accountId, cancellationToken);
+        return account != null && account.Members.Any(x => x.UserId == user.UserId) ? account : null;
+    }
 
-        var account = await _accountQueriesRepository.GetByIdAsync(query.AccountId, cancellationToken);
-
-        if (account == null || !account.Members.Any(x => x.UserId == user.UserId))
+    public async Task<ApplicationResult<ListFinancialMovementsOutput?>> GetByAccountIdAndFinancialMovementAsync(ListFinancialMovementsQuery query,
+        CancellationToken cancellationToken)
+    {
+        var account = await AccountOfMemberAsync(query.AccountId, cancellationToken);
+        if (account == null)
         {
-            return ApplicationResult<ListFinancialMovementsOutput?>.Failure(new List<ErrorModel> { new ErrorModel(ApplicationErrorCode.New(12228), $"Account with ID '{query.AccountId}' not found or user does not have access.") });
+            return ApplicationResult<ListFinancialMovementsOutput?>.Failure([NoAccess(query.AccountId)]);
         }
 
-        var movements = await _financialMovementQueriesRepository.GetAllFinancialMovementsByMonth(
-            query.AccountId, Month.Load(query.Month), new Year(query.Year), cancellationToken);
+        var all = await movements.GetMonthAsync(query.AccountId, query.Year, query.Month, includeDeleted: true, cancellationToken);
+        var live = all.Where(x => !x.IsDeleted).ToList();
+        var deleted = all.Where(x => x.IsDeleted).ToList();
 
-        var querable = movements.Select(x => x.ToFinancialMovementOutput())
-            .Where(x => (x!.Description ?? string.Empty).Contains(query.Search ?? string.Empty, StringComparison.OrdinalIgnoreCase));
+        var filtered = Filter(query.Audit == "deleted" ? deleted : live, query).ToList();
+        if (query.Audit == "edited_by_others")
+        {
+            filtered = filtered.Where(x => x.EditedByOther).ToList();
+        }
 
-        querable = query.Order == SearchOrder.Desc
-            ? querable.OrderByDescending(x => x!.Date)
-            : querable.OrderBy(x => x!.Date);
+        filtered = (query.Order == SearchOrder.Asc ? filtered.OrderBy(x => x.Date) : filtered.OrderByDescending(x => x.Date)).ToList();
+        var page = filtered.Skip(query.Page * query.PerPage).Take(query.PerPage).ToList();
 
-        var items = querable.ToList();
+        var files = await attachments.ListAsync(page.Select(x => x.Id.Value).ToList(), cancellationToken);
+        var items = await builder.BuildAsync(account, page, files, cancellationToken);
+        await AddInvoicePurchaseCountsAsync(query.AccountId, page, items, cancellationToken);
 
-        var output = new ListFinancialMovementsOutput(query.Page, query.PerPage, items.Count,
-            items.Skip(query.Page * query.PerPage).Take(query.PerPage).ToList()!);
+        var summary = await SummaryAsync(live, deleted, filtered.Where(x => !x.IsDeleted).ToList(), cancellationToken);
+        var output = new ListFinancialMovementsOutput(query.Page, query.PerPage, filtered.Count, items) { Summary = summary };
 
         return ApplicationResult<ListFinancialMovementsOutput?>.Success().SetData(output);
     }
 
-    public async Task<ApplicationResult<FinancialMovementOutput?>> GetByAccountIdAndFinancialMovementIdAsync(AccountId accountId, FinancialMovementId financialMovementId, CancellationToken cancellationToken)
+    private static IEnumerable<FinancialMovement> Filter(IEnumerable<FinancialMovement> source, ListFinancialMovementsQuery query)
     {
-        var user = _currentUserService.GetCurrentUser();
-
-        var account = await _accountQueriesRepository.GetByIdAsync(accountId, cancellationToken);
-
-        if (account == null || !account.Members.Any(x => x.UserId == user.UserId))
+        var search = query.Search?.Trim();
+        if (!string.IsNullOrEmpty(search))
         {
-            return ApplicationResult<FinancialMovementOutput?>.Failure(new List<ErrorModel> { new ErrorModel(ApplicationErrorCode.New(12228), $"Account with ID '{accountId}' not found or user does not have access.") });
+            source = source.Where(x => x.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                                       (x.Description ?? string.Empty).Contains(search, StringComparison.OrdinalIgnoreCase));
         }
 
-        var movement = await _financialMovementQueriesRepository.GetByIdAsync(financialMovementId, cancellationToken);
-
-        if (movement is null || movement.AccountId != accountId)
+        if (query.MemberId is { } member)
         {
-            return ApplicationResult<FinancialMovementOutput?>.Failure(new List<ErrorModel> { new ErrorModel(ApplicationErrorCode.New(12229), $"Financial movement with ID '{financialMovementId}' not found for account with ID '{accountId}'.") });
+            source = source.Where(x => x.CreatedByUserId == member);
         }
 
-        return ApplicationResult<FinancialMovementOutput?>.Success().SetData(movement.ToFinancialMovementOutput());
+        source = query.Payment switch
+        {
+            "card" => source.Where(x => x.IsCreditPurchase),
+            "invoice_payment" => source.Where(x => x.IsInvoicePayment),
+            "account" => source.Where(x => !x.IsCreditPurchase && !x.IsInvoicePayment),
+            _ => source,
+        };
+
+        source = query.Status switch
+        {
+            "realized" => source.Where(x => x.Status == MovementStatus.Accomplished),
+            "planned" => source.Where(x => x.Status != MovementStatus.Accomplished),
+            _ => source,
+        };
+
+        return source;
     }
+
+    /// <summary>
+    /// <c>month</c>: expenses without invoice payments (the card purchases are already there), income, count and
+    /// expenses by member, ignoring filters. <c>filtered</c>: balance effect (realized), card purchases, planned effect.
+    /// </summary>
+    private async Task<MovementsSummaryOutput> SummaryAsync(List<FinancialMovement> live, List<FinancialMovement> deleted,
+        List<FinancialMovement> filtered, CancellationToken cancellationToken)
+    {
+        var expenses = live.Where(x => x.Type == MovementType.MoneySpending && !x.IsInvoicePayment).ToList();
+        var byMember = expenses.GroupBy(x => x.CreatedByUserId).ToList();
+        var profiles = await members.GetManyAsync(byMember.Select(g => g.Key).ToList(), cancellationToken);
+
+        decimal Signed(FinancialMovement m) => m.Type == MovementType.MoneyDeposit ? m.Value : -m.Value;
+
+        return new MovementsSummaryOutput(
+            new MovementsMonthSummary(
+                expenses.Sum(x => x.Value),
+                live.Where(x => x.Type == MovementType.MoneyDeposit).Sum(x => x.Value),
+                live.Count,
+                byMember.Select(g => new MovementsMemberTotal(g.Key.ToString(),
+                        profiles.GetValueOrDefault(g.Key)?.Name ?? MemberProfile.Unknown, g.Sum(x => x.Value)))
+                    .OrderByDescending(x => x.Expenses).ToList()),
+            new MovementsFilteredSummary(
+                filtered.Count,
+                filtered.Where(x => x.AffectsBalance && x.Status == MovementStatus.Accomplished).Sum(Signed),
+                filtered.Where(x => x.IsCreditPurchase).Sum(x => x.Value),
+                filtered.Where(x => x.AffectsBalance && x.Status != MovementStatus.Accomplished).Sum(Signed)),
+            new MovementsAuditCounts(live.Count(x => x.EditedByOther), deleted.Count));
+    }
+
+    private async Task AddInvoicePurchaseCountsAsync(AccountId accountId, List<FinancialMovement> page, List<FinancialMovementOutput> items,
+        CancellationToken cancellationToken)
+    {
+        var keys = page.Where(x => x.IsInvoicePayment && x.InvoiceCardId != null && x.InvoiceYear != null && x.InvoiceMonth != null)
+            .Select(x => (x.InvoiceCardId!.Value.Value, x.InvoiceYear!.Value, x.InvoiceMonth!.Value))
+            .ToList();
+        if (keys.Count == 0)
+        {
+            return;
+        }
+
+        var counts = await movements.CountInvoicePurchasesAsync(accountId, keys, cancellationToken);
+        foreach (var item in items.Where(x => x.IsInvoicePayment && x.Invoice != null))
+        {
+            item.InvoicePurchaseCount = counts.GetValueOrDefault((Guid.Parse(item.Invoice!.CardId), item.Invoice.Year, item.Invoice.Month));
+        }
+    }
+
+    public async Task<ApplicationResult<FinancialMovementOutput?>> GetByAccountIdAndFinancialMovementIdAsync(AccountId accountId,
+        FinancialMovementId financialMovementId, CancellationToken cancellationToken)
+    {
+        var account = await AccountOfMemberAsync(accountId, cancellationToken);
+        if (account == null)
+        {
+            return ApplicationResult<FinancialMovementOutput?>.Failure([NoAccess(accountId)]);
+        }
+
+        var movement = await movements.GetAnyAsync(accountId, financialMovementId, cancellationToken);
+        if (movement is null)
+        {
+            return ApplicationResult<FinancialMovementOutput?>.Failure([NotFound(financialMovementId)]);
+        }
+
+        var files = await attachments.ListAsync([movement.Id.Value], cancellationToken);
+        var output = (await builder.BuildAsync(account, [movement], files, cancellationToken))[0];
+        return ApplicationResult<FinancialMovementOutput?>.Success().SetData(output);
+    }
+
+    public async Task<ApplicationResult<List<InvoicePurchaseOutput>?>> GetInvoicePurchasesAsync(AccountId accountId,
+        FinancialMovementId financialMovementId, CancellationToken cancellationToken)
+    {
+        var account = await AccountOfMemberAsync(accountId, cancellationToken);
+        if (account == null)
+        {
+            return ApplicationResult<List<InvoicePurchaseOutput>?>.Failure([NoAccess(accountId)]);
+        }
+
+        var payment = await movements.GetAnyAsync(accountId, financialMovementId, cancellationToken);
+        if (payment is not { IsInvoicePayment: true, InvoiceCardId: { } card, InvoiceYear: { } year, InvoiceMonth: { } month })
+        {
+            return ApplicationResult<List<InvoicePurchaseOutput>?>.Failure([NotFound(financialMovementId)]);
+        }
+
+        var purchases = await movements.GetInvoicePurchasesAsync(accountId, card, year, month, cancellationToken);
+        var profiles = await members.GetManyAsync(purchases.Select(x => x.CreatedByUserId).Distinct().ToList(), cancellationToken);
+        var items = await builder.BuildAsync(account, purchases, null, cancellationToken);
+
+        return ApplicationResult<List<InvoicePurchaseOutput>?>.Success().SetData(items.Select((x, i) => new InvoicePurchaseOutput(
+            x.Id.ToString(), x.Date, x.Name, x.Category?.Name, x.SubCategory?.Name,
+            MovementOutputBuilder.Member(purchases[i].CreatedByUserId, profiles), x.Value, x.Category?.Icon, x.Category?.Color)).ToList());
+    }
+
+    public async Task<ApplicationResult<List<MovementHistoryEventOutput>?>> GetHistoryAsync(AccountId accountId,
+        FinancialMovementId financialMovementId, bool canEdit, CancellationToken cancellationToken)
+    {
+        var account = await AccountOfMemberAsync(accountId, cancellationToken);
+        if (account == null)
+        {
+            return ApplicationResult<List<MovementHistoryEventOutput>?>.Failure([NoAccess(accountId)]);
+        }
+
+        var movement = await movements.GetAnyAsync(accountId, financialMovementId, cancellationToken);
+        if (movement is null)
+        {
+            return ApplicationResult<List<MovementHistoryEventOutput>?>.Failure([NotFound(financialMovementId)]);
+        }
+
+        var events = await movements.GetEventsAsync(financialMovementId, cancellationToken);
+        var revertable = Actors.AccountActor.RevertableEdit(events);
+        var profiles = await members.GetManyAsync(events.Select(e => e.ActorUserId).OfType<Guid>().Distinct().ToList(), cancellationToken);
+
+        return ApplicationResult<List<MovementHistoryEventOutput>?>.Success().SetData(events.Select(e => new MovementHistoryEventOutput(
+            e.Id.ToString(),
+            MovementOutputBuilder.Member(e.ActorUserId, profiles),
+            ActionCode(e.Action),
+            OriginCode(e.Origin),
+            e.OriginDetail,
+            e.OccurredAt,
+            e.Diffs.Select(d => new MovementHistoryDiffOutput(d.Field, d.From, d.To, d.FromId, d.ToId)).ToList(),
+            e.FileName,
+            e.RevertOfEventId?.ToString(),
+            canEdit && !movement.IsDeleted && revertable?.Id == e.Id)).ToList());
+    }
+
+    public static string ActionCode(MovementEventAction action) => action switch
+    {
+        MovementEventAction.Created => "created",
+        MovementEventAction.Edited => "edited",
+        MovementEventAction.StatusChanged => "status_changed",
+        MovementEventAction.AttachmentAdded => "attachment_added",
+        MovementEventAction.AttachmentRemoved => "attachment_removed",
+        MovementEventAction.Deleted => "deleted",
+        MovementEventAction.Restored => "restored",
+        _ => "reverted",
+    };
+
+    public static string OriginCode(MovementEventOrigin origin) => origin switch
+    {
+        MovementEventOrigin.Mobile => "mobile",
+        MovementEventOrigin.System => "system",
+        MovementEventOrigin.PdfImportAi => "pdf_import_ai",
+        MovementEventOrigin.SpreadsheetImport => "spreadsheet_import",
+        MovementEventOrigin.Recurrence => "recurrence",
+        _ => "web",
+    };
+}
+
+/// <summary>Attachments per movement for the list (filled by the attachments feature; empty until then).</summary>
+public interface IMovementAttachmentsReader
+{
+    Task<IReadOnlyDictionary<Guid, List<MovementAttachmentOutput>>> ListAsync(IReadOnlyCollection<Guid> movementIds,
+        CancellationToken cancellationToken);
 }

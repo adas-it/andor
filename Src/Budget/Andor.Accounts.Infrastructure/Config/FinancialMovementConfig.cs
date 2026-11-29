@@ -24,13 +24,53 @@ public class FinancialMovementConfig : IEntityTypeConfiguration<FinancialMovemen
         _ = entity.Property(k => k.Description)
             .HasMaxLength(250);
 
-        _ = entity.Property(k => k.SubCategoryId)
-            .HasConversion(id => id.Value, value => SubCategoryId.Load(value));
+        _ = entity.Property(k => k.Name)
+            .HasMaxLength(FinancialMovement.NameMaxLength)
+            .IsRequired();
 
+        _ = entity.Property(k => k.Type)
+            .HasConversion(id => id.Key, value => Andor.Accounts.Domain.MovementTypes.MovementType.GetByKey<Andor.Accounts.Domain.MovementTypes.MovementType>(value));
+
+        _ = entity.Property(k => k.SubCategoryId)
+            .HasConversion(
+                id => id == null ? (Guid?)null : id.Value.Value,
+                value => value == null ? (SubCategoryId?)null : SubCategoryId.Load(value.Value));
+
+        // Optional: split movements and invoice payments have no subcategory. Not filtered by the subcategory's soft
+        // delete (an old movement keeps its subcategory).
         _ = entity.HasOne(x => x.SubCategory)
             .WithMany()
             .HasForeignKey(x => x.SubCategoryId)
-            .IsRequired();
+            .IsRequired(false);
+
+        _ = entity.HasMany(x => x.Lines)
+            .WithOne()
+            .HasForeignKey(x => x.FinancialMovementId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        _ = entity.Navigation(x => x.Lines).HasField("_lines").UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        _ = entity.Property(k => k.InvoiceCardId)
+            .HasConversion(
+                id => id == null ? (Guid?)null : id.Value.Value,
+                value => value == null ? (PaymentMethodId?)null : PaymentMethodId.Load(value.Value));
+
+        _ = entity.OwnsOne(x => x.Installment, installment =>
+        {
+            _ = installment.Property(i => i.Number).HasColumnName("InstallmentNumber");
+            _ = installment.Property(i => i.Total).HasColumnName("InstallmentTotal");
+            _ = installment.Property(i => i.GroupId).HasColumnName("InstallmentGroupId");
+        });
+
+        _ = entity.Property(k => k.Origin).HasConversion<int>().HasDefaultValue(Andor.Accounts.Domain.FinancialMovements.MovementOrigin.Manual);
+
+        _ = entity.Property(k => k.OriginDetail).HasMaxLength(260);
+
+        _ = entity.HasIndex(x => new { x.AccountId, x.Date });
+
+        _ = entity.HasIndex(x => new { x.AccountId, x.InvoiceCardId, x.InvoiceYear, x.InvoiceMonth });
+
+        _ = entity.HasIndex(x => new { x.AccountId, x.PaymentMethodId, x.InvoiceYear, x.InvoiceMonth });
 
         _ = entity.Property(k => k.PaymentMethodId)
             .HasConversion(id => id.Value, value => PaymentMethodId.Load(value));
@@ -56,6 +96,12 @@ public class FinancialMovementConfig : IEntityTypeConfiguration<FinancialMovemen
 
         _ = entity.Property(k => k.IsDeleted);
 
-        _ = entity.Ignore(x => x.Type);
+        _ = entity.Ignore(x => x.IsCreditPurchase);
+        _ = entity.Ignore(x => x.IsInvoicePayment);
+        _ = entity.Ignore(x => x.AffectsBalance);
+        _ = entity.Ignore(x => x.CountsInCategories);
+        _ = entity.Ignore(x => x.IsSplit);
+        _ = entity.Ignore(x => x.EditedByOther);
+        _ = entity.Ignore(x => x.PurgeAt);
     }
 }

@@ -5,14 +5,91 @@ using Andor.Accounts.Contracts.SubCategories.Responses;
 
 namespace Andor.Accounts.Contracts.FinancialMovements.Response;
 
+/// <summary>A movement of the list (spec "Lista de Movimentos" §3.3). The first fields are the old shape.</summary>
 public record FinancialMovementOutput
 {
     public Guid Id { get; set; }
     public DateTime Date { get; set; }
     public string? Description { get; set; }
     public decimal Value { get; set; }
-    public SubCategoryOutput SubCategory { get; set; }
+
+    /// <summary>Simple movement only (null when split or an invoice payment).</summary>
+    public SubCategoryOutput? SubCategory { get; set; }
     public MovementTypeOutput Type { get; set; }
     public FinancialMovementStatusOutput Status { get; set; }
     public PaymentMethodOutput PaymentMethod { get; set; }
+
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary><c>expense</c> | <c>income</c>.</summary>
+    public string Kind { get; set; } = "expense";
+
+    /// <summary><c>realized</c> | <c>planned</c>.</summary>
+    public string StatusCode { get; set; } = "planned";
+
+    /// <summary>The category in common (simple, or all lines in the same category); null otherwise.</summary>
+    public MovementCategoryOutput? Category { get; set; }
+    public MovementSplitOutput? Split { get; set; }
+    public MovementInvoiceOutput? Invoice { get; set; }
+    public bool IsInvoicePayment { get; set; }
+    public int? InvoicePurchaseCount { get; set; }
+    public MovementInstallmentOutput? Installment { get; set; }
+    public bool IsRecurring { get; set; }
+
+    /// <summary><c>manual</c>, <c>mobile</c>, <c>recurrence</c>, <c>spreadsheet_import</c>, <c>pdf_import_ai</c>, <c>system</c>.</summary>
+    public string Origin { get; set; } = "manual";
+    public string? OriginDetail { get; set; }
+    public List<MovementAttachmentOutput> Attachments { get; set; } = [];
+    public MovementMemberOutput? CreatedBy { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public MovementMemberOutput? LastEditedBy { get; set; }
+    public DateTime? LastEditedAt { get; set; }
+    public bool EditedByOther { get; set; }
+    public MovementMemberOutput? DeletedBy { get; set; }
+    public DateTime? DeletedAt { get; set; }
+    public DateTime? PurgeAt { get; set; }
 }
+
+public record MovementCategoryOutput(string Id, string Name, string? Icon, string? Color);
+
+public record MovementSplitLineOutput(string SubCategoryId, string SubCategory, string CategoryId, string Category, decimal Value, string? Description);
+
+public record MovementSplitOutput(int Count, List<MovementSplitLineOutput> Lines);
+
+public record MovementInvoiceOutput(string CardId, int Year, int Month);
+
+public record MovementInstallmentOutput(int Number, int Total);
+
+public record MovementMemberOutput(string UserId, string Name, string Initials);
+
+public record MovementAttachmentOutput(string Id, string Kind, string FileName, string ContentType, long SizeBytes);
+
+/// <summary>Totals of the list (§3.4): <c>month</c> ignores the filters, <c>filtered</c> follows them; deleted ones never count.</summary>
+public record MovementsSummaryOutput(MovementsMonthSummary Month, MovementsFilteredSummary Filtered, MovementsAuditCounts AuditCounts);
+
+public record MovementsMonthSummary(decimal Expenses, decimal Income, int Count, List<MovementsMemberTotal> ByMember);
+
+public record MovementsMemberTotal(string UserId, string Name, decimal Expenses);
+
+public record MovementsFilteredSummary(int Count, decimal Balance, decimal Invoice, decimal Planned);
+
+public record MovementsAuditCounts(int EditedByOthers, int Deleted);
+
+/// <summary>One purchase of the invoice an invoice payment pays.</summary>
+public record InvoicePurchaseOutput(string Id, DateTime Date, string Name, string? Category, string? SubCategory, MovementMemberOutput? Member,
+    decimal Value, string? SubCategoryIcon, string? SubCategoryColor);
+
+public record MovementHistoryDiffOutput(string Field, string? From, string? To, string? FromId, string? ToId);
+
+/// <summary>One event of a movement's history, newest first.</summary>
+public record MovementHistoryEventOutput(
+    string Id,
+    MovementMemberOutput? Actor,
+    string Action,
+    string Origin,
+    string? OriginDetail,
+    DateTime OccurredAt,
+    List<MovementHistoryDiffOutput> Diffs,
+    string? FileName,
+    string? RevertOfEventId,
+    bool CanRevert);

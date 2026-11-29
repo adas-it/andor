@@ -14,6 +14,12 @@ public interface ICommandsAccountRepository : ICommandRepository<Account, Accoun
     /// <summary>Whether the user is a member of any account (the personal account was already provisioned).</summary>
     Task<bool> UserHasAnyAccountAsync(Guid userId, CancellationToken cancellationToken);
 
+    /// <summary>Adds a history event; saved with the next persist (same unit of work as the change).</summary>
+    void AddMovementEvent(FinancialMovementEvent movementEvent);
+
+    /// <summary>History of a movement, newest first.</summary>
+    Task<IReadOnlyList<FinancialMovementEvent>> GetMovementEventsAsync(FinancialMovementId movementId, CancellationToken cancellationToken);
+
     /// <summary>Movements (not deleted) of the account using any of the subcategories, or the payment method.</summary>
     Task<long> CountMovementsAsync(AccountId accountId,
         IReadOnlyCollection<Andor.Accounts.Domain.SubCategories.ValueObjects.SubCategoryId>? subCategoryIds,

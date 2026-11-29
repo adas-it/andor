@@ -45,7 +45,9 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
         // keeps the navigations populated for domain validation while leaving PersistAsync free to
         // attach the real, event-carrying instances explicitly.
         var entity = context.Set<FinancialMovement>()
-            .Include(x => x.SubCategory).ThenInclude(x => x.Category)
+            .IgnoreQueryFilters()
+            .Include(x => x.SubCategory).ThenInclude(x => x!.Category)
+            .Include(x => x.Lines).ThenInclude(x => x.SubCategory).ThenInclude(x => x.Category)
             .Include(x => x.PaymentMethod)
             .Include(x => x.Account)
             .AsNoTracking()
@@ -63,7 +65,9 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
         var query = context.Set<FinancialMovement>().AsNoTracking().Where(x => x.AccountId == accountId);
         if (subCategoryIds is { Count: > 0 })
         {
-            query = query.Where(x => subCategoryIds.Contains(x.SubCategoryId));
+            var nullable = subCategoryIds.Select(x => (SubCategoryId?)x).ToList();
+            var plain = subCategoryIds.ToList();
+            query = query.Where(x => nullable.Contains(x.SubCategoryId) || x.Lines.Any(l => plain.Contains(l.SubCategoryId)));
         }
         else if (subCategoryIds is { Count: 0 } && paymentMethodId is null)
         {
@@ -78,6 +82,16 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
         return await query.LongCountAsync(cancellationToken);
     }
 
+    public void AddMovementEvent(FinancialMovementEvent movementEvent)
+        => context.Set<FinancialMovementEvent>().Add(movementEvent);
+
+    public async Task<IReadOnlyList<FinancialMovementEvent>> GetMovementEventsAsync(FinancialMovementId movementId,
+        CancellationToken cancellationToken)
+        => await context.Set<FinancialMovementEvent>().AsNoTracking()
+            .Where(x => x.FinancialMovementId == movementId.Value)
+            .OrderByDescending(x => x.OccurredAt)
+            .ToListAsync(cancellationToken);
+
     public async Task UpsertFinancialMovement(FinancialMovement entity, CancellationToken cancellationToken)
     {
         // SubCategory/PaymentMethod/Account (and everything reachable from them, e.g.
@@ -91,8 +105,16 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
         // so only the explicit Entry().State assignments below take effect.
         using var manualStateManagement = WithManualStateManagement();
 
-        TrackOrMergeState(entity.SubCategory, EntityState.Unchanged);
+        if (entity.SubCategory != null)
+        {
+            TrackOrMergeState(entity.SubCategory, EntityState.Unchanged);
+        }
+
         TrackOrMergeState(entity.PaymentMethod, EntityState.Unchanged);
+        foreach (var line in entity.Lines)
+        {
+            TrackOrMergeState(line.SubCategory, EntityState.Unchanged);
+        }
         //TrackOrMergeState(entity.Account, EntityState.Unchanged);
 
         // Don't use context.Upsert/Update here: it cascades into the same reachable navigations
@@ -106,6 +128,34 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
             .AnyAsync(x => x.Id.Equals(entity.Id), cancellationToken);
 
         context.Entry(entity).State = exists ? EntityState.Modified : EntityState.Added;
+
+        // Lines are replaced as a whole (new ids on every edit).
+        var current = entity.Lines.Select(x => x.Id).ToHashSet();
+        if (exists)
+        {
+            var stale = await context.Set<FinancialMovementLine>().AsNoTracking()
+                .Where(x => x.FinancialMovementId == entity.Id)
+                .Select(x => x.Id)
+                .ToListAsync(cancellationToken);
+            foreach (var id in stale.Where(id => !current.Contains(id)))
+            {
+                var row = context.Set<FinancialMovementLine>().Local.FirstOrDefault(x => x.Id == id)
+                          ?? await context.Set<FinancialMovementLine>().FirstAsync(x => x.Id == id, cancellationToken);
+                context.Entry(row).State = EntityState.Deleted;
+            }
+
+            foreach (var line in entity.Lines)
+            {
+                context.Entry(line).State = stale.Contains(line.Id) ? EntityState.Unchanged : EntityState.Added;
+            }
+        }
+        else
+        {
+            foreach (var line in entity.Lines)
+            {
+                context.Entry(line).State = EntityState.Added;
+            }
+        }
     }
 
     /// <summary>

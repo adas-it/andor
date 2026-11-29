@@ -172,14 +172,16 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
             year,
             cancellationToken);
 
-        var it = listFinancialMovements.Where(x => x.Status.Key == MovementStatus.Accomplished.Key).Select(x => new
-        {
-            Category = new FinancialSummariesOutput.SummariesOutput(x.SubCategory.Category.Id.ToString(), x.SubCategory.Category.Name, 0),
-            SubCategory = new FinancialSummariesOutput.SummariesOutput(x.SubCategory.Id.ToString(), x.SubCategory.Name, 0),
-            CategoryType = new KeyValuePair<int, string>(x.SubCategory.Category.Type.Key, x.SubCategory.Category.Type.Name),
-            Week = GetWeekOfMonth(x.Date),
-            Value = x.Value
-        }).ToList();
+        // By line for split movements; invoice payments are left out (their purchases already count).
+        var it = listFinancialMovements.Where(x => x.Status.Key == MovementStatus.Accomplished.Key)
+            .SelectMany(x => x.CategoryParts().Select(part => new
+            {
+                Category = new FinancialSummariesOutput.SummariesOutput(part.SubCategory.Category.Id.ToString(), part.SubCategory.Category.Name, 0),
+                SubCategory = new FinancialSummariesOutput.SummariesOutput(part.SubCategory.Id.ToString(), part.SubCategory.Name, 0),
+                CategoryType = new KeyValuePair<int, string>(part.SubCategory.Category.Type.Key, part.SubCategory.Category.Type.Name),
+                Week = GetWeekOfMonth(x.Date),
+                part.Value
+            })).ToList();
 
         var items = it.GroupBy(x => new { x.Category, x.SubCategory, x.CategoryType })
             .Select(x => new FinancialSummariesOutput()
@@ -219,12 +221,13 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
             year,
             cancellationToken);
 
-        var items = listFinancialMovements.Where(x => x.Status.Key == MovementStatus.Accomplished.Key).Select(x => new
-        {
-            Category = new CategorySummariesOutput.CategoryKeyOutput(x.SubCategory.Category.Id.ToString(), x.SubCategory.Category.Name, 0),
-            CategoryType = new KeyValuePair<int, string>(x.SubCategory.Category.Type.Key, x.SubCategory.Category.Type.Name),
-            Value = x.Value
-        }).GroupBy(x => new { x.Category, x.CategoryType })
+        var items = listFinancialMovements.Where(x => x.Status.Key == MovementStatus.Accomplished.Key)
+            .SelectMany(x => x.CategoryParts().Select(part => new
+            {
+                Category = new CategorySummariesOutput.CategoryKeyOutput(part.SubCategory.Category.Id.ToString(), part.SubCategory.Category.Name, 0),
+                CategoryType = new KeyValuePair<int, string>(part.SubCategory.Category.Type.Key, part.SubCategory.Category.Type.Name),
+                part.Value
+            })).GroupBy(x => new { x.Category, x.CategoryType })
             .Select(x => new CategorySummariesOutput()
             {
                 Category = x.Key.Category,

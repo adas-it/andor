@@ -18,7 +18,8 @@ internal sealed record CashFlowMovementMessage(
     DateTime Date,
     decimal Value,
     int Status,
-    int Type);
+    int Type,
+    bool AffectsBalance = true);
 
 internal sealed record CashFlowMovementEditedMessage(
     Guid Id,
@@ -28,7 +29,8 @@ internal sealed record CashFlowMovementEditedMessage(
     decimal PreviousValue,
     int PreviousStatus,
     decimal Value,
-    int Status);
+    int Status,
+    bool AffectsBalance = true);
 
 public sealed class CashFlowProjectionSubscriptionOptions
 {
@@ -113,6 +115,13 @@ public sealed class CashFlowProjectionConsumer : BackgroundService
         if (subject == nameof(AccountFinancialMovementEditedDomainEvent))
         {
             var edited = args.Message.Body.ToObjectFromJson<CashFlowMovementEditedMessage>();
+            if (!edited.AffectsBalance)
+            {
+                // credit card purchase: it reaches the balance through its invoice payment
+                await args.CompleteMessageAsync(args.Message, args.CancellationToken);
+                return;
+            }
+
             var accountId = AccountId.Load(edited.Id);
             var type = Enumeration<int>.GetByKey<MovementType>(edited.Type);
 
@@ -130,6 +139,12 @@ public sealed class CashFlowProjectionConsumer : BackgroundService
         else
         {
             var message = args.Message.Body.ToObjectFromJson<CashFlowMovementMessage>();
+            if (!message.AffectsBalance)
+            {
+                await args.CompleteMessageAsync(args.Message, args.CancellationToken);
+                return;
+            }
+
             var accountId = AccountId.Load(message.Id);
             var signedValue = subject == nameof(AccountFinancialMovementRemovedDomainEvent)
                 ? -message.Value
