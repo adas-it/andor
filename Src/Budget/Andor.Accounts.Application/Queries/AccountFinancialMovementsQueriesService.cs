@@ -213,7 +213,7 @@ public class AccountFinancialMovementsQueriesService(
 
         var found = await movements.SearchByNameAsync(accountId, text, DateTime.UtcNow.AddMonths(-12), 500, cancellationToken);
         var groups = found
-            .GroupBy(x => x.Name.Trim().ToUpperInvariant())
+            .GroupBy(x => Andor.Accounts.Application.Import.MovementNames.Normalize(x.Name))
             .Select(g => (Latest: g.OrderByDescending(x => x.Date).First(), Count: g.Count()))
             .OrderByDescending(g => g.Latest.Name.StartsWith(text, StringComparison.OrdinalIgnoreCase))
             .ThenByDescending(g => g.Count)

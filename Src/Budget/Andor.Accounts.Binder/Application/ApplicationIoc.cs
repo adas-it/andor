@@ -29,6 +29,8 @@ internal static class ApplicationIoc
 
         _ = services.AddScoped<Andor.Accounts.Application.Ai.IAiDraftService, Andor.Accounts.Application.Ai.AiDraftService>();
 
+        _ = services.AddScoped<Andor.Accounts.Application.Import.IMovementImportService, Andor.Accounts.Application.Import.MovementImportService>();
+
         _ = services.AddScoped<Andor.Accounts.Application.Movements.IRecurringMovementsService, Andor.Accounts.Application.Movements.RecurringMovementsService>();
 
         _ = services.AddScoped<IAccountQueriesService, AccountQueriesService>();

@@ -449,6 +449,18 @@ What's needed on the backend:
   é quem recusa o que for grande demais.
 - 🔵 **Transferência** entre contas/formas: fora do escopo do modal v3 (aba desabilitada "Em breve").
 
+## 18. Importar movimentos (planilha): pendências (spec `specs/importar-movimentos/IMPLEMENTACAO.md`)
+
+- 🟡 **Aviso "{nome} importou N movimentos" (Communications).** O `AccountFinancialMovementsImportedDomainEvent` já sai
+  pelo Outbox (lote, quantidade, autor, arquivo); falta o tipo de notificação e o consumer, como no §16.
+- 🔵 **Sugestão por IA para nomes sem histórico** (spec §3.6, opcional, fase 2): não implementada. O caminho é
+  `IDocumentExtractor.ClassifyNamesAsync` com `Ai:ImportSuggestionsEnabled`, contando 1 uso de `ai.imports.monthly`.
+- 🔵 **Validação dependente** da Subcategoria (`INDIRECT(INDEX(...MATCH(...)))`) gerada e conferida por teste; falta
+  abrir uma vez no Excel e no LibreOffice para confirmar a lista suspensa.
+- 🔵 **Rótulos dos templates na planilha** (`Import/Templates/labels.{lang}.json`) são uma cópia das mensagens do
+  Kenobi; rode `tools/ImportTemplateGenerator` com o kenobi ao lado depois de mudar as traduções dos templates.
+- 🔵 **Medição com 500 linhas** (alvo < 3 s) só em InMemory nos testes; medir no SQL Server de homologação.
+
 ## Suggested order
 
 1. §1–§5 (Category/SubCategory/PaymentMethod update+delete, PaymentMethod kind/credit fields,

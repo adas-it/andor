@@ -1,0 +1,274 @@
+using System.Text.Json;
+using Akka.Actor;
+using Akka.Hosting;
+using Andor.Accounts.Application.Actors;
+using Andor.Accounts.Application.Commands.Contracts;
+using Andor.Accounts.Application.Queries;
+using Andor.Accounts.Application.Queries.Contracts;
+using Andor.Accounts.Contracts.Accounts.Responses;
+using Andor.Accounts.Contracts.FinancialMovements.Import;
+using Andor.Accounts.Domain.Accounts.ValueObjects;
+using Andor.Accounts.Domain.MovementStatuses;
+using Andor.Accounts.Domain.MovementTypes;
+using Andor.Accounts.Domain.PaymentMethods;
+using Andor.Accounts.Domain.PaymentMethods.ValueObjects;
+using Andor.Accounts.Domain.SubCategories.ValueObjects;
+using Andor.Authorizations.Domain;
+using Andor.Foundation.Application.Commands;
+using Andor.Foundation.Contracts.Results;
+using Andor.Foundation.Domain.ValuesObjects;
+
+namespace Andor.Accounts.Application.Import;
+
+/// <summary>One row to save, already resolved to ids (validated again by the actor).</summary>
+public sealed record ImportRowData(int Line, MovementData Data);
+
+/// <summary>All-or-nothing: every row is validated; one invalid row and nothing is saved.</summary>
+public record ImportFinancialMovementsCommand(
+    AccountId Id,
+    string IdempotencyKey,
+    string FileName,
+    IReadOnlyList<ImportRowData> Rows,
+    ApplicationUser CurrentUser,
+    CancellationToken CancellationToken) : ICommands<AccountId>;
+
+public interface IMovementImportService
+{
+    Task<ApplicationResult<ImportTemplateFile?>> TemplateAsync(AccountId accountId, string? lang, string? format, CancellationToken cancellationToken);
+
+    Task<ApplicationResult<ImportPreviewOutput?>> PreviewAsync(AccountId accountId, byte[] content, string fileName,
+        CancellationToken cancellationToken);
+
+    Task<ApplicationResult<ImportResultOutput?>> ImportAsync(AccountId accountId, string? idempotencyKey, ImportMovementsInput input,
+        ApplicationUser user, CancellationToken cancellationToken);
+}
+
+public class MovementImportService(
+    ActorRegistry registry,
+    ISpreadsheetReader reader,
+    IImportTemplateWriter writer,
+    IMovementHistoryLookup history,
+    Interfaces.IAccountQueriesRepository accounts,
+    IAccountSubCategoriesQueriesService subCategories,
+    IAccountPaymentMethodQueriesService paymentMethods) : IMovementImportService
+{
+    private readonly IActorRef _accountActor = registry.Get<AccountManagerActor>();
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    private static ApplicationResult<T?> Fail<T>(ErrorModel error) where T : class => ApplicationResult<T?>.Failure([error]);
+
+    private static string KindCode(int kind) => (PaymentMethodKind)kind switch
+    {
+        PaymentMethodKind.Cash => "cash",
+        PaymentMethodKind.Debit => "debit",
+        PaymentMethodKind.Credit => "credit",
+        PaymentMethodKind.Pix => "pix",
+        PaymentMethodKind.Transfer => "transfer",
+        PaymentMethodKind.AutomaticDebit => "automatic_debit",
+        PaymentMethodKind.Boleto => "boleto",
+        PaymentMethodKind.WithheldAtSource => "withheld_at_source",
+        PaymentMethodKind.InvoicePayment => "invoice_payment",
+        _ => "other",
+    };
+
+    private async Task<ImportContext?> ContextAsync(AccountId accountId, CancellationToken cancellationToken)
+    {
+        var account = await accounts.GetByIdAsync(accountId, cancellationToken);
+        if (account is null)
+        {
+            return null;
+        }
+
+        var subs = (await subCategories.GetByAccountIdAndSubCategoryAsync(
+            new ListSubCategoriesQuery { AccountId = accountId, Page = 0, PerPage = 2000 }, cancellationToken)).Data?.Items ?? [];
+        var methods = (await paymentMethods.GetByAccountIdAndPaymentMethodAsync(
+            new ListPaymentMethodsQuery { AccountId = accountId, Page = 0, PerPage = 1000, IncludeInactive = true }, cancellationToken)).Data?.Items ?? [];
+        var (names, usage) = await history.NamesAsync(accountId.Value, DateTime.UtcNow.AddMonths(-12), cancellationToken);
+
+        string TypeOf(int key) => key == MovementType.MoneyDeposit.Key ? "income" : "expense";
+        var importSubs = subs.Select(s => new ImportSubCategory(Guid.Parse(s.Id), s.Name, Guid.Parse(s.Category.Id), s.Category.Name,
+            TypeOf(s.Category.Type.Key), s.Order ?? 0)).ToList();
+        var categories = subs.GroupBy(s => s.Category.Id)
+            .Select(g => g.First().Category)
+            .Select(c => new ImportCategory(Guid.Parse(c.Id), c.Name, TypeOf(c.Type.Key), c.Order ?? 0))
+            .ToList();
+        var importMethods = methods
+            .Where(m => m.IsAvailable)
+            .Select(m => new ImportPaymentMethod(Guid.Parse(m.Id), m.Name, m.Kind, KindCode(m.Kind), m.IsActive, m.ClosingDay))
+            .ToList();
+
+        return new ImportContext(account.Name.Value, account.Currency.Iso, categories, importSubs, importMethods, names, usage);
+    }
+
+    public async Task<ApplicationResult<ImportTemplateFile?>> TemplateAsync(AccountId accountId, string? lang, string? format,
+        CancellationToken cancellationToken)
+    {
+        var context = await ContextAsync(accountId, cancellationToken);
+        return context is null
+            ? Fail<ImportTemplateFile>(AccountErrors.AccountNotFound())
+            : ApplicationResult<ImportTemplateFile?>.Success().SetData(writer.Write(context, lang ?? "pt-BR", format ?? "xlsx", DateTime.UtcNow));
+    }
+
+    public async Task<ApplicationResult<ImportPreviewOutput?>> PreviewAsync(AccountId accountId, byte[] content, string fileName,
+        CancellationToken cancellationToken)
+    {
+        var spreadsheet = reader.Read(content, fileName);
+        switch (spreadsheet.Error)
+        {
+            case SpreadsheetError.InvalidType:
+                return Fail<ImportPreviewOutput>(AccountErrors.ImportFileInvalid());
+            case SpreadsheetError.TooLarge:
+                return Fail<ImportPreviewOutput>(AccountErrors.ImportFileTooLarge());
+            case SpreadsheetError.TooManyRows:
+                return Fail<ImportPreviewOutput>(AccountErrors.ImportTooManyRows());
+            case SpreadsheetError.MissingColumns:
+                return Fail<ImportPreviewOutput>(AccountErrors.ImportMissingColumns(spreadsheet.MissingColumns));
+            case SpreadsheetError.Corrupted:
+                return Fail<ImportPreviewOutput>(AccountErrors.ImportFileCorrupted());
+        }
+
+        var context = await ContextAsync(accountId, cancellationToken);
+        if (context is null)
+        {
+            return Fail<ImportPreviewOutput>(AccountErrors.AccountNotFound());
+        }
+
+        var dates = spreadsheet.Rows.Select(r => ImportParsing.Date(r.Cell(ImportColumns.Date))).OfType<DateOnly>().ToList();
+        var existing = dates.Count == 0
+            ? []
+            : await history.BetweenAsync(accountId.Value, dates.Min(), dates.Max(), cancellationToken);
+        var preview = ImportPreviewBuilder.Build(fileName, spreadsheet, context, existing, DateOnly.FromDateTime(DateTime.UtcNow));
+        return ApplicationResult<ImportPreviewOutput?>.Success().SetData(preview);
+    }
+
+    public async Task<ApplicationResult<ImportResultOutput?>> ImportAsync(AccountId accountId, string? idempotencyKey,
+        ImportMovementsInput input, ApplicationUser user, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(idempotencyKey))
+        {
+            return Fail<ImportResultOutput>(AccountErrors.ImportIdempotencyKeyRequired());
+        }
+
+        if (await history.ImportResultAsync(accountId.Value, idempotencyKey, cancellationToken) is { } stored)
+        {
+            return ApplicationResult<ImportResultOutput?>.Success().SetData(JsonSerializer.Deserialize<ImportResultOutput>(stored, Json)!);
+        }
+
+        if (input.Rows.Count == 0 || input.Rows.Count > ISpreadsheetReader.MaxRows)
+        {
+            return Fail<ImportResultOutput>(AccountErrors.ImportTooManyRows());
+        }
+
+        var context = await ContextAsync(accountId, cancellationToken);
+        if (context is null)
+        {
+            return Fail<ImportResultOutput>(AccountErrors.AccountNotFound());
+        }
+
+        var (rows, errors) = Validate(input.Rows, context, DateOnly.FromDateTime(DateTime.UtcNow));
+        if (errors.Count > 0)
+        {
+            return Invalid(errors);
+        }
+
+        var command = new ImportFinancialMovementsCommand(accountId, idempotencyKey.Trim(), input.FileName, rows, user, cancellationToken);
+        var (result, output) = await _accountActor.Ask<(DomainResult, ImportResultOutput?)>(command, TimeSpan.FromMinutes(2), cancellationToken);
+        if (output is { Errors.Count: > 0 })
+        {
+            return Invalid(output.Errors.ToList());
+        }
+
+        if (result.IsFailure || output is null)
+        {
+            var response = ApplicationResult<ImportResultOutput?>.Success();
+            await HandleAccountResult.HandleResultAccount(result, response);
+            return response;
+        }
+
+        return ApplicationResult<ImportResultOutput?>.Success().SetData(output);
+    }
+
+    private static ApplicationResult<ImportResultOutput?> Invalid(List<ImportLineErrorOutput> errors)
+        => ApplicationResult<ImportResultOutput?>.Success()
+            .SetData(new ImportResultOutput(0, null, 0, [], errors))
+            .AddError(AccountErrors.ImportRowsInvalid(errors.Select(e => e.Line).Distinct().Count()));
+
+    /// <summary>The same rules as the preview, again on the server: ids of the account, active methods, dates, values.</summary>
+    public static (List<ImportRowData> Rows, List<ImportLineErrorOutput> Errors) Validate(IReadOnlyList<ImportMovementRowInput> input,
+        ImportContext context, DateOnly today)
+    {
+        var rows = new List<ImportRowData>();
+        var errors = new List<ImportLineErrorOutput>();
+        foreach (var row in input)
+        {
+            var before = errors.Count;
+            void Error(string field, string message) => errors.Add(new ImportLineErrorOutput(row.Line, field, message));
+
+            var name = row.Name?.Trim() ?? string.Empty;
+            if (name.Length is 0 or > 120)
+            {
+                Error(ImportColumns.Name, "Name is required (up to 120).");
+            }
+
+            if (row.Description is { Length: > 500 })
+            {
+                Error(ImportColumns.Description, "Up to 500 characters.");
+            }
+
+            if (row.Value <= 0 || decimal.Round(row.Value, 2) != row.Value)
+            {
+                Error(ImportColumns.Value, "Use a value greater than zero, with 2 decimals.");
+            }
+
+            if (row.Date == default || row.Date.Year < 2000 || row.Date.Year > 2100)
+            {
+                Error(ImportColumns.Date, "Invalid date.");
+            }
+
+            var type = row.Type?.ToLowerInvariant();
+            if (type is not ("expense" or "income"))
+            {
+                Error(ImportColumns.Type, "Invalid type.");
+            }
+
+            var sub = context.SubCategories.FirstOrDefault(s => s.Id == row.SubCategoryId);
+            if (sub is null)
+            {
+                Error(ImportColumns.SubCategory, "Subcategory not found.");
+            }
+            else if (type is not null && sub.Type != type)
+            {
+                Error(ImportColumns.SubCategory, "The subcategory is not of this type.");
+            }
+
+            var method = context.PaymentMethods.FirstOrDefault(m => m.Id == row.PaymentMethodId);
+            if (method is null || !method.IsActive)
+            {
+                Error(ImportColumns.Payment, "Payment method not found or deactivated.");
+            }
+            else if (method.Kind == (int)PaymentMethodKind.InvoicePayment)
+            {
+                Error(ImportColumns.Payment, "Use the movement screen for invoice payments.");
+            }
+
+            if (row.Status is { Length: > 0 } s && s is not ("realized" or "planned"))
+            {
+                Error(ImportColumns.Status, "Invalid status.");
+            }
+
+            if (errors.Count > before)
+            {
+                continue;
+            }
+
+            var date = DateTime.SpecifyKind(row.Date.Date.AddHours(12), DateTimeKind.Utc);
+            var status = (row.Status ?? ImportParsing.StatusByDate(DateOnly.FromDateTime(date), today)) == "planned"
+                ? MovementStatus.Expected
+                : MovementStatus.Accomplished;
+            rows.Add(new ImportRowData(row.Line, new MovementData(date, name, string.IsNullOrWhiteSpace(row.Description) ? null : row.Description.Trim(),
+                row.Value, status, SubCategoryId.Load(row.SubCategoryId), null, PaymentMethodId.Load(row.PaymentMethodId), null, null, null, null)));
+        }
+
+        return (rows, errors);
+    }
+}

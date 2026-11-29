@@ -19,6 +19,8 @@ public interface ICommandsAccountRepository : ICommandRepository<Account, Accoun
 
     void AddAttachment(FinancialMovementAttachment attachment);
 
+    void AddImportBatch(Andor.Accounts.Domain.Imports.ImportBatch batch);
+
     void AddRecurrence(Andor.Accounts.Domain.RecurringMovements.RecurringMovement recurrence);
 
     /// <summary>Marks a changed recurrence to be saved (the persist runs with manual state management).</summary>

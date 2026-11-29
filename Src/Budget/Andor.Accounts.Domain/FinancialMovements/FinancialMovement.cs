@@ -79,6 +79,11 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
 
     public Guid? RecurrenceId { get; private set; }
 
+    /// <summary>The spreadsheet import that created it (<c>Origin = SpreadsheetImport</c>).</summary>
+    public Guid? ImportBatchId { get; private set; }
+
+    public void MarkImported(Guid batchId) => ImportBatchId = batchId;
+
     public MovementOrigin Origin { get; private set; } = MovementOrigin.Manual;
 
     /// <summary>The imported file name, when there is one.</summary>

@@ -87,6 +87,17 @@ public partial class Account
     }
 
     /// <summary>Tells (Outbox → Communications) the person whose edit was reverted.</summary>
+    public void RaiseFinancialMovementsImported(Guid batchId, int count, string fileName, Guid userId)
+        => RaiseDomainEvent(new AccountFinancialMovementsImportedDomainEvent
+        {
+            EventName = nameof(AccountFinancialMovementsImportedDomainEvent),
+            Id = Id,
+            UserId = userId,
+            BatchId = batchId,
+            Count = count,
+            FileName = fileName,
+        });
+
     public void RaiseFinancialMovementEditReverted(FinancialMovement movement, Guid? editorUserId, Guid userId, IReadOnlyList<string> fields)
         => RaiseDomainEvent(new FinancialMovementEditRevertedDomainEvent
         {

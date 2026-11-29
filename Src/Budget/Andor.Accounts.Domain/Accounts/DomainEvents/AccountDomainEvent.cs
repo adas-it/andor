@@ -281,6 +281,14 @@ public sealed record AccountClassificationChangedDomainEvent : DomainEvent
         };
 }
 
+/// <summary>A spreadsheet import created <see cref="Count"/> movements (to tell the other members).</summary>
+public sealed record AccountFinancialMovementsImportedDomainEvent : DomainEvent
+{
+    public required Guid BatchId { get; init; }
+    public required int Count { get; init; }
+    public string FileName { get; init; } = string.Empty;
+}
+
 /// <summary>Someone restored the version before another member's edit; that member is notified.</summary>
 public sealed record FinancialMovementEditRevertedDomainEvent : DomainEvent
 {

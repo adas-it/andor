@@ -59,6 +59,13 @@ internal sealed record AccountErrorCodes : ApplicationErrorCode
     public static readonly AccountErrorCodes AiUnreadable = new(16_071);
     public static readonly AccountErrorCodes AiDraftNotFound = new(16_072);
     public static readonly AccountErrorCodes RecurrenceNotFound = new(16_073);
+    public static readonly AccountErrorCodes ImportFileInvalid = new(16_080);
+    public static readonly AccountErrorCodes ImportFileTooLarge = new(16_081);
+    public static readonly AccountErrorCodes ImportTooManyRows = new(16_082);
+    public static readonly AccountErrorCodes ImportMissingColumns = new(16_083);
+    public static readonly AccountErrorCodes ImportFileCorrupted = new(16_084);
+    public static readonly AccountErrorCodes ImportRowsInvalid = new(16_085);
+    public static readonly AccountErrorCodes ImportIdempotencyKeyRequired = new(16_086);
 }
 
 public record AccountErrors
@@ -125,6 +132,13 @@ public record AccountErrors
     public static ErrorModel AiNotConfigured() => new(AccountErrorCodes.AiNotConfigured, "AI import is not configured.");
     public static ErrorModel AiUnavailable() => new(AccountErrorCodes.AiUnavailable, "Could not read it now; try again or fill it in by hand.");
     public static ErrorModel AiUnreadable() => new(AccountErrorCodes.AiUnreadable, "No value or date found in this file.");
+    public static ErrorModel ImportFileInvalid() => new(AccountErrorCodes.ImportFileInvalid, "Send a .xlsx or .csv file (macros are not accepted).");
+    public static ErrorModel ImportFileTooLarge() => new(AccountErrorCodes.ImportFileTooLarge, "The file is larger than 5 MB.");
+    public static ErrorModel ImportTooManyRows() => new(AccountErrorCodes.ImportTooManyRows, "Up to 500 rows per file.");
+    public static ErrorModel ImportMissingColumns(IEnumerable<string> columns) => new(AccountErrorCodes.ImportMissingColumns, "Missing columns: " + string.Join(", ", columns));
+    public static ErrorModel ImportFileCorrupted() => new(AccountErrorCodes.ImportFileCorrupted, "The file could not be read.");
+    public static ErrorModel ImportRowsInvalid(int count) => new(AccountErrorCodes.ImportRowsInvalid, $"{count} row(s) are invalid; nothing was imported.");
+    public static ErrorModel ImportIdempotencyKeyRequired() => new(AccountErrorCodes.ImportIdempotencyKeyRequired, "The Idempotency-Key header is required.");
     public static ErrorModel RecurrenceNotFound() => new(AccountErrorCodes.RecurrenceNotFound, "Recurring movement not found.");
     public static ErrorModel AiDraftNotFound() => new(AccountErrorCodes.AiDraftNotFound, "The import expired; import the file again.");
 

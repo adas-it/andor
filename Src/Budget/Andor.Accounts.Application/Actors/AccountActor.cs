@@ -98,6 +98,7 @@ public partial class AccountActor : ReceiveActor, IWithUnboundedStash
         ReadyClassification();
         ReadyAttachments();
         ReadyRecurrences();
+        ReadyImport();
     }
 
     private async Task HandleSetStartMonthAsync(SetAccountStartMonthCommand cmd)

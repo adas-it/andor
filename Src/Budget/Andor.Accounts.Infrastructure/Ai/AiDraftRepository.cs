@@ -96,7 +96,7 @@ public class AiDraftRepository(AccountsContext context) : IAiDraftRepository
             .ToListAsync(cancellationToken);
 
         return rows
-            .GroupBy(x => x.Name.Trim().ToUpperInvariant())
+            .GroupBy(x => Andor.Accounts.Application.Import.MovementNames.Normalize(x.Name))
             .OrderByDescending(g => g.Count())
             .Take(take)
             .Select(g => new KnownMerchant(

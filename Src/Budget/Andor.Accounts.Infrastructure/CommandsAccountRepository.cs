@@ -85,6 +85,9 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
     public void AddMovementEvent(FinancialMovementEvent movementEvent)
         => context.Set<FinancialMovementEvent>().Add(movementEvent);
 
+    public void AddImportBatch(Andor.Accounts.Domain.Imports.ImportBatch batch)
+        => context.Set<Andor.Accounts.Domain.Imports.ImportBatch>().Add(batch);
+
     public void AddRecurrence(Andor.Accounts.Domain.RecurringMovements.RecurringMovement recurrence)
         => context.Set<Andor.Accounts.Domain.RecurringMovements.RecurringMovement>().Add(recurrence);
 

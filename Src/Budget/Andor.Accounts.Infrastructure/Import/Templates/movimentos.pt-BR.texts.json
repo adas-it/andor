@@ -1,0 +1,63 @@
+{
+  "lang": "pt-BR",
+  "csvSeparator": ";",
+  "sheets": { "data": "Movimentos", "instructions": "Instruções", "lists": "Listas" },
+  "columns": {
+    "date": "Data",
+    "name": "Nome",
+    "value": "Valor",
+    "type": "Tipo",
+    "category": "Categoria",
+    "subCategory": "Subcategoria",
+    "payment": "Pagamento",
+    "status": "Status",
+    "description": "Descrição"
+  },
+  "types": { "expense": "Despesa", "income": "Receita" },
+  "statuses": { "realized": "Realizado", "planned": "Previsto" },
+  "creditLabel": "Crédito {0}",
+  "required": "Obrigatório",
+  "validation": {
+    "title": "Valor inválido",
+    "list": "Escolha um valor da lista.",
+    "date": "Use uma data válida (dd/mm/aaaa).",
+    "amount": "Use um valor maior que zero, sem sinal.",
+    "name": "Até 120 caracteres.",
+    "description": "Até 500 caracteres."
+  },
+  "instructions": {
+    "title": "Como importar movimentos",
+    "accountLine": "Conta: {0} · Moeda: {1} · Gerado em {2}",
+    "steps": [
+      "1. Preencha a aba \"Movimentos\": uma linha por movimento.",
+      "2. Envie o arquivo na tela Movimentos › Importar e revise as categorias sugeridas.",
+      "3. Importe: nada é salvo antes da revisão."
+    ],
+    "columnsTitle": "Colunas",
+    "columnHelp": {
+      "date": "Obrigatória. dd/mm/aaaa ou aaaa-mm-dd.",
+      "name": "Obrigatória. Como aparece no extrato (até 120).",
+      "value": "Obrigatória. Sempre positivo; o Tipo define o sinal.",
+      "type": "Obrigatória. Despesa ou Receita.",
+      "category": "Opcional. Em branco, o app sugere pelo Nome.",
+      "subCategory": "Opcional. Em branco, usa a mais usada da categoria.",
+      "payment": "Opcional. Em branco, o app sugere pelo Nome. Cartões aparecem como \"Crédito {nome}\".",
+      "status": "Opcional. Em branco: data futura = Previsto, senão Realizado. No crédito, sempre pela data.",
+      "description": "Opcional (até 500)."
+    },
+    "rulesTitle": "Regras",
+    "rules": [
+      "Valores aceitam 1.234,56, 1,234.56 ou 1234.56.",
+      "Compras no crédito vão para a fatura pelo dia de fechamento do cartão.",
+      "Movimentos iguais (data, nome e valor) a um já lançado vêm marcados como possível duplicado.",
+      "Até 500 linhas e 5 MB por arquivo."
+    ],
+    "examplesTitle": "Exemplos (não são importados)"
+  },
+  "examples": [
+    [ "08/09/2026", "MEO", "95,00", "Despesa", "Comunicação", "Internet", "Débito automático", "Realizado", "fatura set" ],
+    [ "10/09/2026", "MERCADONA", "84,48", "Despesa", "Alimentação", "Supermercado", "Crédito Nubank", "", "compras da semana" ],
+    [ "05/09/2026", "SALÁRIO", "8.500,00", "Receita", "Renda", "Salário", "Transferência", "Realizado", "" ],
+    [ "25/09/2026", "ALUGUEL", "1.800,00", "Despesa", "Moradia", "Aluguel", "Boleto", "Previsto", "" ]
+  ]
+}

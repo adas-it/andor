@@ -483,6 +483,25 @@ Spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`. All under `v1/account/{acco
 - `GET /financial-movement/name-suggestions?q=` → até 5 nomes dos últimos 12 meses (comparados em maiúsculas), os mais
   usados primeiro, cada um com o último movimento como modelo (`template`), a contagem e o dia do mês.
 
+## Importar movimentos (planilha)
+
+- `GET /financial-movement/import/template?format=xlsx|csv&lang=pt-BR|en|es` (sem `lang`: `Accept-Language`, depois
+  pt-BR). O .xlsx parte do modelo-base do idioma (`Import/Templates/movimentos.{lang}.xlsx`, embutido, gerado por
+  `tools/ImportTemplateGenerator` a partir de `movimentos.{lang}.texts.json`) e recebe a aba "Listas" oculta: categorias,
+  subcategorias por categoria (nomes definidos `SUB_n`, validação dependente por `INDIRECT`), formas ativas sem
+  "Pagamento de fatura" (cartões como "Crédito {nome}"), tipos e status, além da linha "Conta · Moeda · Gerado em".
+  Nomes de template (chaves i18n) saem traduzidos por `labels.{lang}.json`, cópia das mensagens do Kenobi.
+- `POST /import/preview` (multipart `file`, .xlsx/.csv, ≤5 MB, ≤500 linhas, sem macros): lê qualquer um dos 3 idiomas,
+  com colunas em qualquer ordem e cabeçalho até a linha 5. Não grava nada. Subcategoria vazia = a mais usada da
+  categoria (AUTO); sem categoria ou forma, sugestão pelo histórico do nome normalizado (`MovementNames.Normalize`,
+  o mesmo de `name-suggestions` e do contexto da IA); fatura do cartão pelo fechamento; status pela data; duplicados no
+  banco (data + nome normalizado + valor) e no próprio arquivo; exemplos do modelo ignorados.
+- `POST /import` com `Idempotency-Key`: revalida e grava tudo pelo `ImportFinancialMovementsCommand` (tudo ou nada; 400
+  com `data.errors` = `{ line, field, message }`). Cada movimento: origem `spreadsheet_import`, arquivo em
+  `OriginDetail`, `ImportBatchId`, autor = quem importou, evento de histórico. A mesma chave devolve o mesmo resultado
+  (`ImportBatch`). Levanta `AccountFinancialMovementsImportedDomainEvent`.
+- Erros da API 16080–16086.
+
 ## Annual budget (Orçamento)
 
 `AnnualBudget` (`AnnualBudgetId`) is the yearly plan of an account: one per (`AccountId`, `Year`), unique index on both.

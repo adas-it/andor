@@ -51,6 +51,11 @@ internal static class InfrastructureIoc
 
         _ = services.AddScoped<Andor.Accounts.Application.Movements.IRecurringMovementQueries, RecurringMovementQueries>();
 
+        // spreadsheet import (ClosedXML / CsvHelper)
+        _ = services.AddSingleton<Andor.Accounts.Application.Import.ISpreadsheetReader, Andor.Accounts.Infrastructure.Import.SpreadsheetReader>();
+        _ = services.AddSingleton<Andor.Accounts.Application.Import.IImportTemplateWriter, Andor.Accounts.Infrastructure.Import.ImportTemplateWriter>();
+        _ = services.AddScoped<Andor.Accounts.Application.Import.IMovementHistoryLookup, Andor.Accounts.Infrastructure.Import.MovementHistoryLookup>();
+
         // Azure Blob when the movements-blob-connection secret is set; otherwise in memory (local runs, tests).
         _ = services.Configure<AttachmentStorageOptions>(configuration.GetSection(AttachmentStorageOptions.SectionName));
         if (!string.IsNullOrWhiteSpace(configuration[$"{AttachmentStorageOptions.SectionName}:ConnectionString"]))
