@@ -33,6 +33,9 @@ WORKDIR /src
 # Central Package Management + Directory.Build.props must be present before restore.
 COPY Directory.Build.props Directory.Packages.props Andor.slnx ./
 COPY Src/ Src/
+# Shared MSBuild targets (Tailwind, localization) and the design tokens the stylesheets import.
+COPY build/ build/
+COPY docs/design/tokens/ docs/design/tokens/
 
 RUN --mount=type=cache,id=andor-nuget,target=/root/.nuget/packages \
     dotnet restore "${PROJECT}"
