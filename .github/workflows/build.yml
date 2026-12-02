@@ -71,6 +71,8 @@ jobs:
           echo "images_matrix=$(echo "$RESULT" | jq -c '.images_matrix')"
 
   build:
+    # Named after the module (ci-matrix.json "name"), so a red check on the PR says which project failed.
+    name: ${{ matrix.name }}
     needs: changes
     if: needs.changes.outputs.build_matrix != '[]'
     runs-on: ubuntu-latest
