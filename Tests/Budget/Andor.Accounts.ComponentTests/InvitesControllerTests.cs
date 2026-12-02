@@ -95,7 +95,8 @@ public sealed class InvitesControllerTests : IClassFixture<AccountsApiFactory>
         var answerResponse = await inviteeClient.PostAsJsonAsync(
             $"v1/account/{accountId}/invites/{inviteId}/answer", new AnswerInviteInput(false), ComponentTestJson.Options);
 
-        _ = answerResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        // Declining answers without the account's data: the caller is not a member.
+        _ = answerResponse.StatusCode.Should().Be(HttpStatusCode.NoContent);
 
         var accountResponse = await owner.GetAsync($"v1/Account/{accountId}");
         var accountBody = await accountResponse.Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options);
@@ -117,6 +118,86 @@ public sealed class InvitesControllerTests : IClassFixture<AccountsApiFactory>
 
         var body = await response.Content.ReadFromJsonAsync<DefaultResponse<ListInviteOutput>>(ComponentTestJson.Options);
         _ = body!.Data!.Items.Should().ContainSingle(i => i.Email == "newuser@example.com" && i.IsActive);
+    }
+
+    [Fact]
+    public async Task EmailInvite_ExistingUserWithThatLoginEmail_SeesAndAcceptsIt()
+    {
+        var (accountId, ownerClient) = await CreateAccountAsync();
+        using var owner = ownerClient;
+        var invitee = new TestUser(Guid.NewGuid(), "Group");
+        var email = $"invitee-{invitee.Id:N}@example.com";
+
+        var inviteResponse = await owner.PostAsJsonAsync($"v1/account/{accountId}/invites",
+            new InviteInput(email, null, PermissionType.Editor.Key), ComponentTestJson.Options);
+        _ = inviteResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var inviteeClient = _factory.CreateAuthenticatedClient(invitee);
+        inviteeClient.SetTestEmail(email.ToUpperInvariant());
+
+        var mineResponse = await inviteeClient.GetAsync("v1/invites/mine");
+        _ = mineResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        var mine = await mineResponse.Content.ReadFromJsonAsync<DefaultResponse<List<MyInviteOutput>>>(ComponentTestJson.Options);
+        var invite = mine!.Data!.Should().ContainSingle(i => i.AccountId == accountId).Subject;
+        _ = invite.PermissionKey.Should().Be(PermissionType.Editor.Key);
+
+        var answerResponse = await inviteeClient.PostAsJsonAsync(
+            $"v1/account/{accountId}/invites/{invite.Id}/answer", new AnswerInviteInput(true), ComponentTestJson.Options);
+        _ = answerResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var accountResponse = await owner.GetAsync($"v1/Account/{accountId}");
+        var accountBody = await accountResponse.Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options);
+        _ = accountBody!.Data!.Participants.Should().Contain(p => p.Id == invitee.Id.ToString());
+
+        var afterResponse = await inviteeClient.GetAsync("v1/invites/mine");
+        var after = await afterResponse.Content.ReadFromJsonAsync<DefaultResponse<List<MyInviteOutput>>>(ComponentTestJson.Options);
+        _ = after!.Data!.Should().NotContain(i => i.AccountId == accountId);
+    }
+
+    [Fact]
+    public async Task EmailInvite_ToTheInvitersOwnLoginEmail_IsRefused()
+    {
+        var (accountId, ownerClient) = await CreateAccountAsync();
+        using var owner = ownerClient;
+        var ownEmail = $"owner-{Guid.NewGuid():N}@example.com";
+        owner.SetTestEmail(ownEmail);
+
+        var response = await owner.PostAsJsonAsync($"v1/account/{accountId}/invites",
+            new InviteInput(ownEmail.ToUpperInvariant(), null, PermissionType.Editor.Key), ComponentTestJson.Options);
+
+        _ = response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        _ = (await response.Content.ReadAsStringAsync()).Should().Contain("16105");
+
+        var list = await owner.GetAsync($"v1/account/{accountId}/invites");
+        var invites = await list.Content.ReadFromJsonAsync<DefaultResponse<ListInviteOutput>>(ComponentTestJson.Options);
+        _ = invites!.Data!.Items.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task EmailInvite_AnotherLoginEmail_CannotAcceptIt()
+    {
+        var (accountId, ownerClient) = await CreateAccountAsync();
+        using var owner = ownerClient;
+        var stranger = new TestUser(Guid.NewGuid(), "Group");
+
+        await owner.PostAsJsonAsync($"v1/account/{accountId}/invites",
+            new InviteInput($"someone-{Guid.NewGuid():N}@example.com", null, PermissionType.Viewer.Key), ComponentTestJson.Options);
+        var inviteId = await GetSingleInviteIdAsync(owner, accountId);
+
+        using var strangerClient = _factory.CreateAuthenticatedClient(stranger);
+        strangerClient.SetTestEmail($"stranger-{stranger.Id:N}@example.com");
+
+        var mineResponse = await strangerClient.GetAsync("v1/invites/mine");
+        var mine = await mineResponse.Content.ReadFromJsonAsync<DefaultResponse<List<MyInviteOutput>>>(ComponentTestJson.Options);
+        _ = mine!.Data!.Should().NotContain(i => i.AccountId == accountId);
+
+        var answerResponse = await strangerClient.PostAsJsonAsync(
+            $"v1/account/{accountId}/invites/{inviteId}/answer", new AnswerInviteInput(true), ComponentTestJson.Options);
+        _ = answerResponse.StatusCode.Should().NotBe(HttpStatusCode.OK);
+
+        var accountResponse = await owner.GetAsync($"v1/Account/{accountId}");
+        var accountBody = await accountResponse.Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options);
+        _ = accountBody!.Data!.Participants.Should().NotContain(p => p.Id == stranger.Id.ToString());
     }
 
     private static async Task<string> GetSingleInviteIdAsync(HttpClient ownerClient, Guid accountId)

@@ -73,7 +73,8 @@ public class NotificationRequestService(
             ? new Dictionary<string, string>()
             : new Dictionary<string, string>(input.Values);
 
-        if (input.UserId is { } userId)
+        // Guid.Empty counts as "no user": Outbox events carry UserId as a non-nullable Guid.
+        if (input.UserId is { } userId && userId != Guid.Empty)
         {
             var recipient = await recipientRepository.GetByIdAsync(RecipientId.Load(userId), cancellationToken);
             if (recipient is null)
@@ -96,6 +97,20 @@ public class NotificationRequestService(
             recipientId = recipient.Id;
             values.TryAdd("<name>", recipient.Name);
         }
+        else if (recipientId is null && !string.IsNullOrWhiteSpace(recipientEmail))
+        {
+            // Only an address (e.g. an account invite): a registered user with it also gets the In-app/Push notice
+            // and their language; anyone else gets the e-mail only, in the caller's language or the default one.
+            var recipient = await recipientRepository.GetByEmailAsync(recipientEmail.Trim(), cancellationToken);
+            if (recipient is { Active: true })
+            {
+                recipientId = recipient.Id;
+                contentLanguage ??= Language.GetById(recipient.PreferredLanguageId).ISO;
+                values.TryAdd("<name>", recipient.Name);
+            }
+
+            contentLanguage ??= Language.Portuguese.ISO;
+        }
 
         if ((recipientId is null && string.IsNullOrWhiteSpace(recipientEmail)) || string.IsNullOrWhiteSpace(contentLanguage))
         {
@@ -106,6 +121,12 @@ public class NotificationRequestService(
         if (channels is null)
         {
             return response;
+        }
+
+        // Without a registered recipient In-app/Push can never be delivered; keep the e-mail instead of failing them.
+        if (recipientId is null && channels.Contains(NotificationChannel.Email))
+        {
+            channels.RemoveAll(c => c == NotificationChannel.InApp || c == NotificationChannel.Push);
         }
 
         var (result, notification) = Notification.New(type, channels, recipientId, recipientEmail, contentLanguage,

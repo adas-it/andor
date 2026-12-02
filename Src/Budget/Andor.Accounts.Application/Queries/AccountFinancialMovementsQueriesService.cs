@@ -22,7 +22,8 @@ public class AccountFinancialMovementsQueriesService(
     IMovementOutputBuilder builder,
     IMovementAttachmentsReader attachments,
     IMemberProfileRepository members,
-    ICurrentUserService currentUserService) : IAccountFinancialMovementsQueriesService
+    ICurrentUserService currentUserService,
+    Entitlements.IHistoryWindowService history) : IAccountFinancialMovementsQueriesService
 {
     private static ErrorModel NoAccess(AccountId accountId)
         => new(ApplicationErrorCode.New(12228), $"Account with ID '{accountId}' not found or user does not have access.");
@@ -46,7 +47,17 @@ public class AccountFinancialMovementsQueriesService(
             return ApplicationResult<ListFinancialMovementsOutput?>.Failure([NoAccess(query.AccountId)]);
         }
 
-        var all = await movements.GetMonthAsync(query.AccountId, query.Year, query.Month, includeDeleted: true, cancellationToken);
+        var window = await history.ForBillingOwnerAsync(account.BillingOwnerUserId, cancellationToken);
+        if (query.InvoiceYear is null && window.IsLocked(query.Year, query.Month))
+        {
+            return ApplicationResult<ListFinancialMovementsOutput?>.Success()
+                .SetData(new ListFinancialMovementsOutput(query.Page, query.PerPage, 0, []) { Locked = true });
+        }
+
+        var all = query is { CardId: { } card, InvoiceYear: { } invoiceYear, InvoiceMonth: { } invoiceMonth }
+            ? await movements.GetInvoicePurchasesAsync(query.AccountId, Domain.PaymentMethods.ValueObjects.PaymentMethodId.Load(card),
+                invoiceYear, invoiceMonth, cancellationToken)
+            : await movements.GetMonthAsync(query.AccountId, query.Year, query.Month, includeDeleted: true, cancellationToken);
         var live = all.Where(x => !x.IsDeleted).ToList();
         var deleted = all.Where(x => x.IsDeleted).ToList();
 
@@ -81,6 +92,22 @@ public class AccountFinancialMovementsQueriesService(
         if (query.MemberId is { } member)
         {
             source = source.Where(x => x.CreatedByUserId == member);
+        }
+
+        if (query.CardId is { } cardId)
+        {
+            source = source.Where(x => x.PaymentMethodId.Value == cardId);
+        }
+
+        if (query.SubCategoryId is { } subCategoryId)
+        {
+            source = source.Where(x => x.SubCategoryId?.Value == subCategoryId || x.Lines.Any(l => l.SubCategoryId.Value == subCategoryId));
+        }
+
+        if (query.CategoryId is { } categoryId)
+        {
+            source = source.Where(x => x.SubCategory?.CategoryId.Value == categoryId ||
+                                       x.Lines.Any(l => l.SubCategory?.CategoryId.Value == categoryId));
         }
 
         source = query.Payment switch

@@ -18,24 +18,35 @@ public class Message : Entity<MessageId>
     public string Body { get; private set; }
     public DateTimeOffset SentAt { get; private set; }
 
+    /// <summary>Notification type key (e.g. <c>account_invite</c>), so the app can render actions for it.</summary>
+    public string? Type { get; private set; }
+
+    /// <summary>JSON object with the notification's values (keys without &lt;&gt;), e.g. the invite and account ids.</summary>
+    public string? Data { get; private set; }
+
     private Message()
     {
         Title = string.Empty;
         Body = string.Empty;
     }
 
-    private Message(MessageId id, RecipientId recipientId, string title, string body, DateTimeOffset sentAt)
+    private Message(MessageId id, RecipientId recipientId, string title, string body, DateTimeOffset sentAt,
+        string? type, string? data)
     {
         Id = id;
         RecipientId = recipientId;
         Title = title;
         Body = body;
         SentAt = sentAt;
+        Type = type;
+        Data = data;
     }
 
-    public static (DomainResult, Message?) New(RecipientId recipientId, string title, string body)
+    public static (DomainResult, Message?) New(RecipientId recipientId, string title, string body,
+        string? type = null, string? data = null)
     {
-        var entity = new Message(MessageId.New(), recipientId, title, body, DateTimeOffset.UtcNow);
+        var entity = new Message(MessageId.New(), recipientId, title, body, DateTimeOffset.UtcNow,
+            string.IsNullOrWhiteSpace(type) ? null : type, string.IsNullOrWhiteSpace(data) ? null : data);
 
         var result = entity.Validate();
 

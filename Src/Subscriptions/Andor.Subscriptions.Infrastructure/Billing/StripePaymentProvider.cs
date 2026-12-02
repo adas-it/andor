@@ -203,6 +203,16 @@ public sealed class StripePaymentProvider(IOptions<StripeOptions> options) : IPa
             Utc(item.CurrentPeriodEnd), subscription.CancelAtPeriodEnd, userId, UtcOrNull(subscription.TrialEnd));
     }
 
+    public async Task<IReadOnlyList<ProviderInvoiceItem>> ListInvoicesAsync(string customerId, int take, CancellationToken cancellationToken)
+    {
+        var invoices = await new InvoiceService(Client).ListAsync(new InvoiceListOptions { Customer = customerId, Limit = take },
+            cancellationToken: cancellationToken);
+        return invoices.Data
+            .Select(i => new ProviderInvoiceItem(i.Id, i.Created, i.Lines?.Data?.FirstOrDefault()?.Description ?? i.Description,
+                i.Total / 100m, i.Currency?.ToUpperInvariant() ?? string.Empty, i.Status ?? string.Empty, i.InvoicePdf))
+            .ToList();
+    }
+
     public async Task<ProviderSubscriptionDetails?> GetSubscriptionDetailsAsync(string subscriptionId,
         CancellationToken cancellationToken)
     {

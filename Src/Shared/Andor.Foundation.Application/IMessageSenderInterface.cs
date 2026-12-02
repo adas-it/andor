@@ -16,4 +16,10 @@ public interface IMessageSenderInterface
     /// Throws <see cref="InvalidOperationException"/> if no queue was configured under that key.
     /// </summary>
     Task QueueSendAsync(string queueKey, object data, string messageId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Outbox routing: the named queue <c>ServiceBus:Queues:{queueKey}</c> when configured, otherwise the module's
+    /// default queue. Throws <see cref="InvalidOperationException"/> when neither is configured.
+    /// </summary>
+    Task RoutedQueueSendAsync(string queueKey, object data, string messageId, CancellationToken cancellationToken);
 }

@@ -106,7 +106,8 @@ public class MovementAttachmentsService(
             var used = await queries.UsedBytesAsync(account.BillingOwnerUserId, cancellationToken);
             if (used + sizeBytes > maxMb * 1024L * 1024L)
             {
-                return Fail(Contracts.Accounts.Responses.AccountErrors.AttachmentQuota());
+                return Fail(Contracts.Accounts.Responses.AccountErrors.AttachmentQuota(Math.Round(used / 1048576m, 1), maxMb,
+                    Math.Round(sizeBytes / 1048576m, 1)));
             }
         }
 

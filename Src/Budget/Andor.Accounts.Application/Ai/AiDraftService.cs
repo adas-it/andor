@@ -41,7 +41,7 @@ public interface IAiDraftRepository
     Task<int> UsedAsync(Guid billingOwnerId, DateOnly month, CancellationToken cancellationToken);
 
     Task RecordUsageAsync(Guid accountId, Guid billingOwnerId, DateOnly month, string model, long inputTokens, long outputTokens,
-        CancellationToken cancellationToken);
+        Guid? userId, string kind, CancellationToken cancellationToken);
 
     /// <summary>Up to <paramref name="take"/> statement names of the last 12 months with their most used subcategory and method.</summary>
     Task<IReadOnlyList<KnownMerchant>> KnownMerchantsAsync(Guid accountId, DateTime since, int take, CancellationToken cancellationToken);
@@ -59,6 +59,13 @@ public interface IAiDraftService
     Task<ApplicationResult<object?>> DiscardAsync(AccountId accountId, Guid draftId, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Reads a statement (many transactions) for the import review. Counts one AI import; nothing is stored: the rows go
+    /// to the spreadsheet preview and are saved by the import.
+    /// </summary>
+    Task<ApplicationResult<StatementReading?>> ReadStatementAsync(AccountId accountId, DocumentFile file, ApplicationUser user,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// Saves the movement from a draft: origin <c>pdf_import_ai</c> with the file name, and the file becomes its
     /// attachment (Fatura, or Comprovante when the AI classified it so). The draft is gone afterwards.
     /// </summary>
@@ -72,8 +79,12 @@ public interface IAiDraftService
         IReadOnlyList<MovementData> rows, ApplicationUser user, CancellationToken cancellationToken);
 }
 
+/// <summary>A statement read by the AI, before it is resolved against the account by the import preview.</summary>
+public sealed record StatementReading(ProposedStatement Statement, string FileName, AiUsageOutput Usage);
+
 public partial class AiDraftService(
     IDocumentExtractor extractor,
+    IStatementExtractor statementExtractor,
     IAiDraftRepository drafts,
     IAttachmentStorage storage,
     IEntitlementService entitlements,
@@ -82,10 +93,12 @@ public partial class AiDraftService(
     IAccountPaymentMethodQueriesService paymentMethods,
     IFinancialMovementCommandsService movements,
     Akka.Hosting.ActorRegistry actorRegistry,
-    ILogger<AiDraftService> logger) : IAiDraftService
+    ILogger<AiDraftService> logger,
+    Movements.IAttachmentQueries attachmentQueries) : IAiDraftService
 {
     public const long MaxSizeBytes = 10 * 1024 * 1024;
     public const int MaxPages = 10;
+    public const int MaxStatementPages = 20;
     public const int MaxKnownMerchants = 50;
 
     public static readonly IReadOnlySet<string> AllowedContentTypes =
@@ -196,11 +209,72 @@ public partial class AiDraftService(
             file.Content.Length, blobName, built.Draft.DocumentType, JsonSerializer.Serialize(built.Draft, Json),
             JsonSerializer.Serialize(built.Warnings, Json), user.UserId, now));
         await drafts.RecordUsageAsync(accountId.Value, account.BillingOwnerUserId, MonthOf(now), extraction.Model, extraction.InputTokens,
-            extraction.OutputTokens, cancellationToken);
+            extraction.OutputTokens, user.UserId, Domain.Ai.AiUsageKinds.DocumentRead, cancellationToken);
         await drafts.SaveChangesAsync(cancellationToken);
 
         return ApplicationResult<AiDraftOutput?>.Success().SetData(new AiDraftOutput(draftId.ToString(), Path.GetFileName(file.FileName),
             file.Content.Length, built.Draft, built.Warnings, new AiUsageOutput(used + 1, limit), false));
+    }
+
+    public async Task<ApplicationResult<StatementReading?>> ReadStatementAsync(AccountId accountId, DocumentFile file, ApplicationUser user,
+        CancellationToken cancellationToken)
+    {
+        if (file.Content.Length == 0 || file.Content.Length > MaxSizeBytes || !AllowedContentTypes.Contains(file.ContentType))
+        {
+            return Fail<StatementReading>(AccountErrors.AiFileInvalid());
+        }
+
+        var isPdf = string.Equals(file.ContentType, "application/pdf", StringComparison.OrdinalIgnoreCase);
+        if (isPdf && CountPdfPages(file.Content) > MaxStatementPages)
+        {
+            return Fail<StatementReading>(AccountErrors.AiTooManyPages());
+        }
+
+        if (!statementExtractor.IsConfigured)
+        {
+            return Fail<StatementReading>(AccountErrors.AiNotConfigured());
+        }
+
+        var account = await accounts.GetByIdAsync(accountId, cancellationToken);
+        if (account is null)
+        {
+            return Fail<StatementReading>(AccountErrors.AccountNotFound());
+        }
+
+        var now = DateTime.UtcNow;
+        var (used, limit) = await QuotaAsync(account.BillingOwnerUserId, now, cancellationToken);
+        if (limit is { } max && used >= max)
+        {
+            return Fail<StatementReading>(AccountErrors.AiQuota(max));
+        }
+
+        var context = await ContextAsync(accountId, account.Currency.Iso, DateOnly.FromDateTime(now), cancellationToken);
+        var watch = Stopwatch.StartNew();
+        var extraction = await statementExtractor.ExtractStatementAsync(file, context, cancellationToken);
+        logger.LogInformation(
+            "AI statement extraction for account {AccountId}: {Status}, {Rows} rows in {Elapsed} ms, {Input} in / {Output} out tokens ({Model})",
+            accountId.Value, extraction.Status, extraction.Statement?.Rows?.Count ?? 0, watch.ElapsedMilliseconds, extraction.InputTokens,
+            extraction.OutputTokens, extraction.Model);
+
+        if (!extraction.IsOk)
+        {
+            return Fail<StatementReading>(extraction.Status == ExtractionStatus.NotConfigured
+                ? AccountErrors.AiNotConfigured()
+                : AccountErrors.AiUnavailable());
+        }
+
+        if (extraction.Statement!.Rows is not { Count: > 0 })
+        {
+            return Fail<StatementReading>(AccountErrors.AiUnreadable());
+        }
+
+        // like a draft: only a usable reading counts in the monthly quota
+        await drafts.RecordUsageAsync(accountId.Value, account.BillingOwnerUserId, MonthOf(now), extraction.Model, extraction.InputTokens,
+            extraction.OutputTokens, user.UserId, Domain.Ai.AiUsageKinds.StatementRead, cancellationToken);
+        await drafts.SaveChangesAsync(cancellationToken);
+
+        return ApplicationResult<StatementReading?>.Success().SetData(new StatementReading(extraction.Statement, Path.GetFileName(file.FileName),
+            new AiUsageOutput(used + 1, limit)));
     }
 
     public async Task<ApplicationResult<object?>> DiscardAsync(AccountId accountId, Guid draftId, CancellationToken cancellationToken)
@@ -229,6 +303,26 @@ public partial class AiDraftService(
         if (created.IsFailure || created.Data is null)
         {
             return created;
+        }
+
+        // the movement never fails because of an accessory limit: no room for the file → saved without it
+        var account = await accounts.GetByIdAsync(command.Id, command.CancellationToken);
+        var storageLimit = account is null
+            ? null
+            : (await entitlements.GetForBillingOwnerAsync(account.BillingOwnerUserId, command.CancellationToken))
+                .EnforceableLimit(EntitlementCatalog.Limits.AttachmentsStorageMb);
+        if (account is not null && storageLimit is { Max: { } maxMb })
+        {
+            var usedBytes = await attachmentQueries.UsedBytesAsync(account.BillingOwnerUserId, command.CancellationToken);
+            if (usedBytes + draft.SizeBytes > maxMb * 1024L * 1024L)
+            {
+                drafts.Remove(draft);
+                await drafts.SaveChangesAsync(command.CancellationToken);
+                await storage.DeleteAsync(draft.BlobName, command.CancellationToken);
+                created.Data.AttachmentSkipped = new Contracts.FinancialMovements.Response.AttachmentSkippedOutput(
+                    Math.Round(usedBytes / 1048576m, 1), maxMb, Math.Round(draft.SizeBytes / 1048576m, 1));
+                return created;
+            }
         }
 
         var attach = new AddMovementAttachmentCommand(command.Id, command.FinancialMovementId,
@@ -263,6 +357,7 @@ public partial class AiDraftService(
             rows.Select((m, i) => new Import.ImportRowData(i + 1, m)).ToList(), user, cancellationToken)
         {
             Origin = MovementOrigin.PdfImportAi,
+            AnnounceImport = false,
         };
         var (result, output) = await actorRegistry.Get<Actors.AccountManagerActor>()
             .Ask<(DomainResult, Contracts.FinancialMovements.Import.ImportResultOutput?)>(command, TimeSpan.FromMinutes(1), cancellationToken);

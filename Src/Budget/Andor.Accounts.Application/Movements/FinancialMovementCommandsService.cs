@@ -30,17 +30,49 @@ public class FinancialMovementCommandsService(
     ActorRegistry registry,
     IAccountQueriesRepository accounts,
     IMovementOutputBuilder builder,
-    IMovementAttachmentsReader attachments) : IFinancialMovementCommandsService
+    IMovementAttachmentsReader attachments,
+    Entitlements.IHistoryWindowService history,
+    Domain.FinancialMovements.Repositories.IFinancialMovementQueriesRepository movements) : IFinancialMovementCommandsService
 {
     private readonly IActorRef _accountActor = registry.Get<AccountManagerActor>();
 
-    public Task<ApplicationResult<FinancialMovementOutput?>> AddAsync(AddFinancialMovementCommand command) => RunAsync(command);
+    /// <summary>
+    /// Spec avisos-limite §1d: no writes in months out of the plan's history (the new date, and the current one of an
+    /// existing movement). Null when allowed.
+    /// </summary>
+    private async Task<ApplicationResult<FinancialMovementOutput?>?> LockedAsync(AccountId accountId, DateTime? newDate,
+        Domain.FinancialMovements.ValueObjects.FinancialMovementId? existing, CancellationToken cancellationToken)
+    {
+        var account = await accounts.GetByIdAsync(accountId, cancellationToken);
+        if (account is null)
+        {
+            return null;
+        }
 
-    public Task<ApplicationResult<FinancialMovementOutput?>> EditAsync(EditFinancialMovementCommand command) => RunAsync(command);
+        var window = await history.ForBillingOwnerAsync(account.BillingOwnerUserId, cancellationToken);
+        if (window.IsUnlimited)
+        {
+            return null;
+        }
 
-    public Task<ApplicationResult<FinancialMovementOutput?>> DeleteAsync(DeleteFinancialMovementCommand command) => RunAsync(command);
+        var current = existing is { } id ? (await movements.GetAnyAsync(accountId, id, cancellationToken))?.Date : null;
+        var locked = (newDate is { } d && window.IsLocked(d)) || (current is { } c && window.IsLocked(c));
+        return locked
+            ? ApplicationResult<FinancialMovementOutput?>.Failure([Contracts.Accounts.Responses.AccountErrors.HistoryLocked()])
+            : null;
+    }
 
-    public Task<ApplicationResult<FinancialMovementOutput?>> RestoreAsync(RestoreFinancialMovementCommand command) => RunAsync(command);
+    public async Task<ApplicationResult<FinancialMovementOutput?>> AddAsync(AddFinancialMovementCommand command)
+        => await LockedAsync(command.Id, command.Data.Date, null, command.CancellationToken) ?? await RunAsync(command);
+
+    public async Task<ApplicationResult<FinancialMovementOutput?>> EditAsync(EditFinancialMovementCommand command)
+        => await LockedAsync(command.Id, command.Data.Date, command.FinancialMovementId, command.CancellationToken) ?? await RunAsync(command);
+
+    public async Task<ApplicationResult<FinancialMovementOutput?>> DeleteAsync(DeleteFinancialMovementCommand command)
+        => await LockedAsync(command.Id, null, command.FinancialMovementId, command.CancellationToken) ?? await RunAsync(command);
+
+    public async Task<ApplicationResult<FinancialMovementOutput?>> RestoreAsync(RestoreFinancialMovementCommand command)
+        => await LockedAsync(command.Id, null, command.FinancialMovementId, command.CancellationToken) ?? await RunAsync(command);
 
     public Task<ApplicationResult<FinancialMovementOutput?>> RevertEditAsync(RevertFinancialMovementEditCommand command) => RunAsync(command);
 

@@ -24,6 +24,14 @@ public interface IAccountCommandsService
 
     Task<ApplicationResult<AccountOutput?>> AnswerInviteAsync(AnswerInviteCommand command);
 
+    Task<ApplicationResult<AccountOutput?>> CancelInviteAsync(CancelInviteCommand command);
+
+    Task<ApplicationResult<AccountOutput?>> ChangeMemberRoleAsync(ChangeMemberRoleCommand command);
+
+    Task<ApplicationResult<AccountOutput?>> RemoveMemberAsync(RemoveMemberCommand command);
+
+    Task<ApplicationResult<AccountOutput?>> LeaveAccountAsync(LeaveAccountCommand command);
+
     /// <summary>Creates a category and returns it (with its id).</summary>
     Task<ApplicationResult<CategoryOutput?>> CreateCustomCategoryAsync(CreateCustomCategoryCommand command);
 

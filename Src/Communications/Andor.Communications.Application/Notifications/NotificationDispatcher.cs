@@ -146,7 +146,8 @@ public class NotificationDispatcher(
             notification.RecipientId,
             notification.RecipientEmail,
             TemplateRendering.Render(template.Subject, values),
-            TemplateRendering.Render(template.Body, values));
+            TemplateRendering.Render(template.Body, values),
+            values);
 
         try
         {

@@ -10,4 +10,5 @@ public record AnswerInviteCommand(
     InviteId InviteId,
     bool Accept,
     ApplicationUser CurrentUser,
-    CancellationToken CancellationToken) : ICommands<AccountId>;
+    CancellationToken CancellationToken,
+    string? UserEmail = null) : ICommands<AccountId>;

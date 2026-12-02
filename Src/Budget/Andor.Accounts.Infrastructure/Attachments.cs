@@ -170,7 +170,9 @@ public sealed class FinancialMovementPurgeJob(IServiceScopeFactory scopes, IAtta
             var ids = movements.Select(x => x.Id.Value).ToList();
             var attachments = await context.Set<FinancialMovementAttachment>().Where(x => ids.Contains(x.FinancialMovementId))
                 .ToListAsync(cancellationToken);
-            var events = await context.Set<FinancialMovementEvent>().Where(x => ids.Contains(x.FinancialMovementId))
+            // the "deleted" event stays (name and value in its state) until the 12-month account history retention
+            var events = await context.Set<FinancialMovementEvent>()
+                .Where(x => ids.Contains(x.FinancialMovementId) && x.Action != MovementEventAction.Deleted)
                 .ToListAsync(cancellationToken);
 
             context.RemoveRange(attachments);

@@ -66,6 +66,13 @@ internal sealed record AccountErrorCodes : ApplicationErrorCode
     public static readonly AccountErrorCodes ImportFileCorrupted = new(16_084);
     public static readonly AccountErrorCodes ImportRowsInvalid = new(16_085);
     public static readonly AccountErrorCodes ImportIdempotencyKeyRequired = new(16_086);
+    public static readonly AccountErrorCodes HistoryLocked = new(16_100);
+    public static readonly AccountErrorCodes ExportThrottled = new(16_101);
+    public static readonly AccountErrorCodes UpgradeRequestBySelf = new(16_102);
+    public static readonly AccountErrorCodes InvalidStatus = new(16_103);
+    public static readonly AccountErrorCodes InvalidStatementAmount = new(16_104);
+    public static readonly AccountErrorCodes InviteExistingMember = new(16_105);
+    public static readonly AccountErrorCodes InviteAlreadyExists = new(16_106);
 }
 
 public record AccountErrors
@@ -80,6 +87,10 @@ public record AccountErrors
     public static ErrorModel ConcurrentChange() => new(AccountErrorCodes.ConcurrentChange, "Changed by another request. Try again.");
 
     public static ErrorModel NotMember() => new(AccountErrorCodes.NotMember, "User is not a member of this account.");
+
+    public static ErrorModel InviteExistingMember() => new(AccountErrorCodes.InviteExistingMember, "This person is already a member of the account.");
+
+    public static ErrorModel InviteAlreadyExists() => new(AccountErrorCodes.InviteAlreadyExists, "There is already a pending invite for this person.");
 
     public static ErrorModel SubCategoryNameTaken() => new(AccountErrorCodes.SubCategoryNameTaken, "This category already has a subcategory with this name.");
 
@@ -123,6 +134,11 @@ public record AccountErrors
     public static ErrorModel MovementNotRevertable() => new(AccountErrorCodes.MovementNotRevertable, "Only the latest edit can be restored, once.");
     public static ErrorModel AttachmentInvalid() => new(AccountErrorCodes.AttachmentInvalid, "Send a JPG, PNG, HEIC or PDF of up to 10 MB.");
     public static ErrorModel AttachmentQuota() => new(AccountErrorCodes.AttachmentQuota, "The attachments storage of the plan is full.");
+
+    /// <summary>Spec avisos-limite §1c: <c>innerMessage</c> carries <c>{"usedMb":..,"limitMb":..,"fileMb":..}</c> for the dialog.</summary>
+    public static ErrorModel AttachmentQuota(decimal usedMb, long limitMb, decimal fileMb)
+        => new(AccountErrorCodes.AttachmentQuota, "The attachments storage of the plan is full.",
+            System.Text.Json.JsonSerializer.Serialize(new { usedMb, limitMb, fileMb }, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
     public static ErrorModel MovementNotFound() => new(AccountErrorCodes.MovementNotFound, "Movement not found.");
     public static ErrorModel MovementInvalidValue() => new(AccountErrorCodes.MovementInvalidValue, "The value must be greater than zero, with 2 decimal places.");
     public static ErrorModel AttachmentNotFound() => new(AccountErrorCodes.AttachmentNotFound, "Attachment not found.");
@@ -140,6 +156,11 @@ public record AccountErrors
     public static ErrorModel ImportRowsInvalid(int count) => new(AccountErrorCodes.ImportRowsInvalid, $"{count} row(s) are invalid; nothing was imported.");
     public static ErrorModel ImportIdempotencyKeyRequired() => new(AccountErrorCodes.ImportIdempotencyKeyRequired, "The Idempotency-Key header is required.");
     public static ErrorModel RecurrenceNotFound() => new(AccountErrorCodes.RecurrenceNotFound, "Recurring movement not found.");
+    public static ErrorModel HistoryLocked() => new(AccountErrorCodes.HistoryLocked, "This period is out of the plan's history.");
+    public static ErrorModel ExportThrottled() => new(AccountErrorCodes.ExportThrottled, "One export per account every 10 minutes.");
+    public static ErrorModel UpgradeRequestBySelf() => new(AccountErrorCodes.UpgradeRequestBySelf, "The billing owner cannot ask themselves.");
+    public static ErrorModel InvalidStatus() => new(AccountErrorCodes.InvalidStatus, "Status must be realized or planned.");
+    public static ErrorModel InvalidStatementAmount() => new(AccountErrorCodes.InvalidStatementAmount, "Use an amount of zero or more, with 2 decimals.");
     public static ErrorModel AiDraftNotFound() => new(AccountErrorCodes.AiDraftNotFound, "The import expired; import the file again.");
 
     public static ErrorModel PaymentMethodNotUsable() => new(AccountErrorCodes.PaymentMethodNotUsable, "The payment method is not active in this account.");

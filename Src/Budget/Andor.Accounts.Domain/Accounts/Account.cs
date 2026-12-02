@@ -1,4 +1,4 @@
-﻿using Andor.Authorizations.Domain.Entitlements;
+using Andor.Authorizations.Domain.Entitlements;
 using Andor.Accounts.Domain.Accounts.DomainEvents;
 using Andor.Accounts.Domain.Accounts.Errors;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
@@ -180,6 +180,7 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         if (result.IsSuccess)
         {
             entity.RaiseDomainEvent(AccountCreatedDomainEvent.FromAggregator(entity, userId));
+            entity.Record(AccountEventKinds.Account, AccountEventActions.Created, userId, entity.Name?.Value);
         }
 
         return (result, result.IsSuccess ? entity : null);
@@ -202,12 +203,21 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
             return result;
         }
 
+        var diffs = new List<AccountEventDiff>();
+        Diff(diffs, "name", Name?.Value, name?.Value);
+        Diff(diffs, "currency", Currency?.Iso, currency?.Iso);
+        Diff(diffs, "description", Description?.Value, description?.Value);
+
         Name = name;
         Description = description;
         Currency = currency;
         LastUpdate = DateTime.UtcNow;
 
         RaiseDomainEvent(AccountDetailsUpdatedDomainEvent.FromAggregator(this, userId));
+        if (diffs.Count > 0)
+        {
+            Record(AccountEventKinds.Account, AccountEventActions.Updated, userId, Name?.Value, diffs);
+        }
 
         return result;
     }
@@ -331,6 +341,8 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         var nextOrder = GetNextOrder(_categories, x => x.Order);
         _categories.Add(new AccountCategory(this, category!, nextOrder));
         RaiseDomainEvent(AccountCategoryAddedDomainEvent.FromAggregator(this, userId));
+        Record(AccountEventKinds.Categories, "category_" + AccountEventActions.Created, userId, category!.Name.Value, refType: "category",
+            refId: category.Id.Value);
 
         return DomainResult.Success();
     }
@@ -463,6 +475,8 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         var nextOrder = GetNextOrder(_subCategories, x => x.Order);
         _subCategories.Add(new AccountSubCategory(this, subCategory!, nextOrder));
         RaiseDomainEvent(AccountSubCategoryAddedDomainEvent.FromAggregator(this, userId));
+        Record(AccountEventKinds.Categories, "subcategory_" + AccountEventActions.Created, userId, subCategory!.Name.Value,
+            refType: "subcategory", refId: subCategory.Id.Value);
 
         return DomainResult.Success();
     }
@@ -566,6 +580,11 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         var nextOrder = GetNextOrder(_members, x => x.Order);
         _members.Add(new AccountUser(this, user, permissionType, nextOrder));
         RaiseDomainEvent(AccountMemberAddedDomainEvent.FromAggregator(this, actingUserId));
+        if (actingUserId != user.Id.Value)
+        {
+            Record(AccountEventKinds.Members, AccountEventActions.Added, actingUserId, meta: RoleName(permissionType), refType: "user",
+                refId: user.Id.Value);
+        }
     }
 
     /// <summary>
@@ -608,6 +627,8 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         {
             _ = _members.Remove(memberToRemove!);
             RaiseDomainEvent(AccountMemberRemovedDomainEvent.FromAggregator(this, userId));
+            Record(AccountEventKinds.Members, memberToRemove!.UserId == userId ? AccountEventActions.Left : AccountEventActions.Removed, userId,
+                refType: "user", refId: memberToRemove.UserId);
         }
 
         return result;
@@ -622,7 +643,7 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// <param name="userId">The ID of the user performing the action. Must be a member; only an Owner grants or removes the Owner role.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
     public DomainResult InviteMemberByUser(UserId invitedUserId, PermissionType permissionType, Guid userId,
-        LimitValue? memberLimit = null)
+        LimitValue? memberLimit = null, InviteNotice? notice = null)
     {
         ValidateMember(userId);
         ValidateOwnerGrant(permissionType, userId);
@@ -659,6 +680,9 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
 
         _invites.Add(invite!);
         RaiseDomainEvent(AccountMemberInvitedDomainEvent.FromAggregator(this, userId));
+        Record(AccountEventKinds.Members, AccountEventActions.Invited, userId, InviteSubject(invite!), meta: RoleName(permissionType),
+            refType: "user", refId: invitedUserId.Value);
+        RaiseInviteNotice(invite!, notice);
 
         return DomainResult.Success();
     }
@@ -673,7 +697,7 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// <param name="userId">The ID of the user performing the action. Must be a member; only an Owner grants or removes the Owner role.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
     public DomainResult InviteMemberByEmail(Email email, PermissionType permissionType, Guid userId,
-        LimitValue? memberLimit = null)
+        LimitValue? memberLimit = null, InviteNotice? notice = null, string? inviterEmail = null)
     {
         ValidateMember(userId);
         ValidateOwnerGrant(permissionType, userId);
@@ -682,6 +706,14 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         if (email == null)
         {
             AddNotification(nameof(Email), AccountErrorMessages.InviteCannotBeNull, AccountErrorCode.InviteCannotBeNull);
+        }
+
+        // The inviter is a member already: inviting the own login e-mail would add nobody. (Other members' e-mails are
+        // not known here; such an invite can never be accepted, since the invitee is a member.)
+        if (email != null && !string.IsNullOrWhiteSpace(inviterEmail)
+            && email.Value.Equals(inviterEmail.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            AddNotification(nameof(Email), AccountErrorMessages.CannotInviteExistingMember, AccountErrorCode.CannotInviteExistingMember);
         }
 
         if (email != null && _invites.Any(x => x.Email != null && x.Email.Value.Equals(email.Value, StringComparison.OrdinalIgnoreCase) && x.IsActive))
@@ -705,6 +737,9 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
 
         _invites.Add(invite!);
         RaiseDomainEvent(AccountMemberInvitedDomainEvent.FromAggregator(this, userId));
+        Record(AccountEventKinds.Members, AccountEventActions.Invited, userId, email!.Value, meta: RoleName(permissionType),
+            refType: "invite", refId: invite!.Id.Value);
+        RaiseInviteNotice(invite, notice);
 
         return DomainResult.Success();
     }
@@ -752,7 +787,7 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// <param name="inviteId">The ID of the invite to accept.</param>
     /// <param name="userId">The ID of the user accepting the invite. Must match the invite's user ID.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
-    public DomainResult RespondInvite(InviteId inviteId, Guid userId)
+    public DomainResult RespondInvite(InviteId inviteId, Guid userId, string? userEmail = null)
     {
         var invite = _invites.FirstOrDefault(x => x.Id == inviteId);
 
@@ -762,7 +797,7 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
             return Validate();
         }
 
-        if (!invite.UserId.HasValue || invite.UserId.Value.Value != userId)
+        if (!ClaimInvite(invite, userId, userEmail))
         {
             AddNotification(nameof(userId), AccountErrorMessages.UserNotInvited, AccountErrorCode.UserNotInvited);
             return Validate();
@@ -788,6 +823,8 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
                 userId));
 
             AddMemberRecord(new User { Id = invite.UserId!.Value }, invite.Permission, userId);
+            Record(AccountEventKinds.Members, AccountEventActions.InviteAccepted, userId, meta: RoleName(invite.Permission), refType: "user",
+                refId: userId);
         }
 
         return result;
@@ -800,7 +837,7 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// <param name="inviteId">The ID of the invite to reject.</param>
     /// <param name="userId">The ID of the user rejecting the invite. Must match the invite's user ID.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
-    public DomainResult RejectInvite(InviteId inviteId, Guid userId)
+    public DomainResult RejectInvite(InviteId inviteId, Guid userId, string? userEmail = null)
     {
         var invite = _invites.FirstOrDefault(x => x.Id == inviteId);
 
@@ -810,7 +847,7 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
             return Validate();
         }
 
-        if (!invite.UserId.HasValue || invite.UserId.Value.Value != userId)
+        if (!ClaimInvite(invite, userId, userEmail))
         {
             AddNotification(nameof(userId), AccountErrorMessages.UserNotInvited, AccountErrorCode.UserNotInvited);
             return Validate();
@@ -820,6 +857,7 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
 
         if (result.IsSuccess)
         {
+            Record(AccountEventKinds.Members, AccountEventActions.InviteDeclined, userId, refType: "user", refId: userId);
             RaiseDomainEvent(AccountMemberInviteDeclinedDomainEvent.FromAggregator(
                 this,
                 inviteId.Value,

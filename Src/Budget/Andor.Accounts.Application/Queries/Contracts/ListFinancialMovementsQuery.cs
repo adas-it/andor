@@ -20,4 +20,18 @@ public record ListFinancialMovementsQuery : SearchInput
 
     /// <summary><c>none</c> | <c>edited_by_others</c> | <c>deleted</c>.</summary>
     public string? Audit { get; set; }
+
+    /// <summary>Movements of the category (simple or by any split line).</summary>
+    public Guid? CategoryId { get; set; }
+
+    /// <summary>Movements of the subcategory (simple or by any split line).</summary>
+    public Guid? SubCategoryId { get; set; }
+
+    /// <summary>Movements paid with this payment method (a card, for "Ver fatura").</summary>
+    public Guid? CardId { get; set; }
+
+    /// <summary>With <see cref="CardId"/>: the purchases of that invoice instead of the month of <see cref="Year"/>/<see cref="Month"/>.</summary>
+    public int? InvoiceYear { get; set; }
+
+    public int? InvoiceMonth { get; set; }
 }

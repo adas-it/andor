@@ -192,7 +192,8 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
 
     /// <summary>
     /// The month's movements with filters (<c>memberId</c>, <c>payment</c>, <c>status</c>, <c>audit</c>, <c>search</c> on
-    /// name + description) and the <c>summary</c>.
+    /// name + description, <c>category</c>, <c>subCategory</c> (also by split lines), <c>card</c>) and the <c>summary</c>.
+    /// <c>card</c> + <c>invoice=YYYY-MM</c> lists the purchases of that card invoice, whatever their date ("Ver fatura").
     /// </summary>
     [HttpGet("{accountId:guid}/financial-movement")]
     [Authorize(Policy = AccountOperations.TransactionsView)]
@@ -211,7 +212,11 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
         [FromQuery] Guid? memberId = null,
         [FromQuery] string? payment = null,
         [FromQuery] string? status = null,
-        [FromQuery] string? audit = null)
+        [FromQuery] string? audit = null,
+        [FromQuery] Guid? category = null,
+        [FromQuery] Guid? subCategory = null,
+        [FromQuery] Guid? card = null,
+        [FromQuery] string? invoice = null)
     {
         var input = new ListFinancialMovementsQuery();
         if (page is not null)
@@ -231,6 +236,15 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
         input.Payment = payment;
         input.Status = status;
         input.Audit = audit;
+        input.CategoryId = category;
+        input.SubCategoryId = subCategory;
+        input.CardId = card;
+        if (invoice is { Length: 7 } && int.TryParse(invoice[..4], out var invoiceYear) && int.TryParse(invoice[5..], out var invoiceMonth))
+        {
+            input.InvoiceYear = invoiceYear;
+            input.InvoiceMonth = invoiceMonth;
+        }
+
         if (input.PerPage <= 0)
             input.PerPage = 500;
 

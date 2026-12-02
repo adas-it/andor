@@ -38,7 +38,8 @@ public class AiUsageConfig : IEntityTypeConfiguration<AiUsage>
         _ = entity.HasKey(x => x.Id);
         _ = entity.Property(x => x.Id).ValueGeneratedNever();
         _ = entity.Property(x => x.Model).HasMaxLength(100).IsRequired();
-        _ = entity.HasIndex(x => new { x.AccountId, x.Month, x.Model }).IsUnique();
+        _ = entity.Property(x => x.Kind).HasMaxLength(30).IsRequired().HasDefaultValue(AiUsageKinds.DocumentRead);
+        _ = entity.HasIndex(x => new { x.AccountId, x.Month, x.Model, x.UserId, x.Kind }).IsUnique();
         _ = entity.HasIndex(x => new { x.BillingOwnerId, x.Month });
     }
 }
@@ -70,15 +71,17 @@ public class AiDraftRepository(AccountsContext context) : IAiDraftRepository
     }
 
     public async Task RecordUsageAsync(Guid accountId, Guid billingOwnerId, DateOnly month, string model, long inputTokens,
-        long outputTokens, CancellationToken cancellationToken)
+        long outputTokens, Guid? userId, string kind, CancellationToken cancellationToken)
     {
         var first = new DateOnly(month.Year, month.Month, 1);
-        var usage = context.Set<AiUsage>().Local.FirstOrDefault(x => x.AccountId == accountId && x.Month == first && x.Model == model)
+        bool Same(AiUsage x) => x.AccountId == accountId && x.Month == first && x.Model == model && x.UserId == userId && x.Kind == kind;
+        var usage = context.Set<AiUsage>().Local.FirstOrDefault(Same)
                     ?? await context.Set<AiUsage>()
-                        .FirstOrDefaultAsync(x => x.AccountId == accountId && x.Month == first && x.Model == model, cancellationToken);
+                        .FirstOrDefaultAsync(x => x.AccountId == accountId && x.Month == first && x.Model == model && x.UserId == userId &&
+                                                  x.Kind == kind, cancellationToken);
         if (usage is null)
         {
-            usage = AiUsage.New(accountId, billingOwnerId, first, model);
+            usage = AiUsage.New(accountId, billingOwnerId, first, model, userId, kind);
             _ = context.Set<AiUsage>().Add(usage);
         }
 

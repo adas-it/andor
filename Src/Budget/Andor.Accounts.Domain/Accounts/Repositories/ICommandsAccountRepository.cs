@@ -1,4 +1,4 @@
-﻿using Andor.Accounts.Domain.Accounts.ValueObjects;
+using Andor.Accounts.Domain.Accounts.ValueObjects;
 using Andor.Accounts.Domain.FinancialMovements;
 using Andor.Accounts.Domain.FinancialMovements.ValueObjects;
 using Andor.Foundation.Domain.SeedWork.CommandRepository;
@@ -20,6 +20,11 @@ public interface ICommandsAccountRepository : ICommandRepository<Account, Accoun
     void AddAttachment(FinancialMovementAttachment attachment);
 
     void AddImportBatch(Andor.Accounts.Domain.Imports.ImportBatch batch);
+
+    void AddUpgradeRequest(UpgradeRequest request);
+
+    /// <summary>The latest request of a member for a reason, for the 7-day antiflood.</summary>
+    Task<UpgradeRequest?> LastUpgradeRequestAsync(AccountId accountId, Guid requestedBy, string reason, CancellationToken cancellationToken);
 
     void AddRecurrence(Andor.Accounts.Domain.RecurringMovements.RecurringMovement recurrence);
 

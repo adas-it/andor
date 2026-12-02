@@ -97,6 +97,16 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         new
                         {
                             Role = "editor",
+                            Permission = "chat.view"
+                        },
+                        new
+                        {
+                            Role = "editor",
+                            Permission = "chat.write"
+                        },
+                        new
+                        {
+                            Role = "editor",
                             Permission = "members.view"
                         },
                         new
@@ -143,6 +153,16 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         {
                             Role = "viewer",
                             Permission = "categories.view"
+                        },
+                        new
+                        {
+                            Role = "viewer",
+                            Permission = "chat.view"
+                        },
+                        new
+                        {
+                            Role = "viewer",
+                            Permission = "chat.write"
                         },
                         new
                         {
@@ -297,6 +317,55 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.ToTable("AccountCategory", "Accounts");
                 });
 
+            modelBuilder.Entity("Andor.Accounts.Domain.Accounts.AccountEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DiffsJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Meta")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("RefId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("RefType")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("Subject")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId", "OccurredAt");
+
+                    b.ToTable("AccountEvent", "Accounts");
+                });
+
             modelBuilder.Entity("Andor.Accounts.Domain.Accounts.AccountPaymentMethod", b =>
                 {
                     b.Property<Guid>("AccountId")
@@ -371,6 +440,39 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.HasKey("AccountId", "UserId");
 
                     b.ToTable("AccountUser", "Accounts");
+                });
+
+            modelBuilder.Entity("Andor.Accounts.Domain.Accounts.UpgradeRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BillingOwnerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PlanCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<Guid>("RequestedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId", "RequestedBy", "Reason", "CreatedAt");
+
+                    b.ToTable("UpgradeRequest", "Accounts");
                 });
 
             modelBuilder.Entity("Andor.Accounts.Domain.Ai.AiDraft", b =>
@@ -455,6 +557,13 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.Property<long>("InputTokens")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasDefaultValue("document_read");
+
                     b.Property<string>("Model")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -466,12 +575,16 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.Property<long>("OutputTokens")
                         .HasColumnType("bigint");
 
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("Id");
 
                     b.HasIndex("BillingOwnerId", "Month");
 
-                    b.HasIndex("AccountId", "Month", "Model")
-                        .IsUnique();
+                    b.HasIndex("AccountId", "Month", "Model", "UserId", "Kind")
+                        .IsUnique()
+                        .HasFilter("[UserId] IS NOT NULL");
 
                     b.ToTable("AiUsage", "Accounts");
                 });
@@ -994,6 +1107,40 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.HasKey("UserId");
 
                     b.ToTable("MemberProfile", "Accounts");
+                });
+
+            modelBuilder.Entity("Andor.Accounts.Domain.PaymentMethods.CardInvoiceStatement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid>("CardId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Month")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId", "CardId", "Year", "Month")
+                        .IsUnique();
+
+                    b.ToTable("CardInvoiceStatement", "Accounts");
                 });
 
             modelBuilder.Entity("Andor.Accounts.Domain.PaymentMethods.PaymentMethod", b =>

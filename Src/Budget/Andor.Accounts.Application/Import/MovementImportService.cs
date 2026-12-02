@@ -35,6 +35,12 @@ public record ImportFinancialMovementsCommand(
 {
     /// <summary>Spreadsheet import by default; a payslip read by the AI uses <c>PdfImportAi</c>.</summary>
     public MovementOrigin Origin { get; init; } = MovementOrigin.SpreadsheetImport;
+
+    /// <summary>Raises "N movements imported" (spreadsheet and statement); a payslip saved from a draft does not.</summary>
+    public bool AnnounceImport { get; init; } = true;
+
+    /// <summary>Rows left out in the review, for the account history.</summary>
+    public int Skipped { get; init; }
 }
 
 public interface IMovementImportService
@@ -42,6 +48,10 @@ public interface IMovementImportService
     Task<ApplicationResult<ImportTemplateFile?>> TemplateAsync(AccountId accountId, string? lang, string? format, CancellationToken cancellationToken);
 
     Task<ApplicationResult<ImportPreviewOutput?>> PreviewAsync(AccountId accountId, byte[] content, string fileName,
+        CancellationToken cancellationToken);
+
+    /// <summary>A statement (PDF/image) read by the AI, as a preview of the same shape as a spreadsheet. Nothing is saved.</summary>
+    Task<ApplicationResult<ImportPreviewOutput?>> PreviewStatementAsync(AccountId accountId, Ai.DocumentFile file, ApplicationUser user,
         CancellationToken cancellationToken);
 
     Task<ApplicationResult<ImportResultOutput?>> ImportAsync(AccountId accountId, string? idempotencyKey, ImportMovementsInput input,
@@ -55,8 +65,46 @@ public class MovementImportService(
     IMovementHistoryLookup history,
     Interfaces.IAccountQueriesRepository accounts,
     IAccountSubCategoriesQueriesService subCategories,
-    IAccountPaymentMethodQueriesService paymentMethods) : IMovementImportService
+    IAccountPaymentMethodQueriesService paymentMethods,
+    Ai.IAiDraftService ai,
+    Entitlements.IHistoryWindowService historyWindow) : IMovementImportService
 {
+    public const string HistoryLockedCode = "history_locked";
+
+    private async Task<Entitlements.HistoryWindow> WindowAsync(AccountId accountId, CancellationToken cancellationToken)
+    {
+        var account = await accounts.GetByIdAsync(accountId, cancellationToken);
+        return account is null
+            ? Entitlements.HistoryWindow.Unlimited
+            : await historyWindow.ForBillingOwnerAsync(account.BillingOwnerUserId, cancellationToken);
+    }
+
+    /// <summary>Spec avisos-limite §1d: a row in a month out of the plan's history is an error ("Período fora do histórico do plano").</summary>
+    private static ImportPreviewOutput LockRows(ImportPreviewOutput preview, Entitlements.HistoryWindow window)
+    {
+        if (window.IsUnlimited)
+        {
+            return preview;
+        }
+
+        var rows = preview.Rows
+            .Select(r => r.Date is { } d && window.IsLocked(DateTime.Parse(d, System.Globalization.CultureInfo.InvariantCulture))
+                ? r with { Errors = [.. r.Errors, new ImportRowErrorOutput(ImportColumns.Date, HistoryLockedCode, "Out of the plan's history.")] }
+                : r)
+            .ToList();
+        var ready = rows.Where(r => r.Errors.Count == 0 && r.DuplicateOf is null).ToList();
+        return preview with
+        {
+            Rows = rows,
+            Summary = preview.Summary with
+            {
+                WithErrors = rows.Count(r => r.Errors.Count > 0),
+                Ready = ready.Count,
+                Net = ready.Sum(r => r.Type == "income" ? r.Value ?? 0 : -(r.Value ?? 0)),
+            },
+        };
+    }
+
     private readonly IActorRef _accountActor = registry.Get<AccountManagerActor>();
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -143,7 +191,30 @@ public class MovementImportService(
             ? []
             : await history.BetweenAsync(accountId.Value, dates.Min(), dates.Max(), cancellationToken);
         var preview = ImportPreviewBuilder.Build(fileName, spreadsheet, context, existing, DateOnly.FromDateTime(DateTime.UtcNow));
-        return ApplicationResult<ImportPreviewOutput?>.Success().SetData(preview);
+        return ApplicationResult<ImportPreviewOutput?>.Success().SetData(LockRows(preview, await WindowAsync(accountId, cancellationToken)));
+    }
+
+    public async Task<ApplicationResult<ImportPreviewOutput?>> PreviewStatementAsync(AccountId accountId, Ai.DocumentFile file,
+        ApplicationUser user, CancellationToken cancellationToken)
+    {
+        var reading = await ai.ReadStatementAsync(accountId, file, user, cancellationToken);
+        if (reading.IsFailure || reading.Data is null)
+        {
+            return ApplicationResult<ImportPreviewOutput?>.Failure(reading.Errors.ToList());
+        }
+
+        var context = await ContextAsync(accountId, cancellationToken);
+        if (context is null)
+        {
+            return Fail<ImportPreviewOutput>(AccountErrors.AccountNotFound());
+        }
+
+        var dates = (reading.Data.Statement.Rows ?? []).Select(r => StatementPreviewBuilder.ParseDate(r.Date)).OfType<DateOnly>().ToList();
+        var existing = dates.Count == 0
+            ? []
+            : await history.BetweenAsync(accountId.Value, dates.Min(), dates.Max(), cancellationToken);
+        var preview = StatementPreviewBuilder.Build(reading.Data, context, existing, DateOnly.FromDateTime(DateTime.UtcNow));
+        return ApplicationResult<ImportPreviewOutput?>.Success().SetData(LockRows(preview, await WindowAsync(accountId, cancellationToken)));
     }
 
     public async Task<ApplicationResult<ImportResultOutput?>> ImportAsync(AccountId accountId, string? idempotencyKey,
@@ -171,12 +242,21 @@ public class MovementImportService(
         }
 
         var (rows, errors) = Validate(input.Rows, context, DateOnly.FromDateTime(DateTime.UtcNow));
+        var window = await WindowAsync(accountId, cancellationToken);
+        errors.AddRange(input.Rows.Where(r => window.IsLocked(r.Date))
+            .Select(r => new ImportLineErrorOutput(r.Line, ImportColumns.Date, "Out of the plan's history.")));
         if (errors.Count > 0)
         {
             return Invalid(errors);
         }
 
-        var command = new ImportFinancialMovementsCommand(accountId, idempotencyKey.Trim(), input.FileName, rows, user, cancellationToken);
+        var command = new ImportFinancialMovementsCommand(accountId, idempotencyKey.Trim(), input.FileName, rows, user, cancellationToken)
+        {
+            Origin = string.Equals(input.Source, ImportSources.Statement, StringComparison.OrdinalIgnoreCase)
+                ? MovementOrigin.PdfImportAi
+                : MovementOrigin.SpreadsheetImport,
+            Skipped = Math.Max(0, input.Skipped),
+        };
         var (result, output) = await _accountActor.Ask<(DomainResult, ImportResultOutput?)>(command, TimeSpan.FromMinutes(2), cancellationToken);
         if (output is { Errors.Count: > 0 })
         {

@@ -77,10 +77,24 @@ public partial class Account
         }
     }
 
-    private void Changed(string entity, Guid id, string change, Guid userId)
+    private void Changed(string entity, Guid id, string change, Guid userId, string? nameBefore = null)
     {
         LastUpdate = DateTime.UtcNow;
         RaiseDomainEvent(AccountClassificationChangedDomainEvent.FromAggregator(this, entity, id, change, userId));
+
+        var (prefix, name) = entity switch
+        {
+            nameof(Category) => ("category", _categories.FirstOrDefault(x => x.CategoryId.Value == id)?.EffectiveName),
+            nameof(SubCategory) => ("subcategory", _subCategories.FirstOrDefault(x => x.SubCategoryId.Value == id)?.EffectiveName),
+            _ => ("payment_method", _paymentMethods.FirstOrDefault(x => x.PaymentMethodId.Value == id)?.EffectiveName),
+        };
+        var diffs = new List<AccountEventDiff>();
+        if (nameBefore is not null)
+        {
+            Diff(diffs, "name", nameBefore, name);
+        }
+
+        Record(AccountEventKinds.Categories, $"{prefix}_{change}", userId, name ?? nameBefore, diffs, refType: prefix, refId: id);
     }
 
     private static DomainResult Fail(string field, string message, Andor.Domain.Common.ValuesObjects.DomainErrorCode code)
@@ -98,6 +112,8 @@ public partial class Account
             AddNotification(nameof(Category), AccountErrorMessages.CategoryNotFound, AccountErrorCode.CategoryNotFound);
             return Validate();
         }
+
+        var nameBefore = link.EffectiveName;
 
         if (name?.Value is { Length: > 0 } value && CategoryNameTaken(value, link.Category!.Type, id))
         {
@@ -128,7 +144,7 @@ public partial class Account
         }
 
         _modifiedCategories.Add(id.Value);
-        Changed(nameof(Category), id.Value, "updated", userId);
+        Changed(nameof(Category), id.Value, "updated", userId, nameBefore);
         return result;
     }
 
@@ -195,6 +211,7 @@ public partial class Account
         }
 
         var sub = link.SubCategory;
+        var nameBefore = link.EffectiveName;
         var moving = sub.CategoryId != categoryId;
 
         if (moving && sub.IsTemplate)
@@ -254,7 +271,7 @@ public partial class Account
         }
 
         _modifiedSubCategories.Add(id.Value);
-        Changed(nameof(SubCategory), id.Value, "updated", userId);
+        Changed(nameof(SubCategory), id.Value, "updated", userId, nameBefore);
         return result;
     }
 
@@ -329,6 +346,8 @@ public partial class Account
 
         _paymentMethods.Add(new AccountPaymentMethod(this, paymentMethod!, GetNextOrder(_paymentMethods, x => x.Order)));
         RaiseDomainEvent(AccountPaymentMethodAddedDomainEvent.FromAggregator(this, userId));
+        Record(AccountEventKinds.Categories, "payment_method_" + AccountEventActions.Created, userId, paymentMethod!.Name.Value,
+            refType: "payment_method", refId: paymentMethod.Id.Value);
         return DomainResult.Success();
     }
 
@@ -344,6 +363,7 @@ public partial class Account
             return Validate();
         }
 
+        var nameBefore = link.EffectiveName;
         if (link.PaymentMethod.IsLocked)
         {
             AddNotification(nameof(PaymentMethod), AccountErrorMessages.PaymentMethodLocked, AccountErrorCode.PaymentMethodLocked);
@@ -380,7 +400,7 @@ public partial class Account
         }
 
         _modifiedPaymentMethods.Add(id.Value);
-        Changed(nameof(PaymentMethod), id.Value, "updated", userId);
+        Changed(nameof(PaymentMethod), id.Value, "updated", userId, nameBefore);
         return result;
     }
 

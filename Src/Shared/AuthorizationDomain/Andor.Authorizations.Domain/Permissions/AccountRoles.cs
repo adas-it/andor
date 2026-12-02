@@ -37,6 +37,8 @@ public static class AccountRoles
                 AccountPermissions.PaymentMethods.Create,
                 AccountPermissions.Reports.View,
                 AccountPermissions.Members.View,
+                AccountPermissions.Chat.View,
+                AccountPermissions.Chat.Write,
             },
             [Viewer] = new HashSet<string>(StringComparer.Ordinal)
             {
@@ -46,6 +48,8 @@ public static class AccountRoles
                 AccountPermissions.PaymentMethods.View,
                 AccountPermissions.Reports.View,
                 AccountPermissions.Members.View,
+                AccountPermissions.Chat.View,
+                AccountPermissions.Chat.Write,
             },
         };
 }

@@ -12,7 +12,11 @@ public record AnnualBudgetOutput(
     CurrencyOutput? Currency,
     DateTime? UpdatedAt,
     string? UpdatedBy,
-    IReadOnlyList<AnnualBudgetLineOutput> Lines);
+    IReadOnlyList<AnnualBudgetLineOutput> Lines)
+{
+    /// <summary>Months out of the plan's history (spec avisos-limite §1d): their amounts come as 0 and are read-only.</summary>
+    public IReadOnlyList<int> LockedMonths { get; init; } = [];
+}
 
 /// <summary>
 /// One subcategory. <see cref="Deleted"/> lines belong to a subcategory deleted after the values were planned: they are

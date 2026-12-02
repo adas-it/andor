@@ -115,8 +115,9 @@ public partial class AccountActor
             MovementIds = movements.Select(m => m.Id.Value.ToString()).ToList(),
         };
 
-        if (cmd.Origin == MovementOrigin.SpreadsheetImport)
+        if (cmd.AnnounceImport)
         {
+            _account.RecordImport(batchId, movements.Count, cmd.Skipped, Path.GetFileName(cmd.FileName), cmd.CurrentUser.UserId);
             _account.RaiseFinancialMovementsImported(batchId, movements.Count, Path.GetFileName(cmd.FileName), cmd.CurrentUser.UserId);
         }
         repo.AddImportBatch(ImportBatch.New(batchId, _account.Id.Value, cmd.IdempotencyKey, cmd.FileName, movements.Count,

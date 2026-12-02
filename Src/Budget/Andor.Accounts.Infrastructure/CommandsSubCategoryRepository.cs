@@ -41,6 +41,7 @@ public class CommandsSubCategoryRepository(AccountsContext context) : ICommandsS
         return await DbSet
             .IgnoreQueryFilters()
             .AsNoTracking()
+            .Include(x => x.Category)
             .Where(x => ids.Contains(x.Id))
             .ToListAsync(cancellationToken);
     }

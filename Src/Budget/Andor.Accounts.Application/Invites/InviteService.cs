@@ -1,0 +1,83 @@
+using Andor.Accounts.Contracts.Invites.Responses;
+using Andor.Accounts.Domain.Accounts;
+using Andor.Accounts.Domain.Members;
+using Andor.Accounts.Domain.PermissionTypes;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace Andor.Accounts.Application.Invites;
+
+/// <summary>Where the app (Kenobi) lives, for links that leave the API, such as the invite e-mail.</summary>
+public sealed class AppLinkOptions
+{
+    public const string SectionName = "App";
+
+    /// <summary>Absolute URL of the web app, e.g. https://app.example.com. Empty = relative links.</summary>
+    public string PublicUrl { get; set; } = string.Empty;
+
+    public string InvitesPath { get; set; } = "/invites";
+}
+
+/// <summary>An active invite of a user, with what the invites page shows.</summary>
+public sealed record PendingInvite(Guid InviteId, Guid AccountId, string AccountName, PermissionType Permission,
+    Guid? InvitedBy, DateTime? InvitedAt);
+
+/// <summary>Read side of the invitee: invites by user id or by the login e-mail (email invites not linked yet).</summary>
+public interface IInviteReadRepository
+{
+    Task<IReadOnlyList<PendingInvite>> PendingForAsync(Guid userId, string? email, CancellationToken cancellationToken);
+}
+
+public interface IInviteService
+{
+    /// <summary>What the invite notice says about the inviter and where the invitee answers.</summary>
+    Task<InviteNotice> NoticeAsync(Guid inviterId, string? inviterEmail, CancellationToken cancellationToken);
+
+    /// <summary>"Convites" page: pending invites of the caller.</summary>
+    Task<IReadOnlyList<MyInviteOutput>> MineAsync(Guid userId, string? email, CancellationToken cancellationToken);
+}
+
+public sealed class InviteService(
+    IInviteReadRepository invites,
+    IMemberProfileRepository profiles,
+    IOptions<AppLinkOptions> links,
+    ILogger<InviteService> logger) : IInviteService
+{
+    public async Task<InviteNotice> NoticeAsync(Guid inviterId, string? inviterEmail, CancellationToken cancellationToken)
+    {
+        var profile = (await profiles.GetManyAsync([inviterId], cancellationToken)).GetValueOrDefault(inviterId);
+        var name = profile?.Name ?? MemberProfile.Unknown;
+        var initials = profile?.Initials ?? MemberProfile.InitialsOf(name);
+
+        var options = links.Value;
+        if (string.IsNullOrWhiteSpace(options.PublicUrl))
+        {
+            logger.LogWarning("App:PublicUrl is not set; the invite e-mail gets a relative link.");
+        }
+
+        var url = $"{options.PublicUrl.TrimEnd('/')}/{options.InvitesPath.TrimStart('/')}";
+        return new InviteNotice(name, initials, string.IsNullOrWhiteSpace(inviterEmail) ? null : inviterEmail.Trim(), url);
+    }
+
+    public async Task<IReadOnlyList<MyInviteOutput>> MineAsync(Guid userId, string? email, CancellationToken cancellationToken)
+    {
+        var pending = await invites.PendingForAsync(userId, email, cancellationToken);
+        if (pending.Count == 0)
+        {
+            return [];
+        }
+
+        var inviterIds = pending.Where(x => x.InvitedBy.HasValue).Select(x => x.InvitedBy!.Value).Distinct().ToList();
+        var names = await profiles.GetManyAsync(inviterIds, cancellationToken);
+
+        return pending
+            .OrderByDescending(x => x.InvitedAt)
+            .Select(x =>
+            {
+                var inviter = x.InvitedBy is { } id ? names.GetValueOrDefault(id) : null;
+                return new MyInviteOutput(x.InviteId, x.AccountId, x.AccountName, x.Permission.Key, x.Permission.Name,
+                    inviter?.Name, inviter?.Initials, x.InvitedAt);
+            })
+            .ToList();
+    }
+}

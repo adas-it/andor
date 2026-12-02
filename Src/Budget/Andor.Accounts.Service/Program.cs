@@ -59,6 +59,10 @@ builder.Services.Configure<MemberProfileSyncSubscriptionOptions>(
 
 builder.Services.AddHostedService<MemberProfileSyncConsumer>();
 
+// Names of members that never got a UserCreated event: read from Users with the caller's own token (Aspire: user-service).
+builder.Services.AddHttpClient<UsersDirectory>(client =>
+    client.BaseAddress = new Uri(builder.Configuration[UsersDirectory.BaseUrlKey] ?? UsersDirectory.DefaultBaseUrl));
+
 builder.Services.AddScoped<AccountProvisioningHandler>();
 builder.Services.AddOptions<AccountProvisioningQueueOptions>()
     .Bind(builder.Configuration.GetSection(AccountProvisioningQueueOptions.SectionName));
@@ -158,6 +162,9 @@ app.MapDefaultEndpoints();
 app.UseAuthentication();
 
 app.UseAuthorization();
+
+// Members seeded as "Membro" get their name from the token on their next request.
+app.UseMiddleware<MemberProfileFromTokenMiddleware>();
 
 app.MapControllers();
 

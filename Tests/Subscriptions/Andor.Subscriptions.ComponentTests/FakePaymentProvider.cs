@@ -32,6 +32,17 @@ public sealed class FakePaymentProvider : IPaymentProvider
 
     public ConcurrentDictionary<string, ProviderSetupSession> SetupSessions { get; } = new();
 
+    /// <summary>Invoices by customer id, newest first.</summary>
+    public ConcurrentDictionary<string, List<ProviderInvoiceItem>> Invoices { get; } = new();
+
+    public int InvoiceListCalls;
+
+    public Task<IReadOnlyList<ProviderInvoiceItem>> ListInvoicesAsync(string customerId, int take, CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref InvoiceListCalls);
+        return Task.FromResult<IReadOnlyList<ProviderInvoiceItem>>(Invoices.GetValueOrDefault(customerId, []).Take(take).ToList());
+    }
+
     public ConcurrentBag<Guid> CreatedCustomers { get; } = [];
 
     public ConcurrentBag<CheckoutRequest> Checkouts { get; } = [];

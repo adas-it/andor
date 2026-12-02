@@ -1,4 +1,4 @@
-﻿using Andor.Accounts.Contracts.FinancialMovementStatuses;
+using Andor.Accounts.Contracts.FinancialMovementStatuses;
 using Andor.Accounts.Contracts.MovementTypes;
 using Andor.Accounts.Contracts.PaymentMethods.Responses;
 using Andor.Accounts.Contracts.SubCategories.Responses;
@@ -32,6 +32,12 @@ public record FinancialMovementOutput
     public MovementSplitOutput? Split { get; set; }
     public MovementInvoiceOutput? Invoice { get; set; }
     public bool IsInvoicePayment { get; set; }
+
+    /// <summary>
+    /// Spec avisos-limite §0.5: saved from an AI draft but the file did not fit in the storage quota — the movement is
+    /// saved, the file is left out.
+    /// </summary>
+    public AttachmentSkippedOutput? AttachmentSkipped { get; set; }
     public int? InvoicePurchaseCount { get; set; }
     public MovementInstallmentOutput? Installment { get; set; }
     public bool IsRecurring { get; set; }
@@ -93,3 +99,5 @@ public record MovementHistoryEventOutput(
     string? FileName,
     string? RevertOfEventId,
     bool CanRevert);
+
+public record AttachmentSkippedOutput(decimal UsedMb, long LimitMb, decimal FileMb);

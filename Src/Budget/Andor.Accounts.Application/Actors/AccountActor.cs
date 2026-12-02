@@ -96,6 +96,7 @@ public partial class AccountActor : ReceiveActor, IWithUnboundedStash
         ReceiveAsync<UpdateAccountDetailsCommand>(HandleUpdateAccountDetailsAsync);
         ReceiveAsync<SetAccountStartMonthCommand>(HandleSetStartMonthAsync);
         ReadyClassification();
+        ReadyMembers();
         ReadyAttachments();
         ReadyRecurrences();
         ReadyImport();
@@ -298,7 +299,8 @@ public partial class AccountActor : ReceiveActor, IWithUnboundedStash
         using var limitScope = _serviceProvider.CreateScope();
         var memberLimit = await LimitAsync(limitScope.ServiceProvider, _account!.BillingOwnerUserId,
             EntitlementCatalog.Limits.MembersMax, cmd.CancellationToken);
-        var result = _account!.InviteMemberByEmail(cmd.Email, cmd.Permission, cmd.CurrentUser.UserId, memberLimit);
+        var result = _account!.InviteMemberByEmail(cmd.Email, cmd.Permission, cmd.CurrentUser.UserId, memberLimit, cmd.Notice,
+            cmd.Notice?.InviterEmail);
 
         if (result.IsSuccess && _account.Events.Count > 0)
         {
@@ -315,7 +317,7 @@ public partial class AccountActor : ReceiveActor, IWithUnboundedStash
         using var limitScope = _serviceProvider.CreateScope();
         var memberLimit = await LimitAsync(limitScope.ServiceProvider, _account!.BillingOwnerUserId,
             EntitlementCatalog.Limits.MembersMax, cmd.CancellationToken);
-        var result = _account!.InviteMemberByUser(cmd.InvitedUserId, cmd.Permission, cmd.CurrentUser.UserId, memberLimit);
+        var result = _account!.InviteMemberByUser(cmd.InvitedUserId, cmd.Permission, cmd.CurrentUser.UserId, memberLimit, cmd.Notice);
 
         if (result.IsSuccess && _account.Events.Count > 0)
         {
@@ -330,8 +332,8 @@ public partial class AccountActor : ReceiveActor, IWithUnboundedStash
     private async Task HandleAnswerInviteAsync(AnswerInviteCommand cmd)
     {
         var result = cmd.Accept
-            ? _account!.RespondInvite(cmd.InviteId, cmd.CurrentUser.UserId)
-            : _account!.RejectInvite(cmd.InviteId, cmd.CurrentUser.UserId);
+            ? _account!.RespondInvite(cmd.InviteId, cmd.CurrentUser.UserId, cmd.UserEmail)
+            : _account!.RejectInvite(cmd.InviteId, cmd.CurrentUser.UserId, cmd.UserEmail);
 
         if (result.IsSuccess && _account.Events.Count > 0)
         {

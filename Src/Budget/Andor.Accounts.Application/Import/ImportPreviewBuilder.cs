@@ -116,11 +116,6 @@ namespace Andor.Accounts.Application.Import
             IReadOnlyList<ExistingMovement> existing, DateOnly today)
         {
             var rows = new List<ImportPreviewRowOutput>();
-            var seen = new Dictionary<(DateOnly, string, decimal), int>();
-            var existingByKey = existing
-                .GroupBy(x => (x.Date, x.NormalizedName, x.Value))
-                .ToDictionary(g => g.Key, g => g.First());
-
             foreach (var raw in content.Rows)
             {
                 var cells = ColumnsInOrder.Select(k => raw.Cell(k).Text);
@@ -129,7 +124,28 @@ namespace Andor.Accounts.Application.Import
                     continue; // a template example pasted by mistake
                 }
 
-                var row = BuildRow(raw, content.Vocabulary, context, today);
+                rows.Add(BuildRow(raw, content.Vocabulary, context, today));
+            }
+
+            return Assemble(fileName, content.DetectedLanguage, rows, existing);
+        }
+
+        /// <summary>
+        /// Marks the possible duplicates (an existing movement with the same date, normalized name and value, or an
+        /// earlier row of the file) and adds the summary. Shared by the spreadsheet and the statement read by the AI.
+        /// </summary>
+        public static ImportPreviewOutput Assemble(string fileName, string language, IEnumerable<ImportPreviewRowOutput> built,
+            IReadOnlyList<ExistingMovement> existing)
+        {
+            var rows = new List<ImportPreviewRowOutput>();
+            var seen = new Dictionary<(DateOnly, string, decimal), int>();
+            var existingByKey = existing
+                .GroupBy(x => (x.Date, x.NormalizedName, x.Value))
+                .ToDictionary(g => g.Key, g => g.First());
+
+            foreach (var current in built)
+            {
+                var row = current;
                 if (row.Date is { } d && row.Value is { } v && !string.IsNullOrWhiteSpace(row.Name))
                 {
                     var key = (DateOnly.ParseExact(d, "yyyy-MM-dd", CultureInfo.InvariantCulture), MovementNames.Normalize(row.Name), v);
@@ -161,7 +177,7 @@ namespace Andor.Accounts.Application.Import
                 rows.Count(r => r.DuplicateOf is not null),
                 ready.Count,
                 ready.Sum(r => r.Type == "income" ? r.Value ?? 0 : -(r.Value ?? 0)));
-            return new ImportPreviewOutput(Path.GetFileName(fileName), content.DetectedLanguage, rows, summary);
+            return new ImportPreviewOutput(Path.GetFileName(fileName), language, rows, summary);
         }
 
         public static readonly string[] ColumnsInOrder = [Date, Name, Value, ImportColumns.Type, Category, SubCategory, Payment, Status, Description];

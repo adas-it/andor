@@ -82,6 +82,14 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
         return await query.LongCountAsync(cancellationToken);
     }
 
+    public void AddUpgradeRequest(UpgradeRequest request) => context.Set<UpgradeRequest>().Add(request);
+
+    public Task<UpgradeRequest?> LastUpgradeRequestAsync(AccountId accountId, Guid requestedBy, string reason, CancellationToken cancellationToken)
+        => context.Set<UpgradeRequest>().AsNoTracking()
+            .Where(x => x.AccountId == accountId.Value && x.RequestedBy == requestedBy && x.Reason == reason)
+            .OrderByDescending(x => x.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
     public void AddMovementEvent(FinancialMovementEvent movementEvent)
         => context.Set<FinancialMovementEvent>().Add(movementEvent);
 
@@ -245,10 +253,17 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
     {
         var exists = await DbSet.AsNoTracking().AnyAsync(x => x.Id == entity.Id, cancellationToken);
 
+        // the account's history goes in the same save as the change (spec configuracoes-conta)
+        if (entity.PendingHistory.Count > 0)
+        {
+            context.Set<AccountEvent>().AddRange(entity.PendingHistory);
+        }
+
         if (!exists)
         {
             _ = DbSet.Add(entity);
             _ = await context.SaveChangesAsync(cancellationToken);
+            entity.ClearPendingHistory();
             return;
         }
 
@@ -337,6 +352,16 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
             cancellationToken,
             EntityState.Modified);
 
+        // members removed from the collection (remove member, leave) are deleted: reconciling only sees the ones still there
+        var memberIds = entity.Members.Select(x => x.UserId).ToList();
+        var removedMembers = await context.Set<AccountUser>()
+            .Where(x => x.AccountId == entity.Id && !memberIds.Contains(x.UserId))
+            .ToListAsync(cancellationToken);
+        foreach (var removed in removedMembers)
+        {
+            context.Entry(removed).State = EntityState.Deleted;
+        }
+
         await ReconcileChildStatesAsync(
             entity.Invites,
             x => x.Id,
@@ -346,6 +371,7 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
 
         _ = await context.SaveChangesAsync(cancellationToken);
         entity.ClearModifiedClassification();
+        entity.ClearPendingHistory();
     }
 
     /// <summary>

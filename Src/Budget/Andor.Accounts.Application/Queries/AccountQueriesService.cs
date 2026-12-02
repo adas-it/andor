@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using Andor.Accounts.Application.Interfaces;
 using Andor.Accounts.Contracts.Accounts.Responses;
 using Andor.Accounts.Contracts.Invites.Responses;
@@ -16,8 +16,31 @@ namespace Andor.Accounts.Application.Queries;
 public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepository,
     ICurrentUserService currentUser,
     ICommandsCashFlowRepository commandsCashFlowRepository,
-    IFinancialMovementQueriesRepository financialMovementQueriesRepository) : IAccountQueriesService
+    IFinancialMovementQueriesRepository financialMovementQueriesRepository,
+    Andor.Accounts.Domain.Members.IMemberProfileRepository profiles) : IAccountQueriesService
 {
+    /// <summary>Names and initials of the members, from the profile read model.</summary>
+    private async Task NameMembersAsync(IEnumerable<AccountOutput> accounts, CancellationToken cancellationToken)
+    {
+        var list = accounts.ToList();
+        var ids = list.SelectMany(a => a.Participants ?? []).Select(p => Guid.TryParse(p.Id, out var id) ? id : Guid.Empty)
+            .Where(id => id != Guid.Empty).Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        var names = await profiles.GetManyAsync(ids, cancellationToken);
+        foreach (var participant in list.SelectMany(a => a.Participants ?? []))
+        {
+            if (Guid.TryParse(participant.Id, out var id) && names.TryGetValue(id, out var profile))
+            {
+                participant.Name = profile.Name;
+                participant.Initials = profile.Initials;
+            }
+        }
+    }
+
     private readonly IAccountQueriesRepository _accountQueriesRepository = accountQueriesRepository;
     private readonly ICurrentUserService _currentUser = currentUser;
     private readonly ICommandsCashFlowRepository _commandsCashFlowRepository = commandsCashFlowRepository;
@@ -37,7 +60,8 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
         var latestPeriodDate = await _commandsCashFlowRepository.GetLatestPeriodDateAsync(id, cancellationToken);
         var firstMovementDate = await _commandsCashFlowRepository.GetFirstMovementDateAsync(id, cancellationToken);
 
-        var resultAccount = result.ToAccountOutput();
+        var resultAccount = result.ToAccountOutput(UserId)!;
+        await NameMembersAsync([resultAccount], cancellationToken);
 
         resultAccount.FirstMovement = firstMovementDate;
         resultAccount.LastMovement = firstMovementDate;
@@ -68,7 +92,8 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
         var result = await _accountQueriesRepository.SearchAsync(input, cancellationToken);
 
         var resultAccount = new ListAccountOutput(result.CurrentPage, result.PerPage, result.Total,
-            result.Items.Where(x => x.Members.Any(m => m.UserId == UserId)).Select(x => x.ToAccountOutput()).ToList());
+            result.Items.Where(x => x.Members.Any(m => m.UserId == UserId)).Select(x => x.ToAccountOutput(UserId)!).ToList());
+        await NameMembersAsync(resultAccount.Items, cancellationToken);
 
         foreach (var item in resultAccount.Items)
         {

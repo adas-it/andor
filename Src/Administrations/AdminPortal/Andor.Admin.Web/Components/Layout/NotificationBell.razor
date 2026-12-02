@@ -88,6 +88,9 @@
         catch (JSDisconnectedException)
         {
         }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     private async Task RefreshAsync()
@@ -113,6 +116,12 @@
         {
             return;
         }
+        catch (OperationCanceledException)
+        {
+            // Interop call cancelled (circuit reconnecting, tab asleep, or the 1-minute interop timeout,
+            // e.g. while paused on a breakpoint). The next timer tick tries again.
+            return;
+        }
 
         _loaded = true;
         StateHasChanged();
@@ -135,6 +144,9 @@
         {
         }
         catch (JSDisconnectedException)
+        {
+        }
+        catch (OperationCanceledException)
         {
         }
     }

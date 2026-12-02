@@ -69,6 +69,13 @@ public class AiUsage
     /// <summary>First day of the month (UTC).</summary>
     public DateOnly Month { get; private set; }
     public string Model { get; private set; } = string.Empty;
+
+    /// <summary>Who used it (plano-uso: usage by member). Null on rows recorded before it was tracked.</summary>
+    public Guid? UserId { get; private set; }
+
+    /// <summary><see cref="AiUsageKinds"/>: document_read (bill, receipt, payslip) or statement_read (list import).</summary>
+    public string Kind { get; private set; } = AiUsageKinds.DocumentRead;
+
     public int Count { get; private set; }
     public long InputTokens { get; private set; }
     public long OutputTokens { get; private set; }
@@ -77,7 +84,8 @@ public class AiUsage
     {
     }
 
-    public static AiUsage New(Guid accountId, Guid billingOwnerId, DateOnly month, string model)
+    public static AiUsage New(Guid accountId, Guid billingOwnerId, DateOnly month, string model, Guid? userId = null,
+        string kind = AiUsageKinds.DocumentRead)
         => new()
         {
             Id = Guid.NewGuid(),
@@ -85,6 +93,8 @@ public class AiUsage
             BillingOwnerId = billingOwnerId,
             Month = new DateOnly(month.Year, month.Month, 1),
             Model = model,
+            UserId = userId,
+            Kind = kind,
         };
 
     public void Add(long inputTokens, long outputTokens)
@@ -93,4 +103,10 @@ public class AiUsage
         InputTokens += inputTokens;
         OutputTokens += outputTokens;
     }
+}
+
+public static class AiUsageKinds
+{
+    public const string DocumentRead = "document_read";
+    public const string StatementRead = "statement_read";
 }

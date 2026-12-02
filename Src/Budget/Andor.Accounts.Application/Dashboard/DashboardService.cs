@@ -1,0 +1,354 @@
+using System.Globalization;
+using Andor.Accounts.Application.Budgets;
+using Andor.Accounts.Application.Entitlements;
+using Andor.Accounts.Application.Interfaces;
+using Andor.Accounts.Application.Movements;
+using Andor.Accounts.Application.Queries;
+using Andor.Accounts.Contracts.Accounts.Responses;
+using Andor.Accounts.Contracts.Dashboard;
+using Andor.Accounts.Contracts.FinancialMovements.Response;
+using Andor.Accounts.Domain.Accounts;
+using Andor.Accounts.Domain.Accounts.ValueObjects;
+using Andor.Accounts.Domain.FinancialMovements;
+using Andor.Accounts.Domain.MovementStatuses;
+using Andor.Accounts.Domain.MovementTypes;
+using Andor.Accounts.Domain.PaymentMethods;
+using Andor.Authorizations.Domain;
+using Andor.Authorizations.Domain.Permissions;
+using Andor.Foundation.Contracts.Results;
+
+namespace Andor.Accounts.Application.Dashboard;
+
+public interface IDashboardService
+{
+    Task<ApplicationResult<DashboardOutput?>> GetAsync(AccountId accountId, int year, int month, int upcomingDays,
+        CancellationToken cancellationToken);
+
+    Task<ApplicationResult<object?>> SetStatementAsync(AccountId accountId, Guid cardId, int year, int month, decimal amount,
+        CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// The dashboard in one call (spec dashboard §1). Balance is cash basis (card purchases leave the account only through
+/// invoice payments); spending and categories are by date of purchase, realized only. An invoice counts as paid only
+/// when a realized invoice payment exists for it.
+/// </summary>
+public sealed class DashboardService(
+    IAccountQueriesRepository accounts,
+    IDashboardQueries queries,
+    IBudgetVsActualService budget,
+    IHistoryWindowService history,
+    IMemberPermissions permissions,
+    IMovementOutputBuilder builder,
+    IMovementAttachmentsReader attachments,
+    ICurrentUserService currentUser) : IDashboardService
+{
+    private const string Iso = "yyyy-MM-dd";
+
+    private static string Day(DateOnly date) => date.ToString(Iso, CultureInfo.InvariantCulture);
+
+    private static decimal Signed(FinancialMovement m) => m.Type == MovementType.MoneyDeposit ? m.Value : -m.Value;
+
+    private static bool IsRealized(FinancialMovement m) => m.Status == MovementStatus.Accomplished;
+
+    private static bool IsExpense(FinancialMovement m) => m.Type == MovementType.MoneySpending;
+
+    private sealed record Card(Guid Id, string Name, string? Color, int ClosingDay, int DueDay);
+
+    public async Task<ApplicationResult<DashboardOutput?>> GetAsync(AccountId accountId, int year, int month, int upcomingDays,
+        CancellationToken cancellationToken)
+    {
+        var account = await accounts.GetByIdAsync(accountId, cancellationToken);
+        if (account is null)
+        {
+            return ApplicationResult<DashboardOutput?>.Failure([AccountErrors.AccountNotFound()]);
+        }
+
+        var currency = account.Currency?.Iso;
+        var window = await history.ForBillingOwnerAsync(account.BillingOwnerUserId, cancellationToken);
+        if (window.IsLocked(year, month))
+        {
+            return ApplicationResult<DashboardOutput?>.Success(Data: new DashboardOutput(currency, true) { LockedMonths = [month] });
+        }
+
+        upcomingDays = upcomingDays is 7 or 15 or 30 ? upcomingDays : 15;
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var monthStart = new DateOnly(year, month, 1);
+        var monthEnd = monthStart.AddMonths(1).AddDays(-1);
+        var upcomingEnd = today.AddDays(upcomingDays);
+
+        // everything the month, the card invoices around it and the upcoming window need
+        var from = Min(monthStart.AddMonths(-2), today);
+        var to = Max(monthEnd.AddMonths(2), upcomingEnd).AddDays(1);
+        var loaded = await queries.BetweenAsync(account.Id.Value, At(from), At(to), cancellationToken);
+        var inMonth = loaded.Where(m => DateOnly.FromDateTime(m.Date) >= monthStart && DateOnly.FromDateTime(m.Date) <= monthEnd).ToList();
+
+        var cards = account.PaymentMethods
+            .Where(x => x.IsActive && x.PaymentMethod is { Kind: PaymentMethodKind.Credit, ClosingDay: not null, DueDay: not null })
+            .Select(x => new Card(x.PaymentMethodId.Value, x.EffectiveName, x.PaymentMethod.Color, x.PaymentMethod.ClosingDay!.Value,
+                x.PaymentMethod.DueDay!.Value))
+            .ToList();
+
+        var invoices = await InvoicesAsync(account, cards, year, month, today, cancellationToken);
+
+        // balance and forecast
+        var current = await queries.BalanceBeforeAsync(account.Id.Value, At(today.AddDays(1)), cancellationToken);
+        var dueInMonth = invoices.Where(i => !i.Paid && i.Due >= monthStart && i.Due <= monthEnd && i.Total > 0).ToList();
+        var plannedOut = inMonth.Where(m => !IsRealized(m) && IsExpense(m) && !m.IsCreditPurchase && !m.IsInvoicePayment).Sum(m => m.Value);
+        var plannedIn = inMonth.Where(m => !IsRealized(m) && m.Type == MovementType.MoneyDeposit).Sum(m => m.Value);
+        var forecast = current - dueInMonth.Sum(i => i.Total) - plannedOut + plannedIn;
+        var notes = invoices
+            .Where(i => !i.Paid && i.Due > monthEnd && i.Total > 0)
+            .GroupBy(i => i.Card.Id)
+            .Select(g => g.OrderBy(i => i.Due).First())
+            .Select(i => new DashboardForecastNoteOutput(i.Card.Id.ToString(), i.Card.Name, i.Total, i.Due.Month, i.Due.Year))
+            .ToList();
+
+        // spending
+        var realizedExpenses = inMonth.Where(m => IsRealized(m) && IsExpense(m) && !m.IsInvoicePayment).ToList();
+        var outflows = inMonth.Where(m => IsRealized(m) && IsExpense(m) && !m.IsCreditPurchase).Sum(m => m.Value);
+        var plannedExpenses = inMonth.Where(m => !IsRealized(m) && IsExpense(m) && !m.IsInvoicePayment).Sum(m => m.Value);
+        var realizedIncome = inMonth.Where(m => IsRealized(m) && m.Type == MovementType.MoneyDeposit).Sum(m => m.Value);
+
+        var aheadFrom = monthStart > today ? monthStart : today;
+        var plannedIncomeAhead = inMonth
+            .Where(m => !IsRealized(m) && m.Type == MovementType.MoneyDeposit && DateOnly.FromDateTime(m.Date) >= aheadFrom)
+            .Sum(m => m.Value);
+        var previousMonthBalance = await queries.BalanceBeforeAsync(account.Id.Value, At(monthStart), cancellationToken);
+
+        var output = new DashboardOutput(currency, false)
+        {
+            Balance = new DashboardBalanceOutput(current, forecast, new DashboardForecastBreakdownOutput(
+                dueInMonth.Select(i => new DashboardForecastInvoiceOutput(i.Card.Id.ToString(), i.Card.Name, Day(i.Due), i.Total)).ToList(),
+                plannedOut, plannedIn, notes)),
+            Spending = new DashboardSpendingOutput(realizedExpenses.Sum(m => m.Value), realizedExpenses.Where(m => m.IsCreditPurchase).Sum(m => m.Value),
+                outflows, plannedExpenses),
+            Kpis = new DashboardKpisOutput(plannedOut + dueInMonth.Sum(i => i.Total), plannedIncomeAhead, previousMonthBalance,
+                realizedIncome - outflows),
+            Weekly = Weekly(inMonth, year, month),
+            ByCategory = ByCategory(realizedExpenses),
+            Budget = await permissions.HasAsync(account.Id.Value, currentUser.GetCurrentUser().UserId, AccountPermissions.Budgets.View,
+                cancellationToken)
+                ? await BudgetAsync(account, year, month, cancellationToken)
+                : null,
+            Upcoming = Upcoming(loaded, invoices, today, upcomingEnd),
+            Cards = cards.Select(c => CardOutput(c, invoices.Where(i => i.Card.Id == c.Id && i.Shown).ToList())).ToList(),
+            OpenCardsTotal = invoices.Where(i => i.Shown && !i.Paid).Sum(i => i.Total),
+            Recent = await RecentAsync(account, cancellationToken),
+        };
+
+        return ApplicationResult<DashboardOutput?>.Success(Data: output);
+    }
+
+    private static DateOnly Min(DateOnly a, DateOnly b) => a < b ? a : b;
+
+    private static DateOnly Max(DateOnly a, DateOnly b) => a > b ? a : b;
+
+    private static DateTime At(DateOnly date) => date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+
+    // ==============================|| INVOICES ||============================== //
+
+    private sealed record InvoiceState(
+        Card Card,
+        int Year,
+        int Month,
+        DateOnly Closing,
+        DateOnly Due,
+        bool Paid,
+        decimal Total,
+        decimal? StatementAmount,
+        List<FinancialMovement> Purchases,
+        bool Shown)
+    {
+        public string Status(DateOnly today) => Paid ? "paid" : Closing < today ? "closed_unpaid" : "accumulating";
+    }
+
+    /// <summary>
+    /// For each card: the invoice due in the selected month and the next one (shown in the cards block), plus the
+    /// invoices due in the following months (forecast notes) and in the upcoming window.
+    /// </summary>
+    private async Task<List<InvoiceState>> InvoicesAsync(Account account, List<Card> cards, int year, int month, DateOnly today,
+        CancellationToken cancellationToken)
+    {
+        if (cards.Count == 0)
+        {
+            return [];
+        }
+
+        var selected = MonthIndex.Of(year, month);
+        var fromIndex = Math.Min(selected, MonthIndex.Of(today.Year, today.Month)) - 2;
+        var toIndex = Math.Max(selected, MonthIndex.Of(today.Year, today.Month)) + 3;
+        var purchases = await queries.InvoicePurchasesAsync(account.Id.Value, cards.Select(c => c.Id).ToList(), fromIndex, toIndex, cancellationToken);
+        var payments = await queries.InvoicePaymentsAsync(account.Id.Value, fromIndex, toIndex, cancellationToken);
+        var statements = await queries.StatementsAsync(account.Id.Value, fromIndex, toIndex, cancellationToken);
+
+        var result = new List<InvoiceState>();
+        foreach (var card in cards)
+        {
+            // the invoice due in the selected month: its own month when the due day comes after the closing day
+            var anchor = card.DueDay > card.ClosingDay ? selected : selected - 1;
+            for (var index = fromIndex; index <= toIndex; index++)
+            {
+                var (y, m) = MonthIndex.From(index);
+                var own = purchases.Where(p => p.PaymentMethodId.Value == card.Id && p.InvoiceYear == y && p.InvoiceMonth == m).ToList();
+                var paid = payments.Any(p => p.InvoiceCardId?.Value == card.Id && p.InvoiceYear == y && p.InvoiceMonth == m && IsRealized(p));
+                result.Add(new InvoiceState(card, y, m, InvoicePeriod.ClosingDate(y, m, card.ClosingDay),
+                    InvoicePeriod.DueDate(y, m, card.ClosingDay, card.DueDay), paid,
+                    own.Where(IsRealized).Sum(p => p.Type == MovementType.MoneyDeposit ? -p.Value : p.Value),
+                    statements.FirstOrDefault(s => s.CardId == card.Id && s.Year == y && s.Month == m)?.Amount,
+                    own, index == anchor || index == anchor + 1));
+            }
+        }
+
+        return result;
+    }
+
+    private DashboardCardOutput CardOutput(Card card, List<InvoiceState> shown)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        return new DashboardCardOutput(card.Id.ToString(), card.Name, card.Color, card.DueDay, card.ClosingDay,
+            shown.OrderBy(i => MonthIndex.Of(i.Year, i.Month))
+                .Select(i => new DashboardInvoiceOutput(i.Year, i.Month, i.Status(today), i.Total, Day(i.Due), Day(i.Closing), i.StatementAmount,
+                    i.Purchases.Where(IsRealized).OrderByDescending(p => p.Date)
+                        .Select(p => new DashboardPurchaseOutput(p.Id.Value.ToString(), Day(DateOnly.FromDateTime(p.Date)), p.Name,
+                            p.SubCategory?.Category?.Name?.Value ?? p.Lines.FirstOrDefault()?.SubCategory?.Category?.Name?.Value,
+                            p.Type == MovementType.MoneyDeposit ? -p.Value : p.Value))
+                        .ToList()))
+                .ToList());
+    }
+
+    // ==============================|| UPCOMING ||============================== //
+
+    private static List<DashboardUpcomingOutput> Upcoming(List<FinancialMovement> loaded, List<InvoiceState> invoices, DateOnly today,
+        DateOnly end)
+    {
+        var movements = loaded
+            .Where(m => !IsRealized(m) && IsExpense(m) && !m.IsCreditPurchase && !m.IsInvoicePayment)
+            .Where(m => DateOnly.FromDateTime(m.Date) >= today && DateOnly.FromDateTime(m.Date) <= end)
+            .Select(m => new DashboardUpcomingOutput("movement", m.Id.Value.ToString(), Day(DateOnly.FromDateTime(m.Date)), m.Name,
+                m.SubCategory?.Name?.Value ?? m.PaymentMethod?.Name?.Value, m.Value, false));
+        var cards = invoices
+            .Where(i => !i.Paid && i.Total > 0 && i.Due >= today && i.Due <= end)
+            .Select(i => new DashboardUpcomingOutput("invoice", i.Card.Id.ToString(), Day(i.Due), i.Card.Name, null, i.Total, false)
+            {
+                Invoice = new MovementInvoiceOutput(i.Card.Id.ToString(), i.Year, i.Month),
+                Color = i.Card.Color,
+            });
+        return movements.Concat(cards).OrderBy(u => u.Date).ThenBy(u => u.Name).ToList();
+    }
+
+    // ==============================|| WEEKLY / CATEGORIES ||============================== //
+
+    private static IEnumerable<(Domain.SubCategories.SubCategory Sub, decimal Value)> Parts(FinancialMovement m)
+        => m.IsSplit
+            ? m.Lines.Where(l => l.SubCategory is not null).Select(l => (l.SubCategory, l.Value))
+            : m.SubCategory is null ? [] : [(m.SubCategory, m.Value)];
+
+    private static DashboardWeeklyOutput Weekly(List<FinancialMovement> inMonth, int year, int month)
+    {
+        var weeks = MonthWeeks.Of(year, month);
+        var rows = inMonth
+            .Where(m => IsRealized(m) && !m.IsInvoicePayment)
+            .SelectMany(m => Parts(m).Select(p => (Movement: m, p.Sub, p.Value)))
+            .GroupBy(x => x.Sub.Id.Value)
+            .Select(g =>
+            {
+                var sub = g.First().Sub;
+                var cells = weeks.Select(w =>
+                {
+                    var items = g.Where(x => DateOnly.FromDateTime(x.Movement.Date) >= w.From && DateOnly.FromDateTime(x.Movement.Date) <= w.To).ToList();
+                    return new DashboardWeeklyCellOutput(items.Sum(x => x.Value), items.Where(x => x.Movement.IsCreditPurchase).Sum(x => x.Value),
+                        items.Where(x => x.Movement.IsCreditPurchase).Select(x => x.Movement.PaymentMethodId.Value.ToString()).Distinct().ToList());
+                }).ToList();
+                return new DashboardWeeklyRowOutput(sub.Id.Value.ToString(), sub.Name.Value, sub.Category?.Name?.Value ?? string.Empty,
+                    sub.Category?.Avatar, sub.Category?.Color, g.First().Movement.Type == MovementType.MoneyDeposit ? "income" : "expense", cells);
+            })
+            .OrderBy(r => r.Type == "income" ? 0 : 1).ThenByDescending(r => r.Cells.Sum(c => c.Amount))
+            .ToList();
+        return new DashboardWeeklyOutput(
+            weeks.Select((w, i) => new DashboardWeekOutput((i + 1).ToString(CultureInfo.InvariantCulture), Day(w.From), Day(w.To))).ToList(),
+            rows);
+    }
+
+    private static List<DashboardCategoryOutput> ByCategory(List<FinancialMovement> realizedExpenses)
+        => realizedExpenses
+            .SelectMany(m => Parts(m).Select(p => (Movement: m, p.Sub, p.Value)))
+            .Where(x => x.Sub.Category is not null)
+            .GroupBy(x => x.Sub.CategoryId.Value)
+            .Select(g =>
+            {
+                var category = g.First().Sub.Category;
+                return new DashboardCategoryOutput(g.Key.ToString(), category.Name.Value, category.Avatar, category.Color, g.Sum(x => x.Value),
+                    g.Where(x => x.Movement.IsCreditPurchase).Sum(x => x.Value));
+            })
+            .OrderByDescending(c => c.Total)
+            .ToList();
+
+    // ==============================|| BUDGET / RECENT ||============================== //
+
+    private async Task<DashboardBudgetOutput> BudgetAsync(Account account, int year, int month, CancellationToken cancellationToken)
+    {
+        var computed = await budget.YearAsync(account, year, cancellationToken);
+        var index = month - 1;
+        var categories = (computed?.Lines ?? [])
+            .Where(l => !l.IsIncome)
+            .GroupBy(l => l.CategoryId)
+            .Select(g => new DashboardBudgetCategoryOutput(g.Key.ToString(), g.First().CategoryName, g.First().Icon, g.First().Color,
+                g.Sum(l => l.Planned[index]), g.Sum(l => l.Actual[index] ?? 0)))
+            .ToList();
+
+        return new DashboardBudgetOutput(categories.Sum(c => c.Planned), categories.Sum(c => c.Actual),
+            categories.Count(c => BudgetRules.IsOver(c.Planned, c.Actual)),
+            categories.Where(c => c.Planned > 0 || c.Actual > 0)
+                .OrderByDescending(c => BudgetRules.UsageRatio(c.Planned, c.Actual))
+                .Take(5)
+                .ToList())
+        {
+            HasBudget = computed?.HasBudget ?? false,
+        };
+    }
+
+    private async Task<List<FinancialMovementOutput>> RecentAsync(Account account, CancellationToken cancellationToken)
+    {
+        var recent = await queries.RecentAsync(account.Id.Value, 5, cancellationToken);
+        var files = await attachments.ListAsync(recent.Select(x => x.Id.Value).ToList(), cancellationToken);
+        return await builder.BuildAsync(account, recent, files, cancellationToken);
+    }
+
+    // ==============================|| STATEMENT ||============================== //
+
+    public async Task<ApplicationResult<object?>> SetStatementAsync(AccountId accountId, Guid cardId, int year, int month, decimal amount,
+        CancellationToken cancellationToken)
+    {
+        if (!CardInvoiceStatement.IsValidAmount(amount) || month is < 1 or > 12 || year is < 2000 or > 2100)
+        {
+            return ApplicationResult<object?>.Failure([AccountErrors.InvalidStatementAmount()]);
+        }
+
+        var account = await accounts.GetByIdAsync(accountId, cancellationToken);
+        if (account is null)
+        {
+            return ApplicationResult<object?>.Failure([AccountErrors.AccountNotFound()]);
+        }
+
+        if (!account.PaymentMethods.Any(x => x.PaymentMethodId.Value == cardId && x.PaymentMethod?.Kind == PaymentMethodKind.Credit))
+        {
+            return ApplicationResult<object?>.Failure([AccountErrors.PaymentMethodNotUsable()]);
+        }
+
+        var user = currentUser.GetCurrentUser().UserId;
+        var now = DateTime.UtcNow;
+        var existing = await queries.StatementAsync(accountId.Value, cardId, year, month, cancellationToken);
+        if (existing is null)
+        {
+            queries.AddStatement(CardInvoiceStatement.New(accountId.Value, cardId, year, month, amount, user, now));
+        }
+        else
+        {
+            existing.Change(amount, user, now);
+        }
+
+        await queries.SaveChangesAsync(cancellationToken);
+        return ApplicationResult<object?>.Success();
+    }
+}

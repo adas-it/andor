@@ -22,7 +22,9 @@ var assetsApi = WithVault(builder.AddProject<Projects.Andor_Assets_Service>("ass
     .WithHttpHealthCheck("/health");
 
 var accountsApi = WithVault(builder.AddProject<Projects.Andor_Accounts_Service>("accounts-api"), "accounts")
-    .WithHttpHealthCheck("/health");
+    .WithHttpHealthCheck("/health")
+    // Members' names that never came through the Users topic are read from Users (UsersDirectory).
+    .WithReference(userServiceApi);
 
 var communicationsApi = WithVault(builder.AddProject<Projects.Andor_Communications_Service>("communications-api"), "communications")
     .WithHttpHealthCheck("/health");
@@ -30,6 +32,12 @@ var communicationsApi = WithVault(builder.AddProject<Projects.Andor_Communicatio
 // Plans, subscriptions and entitlements (ADR-0010). Budget, Goals and Tasks read entitlements from it.
 var subscriptionsApi = WithVault(builder.AddProject<Projects.Andor_Subscriptions_Service>("subscriptions-api"), "subscriptions")
     .WithHttpHealthCheck("/health");
+
+// Chat of the accounts (spec chat-conta): REST + SignalR hub. Reads membership and movements from Accounts.
+var chatApi = WithVault(builder.AddProject<Projects.Andor_Chat_Service>("chat-api"), "chat")
+    .WithHttpHealthCheck("/health")
+    .WithReference(accountsApi)
+    .WaitFor(accountsApi);
 
 var onboardingApi = WithVault(builder.AddProject<Projects.Andor_Onboarding_Service>("onboarding-api"), "onboarding")
     .WithHttpHealthCheck("/health")
@@ -59,13 +67,15 @@ var reverseProxy = builder.AddProject<Projects.Andor_Admin_ReverseProxy_Yarp>("r
     .WithReference(communicationsApi)
     .WithReference(onboardingApi)
     .WithReference(subscriptionsApi)
+    .WithReference(chatApi)
     .WaitFor(userIdentityApi)
     .WaitFor(userServiceApi)
     .WaitFor(assetsApi)
     .WaitFor(accountsApi)
     .WaitFor(communicationsApi)
     .WaitFor(onboardingApi)
-    .WaitFor(subscriptionsApi);
+    .WaitFor(subscriptionsApi)
+    .WaitFor(chatApi);
 
 // Admin console (Blazor). Signs in through Identity.Service (OIDC authorization code + PKCE) and calls
 // its users/client-application admin APIs with the resulting access token.

@@ -68,7 +68,8 @@ public sealed class MemberProfileSyncConsumer : BackgroundService
     private async Task ProcessMessageAsync(ProcessMessageEventArgs args)
     {
         var domainEvent = args.Message.Body.ToObjectFromJson<DomainEvent>();
-        if (domainEvent?.EventName != "UserCreatedDomainEvent")
+        // Created and updated carry the same fields: both upsert the member's display name.
+        if (domainEvent?.EventName is not ("UserCreatedDomainEvent" or "UserUpdatedDomainEvent"))
         {
             await args.CompleteMessageAsync(args.Message, args.CancellationToken);
             return;

@@ -38,6 +38,8 @@ public static class AccountOperations
     public const string BillingManage = "Billing.Manage";
     public const string SettingsView = "Settings.View";
     public const string SettingsEdit = "Settings.Edit";
+    public const string ChatView = "Chat.View";
+    public const string ChatWrite = "Chat.Write";
 
     private static readonly Dictionary<string, AccountOperation> ByName = new AccountOperation[]
     {
@@ -66,6 +68,8 @@ public static class AccountOperations
         new(BillingManage, AccountPermissions.Billing.Manage),
         new(SettingsView, AccountPermissions.Settings.View),
         new(SettingsEdit, AccountPermissions.Settings.Edit),
+        new(ChatView, AccountPermissions.Chat.View),
+        new(ChatWrite, AccountPermissions.Chat.Write),
     }.ToDictionary(o => o.Name, StringComparer.Ordinal);
 
     public static IReadOnlyCollection<AccountOperation> All => ByName.Values;

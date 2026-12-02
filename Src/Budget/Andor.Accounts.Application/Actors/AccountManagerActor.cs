@@ -88,6 +88,11 @@ public class AccountManagerActor : ReceiveActor
         Receive<UpdatePaymentMethodCommand>(cmd => Handler(serviceProvider, cmd));
         Receive<SetPaymentMethodActiveCommand>(cmd => Handler(serviceProvider, cmd));
         Receive<DeletePaymentMethodCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<CancelInviteCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<ChangeMemberRoleCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<RemoveMemberCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<LeaveAccountCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<RequestUpgradeCommand>(cmd => Handler(serviceProvider, cmd));
 
     }
 

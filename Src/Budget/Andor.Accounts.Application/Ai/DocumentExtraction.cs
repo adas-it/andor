@@ -19,6 +19,12 @@ public sealed class AiOptions
     public string Effort { get; set; } = "low";
 
     public int TimeoutSeconds { get; set; } = 45;
+
+    /// <summary>A statement has one row per transaction (~100 tokens each): far more output than a single bill.</summary>
+    public int StatementMaxTokens { get; set; } = 20000;
+
+    /// <summary>Reading a long statement takes minutes; keep it under the proxy timeout (YARP accounts_cluster).</summary>
+    public int StatementTimeoutSeconds { get; set; } = 180;
 }
 
 public sealed record DocumentFile(byte[] Content, string ContentType, string FileName);
@@ -104,6 +110,61 @@ public sealed record ExtractionResult(ExtractionStatus Status, ProposedMovement?
 
     public static ExtractionResult Failed(ExtractionStatus status, string model, long input = 0, long output = 0)
         => new(status, null, input, output, model);
+}
+
+/// <summary>
+/// A bank or card statement (or any document with several transactions) as the model reads it: one row per
+/// transaction, nothing else (balances, totals, payments of the previous bill and installment plans are left out).
+/// </summary>
+public sealed record ProposedStatement
+{
+    /// <summary>bank_statement | card_statement | other.</summary>
+    public string? DocumentType { get; init; }
+
+    public string? Currency { get; init; }
+
+    /// <summary>Card statement: the card (a method of kind credit) every row was charged to.</summary>
+    public string? PaymentMethodId { get; init; }
+
+    public List<ProposedStatementRow>? Rows { get; init; }
+}
+
+public sealed record ProposedStatementRow
+{
+    public string? Date { get; init; }
+    public string? Name { get; init; }
+    public string? Description { get; init; }
+
+    /// <summary>Positive; the direction is in <see cref="Type"/>.</summary>
+    public decimal Amount { get; init; }
+
+    /// <summary>expense | income.</summary>
+    public string? Type { get; init; }
+
+    public string? SubCategoryId { get; init; }
+    public string? PaymentMethodId { get; init; }
+}
+
+public sealed record StatementExtractionResult(
+    ExtractionStatus Status,
+    ProposedStatement? Statement,
+    long InputTokens,
+    long OutputTokens,
+    string Model)
+{
+    [JsonIgnore]
+    public bool IsOk => Status == ExtractionStatus.Ok && Statement is not null;
+
+    public static StatementExtractionResult Failed(ExtractionStatus status, string model, long input = 0, long output = 0)
+        => new(status, null, input, output, model);
+}
+
+/// <summary>Reads a statement into many rows ("Importar de PDF" in the list, reviewed like a spreadsheet).</summary>
+public interface IStatementExtractor
+{
+    bool IsConfigured { get; }
+
+    Task<StatementExtractionResult> ExtractStatementAsync(DocumentFile file, ExtractionContext context, CancellationToken cancellationToken);
 }
 
 /// <summary>Reads an invoice, receipt or payment proof. Behind an interface to switch provider (or a local model).</summary>

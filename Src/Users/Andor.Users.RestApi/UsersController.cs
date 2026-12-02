@@ -1,7 +1,9 @@
 using System.Net.Mime;
+using Andor.Authorizations.Domain;
 using Andor.Foundation.Api;
 using Andor.Foundation.Contracts.Results;
 using Andor.Users.Application.Interfaces;
+using Andor.Users.Contracts.Requests;
 using Andor.Users.Contracts.Responses;
 using Andor.Users.Domain.Users.ValueObjects;
 using Asp.Versioning;
@@ -17,8 +19,24 @@ namespace Andor.Users.RestApi;
 [Route("v{version:apiVersion}/[controller]")]
 [Produces(MediaTypeNames.Application.Json)]
 [Consumes(MediaTypeNames.Application.Json)]
-public class UsersController(IUserQueriesService userQueries, IUserCommandsService userCommands) : BaseController
+public class UsersController(
+    IUserQueriesService userQueries,
+    IUserCommandsService userCommands,
+    ICurrentUserService currentUserService) : BaseController
 {
+    /// <summary>The signed-in user's own profile (name, preferred currency and language).</summary>
+    [HttpPut]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<UserPreferencesOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateAsync([FromBody] UpdateUserInput input, CancellationToken cancellationToken)
+    {
+        var output = await userCommands.UpdateUserAsync(currentUserService.GetCurrentUser().UserId, input, cancellationToken);
+
+        return Result(output);
+    }
+
     [HttpGet("{id:guid}")]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<UserPreferencesOutput>), StatusCodes.Status200OK)]

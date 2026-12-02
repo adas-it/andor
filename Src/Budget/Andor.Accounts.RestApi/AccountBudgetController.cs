@@ -20,8 +20,22 @@ namespace Andor.Accounts.RestApi;
 [Route("v{version:apiVersion}/account/{accountId:guid}/budget")]
 [Produces(MediaTypeNames.Application.Json)]
 [Consumes(MediaTypeNames.Application.Json)]
-public class AccountBudgetController(IAnnualBudgetService service, ICurrentUserService currentUserService) : BaseController
+public class AccountBudgetController(IAnnualBudgetService service, IBudgetVsActualService vsActual, ICurrentUserService currentUserService)
+    : BaseController
 {
+    /// <summary>
+    /// Planned vs realized per subcategory and month (spec Orçado x Realizado). Needs both <c>Budgets.View</c> (planned)
+    /// and <c>Transactions.View</c> (realized). Months out of the plan's history come in <c>lockedMonths</c>, without values.
+    /// </summary>
+    [HttpGet("{year:int}/vs-actual")]
+    [Authorize(Policy = AccountOperations.BudgetsView)]
+    [Authorize(Policy = AccountOperations.TransactionsView)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<BudgetVsActualOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> VsActual([FromRoute] Guid accountId, [FromRoute] int year, CancellationToken cancellationToken)
+        => Result(await vsActual.GetAsync(AccountId.Load(accountId), year, cancellationToken));
+
     /// <summary>The planned amounts of the year. Never saved: <c>version = 0</c> and no lines (200, not 404).</summary>
     [HttpGet("{year:int}")]
     [Authorize(Policy = AccountOperations.BudgetsView)]

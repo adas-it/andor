@@ -46,6 +46,26 @@ public class MovementImportController(IMovementImportService imports, ICurrentUs
         return Result(await imports.PreviewAsync(AccountId.Load(accountId), buffer.ToArray(), file.FileName, cancellationToken));
     }
 
+    /// <summary>
+    /// "Importar de PDF" in the list: a bank/card statement (PDF or image) read by the AI into the same preview as a
+    /// spreadsheet (<c>Source = statement</c>). Counts one AI import; nothing is saved.
+    /// </summary>
+    [HttpPost("statement-preview")]
+    [Authorize(Policy = AccountOperations.TransactionsCreate)]
+    [MapToApiVersion("1.0")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(Andor.Accounts.Application.Ai.AiDraftService.MaxSizeBytes + 64 * 1024)]
+    [ProducesResponseType(typeof(DefaultResponse<ImportPreviewOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> StatementPreview([FromRoute] Guid accountId, IFormFile file, CancellationToken cancellationToken)
+    {
+        using var buffer = new MemoryStream();
+        await file.CopyToAsync(buffer, cancellationToken);
+        var document = new Andor.Accounts.Application.Ai.DocumentFile(buffer.ToArray(), file.ContentType ?? string.Empty, file.FileName);
+        return Result(await imports.PreviewStatementAsync(AccountId.Load(accountId), document, currentUserService.GetCurrentUser(),
+            cancellationToken));
+    }
+
     [HttpPost]
     [Authorize(Policy = AccountOperations.TransactionsCreate)]
     [MapToApiVersion("1.0")]

@@ -44,6 +44,9 @@ public sealed record SetupCheckoutRequest(Guid UserId, string CustomerId, string
 
 public sealed record ProviderPaymentMethod(string Brand, string Last4);
 
+/// <summary>One invoice of the customer (spec plano-uso §2.2). <c>Amount</c> in major units; <c>PdfUrl</c> = Stripe <c>invoice_pdf</c>.</summary>
+public sealed record ProviderInvoiceItem(string Id, DateTime Date, string? Description, decimal Amount, string Currency, string Status, string? PdfUrl);
+
 public sealed record ProviderInvoice(long AmountMinor, string Currency, DateTime? Date);
 
 /// <summary>What the billing screens show about a provider subscription (read live, cached briefly by the caller).</summary>
@@ -132,6 +135,9 @@ public interface IPaymentProvider
     Task PauseCollectionAsync(string subscriptionId, DateTime resumesAt, CancellationToken cancellationToken);
 
     Task ResumeCollectionAsync(string subscriptionId, CancellationToken cancellationToken);
+
+    /// <summary>The latest invoices of the customer, newest first.</summary>
+    Task<IReadOnlyList<ProviderInvoiceItem>> ListInvoicesAsync(string customerId, int take, CancellationToken cancellationToken);
 }
 
 /// <summary>Provider customers of users and the webhook events already processed (idempotency).</summary>

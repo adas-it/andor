@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Common\Andor.ComponentTests.Common\Andor.ComponentTests.Common.csproj" />
+    <ProjectReference Include="..\..\..\Src\Chat\Andor.Chat.Service\Andor.Chat.Service.csproj" />
+  </ItemGroup>
+
+</Project>

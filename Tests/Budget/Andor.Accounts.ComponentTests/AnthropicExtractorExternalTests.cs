@@ -169,6 +169,98 @@ public sealed class AnthropicExtractorExternalTests(Xunit.ITestOutputHelper outp
         built.Warnings.Should().NotContain(MovementDraftBuilder.Warnings.PayslipTotalsMismatch);
     }
 
+    private static readonly Guid DebitCardId = Guid.NewGuid(), DirectDebitId = Guid.NewGuid(), TransferId = Guid.NewGuid();
+    private static readonly Guid CreditCardId = Guid.NewGuid();
+
+    /// <summary>A family account like the real one: the subcategories a Portuguese statement needs, and a card closing on day 9.</summary>
+    private static ExtractionContext StatementContext()
+    {
+        ContextSubCategory Sub(string name, string category, string type = "expense")
+            => new(Guid.NewGuid(), name, Guid.NewGuid(), category, type, null, null);
+        return new ExtractionContext("EUR", new DateOnly(2026, 11, 29),
+            [
+                Sub("Supermercado", "Alimentação"), Sub("Restaurante", "Alimentação"), Sub("Farmácia", "Saúde"), Sub("Veterinário", "Pets"),
+                Sub("Pedágio", "Transporte"), Sub("Combustível", "Transporte"), Sub("Estacionamento", "Transporte"),
+                Sub("Internet", "Comunicação"), Sub("Água", "Moradia"), Sub("Energia", "Moradia"), Sub("Financiamento", "Moradia"),
+                Sub("Seguro de vida", "Seguros"), Sub("Roupas", "Vestuário"), Sub("Assinaturas", "Lazer"), Sub("Tarifas bancárias", "Serviços Financeiros"),
+                Sub("Juros", "Serviços Financeiros"), Sub("Compras online", "Compras"), Sub("Casa e construção", "Compras"),
+                Sub("Salário", "Renda", "income"), Sub("Transferência recebida", "Renda", "income"), Sub("Reembolso", "Renda", "income"),
+            ],
+            [
+                new ContextPaymentMethod(DebitCardId, "Cartão de débito", 2, "debit", null, null, null),
+                new ContextPaymentMethod(DirectDebitId, "Débito automático", 6, "automatic_debit", null, null, null),
+                new ContextPaymentMethod(TransferId, "Transferência", 5, "transfer", null, null, null),
+                new ContextPaymentMethod(CreditCardId, "Classic CEMG", 3, "credit", 9, 29, null),
+            ],
+            []);
+    }
+
+    private async Task<ProposedStatement> ReadStatementAsync(string fileName)
+    {
+        var key = ApiKey();
+        var path = PrivateFixture(fileName);
+        Assert.SkipWhen(key is null, NoKey);
+        Assert.SkipUnless(File.Exists(path), $"Needs the private fixture {fileName} in Fixtures/Private/ (git-ignored).");
+
+        var logger = new ListLogger();
+        var extractor = new AnthropicDocumentExtractor(Options.Create(new AiOptions { ApiKey = key! }), logger);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var context = StatementContext();
+        var result = await extractor.ExtractStatementAsync(new DocumentFile(await File.ReadAllBytesAsync(path), "application/pdf", fileName),
+            context, CancellationToken.None);
+
+        result.Status.Should().Be(ExtractionStatus.Ok, string.Join(" | ", logger.Messages));
+        var statement = result.Statement!;
+        output.WriteLine($"{fileName}: {statement.DocumentType}, {statement.Rows?.Count} rows, {watch.ElapsedMilliseconds} ms, " +
+                         $"tokens {result.InputTokens} in / {result.OutputTokens} out, card={statement.PaymentMethodId}");
+        foreach (var row in statement.Rows ?? [])
+        {
+            output.WriteLine($"  {row.Date} {row.Type,-7} {row.Amount,10:0.00} {row.Name} · {row.Description} · " +
+                             $"sub={context.SubCategories.FirstOrDefault(s => s.Id.ToString() == row.SubCategoryId)?.Name} " +
+                             $"pay={(row.PaymentMethodId == DebitCardId.ToString() ? "debit" : row.PaymentMethodId == DirectDebitId.ToString() ? "dd" : row.PaymentMethodId == TransferId.ToString() ? "transfer" : row.PaymentMethodId == CreditCardId.ToString() ? "card" : row.PaymentMethodId)}");
+        }
+
+        return statement;
+    }
+
+    /// <summary>Montepio account statement, October 2026: 85 movements, balance 407,49 → 228,22.</summary>
+    [Fact]
+    public async Task RealApi_ReadsABankStatement()
+    {
+        var statement = await ReadStatementAsync("BankStatement_2026-10.pdf");
+
+        statement.DocumentType.Should().Be("bank_statement");
+        var rows = statement.Rows!;
+        rows.Count.Should().Be(85, "the statement lists 85 movements and no balance lines");
+        var net = rows.Sum(r => r.Type == "income" ? r.Amount : -r.Amount);
+        net.Should().BeApproximately(228.22m - 407.49m, 5m, "opening + movements = closing balance");
+        rows.Should().OnlyContain(r => r.Date!.StartsWith("2026-10"));
+        rows.Should().Contain(r => r.Type == "income" && r.Amount == 2611.14m);
+    }
+
+    /// <summary>Montepio card statement 11/2026: 36 lines in "Detalhe de Movimentos" (4.169,20); payments and installment plans are out.</summary>
+    [Fact]
+    public async Task RealApi_ReadsACardStatement()
+    {
+        var statement = await ReadStatementAsync("CardStatement_2026-11.pdf");
+
+        statement.DocumentType.Should().Be("card_statement");
+        statement.PaymentMethodId.Should().Be(CreditCardId.ToString());
+        var rows = statement.Rows!;
+        rows.Should().NotContain(r => r.Amount == 3100.32m || r.Amount == 1035.53m, "payments of previous bills are not purchases");
+        rows.Where(r => r.Type == "expense").Sum(r => r.Amount).Should().BeApproximately(4169.20m, 25m, "TOTAL DE MOVIMENTOS");
+        rows.Should().OnlyContain(r => r.Date!.StartsWith("2026-10") || r.Date!.StartsWith("2026-11"));
+    }
+
+    /// <summary>A single MEO bill uploaded in the list: one row of 75,65.</summary>
+    [Fact]
+    public async Task RealApi_ReadsASingleBillAsOneRow()
+    {
+        var statement = await ReadStatementAsync("Bill_MEO_2026-11.pdf");
+
+        statement.Rows.Should().ContainSingle().Which.Amount.Should().Be(75.65m);
+    }
+
     private sealed class ListLogger : Microsoft.Extensions.Logging.ILogger<AnthropicDocumentExtractor>
     {
         public List<string> Messages { get; } = [];

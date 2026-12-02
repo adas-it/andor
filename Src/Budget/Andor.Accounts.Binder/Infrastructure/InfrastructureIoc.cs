@@ -42,6 +42,14 @@ internal static class InfrastructureIoc
         _ = services.AddScoped<ICommandsCashFlowRepository, CommandsCashFlowRepository>();
 
         _ = services.AddScoped<ICommandsAnnualBudgetRepository, CommandsAnnualBudgetRepository>();
+        _ = services.AddScoped<Andor.Accounts.Application.Budgets.IBudgetActualsQueries, BudgetActualsQueries>();
+        _ = services.AddScoped<Andor.Accounts.Application.Dashboard.IDashboardQueries, DashboardQueries>();
+        _ = services.AddScoped<Andor.Accounts.Application.Queries.IAccountHistoryQueries, AccountHistoryQueries>();
+        _ = services.AddScoped<Andor.Accounts.Application.Invites.IInviteReadRepository, InviteReadRepository>();
+        _ = services.Configure<Andor.Accounts.Application.Invites.AppLinkOptions>(configuration.GetSection(Andor.Accounts.Application.Invites.AppLinkOptions.SectionName));
+        _ = services.AddHostedService<AccountEventRetentionJob>();
+        _ = services.AddScoped<Andor.Accounts.Application.Entitlements.IAccountExporter, Andor.Accounts.Infrastructure.Import.AccountExporter>();
+        _ = services.AddScoped<Andor.Accounts.Application.Entitlements.IUsageQueries, Andor.Accounts.Infrastructure.Entitlements.UsageQueries>();
 
         _ = services.AddScoped<Andor.Accounts.Domain.Members.IMemberProfileRepository, MemberProfileRepository>();
 
@@ -71,7 +79,11 @@ internal static class InfrastructureIoc
 
         // AI import: Claude through the official SDK; without the anthropic-api-key secret the endpoint answers "not configured".
         _ = services.Configure<Andor.Accounts.Application.Ai.AiOptions>(configuration.GetSection(Andor.Accounts.Application.Ai.AiOptions.SectionName));
-        _ = services.AddSingleton<Andor.Accounts.Application.Ai.IDocumentExtractor, Andor.Accounts.Infrastructure.Ai.AnthropicDocumentExtractor>();
+        _ = services.AddSingleton<Andor.Accounts.Infrastructure.Ai.AnthropicDocumentExtractor>();
+        _ = services.AddSingleton<Andor.Accounts.Application.Ai.IDocumentExtractor>(sp =>
+            sp.GetRequiredService<Andor.Accounts.Infrastructure.Ai.AnthropicDocumentExtractor>());
+        _ = services.AddSingleton<Andor.Accounts.Application.Ai.IStatementExtractor>(sp =>
+            sp.GetRequiredService<Andor.Accounts.Infrastructure.Ai.AnthropicDocumentExtractor>());
         _ = services.AddScoped<Andor.Accounts.Application.Ai.IAiDraftRepository, Andor.Accounts.Infrastructure.Ai.AiDraftRepository>();
         _ = services.AddHostedService<Andor.Accounts.Infrastructure.Ai.AiDraftCleanupJob>();
 

@@ -65,6 +65,13 @@ public static class AccountPermissions
         public const string Manage = "billing.manage";
     }
 
+    /// <summary>Chat of the account (spec chat-conta): every role reads and writes by default; not a plan entitlement.</summary>
+    public static class Chat
+    {
+        public const string View = "chat.view";
+        public const string Write = "chat.write";
+    }
+
     public static class Settings
     {
         public const string View = "settings.view";
@@ -97,6 +104,8 @@ public static class AccountPermissions
         new(Billing.Manage, "billing", "manage"),
         new(Settings.View, "settings", "view"),
         new(Settings.Edit, "settings", "edit"),
+        new(Chat.View, "chat", "view"),
+        new(Chat.Write, "chat", "write"),
     ];
 
     private static readonly HashSet<string> Keys = All.Select(p => p.Key).ToHashSet(StringComparer.Ordinal);

@@ -7,7 +7,23 @@ public record ImportPreviewOutput(
     string FileName,
     string DetectedLanguage,
     IReadOnlyList<ImportPreviewRowOutput> Rows,
-    ImportPreviewSummaryOutput Summary);
+    ImportPreviewSummaryOutput Summary)
+{
+    /// <summary>spreadsheet | statement (a PDF/image read by the AI).</summary>
+    public string Source { get; init; } = ImportSources.Spreadsheet;
+
+    /// <summary>Statement: bank_statement | card_statement | other, as the AI classified it.</summary>
+    public string? DocumentType { get; init; }
+
+    /// <summary>Statement: the AI quota after this reading.</summary>
+    public AiUsageOutput? Usage { get; init; }
+}
+
+public static class ImportSources
+{
+    public const string Spreadsheet = "spreadsheet";
+    public const string Statement = "statement";
+}
 
 /// <summary>
 /// One data row. <c>Line</c> is the Excel row (header = 1). <c>Date</c> as <c>yyyy-MM-dd</c> (null when invalid, with
@@ -52,6 +68,13 @@ public record ImportPreviewSummaryOutput(int Total, int AutoSuggested, int WithE
 public record ImportMovementsInput
 {
     public string FileName { get; init; } = string.Empty;
+
+    /// <summary>spreadsheet (default) | statement: the movements get the origin of the AI import.</summary>
+    public string? Source { get; init; }
+
+    /// <summary>Rows of the file the person chose not to import ("N ignoradas" in the account history).</summary>
+    public int Skipped { get; init; }
+
     public List<ImportMovementRowInput> Rows { get; init; } = [];
 }
 

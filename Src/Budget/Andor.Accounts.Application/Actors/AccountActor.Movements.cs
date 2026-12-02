@@ -178,9 +178,11 @@ public partial class AccountActor
         if (result.IsSuccess)
         {
             var after = MovementState.Of(movement);
+            var diffs = MovementState.Diff(before, after);
+            _account.RaiseMovementChangedByOther(movement, "edited", diffs, cmd.CurrentUser.UserId);
             await repo.UpsertFinancialMovement(movement, cmd.CancellationToken);
             repo.AddMovementEvent(FinancialMovementEvent.New(movement, MovementEventAction.Edited, cmd.CurrentUser.UserId,
-                cmd.Mobile ? MovementEventOrigin.Mobile : MovementEventOrigin.Web, now, MovementState.Diff(before, after), before: before));
+                cmd.Mobile ? MovementEventOrigin.Mobile : MovementEventOrigin.Web, now, diffs, before: before));
 
             if (start)
             {
@@ -220,9 +222,12 @@ public partial class AccountActor
 
         if (result.IsSuccess)
         {
+            _account.RaiseMovementChangedByOther(movement, "deleted", [], cmd.CurrentUser.UserId);
             await repo.UpsertFinancialMovement(movement, cmd.CancellationToken);
+            // the state goes with the event: after the 30-day purge it is all the 12-month account history has left
             repo.AddMovementEvent(FinancialMovementEvent.New(movement, MovementEventAction.Deleted, cmd.CurrentUser.UserId,
-                cmd.Mobile ? MovementEventOrigin.Mobile : MovementEventOrigin.Web, movement.DeletedAt ?? DateTime.UtcNow));
+                cmd.Mobile ? MovementEventOrigin.Mobile : MovementEventOrigin.Web, movement.DeletedAt ?? DateTime.UtcNow,
+                before: MovementState.Of(movement)));
             await repo.PersistAsync(_account, cmd.CancellationToken);
         }
 
@@ -300,6 +305,7 @@ public partial class AccountActor
         {
             _account.RaiseFinancialMovementEditReverted(movement, target.ActorUserId, cmd.CurrentUser.UserId,
                 target.Diffs.Select(d => d.Field).ToList());
+            _account.RaiseMovementChangedByOther(movement, "reverted", MovementState.Diff(before, MovementState.Of(movement)), cmd.CurrentUser.UserId);
             await repo.UpsertFinancialMovement(movement, cmd.CancellationToken);
             repo.AddMovementEvent(FinancialMovementEvent.New(movement, MovementEventAction.Reverted, cmd.CurrentUser.UserId,
                 MovementEventOrigin.Web, now, MovementState.Diff(before, MovementState.Of(movement)), revertOfEventId: target.Id,

@@ -13,6 +13,9 @@ public class AccountConfig : IEntityTypeConfiguration<Account>
 {
     public void Configure(EntityTypeBuilder<Account> entity)
     {
+        // history entries waiting for the save (saved by the repository, not a navigation)
+        _ = entity.Ignore(x => x.PendingHistory);
+
         _ = entity.ToTable(nameof(Account), "Accounts");
         _ = entity.HasKey(k => k.Id);
 
