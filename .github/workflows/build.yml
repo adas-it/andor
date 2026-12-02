@@ -112,7 +112,9 @@ jobs:
             /d:sonar.token="${{ secrets.SONAR_TOKEN }}" \
             /d:sonar.host.url="https://sonarcloud.io" \
             /d:sonar.exclusions="docs/**,k8s/**,.github/**" \
-            /d:sonar.cs.vscoveragexml.reportsPaths=${{ matrix.coverageFile }}
+            /d:sonar.cs.vscoveragexml.reportsPaths=${{ matrix.coverageFile }} \
+            /d:sonar.qualitygate.wait=${{ github.event_name == 'pull_request' }} \
+            /d:sonar.qualitygate.timeout=300
 
       - name: Build
         run: |
@@ -134,6 +136,8 @@ jobs:
           done <<< "${{ matrix.projectTestNames }}"
           dotnet-coverage collect -f xml -o "${{ matrix.coverageFile }}" -- bash -c "$TEST_CMD"
 
+      # On pull requests the end step waits for the SonarCloud quality gate and fails the job when it is red, which
+      # fails "CI result" (the required check). Pushes to main only report, so a red gate never blocks a deploy.
       - name: End SonarCloud analysis
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
