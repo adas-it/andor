@@ -4,5 +4,13 @@
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <RepoRoot>$(MSBuildThisFileDirectory)</RepoRoot>
-    </PropertyGroup> 
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- SonarCloud rules as build warnings, so code smells show up locally in dotnet build (version in Directory.Packages.props). -->
+        <PackageReference Include="SonarAnalyzer.CSharp">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+        </PackageReference>
+    </ItemGroup>
 </Project>
