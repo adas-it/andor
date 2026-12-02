@@ -28,7 +28,7 @@ public class Currency
     public static Currency GetByISO(string? iso)
     {
         var currency = GetAll();
-        return currency.FirstOrDefault(lang => lang.ISO.Equals(iso, StringComparison.OrdinalIgnoreCase)) ?? currency.First();
+        return currency.FirstOrDefault(lang => lang.ISO.Equals(iso, StringComparison.OrdinalIgnoreCase)) ?? currency[0];
     }
 
 }

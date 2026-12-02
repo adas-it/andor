@@ -153,6 +153,7 @@
   <Folder Name="/Tests/Common/">
     <Project Path="Tests/Common/Andor.ComponentTests.Common/Andor.ComponentTests.Common.csproj" />
     <Project Path="Tests/Common/Andor.Foundation.Domain.Tests/Andor.Foundation.Domain.Tests.csproj" />
+    <Project Path="Tests/Common/Andor.Shared.Lookups.Tests/Andor.Shared.Lookups.Tests.csproj" />
     <Project Path="Tests/Common/Andor.TestsUtil/Andor.TestsUtil.csproj" Id="e39e672d-0772-40fa-a2e6-0c0472df3e9b" />
   </Folder>
   <Folder Name="/Tests/Communications/">
