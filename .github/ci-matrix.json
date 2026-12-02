@@ -207,7 +207,7 @@
         "image": "subscriptions-api",
         "project": "Src/Subscriptions/Andor.Subscriptions.Service/Andor.Subscriptions.Service.csproj",
         "dll": "Andor.Subscriptions.Service.dll",
-        "webApp": "andor-subscriptions"
+        "webApp": "andor-subscription-api"
       }
     },
     {
@@ -227,7 +227,7 @@
         "image": "chat-api",
         "project": "Src/Chat/Andor.Chat.Service/Andor.Chat.Service.csproj",
         "dll": "Andor.Chat.Service.dll",
-        "webApp": "andor-chat"
+        "webApp": "andor-chat-api"
       }
     }
   ],

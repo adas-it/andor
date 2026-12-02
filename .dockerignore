@@ -27,7 +27,10 @@ README.md
 # Not needed to build a service image
 **/.idea
 Tests/
-docs/
+docs/*
+!docs/design
+docs/design/*
+!docs/design/tokens
 k8s/
 .github/
 .devcontainer/
