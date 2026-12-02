@@ -7,5 +7,10 @@ namespace Andor.Foundation.Domain.Events;
 /// </summary>
 public interface IQueueRoutedDomainEvent
 {
+    /// <summary>
+    /// Logical queue key, not the physical name: the Outbox sends to <c>ServiceBus:Queues:{QueueName}</c> (whose
+    /// <c>QueueName</c> differs per environment, e.g. <c>request-notification-dev</c>), or to the module's default
+    /// <c>ServiceBus:QueueName</c> when no queue is configured under that key.
+    /// </summary>
     string QueueName { get; }
 }

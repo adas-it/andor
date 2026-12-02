@@ -44,7 +44,7 @@ public class AccountController(IAccountCommandsService commandsService,
         var command = new CreateAccountCommand(
             AccountId.New(),
             new Name(input.Name),
-            new Description(input.Name),
+            new Description(input.Description ?? string.Empty),
             CurrencyId.Load(input.CurrencyId),
             currentUser,
             cancellationToken);

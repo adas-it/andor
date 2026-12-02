@@ -1,4 +1,4 @@
-using Andor.Accounts.Application;
+using Andor.Accounts.Application.Realtime;
 using Andor.Accounts.Domain.Accounts.DomainEvents;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
 using Andor.Accounts.Domain.CashFlows;
@@ -18,7 +18,8 @@ internal sealed record CashFlowMovementMessage(
     DateTime Date,
     decimal Value,
     int Status,
-    int Type);
+    int Type,
+    bool AffectsBalance = true);
 
 internal sealed record CashFlowMovementEditedMessage(
     Guid Id,
@@ -28,7 +29,8 @@ internal sealed record CashFlowMovementEditedMessage(
     decimal PreviousValue,
     int PreviousStatus,
     decimal Value,
-    int Status);
+    int Status,
+    bool AffectsBalance = true);
 
 public sealed class CashFlowProjectionSubscriptionOptions
 {
@@ -108,40 +110,69 @@ public sealed class CashFlowProjectionConsumer : BackgroundService
 
         using var scope = _scopeFactory.CreateScope();
         var cashFlowRepo = scope.ServiceProvider.GetRequiredService<ICommandsCashFlowRepository>();
-        var webSocketMessage = scope.ServiceProvider.GetRequiredService<IWebSocketMessage>();
+        var realtime = scope.ServiceProvider.GetRequiredService<IAccountRealtimeNotifier>();
+        Guid? changedAccount = null;
 
         if (subject == nameof(AccountFinancialMovementEditedDomainEvent))
         {
             var edited = args.Message.Body.ToObjectFromJson<CashFlowMovementEditedMessage>();
+            if (!edited.AffectsBalance)
+            {
+                // credit card purchase: it reaches the balance through its invoice payment
+                await args.CompleteMessageAsync(args.Message, args.CancellationToken);
+                return;
+            }
+
             var accountId = AccountId.Load(edited.Id);
+            changedAccount = edited.Id;
             var type = Enumeration<int>.GetByKey<MovementType>(edited.Type);
 
             // Reverse the movement's contribution under its previous value/status, then apply it
             // again under the new one. Both land in the same period/type bucket, since Edited is
             // only ever fired for in-place edits (month and type unchanged).
-            await ApplyDeltaAsync(cashFlowRepo, webSocketMessage, accountId, edited.Date, type,
+            await ApplyDeltaAsync(cashFlowRepo, accountId, edited.Date, type,
                 Enumeration<int>.GetByKey<MovementStatus>(edited.PreviousStatus), -edited.PreviousValue,
                 args.CancellationToken);
 
-            await ApplyDeltaAsync(cashFlowRepo, webSocketMessage, accountId, edited.Date, type,
+            await ApplyDeltaAsync(cashFlowRepo, accountId, edited.Date, type,
                 Enumeration<int>.GetByKey<MovementStatus>(edited.Status), edited.Value,
                 args.CancellationToken);
         }
         else
         {
             var message = args.Message.Body.ToObjectFromJson<CashFlowMovementMessage>();
+            if (!message.AffectsBalance)
+            {
+                await args.CompleteMessageAsync(args.Message, args.CancellationToken);
+                return;
+            }
+
             var accountId = AccountId.Load(message.Id);
+            changedAccount = message.Id;
             var signedValue = subject == nameof(AccountFinancialMovementRemovedDomainEvent)
                 ? -message.Value
                 : message.Value;
 
-            await ApplyDeltaAsync(cashFlowRepo, webSocketMessage, accountId, message.Date,
+            await ApplyDeltaAsync(cashFlowRepo, accountId, message.Date,
                 Enumeration<int>.GetByKey<MovementType>(message.Type),
                 Enumeration<int>.GetByKey<MovementStatus>(message.Status), signedValue,
                 args.CancellationToken);
         }
 
         await args.CompleteMessageAsync(args.Message, args.CancellationToken);
+
+        // The balance of the account moved: its screens read the cash flow and the dashboard again.
+        if (changedAccount is { } changed)
+        {
+            try
+            {
+                await realtime.ChangedAsync(changed, [AccountChangeKinds.CashFlow], null, args.CancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Account real time: cash flow push to account {AccountId} failed.", changed);
+            }
+        }
     }
 
     /// <summary>
@@ -151,7 +182,6 @@ public sealed class CashFlowProjectionConsumer : BackgroundService
     /// </summary>
     private static async Task ApplyDeltaAsync(
         ICommandsCashFlowRepository cashFlowRepo,
-        IWebSocketMessage webSocketMessage,
         AccountId accountId,
         DateTime date,
         MovementType type,
@@ -175,8 +205,6 @@ public sealed class CashFlowProjectionConsumer : BackgroundService
         current.ApplyMovement(type, status, signedValue);
 
         await cashFlowRepo.PersistAsync(current, cancellationToken);
-
-        await webSocketMessage.SendAsync(current.Id, current);
 
         var runningBalance = current.AccountBalance;
         var following = await cashFlowRepo.GetAfterAsync(accountId, periodKey, cancellationToken);

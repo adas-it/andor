@@ -1,4 +1,4 @@
-﻿using Andor.Authorizations.Domain.Entitlements;
+using Andor.Authorizations.Domain.Entitlements;
 using Andor.Accounts.Domain.Accounts.DomainEvents;
 using Andor.Accounts.Domain.Accounts.Errors;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
@@ -13,6 +13,7 @@ using Andor.Accounts.Domain.MovementTypes;
 using Andor.Accounts.Domain.PaymentMethods;
 using Andor.Accounts.Domain.PermissionTypes;
 using Andor.Accounts.Domain.SubCategories;
+using Andor.Accounts.Domain.SubCategories.ValueObjects;
 using Andor.Accounts.Domain.Users;
 using Andor.Accounts.Domain.Users.ValueObjects;
 using Andor.Foundation.Domain;
@@ -25,7 +26,7 @@ namespace Andor.Accounts.Domain.Accounts;
 /// Represents a financial account aggregate root that manages categories, subcategories, 
 /// payment methods, members, invites, and financial movements.
 /// </summary>
-public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
+public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
 {
     /// <summary>
     /// Gets the account name.
@@ -179,6 +180,7 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         if (result.IsSuccess)
         {
             entity.RaiseDomainEvent(AccountCreatedDomainEvent.FromAggregator(entity, userId));
+            entity.Record(AccountEventKinds.Account, AccountEventActions.Created, userId, entity.Name?.Value);
         }
 
         return (result, result.IsSuccess ? entity : null);
@@ -201,12 +203,21 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
             return result;
         }
 
+        var diffs = new List<AccountEventDiff>();
+        Diff(diffs, "name", Name?.Value, name?.Value);
+        Diff(diffs, "currency", Currency?.Iso, currency?.Iso);
+        Diff(diffs, "description", Description?.Value, description?.Value);
+
         Name = name;
         Description = description;
         Currency = currency;
         LastUpdate = DateTime.UtcNow;
 
         RaiseDomainEvent(AccountDetailsUpdatedDomainEvent.FromAggregator(this, userId));
+        if (diffs.Count > 0)
+        {
+            Record(AccountEventKinds.Account, AccountEventActions.Updated, userId, Name?.Value, diffs);
+        }
 
         return result;
     }
@@ -301,10 +312,18 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// <param name="userId">The ID of the user performing the action. Must be a member; the role permission matrix (ADR-0010) decides the rest.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
     public DomainResult CreateCustomCategory(Name name, Description description, MovementType type, Guid userId,
-        LimitValue? customCategoryLimit = null)
+        LimitValue? customCategoryLimit = null, string? avatar = null, string? color = null,
+        Andor.Accounts.Domain.Categories.ValueObjects.CategoryId? categoryId = null)
     {
         ValidateMember(userId);
         EnsureWithinPlanLimit(EntitlementCatalog.Limits.CustomCategoriesMax, customCategoryLimit, CustomCategoryCount);
+
+        if (name?.Value is { Length: > 0 } nameValue && CategoryNameTaken(nameValue, type, null))
+        {
+            AddNotification(nameof(Name), AccountErrorMessages.CategoryNameAlreadyExists, AccountErrorCode.CategoryNameAlreadyExists);
+        }
+
+        ValidateVisuals(avatar, color);
 
         var result = Validate();
         if (result.IsFailure)
@@ -312,7 +331,8 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
             return result;
         }
 
-        var (categoryResult, category) = Category.New(name, description, type, Id);
+        var (categoryResult, category) = Category.New(categoryId ?? Andor.Accounts.Domain.Categories.ValueObjects.CategoryId.New(),
+            name!, description, type, Id, avatar, color);
         if (categoryResult.IsFailure)
         {
             return categoryResult;
@@ -321,6 +341,8 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         var nextOrder = GetNextOrder(_categories, x => x.Order);
         _categories.Add(new AccountCategory(this, category!, nextOrder));
         RaiseDomainEvent(AccountCategoryAddedDomainEvent.FromAggregator(this, userId));
+        Record(AccountEventKinds.Categories, "category_" + AccountEventActions.Created, userId, category!.Name.Value, refType: "category",
+            refId: category.Id.Value);
 
         return DomainResult.Success();
     }
@@ -392,7 +414,8 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         Description description,
         Category category,
         PaymentMethod? defaultPaymentMethod,
-        Guid userId)
+        Guid userId,
+        SubCategoryId? subCategoryId = null)
     {
         ValidateMember(userId);
 
@@ -404,15 +427,28 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         if (category != null)
         {
             ValidateCategoryBelongsToAccount(category.Id, nameof(Category));
+
+            // Same (effective) name in the same category (case-insensitive), deleted subcategories aside.
+            var nameValue = name?.Value;
+            if (!string.IsNullOrEmpty(nameValue) && SubCategoryNameTaken(nameValue, category.Id, null))
+            {
+                AddNotification(nameof(Name), AccountErrorMessages.SubCategoryNameAlreadyExists, AccountErrorCode.SubCategoryNameAlreadyExists);
+            }
+
+            if (SubCategoryCount(category.Id) >= MaxSubCategoriesPerCategory)
+            {
+                AddNotification(nameof(Category), AccountErrorMessages.SubCategoryLimitReached, AccountErrorCode.SubCategoryLimitReached);
+            }
         }
 
         if (defaultPaymentMethod != null)
         {
-            ValidatePaymentMethodBelongsToAccount(
-                defaultPaymentMethod.Id,
-                nameof(PaymentMethod),
-                AccountErrorCode.SubCategoryPaymentMethodNotInAccount,
-                AccountErrorMessages.SubCategoryPaymentMethodNotInAccount);
+            var link = _paymentMethods.FirstOrDefault(x => x.PaymentMethodId == defaultPaymentMethod.Id);
+            if (link is null || !link.IsActive || defaultPaymentMethod.IsLocked)
+            {
+                AddNotification(nameof(PaymentMethod), AccountErrorMessages.SubCategoryPaymentMethodNotInAccount,
+                    AccountErrorCode.SubCategoryPaymentMethodNotInAccount);
+            }
         }
 
         var result = Validate();
@@ -421,7 +457,7 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
             return result;
         }
 
-        var (subCategoryResult, subCategory) = SubCategory.New(name, description, category, Id);
+        var (subCategoryResult, subCategory) = SubCategory.New(subCategoryId ?? SubCategoryId.New(), name, description ?? Description.Empty, category, Id);
         if (subCategoryResult.IsFailure)
         {
             return subCategoryResult;
@@ -439,6 +475,8 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         var nextOrder = GetNextOrder(_subCategories, x => x.Order);
         _subCategories.Add(new AccountSubCategory(this, subCategory!, nextOrder));
         RaiseDomainEvent(AccountSubCategoryAddedDomainEvent.FromAggregator(this, userId));
+        Record(AccountEventKinds.Categories, "subcategory_" + AccountEventActions.Created, userId, subCategory!.Name.Value,
+            refType: "subcategory", refId: subCategory.Id.Value);
 
         return DomainResult.Success();
     }
@@ -494,29 +532,9 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// <param name="type">The movement type for the payment method.</param>
     /// <param name="userId">The ID of the user performing the action. Must be a member; the role permission matrix (ADR-0010) decides the rest.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
+    /// <remarks>Legacy shape (entrada/saída): the type is discontinued; creates a cash method.</remarks>
     public DomainResult CreateCustomPaymentMethod(Name name, Description description, MovementType type, Guid userId)
-    {
-        ValidateMember(userId);
-
-        var result = Validate();
-        if (result.IsFailure)
-        {
-            return result;
-        }
-
-        var (paymentMethodResult, paymentMethod) = PaymentMethod.New(name, description, type, Id);
-        if (paymentMethodResult.IsFailure)
-        {
-            return paymentMethodResult;
-        }
-
-        var nextOrder = GetNextOrder(_paymentMethods, x => x.Order);
-
-        _paymentMethods.Add(new AccountPaymentMethod(this, paymentMethod!, nextOrder));
-        RaiseDomainEvent(AccountPaymentMethodAddedDomainEvent.FromAggregator(this, userId));
-
-        return DomainResult.Success();
-    }
+        => CreateCustomPaymentMethod(name, description, PaymentMethodKind.Cash, null, null, userId);
 
     /// <summary>
     /// Links (adds) a user as a member of this account with the specified permission level.
@@ -562,6 +580,11 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         var nextOrder = GetNextOrder(_members, x => x.Order);
         _members.Add(new AccountUser(this, user, permissionType, nextOrder));
         RaiseDomainEvent(AccountMemberAddedDomainEvent.FromAggregator(this, actingUserId));
+        if (actingUserId != user.Id.Value)
+        {
+            Record(AccountEventKinds.Members, AccountEventActions.Added, actingUserId, meta: RoleName(permissionType), refType: "user",
+                refId: user.Id.Value);
+        }
     }
 
     /// <summary>
@@ -604,6 +627,8 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         {
             _ = _members.Remove(memberToRemove!);
             RaiseDomainEvent(AccountMemberRemovedDomainEvent.FromAggregator(this, userId));
+            Record(AccountEventKinds.Members, memberToRemove!.UserId == userId ? AccountEventActions.Left : AccountEventActions.Removed, userId,
+                refType: "user", refId: memberToRemove.UserId);
         }
 
         return result;
@@ -618,7 +643,7 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// <param name="userId">The ID of the user performing the action. Must be a member; only an Owner grants or removes the Owner role.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
     public DomainResult InviteMemberByUser(UserId invitedUserId, PermissionType permissionType, Guid userId,
-        LimitValue? memberLimit = null)
+        LimitValue? memberLimit = null, InviteNotice? notice = null)
     {
         ValidateMember(userId);
         ValidateOwnerGrant(permissionType, userId);
@@ -655,6 +680,9 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
 
         _invites.Add(invite!);
         RaiseDomainEvent(AccountMemberInvitedDomainEvent.FromAggregator(this, userId));
+        Record(AccountEventKinds.Members, AccountEventActions.Invited, userId, InviteSubject(invite!), meta: RoleName(permissionType),
+            refType: "user", refId: invitedUserId.Value);
+        RaiseInviteNotice(invite!, notice);
 
         return DomainResult.Success();
     }
@@ -669,7 +697,7 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// <param name="userId">The ID of the user performing the action. Must be a member; only an Owner grants or removes the Owner role.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
     public DomainResult InviteMemberByEmail(Email email, PermissionType permissionType, Guid userId,
-        LimitValue? memberLimit = null)
+        LimitValue? memberLimit = null, InviteNotice? notice = null, string? inviterEmail = null)
     {
         ValidateMember(userId);
         ValidateOwnerGrant(permissionType, userId);
@@ -678,6 +706,14 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         if (email == null)
         {
             AddNotification(nameof(Email), AccountErrorMessages.InviteCannotBeNull, AccountErrorCode.InviteCannotBeNull);
+        }
+
+        // The inviter is a member already: inviting the own login e-mail would add nobody. (Other members' e-mails are
+        // not known here; such an invite can never be accepted, since the invitee is a member.)
+        if (email != null && !string.IsNullOrWhiteSpace(inviterEmail)
+            && email.Value.Equals(inviterEmail.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            AddNotification(nameof(Email), AccountErrorMessages.CannotInviteExistingMember, AccountErrorCode.CannotInviteExistingMember);
         }
 
         if (email != null && _invites.Any(x => x.Email != null && x.Email.Value.Equals(email.Value, StringComparison.OrdinalIgnoreCase) && x.IsActive))
@@ -701,6 +737,9 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
 
         _invites.Add(invite!);
         RaiseDomainEvent(AccountMemberInvitedDomainEvent.FromAggregator(this, userId));
+        Record(AccountEventKinds.Members, AccountEventActions.Invited, userId, email!.Value, meta: RoleName(permissionType),
+            refType: "invite", refId: invite!.Id.Value);
+        RaiseInviteNotice(invite, notice);
 
         return DomainResult.Success();
     }
@@ -748,7 +787,7 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// <param name="inviteId">The ID of the invite to accept.</param>
     /// <param name="userId">The ID of the user accepting the invite. Must match the invite's user ID.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
-    public DomainResult RespondInvite(InviteId inviteId, Guid userId)
+    public DomainResult RespondInvite(InviteId inviteId, Guid userId, string? userEmail = null)
     {
         var invite = _invites.FirstOrDefault(x => x.Id == inviteId);
 
@@ -758,7 +797,7 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
             return Validate();
         }
 
-        if (!invite.UserId.HasValue || invite.UserId.Value.Value != userId)
+        if (!ClaimInvite(invite, userId, userEmail))
         {
             AddNotification(nameof(userId), AccountErrorMessages.UserNotInvited, AccountErrorCode.UserNotInvited);
             return Validate();
@@ -784,6 +823,8 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
                 userId));
 
             AddMemberRecord(new User { Id = invite.UserId!.Value }, invite.Permission, userId);
+            Record(AccountEventKinds.Members, AccountEventActions.InviteAccepted, userId, meta: RoleName(invite.Permission), refType: "user",
+                refId: userId);
         }
 
         return result;
@@ -796,7 +837,7 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// <param name="inviteId">The ID of the invite to reject.</param>
     /// <param name="userId">The ID of the user rejecting the invite. Must match the invite's user ID.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
-    public DomainResult RejectInvite(InviteId inviteId, Guid userId)
+    public DomainResult RejectInvite(InviteId inviteId, Guid userId, string? userEmail = null)
     {
         var invite = _invites.FirstOrDefault(x => x.Id == inviteId);
 
@@ -806,7 +847,7 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
             return Validate();
         }
 
-        if (!invite.UserId.HasValue || invite.UserId.Value.Value != userId)
+        if (!ClaimInvite(invite, userId, userEmail))
         {
             AddNotification(nameof(userId), AccountErrorMessages.UserNotInvited, AccountErrorCode.UserNotInvited);
             return Validate();
@@ -816,6 +857,7 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
 
         if (result.IsSuccess)
         {
+            Record(AccountEventKinds.Members, AccountEventActions.InviteDeclined, userId, refType: "user", refId: userId);
             RaiseDomainEvent(AccountMemberInviteDeclinedDomainEvent.FromAggregator(
                 this,
                 inviteId.Value,
@@ -828,7 +870,7 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
 
     /// <summary>
     /// Adds a financial movement to this account. The movement's subcategory, payment method,
-    /// and category must all belong to this account. The payment method type must match the category type.
+    /// and category must all belong to this account. A payment method works for income and expenses.
     /// </summary>
     /// <param name="movement">The financial movement to add. Cannot be null.</param>
     /// <param name="userId">The ID of the user performing the action. Must be a member; the role permission matrix (ADR-0010) decides the rest.</param>
@@ -848,26 +890,7 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
 
         if (movement != null)
         {
-            ValidateSubCategoryBelongsToAccount(movement.SubCategoryId, nameof(FinancialMovement));
-            ValidatePaymentMethodBelongsToAccount(
-                movement.PaymentMethodId,
-                nameof(FinancialMovement),
-                FinancialMovementErrorCode.PaymentMethodNotInAccount,
-                FinancialMovementErrorMessages.PaymentMethodNotInAccount);
-        }
-
-        if (movement != null && movement.SubCategory != null)
-        {
-            ValidateCategoryBelongsToAccount(movement.SubCategory.CategoryId, nameof(FinancialMovement));
-        }
-
-        // Validate payment method type matches category type
-        if (movement?.SubCategory?.Category != null && movement.PaymentMethod != null &&
-            movement.PaymentMethod.Type != movement.SubCategory.Type)
-        {
-            AddNotification(nameof(FinancialMovement),
-                FinancialMovementErrorMessages.PaymentMethodTypeMismatch,
-                FinancialMovementErrorCode.PaymentMethodTypeMismatch);
+            ValidateMovementParts(movement, previousPaymentMethodId: null);
         }
 
         var result = Validate();
@@ -896,12 +919,15 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
             AddNotification(nameof(FinancialMovement), AccountErrorMessages.FinancialMovementCannotBeNull, AccountErrorCode.FinancialMovementCannotBeNull);
         }
 
-        _ = movement.SoftDelete();
-
         var result = Validate();
 
         if (result.IsSuccess)
         {
+            if (!movement!.IsDeleted)
+            {
+                _ = movement.Delete(userId, DateTime.UtcNow);
+            }
+
             RaiseDomainEvent(AccountFinancialMovementRemovedDomainEvent.FromAggregator(this, movement!, userId));
             LastUpdate = DateTime.UtcNow;
         }
@@ -924,7 +950,8 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         FinancialMovement movement,
         decimal previousValue,
         MovementStatus previousStatus,
-        Guid userId)
+        Guid userId,
+        Andor.Accounts.Domain.PaymentMethods.ValueObjects.PaymentMethodId? previousPaymentMethodId = null)
     {
         ValidateMember(userId);
 
@@ -937,17 +964,7 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
 
         if (movement != null)
         {
-            ValidateSubCategoryBelongsToAccount(movement.SubCategoryId, nameof(FinancialMovement));
-            ValidatePaymentMethodBelongsToAccount(
-                movement.PaymentMethodId,
-                nameof(FinancialMovement),
-                FinancialMovementErrorCode.PaymentMethodNotInAccount,
-                FinancialMovementErrorMessages.PaymentMethodNotInAccount);
-        }
-
-        if (movement != null && movement.SubCategory != null)
-        {
-            ValidateCategoryBelongsToAccount(movement.SubCategory.CategoryId, nameof(FinancialMovement));
+            ValidateMovementParts(movement, previousPaymentMethodId ?? movement.PaymentMethodId);
         }
 
         var result = Validate();
@@ -1076,6 +1093,48 @@ public class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
             AddNotification(propertyName,
                 AccountErrorMessages.FinancialMovementSubCategoryNotInAccount,
                 AccountErrorCode.FinancialMovementSubCategoryNotInAccount);
+        }
+    }
+
+    /// <summary>
+    /// The subcategory or every line, the payment method and the invoice card belong to the account; the payment method
+    /// is active, unless it is the one the movement already had (editing an old movement keeps it).
+    /// </summary>
+    private void ValidateMovementParts(FinancialMovement movement,
+        Andor.Accounts.Domain.PaymentMethods.ValueObjects.PaymentMethodId? previousPaymentMethodId)
+    {
+        if (movement.SubCategoryId is { } subCategoryId)
+        {
+            ValidateSubCategoryBelongsToAccount(subCategoryId, nameof(FinancialMovement));
+        }
+
+        foreach (var line in movement.Lines)
+        {
+            ValidateSubCategoryBelongsToAccount(line.SubCategoryId, nameof(FinancialMovement));
+        }
+
+        if (movement.SubCategory != null)
+        {
+            ValidateCategoryBelongsToAccount(movement.SubCategory.CategoryId, nameof(FinancialMovement));
+        }
+
+        ValidatePaymentMethodBelongsToAccount(
+            movement.PaymentMethodId,
+            nameof(FinancialMovement),
+            FinancialMovementErrorCode.PaymentMethodNotInAccount,
+            FinancialMovementErrorMessages.PaymentMethodNotInAccount);
+
+        var link = _paymentMethods.FirstOrDefault(x => x.PaymentMethodId == movement.PaymentMethodId);
+        if (link is { IsActive: false } && previousPaymentMethodId != movement.PaymentMethodId)
+        {
+            AddNotification(nameof(FinancialMovement.PaymentMethod), FinancialMovementErrorMessages.PaymentMethodInactive,
+                FinancialMovementErrorCode.PaymentMethodInactive);
+        }
+
+        if (movement.InvoiceCardId is { } card)
+        {
+            ValidatePaymentMethodBelongsToAccount(card, nameof(FinancialMovement.InvoiceCardId),
+                FinancialMovementErrorCode.PaymentMethodNotInAccount, FinancialMovementErrorMessages.PaymentMethodNotInAccount);
         }
     }
 

@@ -2,7 +2,6 @@ using Andor.Accounts.Application;
 using Andor.Accounts.Binder;
 using Andor.Accounts.Service;
 using Andor.Accounts.Service.Consumers;
-using Andor.Accounts.Service.WebSockets;
 using Andor.Authentication.Jwt;
 using Andor.Authorizations.Application;
 using Andor.Documentation.Swagger;
@@ -28,8 +27,6 @@ builder.AddServiceDefaults();
 
 builder.Services.AddControllers();
 
-builder.Services.AddSingleton<IWebSocketMessage, WebSocketMessages>();
-
 // Add services to the container.
 builder.Services.AddProblemDetails();
 builder.Services.AddEndpointsApiExplorer();
@@ -52,6 +49,16 @@ builder.Services.Configure<EntitlementsSyncSubscriptionOptions>(
     builder.Configuration.GetSection(EntitlementsSyncSubscriptionOptions.SectionName));
 
 builder.Services.AddHostedService<EntitlementsSyncConsumer>();
+
+// Members' display names from the Users module (card holder, "lançado por", movement history).
+builder.Services.Configure<MemberProfileSyncSubscriptionOptions>(
+    builder.Configuration.GetSection(MemberProfileSyncSubscriptionOptions.SectionName));
+
+builder.Services.AddHostedService<MemberProfileSyncConsumer>();
+
+// Names of members that never got a UserCreated event: read from Users with the caller's own token (Aspire: user-service).
+builder.Services.AddHttpClient<UsersDirectory>(client =>
+    client.BaseAddress = new Uri(builder.Configuration[UsersDirectory.BaseUrlKey] ?? UsersDirectory.DefaultBaseUrl));
 
 builder.Services.AddScoped<AccountProvisioningHandler>();
 builder.Services.AddOptions<AccountProvisioningQueueOptions>()
@@ -99,39 +106,10 @@ builder.Services.Configure<CashFlowProjectionSubscriptionOptions>(
 
 builder.Services.AddHostedService<CashFlowProjectionConsumer>();
 
+// "Repetir todo mês": planned movements of the next months + card purchases realized on their day.
+builder.Services.AddHostedService<Andor.Accounts.Service.Jobs.RecurringMovementJob>();
+
 var app = builder.Build();
-
-app.UseWebSockets();
-
-app.Use(async (context, next) =>
-{
-    if (context.Request.Path == "/ws")
-    {
-        if (context.WebSockets.IsWebSocketRequest)
-        {
-            var clientId = context.Request.Query["id"].ToString();
-            var sessionId = context.Request.Query["sessionId"].ToString();
-
-            if (string.IsNullOrEmpty(clientId) is false && string.IsNullOrEmpty(sessionId) is false)
-            {
-                var webSocket = await context.WebSockets.AcceptWebSocketAsync();
-                WebSocketMessages.WebSocketConnections.Add(new WebSocketMessages.WebSocketConnection(Guid.Parse(clientId),
-                    Guid.Parse(sessionId),
-                    webSocket));
-
-                await Class.EchoWebSocket(Guid.Parse(clientId), Guid.Parse(sessionId), webSocket, WebSocketMessages.WebSocketConnections);
-            }
-        }
-        else
-        {
-            context.Response.StatusCode = 400;
-        }
-    }
-    else
-    {
-        await next();
-    }
-});
 
 // Configure the HTTP request pipeline.
 app.UseExceptionHandler();
@@ -146,11 +124,19 @@ app.UseFoundationCors();
 
 app.MapDefaultEndpoints();
 
+app.UseAccountHubToken();
+
 app.UseAuthentication();
 
 app.UseAuthorization();
 
+// Members seeded as "Membro" get their name from the token on their next request.
+app.UseMiddleware<MemberProfileFromTokenMiddleware>();
+
 app.MapControllers();
+
+// Real time of the accounts (AccountHub): movements, balance, categories, members as they are saved.
+app.MapAccountHub();
 
 await app.ApplyAccountsMigrationsAsync();
 

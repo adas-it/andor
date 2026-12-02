@@ -10,7 +10,18 @@ public sealed record ChannelMessage(
     RecipientId? RecipientId,
     string? RecipientEmail,
     string Subject,
-    string Body);
+    string Body,
+    IReadOnlyDictionary<string, string>? Values = null)
+{
+    /// <summary>
+    /// The values as a JSON object for the in-app message, with the placeholder brackets removed
+    /// (<c>&lt;invite_id&gt;</c> → <c>invite_id</c>). Null when there are none.
+    /// </summary>
+    public string? ValuesJson()
+        => Values is null || Values.Count == 0
+            ? null
+            : System.Text.Json.JsonSerializer.Serialize(Values.ToDictionary(kv => kv.Key.Trim('<', '>'), kv => kv.Value));
+}
 
 public enum ChannelSendOutcome
 {

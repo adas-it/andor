@@ -20,7 +20,7 @@ public class InAppChannelSender(ICommandsMessageRepository messageRepository) : 
             return ChannelSendResult.Skipped("In-app delivery requires a registered recipient.");
         }
 
-        var (result, inbox) = Message.New(recipientId, message.Subject, message.Body);
+        var (result, inbox) = Message.New(recipientId, message.Subject, message.Body, message.TypeKey, message.ValuesJson());
         if (result.IsFailure || inbox is null)
         {
             throw new InvalidOperationException(

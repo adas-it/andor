@@ -16,9 +16,26 @@ public class MessageQueriesService(ICommandsMessageRepository messageRepository)
         var messages = await messageRepository.GetByRecipientIdAsync(RecipientId.Load(recipientId), cancellationToken);
 
         var output = messages
-            .Select(m => new MessageOutput(m.Id.Value, m.Title, m.Body, m.SentAt))
+            .Select(m => new MessageOutput(m.Id.Value, m.Title, m.Body, m.SentAt, m.Type, ParseData(m.Data)))
             .ToList();
 
         return response.SetData(output);
+    }
+
+    private static IReadOnlyDictionary<string, string>? ParseData(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(json);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
     }
 }

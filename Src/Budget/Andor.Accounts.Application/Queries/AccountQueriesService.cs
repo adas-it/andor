@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using Andor.Accounts.Application.Interfaces;
 using Andor.Accounts.Contracts.Accounts.Responses;
 using Andor.Accounts.Contracts.Invites.Responses;
@@ -16,8 +16,31 @@ namespace Andor.Accounts.Application.Queries;
 public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepository,
     ICurrentUserService currentUser,
     ICommandsCashFlowRepository commandsCashFlowRepository,
-    IFinancialMovementQueriesRepository financialMovementQueriesRepository) : IAccountQueriesService
+    IFinancialMovementQueriesRepository financialMovementQueriesRepository,
+    Andor.Accounts.Domain.Members.IMemberProfileRepository profiles) : IAccountQueriesService
 {
+    /// <summary>Names and initials of the members, from the profile read model.</summary>
+    private async Task NameMembersAsync(IEnumerable<AccountOutput> accounts, CancellationToken cancellationToken)
+    {
+        var list = accounts.ToList();
+        var ids = list.SelectMany(a => a.Participants ?? []).Select(p => Guid.TryParse(p.Id, out var id) ? id : Guid.Empty)
+            .Where(id => id != Guid.Empty).Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        var names = await profiles.GetManyAsync(ids, cancellationToken);
+        foreach (var participant in list.SelectMany(a => a.Participants ?? []))
+        {
+            if (Guid.TryParse(participant.Id, out var id) && names.TryGetValue(id, out var profile))
+            {
+                participant.Name = profile.Name;
+                participant.Initials = profile.Initials;
+            }
+        }
+    }
+
     private readonly IAccountQueriesRepository _accountQueriesRepository = accountQueriesRepository;
     private readonly ICurrentUserService _currentUser = currentUser;
     private readonly ICommandsCashFlowRepository _commandsCashFlowRepository = commandsCashFlowRepository;
@@ -37,7 +60,8 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
         var latestPeriodDate = await _commandsCashFlowRepository.GetLatestPeriodDateAsync(id, cancellationToken);
         var firstMovementDate = await _commandsCashFlowRepository.GetFirstMovementDateAsync(id, cancellationToken);
 
-        var resultAccount = result.ToAccountOutput();
+        var resultAccount = result.ToAccountOutput(UserId)!;
+        await NameMembersAsync([resultAccount], cancellationToken);
 
         resultAccount.FirstMovement = firstMovementDate;
         resultAccount.LastMovement = firstMovementDate;
@@ -68,7 +92,8 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
         var result = await _accountQueriesRepository.SearchAsync(input, cancellationToken);
 
         var resultAccount = new ListAccountOutput(result.CurrentPage, result.PerPage, result.Total,
-            result.Items.Where(x => x.Members.Any(m => m.UserId == UserId)).Select(x => x.ToAccountOutput()).ToList());
+            result.Items.Where(x => x.Members.Any(m => m.UserId == UserId)).Select(x => x.ToAccountOutput(UserId)!).ToList());
+        await NameMembersAsync(resultAccount.Items, cancellationToken);
 
         foreach (var item in resultAccount.Items)
         {
@@ -172,14 +197,16 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
             year,
             cancellationToken);
 
-        var it = listFinancialMovements.Where(x => x.Status.Key == MovementStatus.Accomplished.Key).Select(x => new
-        {
-            Category = new FinancialSummariesOutput.SummariesOutput(x.SubCategory.Category.Id.ToString(), x.SubCategory.Category.Name, 0),
-            SubCategory = new FinancialSummariesOutput.SummariesOutput(x.SubCategory.Id.ToString(), x.SubCategory.Name, 0),
-            CategoryType = new KeyValuePair<int, string>(x.SubCategory.Category.Type.Key, x.SubCategory.Category.Type.Name),
-            Week = GetWeekOfMonth(x.Date),
-            Value = x.Value
-        }).ToList();
+        // By line for split movements; invoice payments are left out (their purchases already count).
+        var it = listFinancialMovements.Where(x => x.Status.Key == MovementStatus.Accomplished.Key)
+            .SelectMany(x => x.CategoryParts().Select(part => new
+            {
+                Category = new FinancialSummariesOutput.SummariesOutput(part.SubCategory.Category.Id.ToString(), part.SubCategory.Category.Name, 0),
+                SubCategory = new FinancialSummariesOutput.SummariesOutput(part.SubCategory.Id.ToString(), part.SubCategory.Name, 0),
+                CategoryType = new KeyValuePair<int, string>(part.SubCategory.Category.Type.Key, part.SubCategory.Category.Type.Name),
+                Week = GetWeekOfMonth(x.Date),
+                part.Value
+            })).ToList();
 
         var items = it.GroupBy(x => new { x.Category, x.SubCategory, x.CategoryType })
             .Select(x => new FinancialSummariesOutput()
@@ -219,12 +246,13 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
             year,
             cancellationToken);
 
-        var items = listFinancialMovements.Where(x => x.Status.Key == MovementStatus.Accomplished.Key).Select(x => new
-        {
-            Category = new CategorySummariesOutput.CategoryKeyOutput(x.SubCategory.Category.Id.ToString(), x.SubCategory.Category.Name, 0),
-            CategoryType = new KeyValuePair<int, string>(x.SubCategory.Category.Type.Key, x.SubCategory.Category.Type.Name),
-            Value = x.Value
-        }).GroupBy(x => new { x.Category, x.CategoryType })
+        var items = listFinancialMovements.Where(x => x.Status.Key == MovementStatus.Accomplished.Key)
+            .SelectMany(x => x.CategoryParts().Select(part => new
+            {
+                Category = new CategorySummariesOutput.CategoryKeyOutput(part.SubCategory.Category.Id.ToString(), part.SubCategory.Category.Name, 0),
+                CategoryType = new KeyValuePair<int, string>(part.SubCategory.Category.Type.Key, part.SubCategory.Category.Type.Name),
+                part.Value
+            })).GroupBy(x => new { x.Category, x.CategoryType })
             .Select(x => new CategorySummariesOutput()
             {
                 Category = x.Key.Category,

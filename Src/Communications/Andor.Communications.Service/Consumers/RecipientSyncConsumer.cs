@@ -74,7 +74,8 @@ public sealed class RecipientSyncConsumer : BackgroundService
     {
         var domainEvent = args.Message.Body.ToObjectFromJson<DomainEvent>();
 
-        if (domainEvent.EventName != "UserCreatedDomainEvent")
+        // Created and updated carry the same fields: both upsert the recipient.
+        if (domainEvent.EventName is not ("UserCreatedDomainEvent" or "UserUpdatedDomainEvent"))
         {
             _logger.LogDebug("Received unexpected event type: {EventType}.", domainEvent.EventName);
 

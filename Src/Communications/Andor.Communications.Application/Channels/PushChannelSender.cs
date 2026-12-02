@@ -25,7 +25,7 @@ public class PushChannelSender(IPushProvider provider, ICommandsMessageRepositor
 
         if (!provider.IsConfigured)
         {
-            var (result, inbox) = Message.New(recipientId, message.Subject, message.Body);
+            var (result, inbox) = Message.New(recipientId, message.Subject, message.Body, message.TypeKey, message.ValuesJson());
             if (result.IsFailure || inbox is null)
             {
                 throw new InvalidOperationException(

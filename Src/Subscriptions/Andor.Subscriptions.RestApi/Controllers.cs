@@ -207,6 +207,21 @@ public class MyBillingController(IBillingService billing, ICurrentUserService cu
 
         return Result(await billing.PortalAsync(user, cancellationToken));
     }
+
+    /// <summary>"Plano e uso" › Faturas: the caller's latest invoices from Stripe (empty when they never paid).</summary>
+    [HttpGet("invoices")]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<IReadOnlyList<Andor.Subscriptions.Application.Billing.ProviderInvoiceItem>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> InvoicesAsync([FromQuery] int take = 12, CancellationToken cancellationToken = default)
+    {
+        var user = currentUser.GetCurrentUser();
+        if (!user.IsAuthenticated)
+        {
+            return Unauthorized();
+        }
+
+        return Result(await billing.MyInvoicesAsync(user, take, cancellationToken));
+    }
 }
 
 /// <summary>

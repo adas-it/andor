@@ -1,6 +1,7 @@
 ﻿using Andor.Foundation.Domain.SeedWork;
 using Andor.Foundation.Domain.ValuesObjects;
 using Andor.Users.Domain.Users.DomainEvents;
+using Andor.Users.Domain.Users.Errors;
 using Andor.Users.Domain.Users.ValueObjects;
 
 namespace Andor.Users.Domain.Users;
@@ -98,5 +99,49 @@ public class User : AggregateRoot<UserId>
         entity.RaiseDomainEvent(UserCreatedDomainEvent.FromAggregateRoot(entity));
 
         return (result, entity);
+    }
+
+    /// <summary>
+    /// The user's own profile: name and preferred currency/language. The e-mail is the login and is not changed here.
+    /// Raises <see cref="UserUpdatedDomainEvent"/> (same shape as the creation event) only when something changed, so
+    /// Communications and Accounts refresh their copies of the name and language.
+    /// </summary>
+    public DomainResult Update(string firstName, string lastName, Guid preferredCurrencyId, Guid preferredLanguageId)
+    {
+        var first = firstName?.Trim() ?? string.Empty;
+        var last = lastName?.Trim() ?? string.Empty;
+
+        var notifications = new List<Notification>();
+        if (first.Length == 0)
+        {
+            notifications.Add(new Notification(nameof(FirstName), "First name is required.", UserErrorCode.InvalidProfile));
+        }
+
+        if (last.Length == 0)
+        {
+            notifications.Add(new Notification(nameof(LastName), "Last name is required.", UserErrorCode.InvalidProfile));
+        }
+
+        if (notifications.Count != 0)
+        {
+            return DomainResult.Failure(errors: notifications);
+        }
+
+        var changed = first != FirstName.Value
+            || last != LastName.Value
+            || preferredCurrencyId != PreferredCurrencyId
+            || preferredLanguageId != PreferredLanguageId;
+
+        FirstName = first;
+        LastName = last;
+        PreferredCurrencyId = preferredCurrencyId;
+        PreferredLanguageId = preferredLanguageId;
+
+        if (changed)
+        {
+            RaiseDomainEvent(UserUpdatedDomainEvent.FromAggregateRoot(this));
+        }
+
+        return DomainResult.Success();
     }
 }

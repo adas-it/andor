@@ -2,6 +2,7 @@ using Andor.Authorizations.Domain.Permissions;
 using System.Net.Mime;
 using Andor.Accounts.Application.Commands.Contracts;
 using Andor.Accounts.Application.Commands.Interfaces;
+using Andor.Accounts.Application.Invites;
 using Andor.Accounts.Application.Interfaces;
 using Andor.Accounts.Contracts.Accounts.Responses;
 using Andor.Accounts.Contracts.Invites;
@@ -28,8 +29,13 @@ namespace Andor.Accounts.RestApi;
 [Consumes(MediaTypeNames.Application.Json)]
 public class InvitesController(IAccountCommandsService commandsService,
     IAccountQueriesService queriesService,
-    ICurrentUserService currentUserService) : BaseController
+    ICurrentUserService currentUserService,
+    IInviteService inviteService) : BaseController
 {
+    /// <summary>The caller's login e-mail (the "email" claim of the access token).</summary>
+    internal static string? EmailOf(System.Security.Claims.ClaimsPrincipal user)
+        => user.FindFirst("email")?.Value ?? user.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value;
+
     [HttpPost]
     [Authorize(Policy = AccountOperations.MembersInvite)]
     [MapToApiVersion("1.0")]
@@ -53,6 +59,7 @@ public class InvitesController(IAccountCommandsService commandsService,
         }
 
         var currentUser = currentUserService.GetCurrentUser();
+        var notice = await inviteService.NoticeAsync(currentUser.UserId, EmailOf(User), cancellationToken);
 
         ApplicationResult<AccountOutput?> output;
 
@@ -60,10 +67,11 @@ public class InvitesController(IAccountCommandsService commandsService,
         {
             var command = new InviteMemberByEmailCommand(
                 AccountId.Load(accountId),
-                new Email(input.Email),
+                new Email(input.Email.Trim().ToLowerInvariant()),
                 permission,
                 currentUser,
-                cancellationToken);
+                cancellationToken,
+                notice);
 
             output = await commandsService.InviteMemberByEmailAsync(command);
         }
@@ -74,7 +82,8 @@ public class InvitesController(IAccountCommandsService commandsService,
                 UserId.Load(input.UserId.Value),
                 permission,
                 currentUser,
-                cancellationToken);
+                cancellationToken,
+                notice);
 
             output = await commandsService.InviteMemberByUserAsync(command);
         }
@@ -116,9 +125,16 @@ public class InvitesController(IAccountCommandsService commandsService,
             InviteId.Load(inviteId),
             input.Accept,
             currentUserService.GetCurrentUser(),
-            cancellationToken);
+            cancellationToken,
+            EmailOf(User));
 
         var output = await commandsService.AnswerInviteAsync(command);
+
+        // Declining does not make the caller a member: answer without the account's data.
+        if (!input.Accept && output.IsSuccess)
+        {
+            return NoContent();
+        }
 
         return Result(output);
     }

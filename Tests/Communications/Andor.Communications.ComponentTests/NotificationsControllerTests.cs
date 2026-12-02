@@ -48,6 +48,45 @@ public sealed class NotificationsControllerTests : IClassFixture<CommunicationsA
     }
 
     [Fact]
+    public async Task Request_ByEmailOfARegisteredUser_AlsoReachesTheirInbox_InTheirLanguage()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var type = await CreateTypeAsync(client, "email", "in_app");
+        var userId = Guid.NewGuid();
+        var email = NewEmail();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var (_, recipient) = Recipient.New(RecipientId.Load(userId), "Ana", email,
+                Language.GetByISO("en").Id, true, false, true, true);
+            await scope.ServiceProvider.GetRequiredService<ICommandsRecipientRepository>()
+                .PersistAsync(recipient!, CancellationToken.None);
+        }
+
+        // Outbox events carry UserId = Guid.Empty when the request names only an address (account invites).
+        var accepted = await RequestAsync(client, new RequestNotificationInput(
+            Type: type.Key, UserId: Guid.Empty, RecipientEmail: email,
+            Values: new() { ["{{name}}"] = "Ana" }));
+
+        accepted.Deliveries.Should().HaveCount(2).And.OnlyContain(d => d.Status == "sent");
+        (await InboxAsync(userId)).Should().ContainSingle(m => m.Body == "Hello Ana in the app");
+    }
+
+    [Fact]
+    public async Task Request_ByEmailOutsideThePlatform_SendsTheEmailOnly()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var type = await CreateTypeAsync(client, "email", "in_app");
+        var email = NewEmail();
+
+        var accepted = await RequestAsync(client, new RequestNotificationInput(
+            Type: type.Key, RecipientEmail: email, ContentLanguage: "en", Values: new() { ["{{name}}"] = "Bia" }));
+
+        accepted.Status.Should().Be("sent");
+        accepted.Deliveries.Should().ContainSingle(d => d.Channel == "email" && d.Status == "sent");
+        _factory.Smtp.SentTo(email).Should().ContainSingle(m => m.Body == "Hello Bia by email");
+    }
+
+    [Fact]
     public async Task Request_RestrictedToOneChannel_OnlyDeliversThatChannel()
     {
         using var client = _factory.CreateAuthenticatedClient();

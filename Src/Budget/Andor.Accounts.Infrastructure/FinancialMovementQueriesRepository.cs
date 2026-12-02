@@ -14,9 +14,12 @@ namespace Andor.Accounts.Infrastructure;
 public class FinancialMovementQueriesRepository :
     QueryHelper<FinancialMovement, FinancialMovementId>, IFinancialMovementQueriesRepository
 {
+    private readonly AccountsContext context;
+
     public FinancialMovementQueriesRepository(AccountsContext context,
         ICurrentUserService _currentUserService) : base(context)
     {
+        this.context = context;
         loggedUserFilter = x => x.Account.Members.Any(z => z.UserId == _currentUserService.GetCurrentUser().UserId);
     }
 
@@ -28,7 +31,8 @@ public class FinancialMovementQueriesRepository :
     public override async Task<FinancialMovement?> GetByIdAsync(FinancialMovementId id, CancellationToken cancellationToken)
         => await DbSet
             .AsNoTracking()
-            .Include(x => x.SubCategory).ThenInclude(x => x.Category)
+            .Include(x => x.SubCategory).ThenInclude(x => x!.Category)
+            .Include(x => x.Lines).ThenInclude(x => x.SubCategory).ThenInclude(x => x.Category)
             .Include(x => x.PaymentMethod)
             .Where(x => !x.IsDeleted)
             .FirstOrDefaultAsync(x => x.Id.Equals(id), cancellationToken);
@@ -37,10 +41,68 @@ public class FinancialMovementQueriesRepository :
     {
         return await DbSet
             .AsNoTracking()
-            .Include(x => x.SubCategory).ThenInclude(x => x.Category)
+            .Include(x => x.SubCategory).ThenInclude(x => x!.Category)
+            .Include(x => x.Lines).ThenInclude(x => x.SubCategory).ThenInclude(x => x.Category)
             .Include(x => x.PaymentMethod)
             .Where(x => x.AccountId == accountId && x.Date.Month == (int)month && x.Date.Year == (int)year)
             .Where(x => !x.IsDeleted)
             .ToListAsync(cancellationToken);
     }
+
+    private IQueryable<FinancialMovement> Full(bool includeDeleted)
+    {
+        var query = includeDeleted ? DbSet.IgnoreQueryFilters() : DbSet;
+        return query.AsNoTracking()
+            .Include(x => x.SubCategory).ThenInclude(x => x!.Category)
+            .Include(x => x.Lines).ThenInclude(x => x.SubCategory).ThenInclude(x => x.Category)
+            .Include(x => x.PaymentMethod)
+            .AsSplitQuery();
+    }
+
+    public Task<List<FinancialMovement>> GetMonthAsync(AccountId accountId, int year, int month, bool includeDeleted,
+        CancellationToken cancellationToken)
+        => Full(includeDeleted)
+            .Where(x => x.AccountId == accountId && x.Date.Year == year && x.Date.Month == month)
+            .Where(x => includeDeleted || !x.IsDeleted)
+            .OrderByDescending(x => x.Date)
+            .ToListAsync(cancellationToken);
+
+    public Task<List<FinancialMovement>> SearchByNameAsync(AccountId accountId, string term, DateTime since, int take,
+        CancellationToken cancellationToken)
+        => Full(false)
+            .Where(x => x.AccountId == accountId && !x.IsDeleted && x.Date >= since && x.Name.ToUpper().Contains(term.ToUpper()))
+            .OrderByDescending(x => x.Date)
+            .Take(take)
+            .ToListAsync(cancellationToken);
+
+    public Task<FinancialMovement?> GetAnyAsync(AccountId accountId, FinancialMovementId id, CancellationToken cancellationToken)
+        => Full(true).FirstOrDefaultAsync(x => x.AccountId == accountId && x.Id == id, cancellationToken);
+
+    public Task<List<FinancialMovement>> GetInvoicePurchasesAsync(AccountId accountId,
+        Andor.Accounts.Domain.PaymentMethods.ValueObjects.PaymentMethodId cardId, int year, int month, CancellationToken cancellationToken)
+        => Full(false)
+            .Where(x => x.AccountId == accountId && x.PaymentMethodId == cardId && x.InvoiceYear == year && x.InvoiceMonth == month)
+            .OrderBy(x => x.Date)
+            .ToListAsync(cancellationToken);
+
+    public async Task<Dictionary<(Guid CardId, int Year, int Month), int>> CountInvoicePurchasesAsync(AccountId accountId,
+        IReadOnlyCollection<(Guid CardId, int Year, int Month)> invoices, CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<(Guid, int, int), int>();
+        foreach (var (cardId, year, month) in invoices.Distinct())
+        {
+            var card = Andor.Accounts.Domain.PaymentMethods.ValueObjects.PaymentMethodId.Load(cardId);
+            result[(cardId, year, month)] = await DbSet.AsNoTracking()
+                .CountAsync(x => x.AccountId == accountId && x.PaymentMethodId == card && x.InvoiceYear == year && x.InvoiceMonth == month,
+                    cancellationToken);
+        }
+
+        return result;
+    }
+
+    public Task<List<FinancialMovementEvent>> GetEventsAsync(FinancialMovementId id, CancellationToken cancellationToken)
+        => context.Set<FinancialMovementEvent>().AsNoTracking()
+            .Where(x => x.FinancialMovementId == id.Value)
+            .OrderByDescending(x => x.OccurredAt)
+            .ToListAsync(cancellationToken);
 }

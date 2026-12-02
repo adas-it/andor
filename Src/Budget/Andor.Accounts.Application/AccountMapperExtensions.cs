@@ -17,7 +17,7 @@ namespace Andor.Accounts.Application;
 
 internal static class AccountMapperExtensions
 {
-    public static AccountOutput? ToAccountOutput(this Account? entity)
+    public static AccountOutput? ToAccountOutput(this Account? entity, Guid? currentUserId = null)
     {
         if (entity == null)
             return null;
@@ -28,7 +28,7 @@ internal static class AccountMapperExtensions
             Name = entity.Name,
             Description = entity.Description,
             Deleted = entity.IsDeleted,
-            Currency = new CurrencyOutput(entity.Currency.Id.ToString(), entity.Currency.Name, entity.Currency.Symbol),
+            Currency = new CurrencyOutput(entity.Currency.Id.ToString(), entity.Currency.Name, entity.Currency.Iso, entity.Currency.Symbol),
             Participants = entity.Members
                 .Select(m => new ParticipantOutput()
                 {
@@ -40,6 +40,11 @@ internal static class AccountMapperExtensions
             StartMonth = entity is { StartYear: { } year, StartMonth: { } month }
                 ? new AccountStartMonthOutput(year.Value, month.Value)
                 : null,
+            MemberCount = entity.Members.Count,
+            PendingInvites = entity.Invites.Count(i => i.IsActive && !i.IsAccepted),
+            MyRole = currentUserId is { } me ? entity.Members.FirstOrDefault(m => m.UserId == me)?.PermissionType.Key ?? 0 : 0,
+            IsBillingOwner = currentUserId is { } owner && entity.BillingOwnerUserId == owner,
+            BillingOwnerUserId = entity.BillingOwnerUserId.ToString(),
         };
     }
 

@@ -83,6 +83,15 @@
     <Project Path="Src/Onboarding/Andor.Onboarding.RestApi/Andor.Onboarding.RestApi.csproj" />
     <Project Path="Src/Onboarding/Andor.Onboarding.Service/Andor.Onboarding.Service.csproj" />
   </Folder>
+  <Folder Name="/Src/Chat/">
+    <Project Path="Src/Chat/Andor.Chat.Application/Andor.Chat.Application.csproj" />
+    <Project Path="Src/Chat/Andor.Chat.Binder/Andor.Chat.Binder.csproj" />
+    <Project Path="Src/Chat/Andor.Chat.Contracts/Andor.Chat.Contracts.csproj" />
+    <Project Path="Src/Chat/Andor.Chat.Domain/Andor.Chat.Domain.csproj" />
+    <Project Path="Src/Chat/Andor.Chat.Infrastructure/Andor.Chat.Infrastructure.csproj" />
+    <Project Path="Src/Chat/Andor.Chat.RestApi/Andor.Chat.RestApi.csproj" />
+    <Project Path="Src/Chat/Andor.Chat.Service/Andor.Chat.Service.csproj" />
+  </Folder>
   <Folder Name="/Src/Subscriptions/">
     <Project Path="Src/Subscriptions/Andor.Subscriptions.Application/Andor.Subscriptions.Application.csproj" />
     <Project Path="Src/Subscriptions/Andor.Subscriptions.Binder/Andor.Subscriptions.Binder.csproj" />
@@ -158,6 +167,9 @@
     <Project Path="Tests/Onboarding/Andor.Onboarding.ComponentTests/Andor.Onboarding.ComponentTests.csproj" />
     <Project Path="Tests/Onboarding/Andor.Onboarding.Domain.Tests/Andor.Onboarding.Domain.Tests.csproj" />
     <Project Path="Tests/Onboarding/Andor.Onboarding.Infrastructure.Tests/Andor.Onboarding.Infrastructure.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Tests/Chat/">
+    <Project Path="Tests/Chat/Andor.Chat.ComponentTests/Andor.Chat.ComponentTests.csproj" />
   </Folder>
   <Folder Name="/Tests/Subscriptions/">
     <Project Path="Tests/Subscriptions/Andor.Subscriptions.ComponentTests/Andor.Subscriptions.ComponentTests.csproj" />

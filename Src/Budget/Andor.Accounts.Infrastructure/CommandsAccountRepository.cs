@@ -7,6 +7,8 @@ using Andor.Accounts.Domain.FinancialMovements.ValueObjects;
 using Andor.Accounts.Domain.Invites;
 using Andor.Accounts.Domain.PaymentMethods;
 using Andor.Accounts.Domain.SubCategories;
+using Andor.Accounts.Domain.SubCategories.ValueObjects;
+using Andor.Accounts.Domain.PaymentMethods.ValueObjects;
 using Andor.Accounts.Infrastructure.Context;
 using Microsoft.EntityFrameworkCore;
 
@@ -43,7 +45,9 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
         // keeps the navigations populated for domain validation while leaving PersistAsync free to
         // attach the real, event-carrying instances explicitly.
         var entity = context.Set<FinancialMovement>()
-            .Include(x => x.SubCategory).ThenInclude(x => x.Category)
+            .IgnoreQueryFilters()
+            .Include(x => x.SubCategory).ThenInclude(x => x!.Category)
+            .Include(x => x.Lines).ThenInclude(x => x.SubCategory).ThenInclude(x => x.Category)
             .Include(x => x.PaymentMethod)
             .Include(x => x.Account)
             .AsNoTracking()
@@ -54,6 +58,87 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
 
     public Task<bool> UserHasAnyAccountAsync(Guid userId, CancellationToken cancellationToken)
         => context.Set<AccountUser>().AnyAsync(x => x.UserId == userId, cancellationToken);
+
+    public async Task<long> CountMovementsAsync(AccountId accountId, IReadOnlyCollection<SubCategoryId>? subCategoryIds,
+        PaymentMethodId? paymentMethodId, CancellationToken cancellationToken)
+    {
+        var query = context.Set<FinancialMovement>().AsNoTracking().Where(x => x.AccountId == accountId);
+        if (subCategoryIds is { Count: > 0 })
+        {
+            var nullable = subCategoryIds.Select(x => (SubCategoryId?)x).ToList();
+            var plain = subCategoryIds.ToList();
+            query = query.Where(x => nullable.Contains(x.SubCategoryId) || x.Lines.Any(l => plain.Contains(l.SubCategoryId)));
+        }
+        else if (subCategoryIds is { Count: 0 } && paymentMethodId is null)
+        {
+            return 0;
+        }
+
+        if (paymentMethodId is { } pm)
+        {
+            query = query.Where(x => x.PaymentMethodId == pm);
+        }
+
+        return await query.LongCountAsync(cancellationToken);
+    }
+
+    public void AddUpgradeRequest(UpgradeRequest request) => context.Set<UpgradeRequest>().Add(request);
+
+    public Task<UpgradeRequest?> LastUpgradeRequestAsync(AccountId accountId, Guid requestedBy, string reason, CancellationToken cancellationToken)
+        => context.Set<UpgradeRequest>().AsNoTracking()
+            .Where(x => x.AccountId == accountId.Value && x.RequestedBy == requestedBy && x.Reason == reason)
+            .OrderByDescending(x => x.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    public void AddMovementEvent(FinancialMovementEvent movementEvent)
+        => context.Set<FinancialMovementEvent>().Add(movementEvent);
+
+    public void AddImportBatch(Andor.Accounts.Domain.Imports.ImportBatch batch)
+        => context.Set<Andor.Accounts.Domain.Imports.ImportBatch>().Add(batch);
+
+    public void AddRecurrence(Andor.Accounts.Domain.RecurringMovements.RecurringMovement recurrence)
+        => context.Set<Andor.Accounts.Domain.RecurringMovements.RecurringMovement>().Add(recurrence);
+
+    public void UpdateRecurrence(Andor.Accounts.Domain.RecurringMovements.RecurringMovement recurrence)
+        => context.Entry(recurrence).State = EntityState.Modified;
+
+    public Task<Andor.Accounts.Domain.RecurringMovements.RecurringMovement?> GetRecurrenceAsync(Guid recurrenceId,
+        CancellationToken cancellationToken)
+        => context.Set<Andor.Accounts.Domain.RecurringMovements.RecurringMovement>()
+            .FirstOrDefaultAsync(x => x.Id == recurrenceId, cancellationToken);
+
+    public async Task<IReadOnlyList<Andor.Accounts.Domain.RecurringMovements.RecurringMovement>> ActiveRecurrencesAsync(AccountId accountId,
+        CancellationToken cancellationToken)
+        => await context.Set<Andor.Accounts.Domain.RecurringMovements.RecurringMovement>()
+            .Where(x => x.AccountId == accountId.Value && x.IsActive)
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<FinancialMovement>> RecurrenceMovementsAsync(Guid recurrenceId, CancellationToken cancellationToken)
+        => await context.Set<FinancialMovement>()
+            .IgnoreQueryFilters()
+            .Include(x => x.SubCategory).ThenInclude(x => x!.Category)
+            .Include(x => x.Lines).ThenInclude(x => x.SubCategory).ThenInclude(x => x.Category)
+            .Include(x => x.PaymentMethod)
+            .Include(x => x.Account)
+            .AsNoTracking()
+            .Where(x => x.RecurrenceId == recurrenceId)
+            .ToListAsync(cancellationToken);
+
+    public void AddAttachment(FinancialMovementAttachment attachment)
+        => context.Set<FinancialMovementAttachment>().Add(attachment);
+
+    public void RemoveAttachment(FinancialMovementAttachment attachment)
+        => context.Entry(attachment).State = EntityState.Deleted;
+
+    public Task<FinancialMovementAttachment?> GetAttachmentAsync(Guid attachmentId, CancellationToken cancellationToken)
+        => context.Set<FinancialMovementAttachment>().FirstOrDefaultAsync(x => x.Id == attachmentId, cancellationToken);
+
+    public async Task<IReadOnlyList<FinancialMovementEvent>> GetMovementEventsAsync(FinancialMovementId movementId,
+        CancellationToken cancellationToken)
+        => await context.Set<FinancialMovementEvent>().AsNoTracking()
+            .Where(x => x.FinancialMovementId == movementId.Value)
+            .OrderByDescending(x => x.OccurredAt)
+            .ToListAsync(cancellationToken);
 
     public async Task UpsertFinancialMovement(FinancialMovement entity, CancellationToken cancellationToken)
     {
@@ -68,8 +153,16 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
         // so only the explicit Entry().State assignments below take effect.
         using var manualStateManagement = WithManualStateManagement();
 
-        TrackOrMergeState(entity.SubCategory, EntityState.Unchanged);
+        if (entity.SubCategory != null)
+        {
+            TrackOrMergeState(entity.SubCategory, EntityState.Unchanged);
+        }
+
         TrackOrMergeState(entity.PaymentMethod, EntityState.Unchanged);
+        foreach (var line in entity.Lines)
+        {
+            TrackOrMergeState(line.SubCategory, EntityState.Unchanged);
+        }
         //TrackOrMergeState(entity.Account, EntityState.Unchanged);
 
         // Don't use context.Upsert/Update here: it cascades into the same reachable navigations
@@ -83,6 +176,37 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
             .AnyAsync(x => x.Id.Equals(entity.Id), cancellationToken);
 
         context.Entry(entity).State = exists ? EntityState.Modified : EntityState.Added;
+
+        // Lines are replaced as a whole (new ids on every edit).
+        var current = entity.Lines.Select(x => x.Id).ToHashSet();
+        if (exists)
+        {
+            var stale = await context.Set<FinancialMovementLine>().AsNoTracking()
+                .Where(x => x.FinancialMovementId == entity.Id)
+                .Select(x => x.Id)
+                .ToListAsync(cancellationToken);
+            foreach (var line in entity.Lines)
+            {
+                context.Entry(line).State = stale.Contains(line.Id) ? EntityState.Unchanged : EntityState.Added;
+            }
+
+            // Delete the replaced lines only after the new ones are tracked: tracking a new line runs EF's fixup on the
+            // movement's lines, which brought the already-Deleted old lines back to Unchanged, so every edit of a split
+            // movement kept the old lines and added the new ones (the lines doubled on each save).
+            foreach (var id in stale.Where(id => !current.Contains(id)))
+            {
+                var row = context.Set<FinancialMovementLine>().Local.FirstOrDefault(x => x.Id == id)
+                          ?? await context.Set<FinancialMovementLine>().FirstAsync(x => x.Id == id, cancellationToken);
+                context.Entry(row).State = EntityState.Deleted;
+            }
+        }
+        else
+        {
+            foreach (var line in entity.Lines)
+            {
+                context.Entry(line).State = EntityState.Added;
+            }
+        }
     }
 
     /// <summary>
@@ -132,10 +256,17 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
     {
         var exists = await DbSet.AsNoTracking().AnyAsync(x => x.Id == entity.Id, cancellationToken);
 
+        // the account's history goes in the same save as the change (spec configuracoes-conta)
+        if (entity.PendingHistory.Count > 0)
+        {
+            context.Set<AccountEvent>().AddRange(entity.PendingHistory);
+        }
+
         if (!exists)
         {
             _ = DbSet.Add(entity);
             _ = await context.SaveChangesAsync(cancellationToken);
+            entity.ClearPendingHistory();
             return;
         }
 
@@ -162,11 +293,15 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
 
         TrackOrMergeState(entity, EntityState.Modified);
 
+        // Links and entities edited or soft-deleted by the account (UpdateCategory, DeletePaymentMethod, ...) are saved
+        // as Modified; everything else stays Unchanged. The master lookups ignore the soft-delete filter: a row deleted
+        // in an earlier command is still in the table, and treating it as new would insert it again.
         await ReconcileChildStatesAsync(
             entity.Categories,
             x => x.CategoryId,
             context.Set<AccountCategory>().Where(x => x.AccountId == entity.Id).Select(x => x.CategoryId),
-            cancellationToken);
+            cancellationToken,
+            isModified: x => entity.ModifiedCategoryIds.Contains(x.CategoryId.Value));
 
         // The join row above (AccountCategory) is one thing; for a *custom* category (as opposed
         // to attaching an already-seeded template) the master Category row itself is also new and
@@ -177,34 +312,39 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
         await ReconcileChildStatesAsync(
             entity.Categories.Select(x => x.Category),
             x => x.Id,
-            context.Set<Category>().Where(x => categoryIds.Contains(x.Id)).Select(x => x.Id),
-            cancellationToken);
+            context.Set<Category>().IgnoreQueryFilters().Where(x => categoryIds.Contains(x.Id)).Select(x => x.Id),
+            cancellationToken,
+            isModified: x => entity.ModifiedCategoryIds.Contains(x.Id.Value) && !x.IsTemplate);
 
         await ReconcileChildStatesAsync(
             entity.SubCategories,
             x => x.SubCategoryId,
             context.Set<AccountSubCategory>().Where(x => x.AccountId == entity.Id).Select(x => x.SubCategoryId),
-            cancellationToken);
+            cancellationToken,
+            isModified: x => entity.ModifiedSubCategoryIds.Contains(x.SubCategoryId.Value));
 
         var subCategoryIds = entity.SubCategories.Select(x => x.SubCategoryId).ToList();
         await ReconcileChildStatesAsync(
             entity.SubCategories.Select(x => x.SubCategory),
             x => x.Id,
-            context.Set<SubCategory>().Where(x => subCategoryIds.Contains(x.Id)).Select(x => x.Id),
-            cancellationToken);
+            context.Set<SubCategory>().IgnoreQueryFilters().Where(x => subCategoryIds.Contains(x.Id)).Select(x => x.Id),
+            cancellationToken,
+            isModified: x => entity.ModifiedSubCategoryIds.Contains(x.Id.Value) && !x.IsTemplate);
 
         await ReconcileChildStatesAsync(
             entity.PaymentMethods,
             x => x.PaymentMethodId,
             context.Set<AccountPaymentMethod>().Where(x => x.AccountId == entity.Id).Select(x => x.PaymentMethodId),
-            cancellationToken);
+            cancellationToken,
+            isModified: x => entity.ModifiedPaymentMethodIds.Contains(x.PaymentMethodId.Value));
 
         var paymentMethodIds = entity.PaymentMethods.Select(x => x.PaymentMethodId).ToList();
         await ReconcileChildStatesAsync(
             entity.PaymentMethods.Select(x => x.PaymentMethod),
             x => x.Id,
-            context.Set<PaymentMethod>().Where(x => paymentMethodIds.Contains(x.Id)).Select(x => x.Id),
-            cancellationToken);
+            context.Set<PaymentMethod>().IgnoreQueryFilters().Where(x => paymentMethodIds.Contains(x.Id)).Select(x => x.Id),
+            cancellationToken,
+            isModified: x => entity.ModifiedPaymentMethodIds.Contains(x.Id.Value) && !x.IsTemplate);
 
         // Members and invites change after creation (role, accepted/rejected/cancelled invite), so existing rows are
         // saved as Modified; as Unchanged an accepted invite stayed pending in the database.
@@ -215,6 +355,16 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
             cancellationToken,
             EntityState.Modified);
 
+        // members removed from the collection (remove member, leave) are deleted: reconciling only sees the ones still there
+        var memberIds = entity.Members.Select(x => x.UserId).ToList();
+        var removedMembers = await context.Set<AccountUser>()
+            .Where(x => x.AccountId == entity.Id && !memberIds.Contains(x.UserId))
+            .ToListAsync(cancellationToken);
+        foreach (var removed in removedMembers)
+        {
+            context.Entry(removed).State = EntityState.Deleted;
+        }
+
         await ReconcileChildStatesAsync(
             entity.Invites,
             x => x.Id,
@@ -223,6 +373,8 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
             EntityState.Modified);
 
         _ = await context.SaveChangesAsync(cancellationToken);
+        entity.ClearModifiedClassification();
+        entity.ClearPendingHistory();
     }
 
     /// <summary>
@@ -254,7 +406,8 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
         Func<TChild, TKey> keySelector,
         IQueryable<TKey> existingKeysQuery,
         CancellationToken cancellationToken,
-        EntityState existingState = EntityState.Unchanged)
+        EntityState existingState = EntityState.Unchanged,
+        Func<TChild, bool>? isModified = null)
         where TChild : class
     {
         var childList = children.ToList();
@@ -272,7 +425,7 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
             // Include-loaded moments earlier in the same operation — which would otherwise throw
             // "already tracked" here exactly as it does for the FK-navigation entities above.
             TrackOrMergeState(child, existingKeys.Contains(keySelector(child))
-                ? existingState
+                ? (isModified?.Invoke(child) == true ? EntityState.Modified : existingState)
                 : EntityState.Added);
         }
     }

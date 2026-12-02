@@ -54,4 +54,27 @@ internal static class AccountErrorMessages
 
     // Start month
     public const string InvalidStartMonth = "The start month must be a valid month of a recent or the next year.";
+
+    // Subcategories
+    public const string SubCategoryNameAlreadyExists = "This category already has a subcategory with this name.";
+    public const string SubCategoryLimitReached = "A category can have up to 20 subcategories.";
+    public const string CategoryNameAlreadyExists = "There is already a category of this type with this name.";
+    public const string PaymentMethodNameAlreadyExists = "There is already a payment method with this name.";
+    public const string TemplateCannotBeDeleted = "System items cannot be deleted.";
+    public const string TemplateCannotMove = "A system subcategory cannot move to another category.";
+    public const string PaymentMethodLocked = "This system payment method cannot be changed.";
+    public const string HolderNotMember = "The card holder must be a member of the account.";
+    public const string PaymentMethodKindNotAllowed = "This kind of payment method cannot be created here.";
+    public const string SubCategoryTypeMismatch = "A subcategory can only move to a category of the same type.";
+    public const string CategoryNotFound = "Category not found in this account.";
+    public const string SubCategoryNotFound = "Subcategory not found in this account.";
+    public const string PaymentMethodNotFound = "Payment method not found in this account.";
+    public const string InvalidVisuals = "Unknown icon or color (#RRGGBB).";
+
+    // Annual budget
+    public const string AnnualBudgetVersionConflict = "The budget was saved by someone else. Reload it and try again.";
+    public const string AnnualBudgetSubCategoryNotInAccount = "Every budget line must be a subcategory of this account.";
+    public const string AnnualBudgetDuplicateSubCategory = "A subcategory can appear only once in the budget.";
+    public const string AnnualBudgetInvalidAmounts = "Each line needs 12 amounts, zero or positive, with at most 2 decimal places.";
+    public const string AnnualBudgetYearOutOfRange = "The budget year must be between the year before the account starts and five years from now.";
 }

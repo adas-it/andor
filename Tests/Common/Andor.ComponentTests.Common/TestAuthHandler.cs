@@ -13,6 +13,9 @@ public static class TestAuthHeaders
     public const string Tenant = "X-Test-Tenant";
     public const string Anonymous = "X-Test-Anonymous";
 
+    /// <summary>Login e-mail of the impersonated token ("email" claim); none by default.</summary>
+    public const string Email = "X-Test-Email";
+
     /// <summary>Space-separated OAuth2 scopes the impersonated token carries (none by default).</summary>
     public const string Scopes = "X-Test-Scopes";
 }
@@ -58,6 +61,11 @@ public sealed class TestAuthHandler(
             new("role", group),
             new("tenant_id", tenant),
         };
+
+        if (Request.Headers.TryGetValue(TestAuthHeaders.Email, out var emailHeader))
+        {
+            claims.Add(new Claim("email", emailHeader.ToString()));
+        }
 
         if (Request.Headers.TryGetValue(TestAuthHeaders.Scopes, out var scopesHeader))
         {

@@ -50,6 +50,10 @@ builder.Services.AddOptions<RequestCommunicationQueueOptions>()
 
 builder.Services.AddHostedService<RequestCommunicationConsumer>();
 
+builder.Services.AddOptions<RequestNotificationQueueOptions>()
+    .Bind(builder.Configuration.GetSection(RequestNotificationQueueOptions.SectionName));
+builder.Services.AddHostedService<RequestNotificationConsumer>();
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.

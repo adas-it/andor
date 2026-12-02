@@ -188,6 +188,9 @@ public sealed record AccountFinancialMovementAddedDomainEvent : DomainEvent
     public int Status { get; init; }
     public int Type { get; init; }
 
+    /// <summary>False for a credit card purchase: the cash flow ignores it (its invoice payment counts).</summary>
+    public bool AffectsBalance { get; init; } = true;
+
     public static AccountFinancialMovementAddedDomainEvent FromAggregator(Account entity, FinancialMovement movement, Guid userId)
         => new AccountFinancialMovementAddedDomainEvent() with
         {
@@ -197,7 +200,8 @@ public sealed record AccountFinancialMovementAddedDomainEvent : DomainEvent
             FinancialMovementId = movement.Id,
             Date = movement.Date,
             Description = movement.Description,
-            SubCategoryId = movement.SubCategoryId,
+            SubCategoryId = movement.SubCategoryId?.Value ?? Guid.Empty,
+            AffectsBalance = movement.AffectsBalance,
             PaymentMethodId = movement.PaymentMethodId,
             Value = movement.Value,
             Status = movement.Status.Key,
@@ -212,10 +216,12 @@ public sealed record AccountFinancialMovementRemovedDomainEvent : DomainEvent
     public decimal Value { get; init; }
     public int Status { get; init; }
     public int Type { get; init; }
+    public bool AffectsBalance { get; init; } = true;
 
     public static AccountFinancialMovementRemovedDomainEvent FromAggregator(Account entity, FinancialMovement movement, Guid userId)
         => new AccountFinancialMovementRemovedDomainEvent() with
         {
+            AffectsBalance = movement.AffectsBalance,
             Id = entity.Id,
             Name = entity.Name!,
             UserId = userId,
@@ -236,11 +242,13 @@ public sealed record AccountFinancialMovementEditedDomainEvent : DomainEvent
     public int PreviousStatus { get; init; }
     public decimal Value { get; init; }
     public int Status { get; init; }
+    public bool AffectsBalance { get; init; } = true;
 
     public static AccountFinancialMovementEditedDomainEvent FromAggregator(
         Account entity, FinancialMovement movement, decimal previousValue, MovementStatus previousStatus, Guid userId)
         => new AccountFinancialMovementEditedDomainEvent() with
         {
+            AffectsBalance = movement.AffectsBalance,
             Id = entity.Id,
             Name = entity.Name!,
             UserId = userId,
@@ -252,4 +260,41 @@ public sealed record AccountFinancialMovementEditedDomainEvent : DomainEvent
             Value = movement.Value,
             Status = movement.Status.Key,
         };
+}
+
+/// <summary>A category, subcategory or payment method of the account was updated, deleted, (de)activated.</summary>
+public sealed record AccountClassificationChangedDomainEvent : DomainEvent
+{
+    public required string Entity { get; init; }
+    public required Guid EntityId { get; init; }
+    public required string Change { get; init; }
+
+    public static AccountClassificationChangedDomainEvent FromAggregator(Account entity, string kind, Guid entityId, string change, Guid userId)
+        => new()
+        {
+            EventName = nameof(AccountClassificationChangedDomainEvent),
+            Id = entity.Id,
+            Entity = kind,
+            EntityId = entityId,
+            Change = change,
+            UserId = userId,
+        };
+}
+
+/// <summary>A spreadsheet import created <see cref="Count"/> movements (to tell the other members).</summary>
+public sealed record AccountFinancialMovementsImportedDomainEvent : DomainEvent
+{
+    public required Guid BatchId { get; init; }
+    public required int Count { get; init; }
+    public string FileName { get; init; } = string.Empty;
+}
+
+/// <summary>Someone restored the version before another member's edit; that member is notified.</summary>
+public sealed record FinancialMovementEditRevertedDomainEvent : DomainEvent
+{
+    public required Guid FinancialMovementId { get; init; }
+    public required string MovementName { get; init; }
+    /// <summary>Who made the reverted edit (to notify).</summary>
+    public Guid? EditorUserId { get; init; }
+    public IReadOnlyList<string> Fields { get; init; } = [];
 }

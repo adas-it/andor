@@ -17,6 +17,13 @@ public static class HttpClientTestExtensions
         client.DefaultRequestHeaders.Add(TestAuthHeaders.Tenant, user.Tenant);
     }
 
+    /// <summary>Makes the impersonated token carry the login e-mail <paramref name="email"/>.</summary>
+    public static void SetTestEmail(this HttpClient client, string email)
+    {
+        client.DefaultRequestHeaders.Remove(TestAuthHeaders.Email);
+        client.DefaultRequestHeaders.Add(TestAuthHeaders.Email, email);
+    }
+
     /// <summary>Makes the impersonated token carry <paramref name="scopes"/> on every subsequent request.</summary>
     public static void SetTestScopes(this HttpClient client, params string[] scopes)
     {

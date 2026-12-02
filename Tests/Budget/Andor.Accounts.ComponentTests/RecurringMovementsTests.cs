@@ -1,0 +1,209 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Andor.Accounts.Contracts.FinancialMovements.Response;
+using Andor.Accounts.Contracts.FinancialMovements.Resquests;
+using Andor.Accounts.Contracts.PaymentMethods;
+using Andor.ComponentTests.Common;
+using FluentAssertions;
+using static Andor.Accounts.ComponentTests.AccountsTestApi;
+
+namespace Andor.Accounts.ComponentTests;
+
+/// <summary>"Repetir todo mês" (adicionar movimentação §3) and the name autocomplete (§2.2).</summary>
+public sealed class RecurringMovementsTests : IAsyncLifetime
+{
+    private readonly AccountsApiFactory _factory = new();
+
+    public async ValueTask InitializeAsync() => await _factory.PublishPlansAsync(1, FreePlan);
+
+    public async ValueTask DisposeAsync() => await _factory.DisposeAsync();
+
+    private sealed record Budget(Guid AccountId, HttpClient Owner, string Internet, string Debit, string Card);
+
+    private async Task<Budget> CreateAsync()
+    {
+        var (accountId, owner, _) = await new AccountsTestApi(_factory).CreateBudgetAsync();
+        var telecom = await CreateCategoryAsync(owner, accountId, "Comunicação");
+        var internet = await CreateSubCategoryAsync(owner, accountId, telecom.Id, "Internet");
+        var debit = await CreatePaymentMethodAsync(owner, accountId, new CreatePaymentMethodInput { Name = "Débito automático", Kind = 6 });
+        var card = await CreatePaymentMethodAsync(owner, accountId, new CreatePaymentMethodInput { Name = "Nubank", Kind = 3, ClosingDay = 31, DueDay = 10 });
+        return new Budget(accountId, owner, internet.Id, debit.Id, card.Id);
+    }
+
+    private static DateTime ThisMonth(int day)
+    {
+        var now = DateTime.UtcNow;
+        return new DateTime(now.Year, now.Month, Math.Min(day, DateTime.DaysInMonth(now.Year, now.Month)), 12, 0, 0, DateTimeKind.Utc);
+    }
+
+    private static RegisterFinancialMovementInput Input(Budget b, string name, decimal value, DateTime date, bool repeat = true, string? pm = null)
+        => new()
+        {
+            Date = date, Name = name, Value = value, SubCategoryId = Guid.Parse(b.Internet), PaymentMethodId = Guid.Parse(pm ?? b.Debit),
+            StatusId = 1, RepeatMonthly = repeat,
+        };
+
+    private static async Task<List<FinancialMovementOutput>> MonthAsync(Budget b, DateTime month, string query = "")
+    {
+        var body = await b.Owner.GetStringAsync($"v1/account/{b.AccountId}/financial-movement?year={month.Year}&month={month.Month}{query}");
+        using var document = JsonDocument.Parse(body);
+        return JsonSerializer.Deserialize<List<FinancialMovementOutput>>(document.RootElement.GetProperty("data").GetProperty("items").GetRawText(),
+            ComponentTestJson.Options)!;
+    }
+
+    private Task<int> RunJobAsync()
+        => new Andor.Accounts.Service.Jobs.RecurringMovementJob(
+                Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<
+                    Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>(_factory.Services),
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<Andor.Accounts.Service.Jobs.RecurringMovementJob>.Instance)
+            .RunAsync(CancellationToken.None);
+
+    [Fact]
+    public async Task RepeatMonthly_CreatesThePlannedMovementsOfTheNext3Months_Idempotently()
+    {
+        var b = await CreateAsync();
+
+        var created = await ReadAsync<FinancialMovementOutput>(await b.Owner.PostAsJsonAsync(
+            $"v1/account/{b.AccountId}/financial-movement", Input(b, "MEO", 95, ThisMonth(8)), ComponentTestJson.Options));
+        created.IsRecurring.Should().BeTrue();
+
+        for (var i = 1; i <= 3; i++)
+        {
+            var next = (await MonthAsync(b, ThisMonth(1).AddMonths(i))).Should().ContainSingle().Subject;
+            next.Name.Should().Be("MEO");
+            next.StatusCode.Should().Be("planned");
+            next.Origin.Should().Be("recurrence");
+            next.Date.Day.Should().Be(Math.Min(8, DateTime.DaysInMonth(next.Date.Year, next.Date.Month)));
+        }
+
+        (await MonthAsync(b, ThisMonth(1).AddMonths(4))).Should().BeEmpty();
+        (await RunJobAsync()).Should().Be(0);
+        (await MonthAsync(b, ThisMonth(1).AddMonths(1))).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Day31_LandsOnTheLastDay()
+    {
+        var b = await CreateAsync();
+        var start = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 12, 0, 0, DateTimeKind.Utc);
+        var lastDay = start.AddDays(DateTime.DaysInMonth(start.Year, start.Month) - 1);
+
+        (await b.Owner.PostAsJsonAsync($"v1/account/{b.AccountId}/financial-movement", Input(b, "ALUGUEL", 900, lastDay),
+            ComponentTestJson.Options)).EnsureSuccessStatusCode();
+
+        for (var i = 1; i <= 3; i++)
+        {
+            var month = start.AddMonths(i);
+            (await MonthAsync(b, month)).Single().Date.Day.Should().Be(Math.Min(lastDay.Day, DateTime.DaysInMonth(month.Year, month.Month)));
+        }
+    }
+
+    [Fact]
+    public async Task CardRecurrence_EachMonthHasItsOwnInvoice_AndIsPlanned()
+    {
+        var b = await CreateAsync();
+
+        (await b.Owner.PostAsJsonAsync($"v1/account/{b.AccountId}/financial-movement", Input(b, "NETFLIX", 12, ThisMonth(5), pm: b.Card),
+            ComponentTestJson.Options)).EnsureSuccessStatusCode();
+
+        var next = (await MonthAsync(b, ThisMonth(1).AddMonths(1))).Single();
+        next.StatusCode.Should().Be("planned");
+        next.Invoice!.Month.Should().Be(next.Date.Month);
+        next.Invoice.Year.Should().Be(next.Date.Year);
+    }
+
+    [Fact]
+    public async Task EditOnlyThis_VersusThisAndTheNext()
+    {
+        var b = await CreateAsync();
+        var created = await ReadAsync<FinancialMovementOutput>(await b.Owner.PostAsJsonAsync(
+            $"v1/account/{b.AccountId}/financial-movement", Input(b, "MEO", 95, ThisMonth(8)), ComponentTestJson.Options));
+        var url = $"v1/account/{b.AccountId}/financial-movement/{created.Id}";
+
+        (await b.Owner.PutAsJsonAsync(url, Input(b, "MEO", 100, ThisMonth(8), repeat: true) with { RepeatMonthly = null },
+            ComponentTestJson.Options)).EnsureSuccessStatusCode();
+        (await MonthAsync(b, ThisMonth(1).AddMonths(1))).Single().Value.Should().Be(95);
+
+        (await b.Owner.PutAsJsonAsync(url, Input(b, "MEO", 110, ThisMonth(9)) with { RepeatMonthly = null, ApplyToFuture = true },
+            ComponentTestJson.Options)).EnsureSuccessStatusCode();
+        for (var i = 1; i <= 3; i++)
+        {
+            var next = (await MonthAsync(b, ThisMonth(1).AddMonths(i))).Single();
+            next.Value.Should().Be(110);
+            next.Date.Day.Should().Be(Math.Min(9, DateTime.DaysInMonth(next.Date.Year, next.Date.Month)));
+        }
+
+        var recurrenceId = (await ReadAsync<FinancialMovementOutput>(await b.Owner.GetAsync(url))).IsRecurring.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task SwitchOff_StopsAndRemovesTheFuturePlanned_KeepingEditedOnes()
+    {
+        var b = await CreateAsync();
+        var created = await ReadAsync<FinancialMovementOutput>(await b.Owner.PostAsJsonAsync(
+            $"v1/account/{b.AccountId}/financial-movement", Input(b, "MEO", 95, ThisMonth(8)), ComponentTestJson.Options));
+        var third = (await MonthAsync(b, ThisMonth(1).AddMonths(3))).Single();
+        (await b.Owner.PutAsJsonAsync($"v1/account/{b.AccountId}/financial-movement/{third.Id}",
+            Input(b, "MEO", 120, third.Date) with { RepeatMonthly = null, StatusId = 2 }, ComponentTestJson.Options)).EnsureSuccessStatusCode();
+
+        var stopped = await ReadAsync<FinancialMovementOutput>(await b.Owner.PutAsJsonAsync(
+            $"v1/account/{b.AccountId}/financial-movement/{created.Id}", Input(b, "MEO", 95, ThisMonth(8), repeat: false),
+            ComponentTestJson.Options));
+
+        stopped.IsRecurring.Should().BeFalse();
+        (await MonthAsync(b, ThisMonth(1).AddMonths(1))).Should().BeEmpty();
+        (await MonthAsync(b, ThisMonth(1).AddMonths(2))).Should().BeEmpty();
+        (await MonthAsync(b, ThisMonth(1).AddMonths(3))).Should().ContainSingle().Which.Value.Should().Be(120);
+        (await RunJobAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task GetAndDelete_TheRecurrence()
+    {
+        var b = await CreateAsync();
+        _ = await ReadAsync<FinancialMovementOutput>(await b.Owner.PostAsJsonAsync(
+            $"v1/account/{b.AccountId}/financial-movement", Input(b, "MEO", 95, ThisMonth(8)), ComponentTestJson.Options));
+        var next = (await MonthAsync(b, ThisMonth(1).AddMonths(1))).Single();
+        var recurrenceId = await RecurrenceIdAsync(next.Id);
+
+        var recurrence = await ReadAsync<RecurringMovementOutput>(await b.Owner.GetAsync($"v1/account/{b.AccountId}/recurring-movement/{recurrenceId}"));
+        recurrence.IsActive.Should().BeTrue();
+        recurrence.DayOfMonth.Should().Be(8);
+
+        var deleted = await ReadAsync<RecurringMovementOutput>(await b.Owner.DeleteAsync($"v1/account/{b.AccountId}/recurring-movement/{recurrenceId}"));
+        deleted.IsActive.Should().BeFalse();
+        (await MonthAsync(b, ThisMonth(1).AddMonths(1))).Should().BeEmpty();
+        (await b.Owner.GetAsync($"v1/account/{b.AccountId}/recurring-movement/{Guid.NewGuid()}")).StatusCode.Should().NotBe(HttpStatusCode.OK);
+    }
+
+    private async Task<Guid> RecurrenceIdAsync(Guid movementId)
+    {
+        using var scope = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.CreateScope(_factory.Services);
+        var context = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
+            .GetRequiredService<Andor.Accounts.Infrastructure.Context.AccountsContext>(scope.ServiceProvider);
+        return context.Set<Andor.Accounts.Domain.FinancialMovements.FinancialMovement>()
+            .Single(x => x.Id == Andor.Accounts.Domain.FinancialMovements.ValueObjects.FinancialMovementId.Load(movementId)).RecurrenceId!.Value;
+    }
+
+    [Fact]
+    public async Task NameSuggestions_GroupByName_MostUsedFirst_WithTheLatestAsTemplate()
+    {
+        var b = await CreateAsync();
+        foreach (var (name, value) in new[] { ("MEO", 95m), ("meo", 97m), ("MERCADONA", 40m), ("Padaria", 5m) })
+        {
+            (await b.Owner.PostAsJsonAsync($"v1/account/{b.AccountId}/financial-movement", Input(b, name, value, ThisMonth(2), repeat: false),
+                ComponentTestJson.Options)).EnsureSuccessStatusCode();
+        }
+
+        var suggestions = await ReadAsync<List<NameSuggestionOutput>>(
+            await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/name-suggestions?q=me"));
+
+        suggestions.Select(s => s.Name.ToUpperInvariant()).Should().Equal("MEO", "MERCADONA");
+        suggestions[0].Count.Should().Be(2);
+        suggestions[0].Template.SubCategory!.Id.Should().Be(b.Internet);
+        suggestions[0].Template.PaymentMethod.Id.Should().Be(b.Debit);
+        (await ReadAsync<List<NameSuggestionOutput>>(
+            await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/name-suggestions?q="))).Should().BeEmpty();
+    }
+}

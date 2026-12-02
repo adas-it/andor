@@ -1,6 +1,7 @@
 using Andor.Accounts.Application.Interfaces;
 using Andor.Accounts.Binder.Outbox;
 using Andor.Accounts.Domain.Accounts.Repositories;
+using Andor.Accounts.Domain.AnnualBudgets.Repositories;
 using Andor.Accounts.Domain.CashFlows.Repositories;
 using Andor.Accounts.Domain.Categories.Repositories;
 using Andor.Accounts.Domain.Currencies.Repositories;
@@ -39,6 +40,52 @@ internal static class InfrastructureIoc
         _ = services.AddScoped<ICommandsPaymentMethodRepository, CommandsPaymentMethodRepository>();
 
         _ = services.AddScoped<ICommandsCashFlowRepository, CommandsCashFlowRepository>();
+
+        _ = services.AddScoped<ICommandsAnnualBudgetRepository, CommandsAnnualBudgetRepository>();
+        _ = services.AddScoped<Andor.Accounts.Application.Budgets.IBudgetActualsQueries, BudgetActualsQueries>();
+        _ = services.AddScoped<Andor.Accounts.Application.Dashboard.IDashboardQueries, DashboardQueries>();
+        _ = services.AddScoped<Andor.Accounts.Application.Queries.IAccountHistoryQueries, AccountHistoryQueries>();
+        _ = services.AddScoped<Andor.Accounts.Application.Invites.IInviteReadRepository, InviteReadRepository>();
+        _ = services.Configure<Andor.Accounts.Application.Invites.AppLinkOptions>(configuration.GetSection(Andor.Accounts.Application.Invites.AppLinkOptions.SectionName));
+        _ = services.AddHostedService<AccountEventRetentionJob>();
+        _ = services.AddScoped<Andor.Accounts.Application.Entitlements.IAccountExporter, Andor.Accounts.Infrastructure.Import.AccountExporter>();
+        _ = services.AddScoped<Andor.Accounts.Application.Entitlements.IUsageQueries, Andor.Accounts.Infrastructure.Entitlements.UsageQueries>();
+
+        _ = services.AddScoped<Andor.Accounts.Domain.Members.IMemberProfileRepository, MemberProfileRepository>();
+
+        _ = services.AddScoped<Andor.Accounts.Application.Queries.IMovementAttachmentsReader, MovementAttachmentsReader>();
+
+        _ = services.AddScoped<Andor.Accounts.Application.Movements.IAttachmentQueries, AttachmentQueries>();
+
+        _ = services.AddScoped<Andor.Accounts.Application.Movements.IRecurringMovementQueries, RecurringMovementQueries>();
+
+        // spreadsheet import (ClosedXML / CsvHelper)
+        _ = services.AddSingleton<Andor.Accounts.Application.Import.ISpreadsheetReader, Andor.Accounts.Infrastructure.Import.SpreadsheetReader>();
+        _ = services.AddSingleton<Andor.Accounts.Application.Import.IImportTemplateWriter, Andor.Accounts.Infrastructure.Import.ImportTemplateWriter>();
+        _ = services.AddScoped<Andor.Accounts.Application.Import.IMovementHistoryLookup, Andor.Accounts.Infrastructure.Import.MovementHistoryLookup>();
+
+        // Azure Blob when the movements-blob-connection secret is set; otherwise in memory (local runs, tests).
+        _ = services.Configure<AttachmentStorageOptions>(configuration.GetSection(AttachmentStorageOptions.SectionName));
+        if (!string.IsNullOrWhiteSpace(configuration[$"{AttachmentStorageOptions.SectionName}:ConnectionString"]))
+        {
+            _ = services.AddSingleton<Andor.Accounts.Application.Movements.IAttachmentStorage, AzureBlobAttachmentStorage>();
+        }
+        else
+        {
+            _ = services.AddSingleton<Andor.Accounts.Application.Movements.IAttachmentStorage, InMemoryAttachmentStorage>();
+        }
+
+        _ = services.AddHostedService<FinancialMovementPurgeJob>();
+
+        // AI import: Claude through the official SDK; without the anthropic-api-key secret the endpoint answers "not configured".
+        _ = services.Configure<Andor.Accounts.Application.Ai.AiOptions>(configuration.GetSection(Andor.Accounts.Application.Ai.AiOptions.SectionName));
+        _ = services.AddSingleton<Andor.Accounts.Infrastructure.Ai.AnthropicDocumentExtractor>();
+        _ = services.AddSingleton<Andor.Accounts.Application.Ai.IDocumentExtractor>(sp =>
+            sp.GetRequiredService<Andor.Accounts.Infrastructure.Ai.AnthropicDocumentExtractor>());
+        _ = services.AddSingleton<Andor.Accounts.Application.Ai.IStatementExtractor>(sp =>
+            sp.GetRequiredService<Andor.Accounts.Infrastructure.Ai.AnthropicDocumentExtractor>());
+        _ = services.AddScoped<Andor.Accounts.Application.Ai.IAiDraftRepository, Andor.Accounts.Infrastructure.Ai.AiDraftRepository>();
+        _ = services.AddHostedService<Andor.Accounts.Infrastructure.Ai.AiDraftCleanupJob>();
 
         _ = services.AddScoped<IOutboxContextProvider, AccountsOutboxContextProvider>();
 

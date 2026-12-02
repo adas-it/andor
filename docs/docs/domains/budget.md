@@ -157,6 +157,9 @@ Subscriptions, limits are not enforced and features are off.
 | `EditFinancialMovementCommand` | `Ready` | In-place edit when month **and** type are unchanged (`...EditedDomainEvent`); otherwise remove + re-add (`Removed` + `Added`) so the CashFlow buckets stay correct. |
 | `DeleteFinancialMovementCommand` | `Ready` | Soft-deletes the movement, raises `AccountFinancialMovementRemovedDomainEvent`. |
 
+The annual budget has its own pair: `IAnnualBudgetService` → `AnnualBudgetManagerActor` → one `AnnualBudgetActor` per
+(`AccountId`, year), so saves of the same year run one at a time (see [Annual budget](#annual-budget-orcamento)).
+
 ## Endpoints
 
 All under `v1/account`. JWT required (global fallback policy — no `[AllowAnonymous]` here).
@@ -193,6 +196,13 @@ All under `v1/account`. JWT required (global fallback policy — no `[AllowAnony
 | `GET` | `/v1/account/{accountId}/sub-category` | `page`, `per_page`, `search`, `sort`, `dir`, `category` | Paginated sub-categories. |
 | `GET` | `/v1/account/{accountId}/payment-method/{paymentMethodId}` | — | Single payment method. |
 | `GET` | `/v1/account/{accountId}/payment-method` | `page`, `per_page`, `search`, `sort`, `dir`, `type` | Paginated payment methods. |
+
+### Annual budget
+
+| Method | Route | Policy | Description |
+|---|---|---|---|
+| `GET` | `/v1/account/{accountId}/budget/{year}` | `Budgets.View` | `AnnualBudgetOutput`. Never saved: `version: 0`, `lines: []` (200, not 404). |
+| `PUT` | `/v1/account/{accountId}/budget/{year}` | `Budgets.Edit` | `SaveAnnualBudgetInput` (`version`, `lines`); replaces the whole year and answers like the GET, with the new version. |
 
 ## Contracts
 
@@ -258,11 +268,15 @@ record CashFlowOutput {
 | 3002 | `AccountShouldHaveOneOwner` |
 | 3003 | `CurrencyNotFound` |
 | 3100–3105 | `CategoryCannotBeNull`, `CategoryMustBeTemplate`, `CategoryAlreadyAdded`, `CannotAddDeletedCategory`, `UserNotMember`, `InsufficientPermissions` |
-| 3200–3207 | `SubCategoryCannotBeNull`, `SubCategoryMustBeTemplate`, `SubCategoryAlreadyAdded`, `SubCategoryCategoryNotInAccount`, `PaymentMethodShouldBeSameTypeAsCategory`, `SubCategoryPaymentMethodNotInAccount`, `SubCategoryCategoryNotFound`, `SubCategoryDefaultPaymentMethodNotFound` |
+| 3209–3221 | `SubCategoryLimitReached`, `CategoryNameAlreadyExists`, `PaymentMethodNameAlreadyExists`, `TemplateCannotBeDeleted`, `HasMovements` (message = count), `PaymentMethodLocked`, `HolderNotMember`, `PaymentMethodKindNotAllowed`, `SubCategoryTypeMismatch`, `CategoryNotFound`, `SubCategoryNotFound`, `PaymentMethodNotFound`, `InvalidVisuals` |
+| 3200–3208 | `SubCategoryCannotBeNull`, `SubCategoryMustBeTemplate`, `SubCategoryAlreadyAdded`, `SubCategoryCategoryNotInAccount`, `PaymentMethodShouldBeSameTypeAsCategory`, `SubCategoryPaymentMethodNotInAccount`, `SubCategoryCategoryNotFound`, `SubCategoryDefaultPaymentMethodNotFound`, `SubCategoryNameAlreadyExists` |
 | 3300–3303 | `PaymentMethodCannotBeNull`, `PaymentMethodMustBeTemplate`, `PaymentMethodAlreadyAdded`, `CannotAddDeletedPaymentMethod` |
 | 3400–3402 | `UserCannotBeNull`, `UserAlreadyMember`, `OnlyOwnerCanLinkMembers` |
 | 3500–3505 | `InviteCannotBeNull`, `InviteAlreadyExists`, `OnlyOwnerCanInviteMembers`, `CannotInviteExistingMember`, `InviteNotFound`, `UserNotInvited` |
 | 3600–3607 | `FinancialMovementCannotBeNull`, `FinancialMovementSubCategoryNotInAccount`, `FinancialMovementPaymentMethodNotInAccount`, `FinancialMovementCategoryNotInAccount`, `FinancialMovementPaymentMethodTypeMismatch`, `FinancialMovementSubCategoryNotFound`, `FinancialMovementPaymentMethodNotFound`, `FinancialMovementNotFound` |
+| 3700 | `PlanLimitReached` |
+| 3800 | `InvalidStartMonth` |
+| 3900–3904 | `AnnualBudgetVersionConflict`, `AnnualBudgetSubCategoryNotInAccount`, `AnnualBudgetDuplicateSubCategory`, `AnnualBudgetInvalidAmounts`, `AnnualBudgetYearOutOfRange` |
 
 ### `Invite` (4001–4006)
 
@@ -303,6 +317,16 @@ record CashFlowOutput {
 | 14000 | `NotFound` | `404` |
 | 14001 | `AccountValidation` | `400` |
 | 14002 | `CurrencyNotFound` | `400` |
+| 16004 | `PlanLimitReached` | `400` |
+| 16005 | `ConcurrentChange` | `400` |
+| 16006 | `NotMember` | `400` |
+| 16020 | `SubCategoryNameTaken` | `400` |
+| 16021 | `BudgetVersionConflict` (the client offers "Recarregar") | `400` |
+| 16022 | `BudgetSubCategoryNotInAccount` | `400` |
+| 16023 | `BudgetDuplicateSubCategory` | `400` |
+| 16024 | `BudgetInvalidAmounts` | `400` |
+| 16025 | `BudgetYearOutOfRange` | `400` |
+| 16030–16044 | `SubCategoryLimitReached`, `CategoryNameTaken`, `PaymentMethodNameTaken`, `TemplateCannotBeDeleted`, `HasMovements`, `PaymentMethodLocked`, `HolderNotMember`, `PaymentMethodKindNotAllowed`, `SubCategoryTypeMismatch`, `CategoryNotFound`, `SubCategoryNotFound`, `PaymentMethodNotFound`, `InvalidVisuals`, `InvalidCardFields`, `PaymentMethodNotUsable` | `400` |
 
 ## Domain events
 
@@ -335,7 +359,7 @@ All published to topic **`andor-accounts-events`** with the event type as the me
 
 - Schema `Accounts`, one table per entity (`Account`, `AccountUser`, `AccountCategory`,
   `AccountSubCategory`, `AccountPaymentMethod`, `Category`, `SubCategory`, `PaymentMethod`,
-  `Invite`, `FinancialMovement`, `CashFlow`, `Currency`).
+  `Invite`, `FinancialMovement`, `CashFlow`, `Currency`, `AnnualBudget`, `AnnualBudgetLine`).
 - Transactional outbox in schema `AccountsOutbox`, relayed by the shared `OutboxDispatcher`.
 - Migrations: `Src/Budget/Andor.Accounts.Infrastructure/Migrations` (context `AccountsContext`).
 
@@ -354,7 +378,7 @@ on the aggregate but had no HTTP surface until now — only template attachment
 | Verb | Route | Action |
 |---|---|---|
 | `POST` | `v1/account/{accountId}/category` | `CreateCustomCategoryCommand`, from `CreateCategoryInput` (`Name`, `Description`, `TypeId`). |
-| `POST` | `v1/account/{accountId}/sub-category` | `CreateCustomSubCategoryCommand`, from `CreateSubCategoryInput` (`Name`, `Description`, `CategoryId`, optional `DefaultPaymentMethodId`). The `AccountActor` resolves the `Category`/`PaymentMethod` domain objects off the already-loaded `_account.Categories`/`PaymentMethods` before calling the domain method, failing fast with `SubCategoryCategoryNotFound` / `SubCategoryDefaultPaymentMethodNotFound` (3206/3207) if either id doesn't belong to the account. |
+| `POST` | `v1/account/{accountId}/sub-category` | `CreateCustomSubCategoryCommand`, from `CreateSubCategoryInput` (`Name`, optional `Description`, `CategoryId`, optional `DefaultPaymentMethodId`). Answers the created `SubCategoryOutput` (with its `id`, chosen up front by the command). A name already used by a non-deleted subcategory of the same category (case-insensitive) fails with `SubCategoryNameAlreadyExists` (3208 → 16020). The `AccountActor` resolves the `Category`/`PaymentMethod` domain objects off the already-loaded `_account.Categories`/`PaymentMethods` before calling the domain method, failing fast with `SubCategoryCategoryNotFound` / `SubCategoryDefaultPaymentMethodNotFound` (3206/3207) if either id doesn't belong to the account. |
 | `POST` | `v1/account/{accountId}/payment-method` | `CreateCustomPaymentMethodCommand`, from `CreatePaymentMethodInput` (`Name`, `Description`, `TypeId`). |
 
 **Persistence bug found and fixed while wiring this up**: `CommandsAccountRepository.PersistAsync`'s
@@ -365,6 +389,145 @@ seeded separately); a *custom* create needs the master row inserted too, or the 
 pointing at nothing and the category silently disappears from the next `Include`-based read.
 Fixed by reconciling the master entities the same way, scoped to the ids the account now
 references (see the three `ReconcileChildStatesAsync` calls added after each join-table one).
+
+## Categorias e formas de pagamento
+
+Spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`. All under `v1/account/{accountId}`.
+
+| Method | Route | Policy | Notes |
+|---|---|---|---|
+| `GET` | `.../category` | `Categories.View` | Effective name/icon/color (template overrides), `isTemplate`, `subCategoryCount`. Empty → `[]`. |
+| `POST` | `.../category` | `Categories.Create` | `{ name, description?, typeId, avatar?, color? }` → the created `CategoryOutput`. Repeated name in the type → 16031. |
+| `PUT` | `.../category/{id}` | `Categories.Edit` | `{ name, description?, avatar?, color? }`. Template → override on `AccountCategory`. Type never changes. |
+| `DELETE` | `.../category/{id}` | `Categories.Delete` | Soft delete with its subcategories. Template → 16033; with movements → 16034 (`innerMessage` = count). |
+| `GET` | `.../sub-category` | `Categories.View` | Effective name and suggested payment method, `isTemplate`. |
+| `POST` | `.../sub-category` | `Categories.Create` | Up to 20 per category (16030); repeated name → 16020. |
+| `PUT` | `.../sub-category/{id}` | `Categories.Edit` | `{ name, description?, categoryId, defaultPaymentMethodId? }`. A custom one may move to a category of the same type (16038) with room. Template → name/suggestion overrides on the link. |
+| `DELETE` | `.../sub-category/{id}` | `Categories.Delete` | Same rules as the category. |
+| `GET` | `.../payment-method` | `PaymentMethods.View` | `kind`, card fields, `holder { userId, name, initials }`, `color`, `isActive`, `isTemplate`, `isLocked`, `isAvailable` (Pix outside BRL = false), `usageCount`, `openInvoice { year, month, from, to, dueDate, used }`. Only active unless `?includeInactive=true`; `?kind=` filter. |
+| `POST` | `.../payment-method` | `PaymentMethods.Create` | `{ name, description?, kind, closingDay?, dueDay?, limit?, holderUserId?, color? }` (`typeId` ignored). `InvoicePayment` or Pix outside BRL → 16037; holder not a member → 16036; card days/limit → 16043. |
+| `PUT` | `.../payment-method/{id}` | `PaymentMethods.Edit` | Same fields, kind never changes. Template → name override only. Locked → 16035. |
+| `PATCH` | `.../payment-method/{id}/active` | `PaymentMethods.Edit` | `{ isActive }`. Locked → 16035. |
+| `DELETE` | `.../payment-method/{id}` | `PaymentMethods.Delete` | Template → 16033, locked → 16035, used → 16034 (count). Clears the subcategory suggestions. |
+
+- **`PaymentMethodKind`:** `Cash=1, Debit=2, Credit=3, Pix=4, Transfer=5, AutomaticDebit=6, Boleto=7, WithheldAtSource=8,
+  InvoicePayment=9`. `InvoicePayment` ("Pagamento de fatura") is a system template: locked, not creatable.
+  `PaymentMethod.Type` (entrada/saída) is discontinued: no longer checked against the category in subcategories or
+  movements.
+- **Cards:** a card is a payment method with `Kind = Credit` (`ClosingDay`, `DueDay` 1–31 required; `Limit` ≥ 0;
+  `HolderUserId` a member; `Color`). `InvoicePeriod` (domain): the invoice is the **closing month**; a purchase up to the
+  closing day (inclusive) is in that month's invoice, after it in the next; a closing day beyond the month is its last
+  day; due date in the closing month when `dueDay > closingDay`, else the next.
+- **Templates:** overrides live on the links (`AccountCategory.DisplayName/Avatar/Color`,
+  `AccountSubCategory.DisplayName/DefaultPaymentMethodId`, `AccountPaymentMethod.DisplayName/IsActive`); the shared template
+  rows never change.
+- **Names:** repeated names (case-insensitive, deleted ones aside) are rejected per type (categories), per category
+  (subcategories) and per account (payment methods).
+- **Members:** `MemberProfile` keeps display names from the Users `UserCreatedDomainEvent` (subscription
+  `accounts-member-profiles` on `andor-users-events`).
+- **Migration `CategoriesAndPaymentMethods`:** new columns; `Kind` inferred for existing methods (unrecognised →
+  `Transfer`, listed in `Accounts.PaymentMethodKindBackfill`); templates `payment_method_pix`, `payment_method_boleto`,
+  `payment_method_invoice_payment` linked to every account; duplicated "Dinheiro"/"Transferência" templates unified
+  (movements, suggestions and links repointed; the leftover link of accounts that had both is removed).
+
+## Movimentos (lista, histórico, lixeira, anexos)
+
+- **Forma do movimento:** `Name` (obrigatório, ≤120) + `Description` opcional; ou uma `SubCategoryId`, ou de 2 a 20
+  `Lines` (`FinancialMovementLine`) do mesmo tipo que somam o valor. `Type` é guardado (vem da categoria). Compra no
+  cartão (`Kind = Credit`) cai na fatura do mês de fechamento (`InvoicePeriod.ForPurchase`), não afeta o saldo e tem
+  status pela data. Pagamento de fatura (`Kind = InvoicePayment`) não tem categoria e aponta para cartão + mês.
+- **Autoria e origem:** `Created/Updated/Deleted By/At`, `Origin` (manual, mobile, importação PDF/planilha, recorrência,
+  sistema) + `OriginDetail` (ex.: nome do arquivo). `EditedByOther` = última edição de outro membro.
+- **Histórico** (`FinancialMovementEvent`, append-only, mesmo `SaveChanges` da mudança): created, edited (com o estado
+  anterior em `BeforeJson`), status_changed, attachment_added/removed, deleted, restored, reverted. Só a última edição
+  não revertida pode ser desfeita (`POST /{id}/history/{eventId}/revert`), e isso publica
+  `FinancialMovementEditRevertedDomainEvent`.
+- **Lixeira:** `DELETE` é soft delete; `POST /{id}/restore` até 30 dias; `FinancialMovementPurgeJob` apaga de vez depois
+  (linhas, histórico, anexos e arquivos).
+- **Anexos:** `POST /{id}/attachments` (multipart `file` + `kind` = invoice|receipt|other; JPG/PNG/HEIC/PDF ≤10 MB),
+  `GET`/`DELETE /{id}/attachments/{attachmentId}`. Blob privado (`movements-blob-connection`), cota
+  `attachments.storage.mb` somada por billing owner. Comprovante num movimento previsto já vencido o marca realizado
+  (evento `status_changed` de origem sistema).
+- **Lista:** `GET /financial-movement?year&month&search&memberId&payment=card|account|<id>&status&audit=edited_by_others|deleted`
+  devolve `items` + `summary` (mês, filtrado, contagens de auditoria). Relatórios somam pelas linhas e ignoram
+  pagamentos de fatura; o cash flow ignora compras no cartão (`AffectsBalance`).
+- Erros de domínio 5007–5018; da API 16050–16065.
+
+## Importação por IA ("Importar de PDF")
+
+- `POST /financial-movement/ai-draft` (multipart `file`: PDF/JPG/PNG/WEBP ≤10 MB, ≤10 páginas) → `{ draftId, draft,
+  warnings, usage, fromCache }`. `DELETE /ai-draft/{draftId}` descarta; `GET /ai-draft/status` → `{ enabled, used,
+  limit }`. A IA nunca grava movimento: o `POST /financial-movement` com `draftId` salva, liga o arquivo como anexo
+  (Fatura, ou Comprovante) e marca a origem `pdf_import_ai` com o nome do arquivo.
+- `IDocumentExtractor` (Application/Ai) → `AnthropicDocumentExtractor` (Infrastructure/Ai, SDK oficial `Anthropic`,
+  structured outputs com o schema da spec §1.3). O contexto enviado tem só ids e nomes: subcategorias com tipo, formas
+  ativas com `kind` (cartão = `credit`, com fechamento/vencimento), moeda e até 50 estabelecimentos conhecidos.
+- `MovementDraftBuilder` valida: ids fora do contexto viram null, linhas que não somam caem para uma categoria, datas
+  fora de ±2 anos saem, confiança < 0.6 não preenche (com aviso), moeda diferente avisa; fatura com vencimento futuro
+  é prevista no vencimento; no cartão o status vem da data e a fatura do fechamento.
+- Cache por SHA-256 do arquivo + conta (24 h, `AiDraft`, blob em `ai-drafts/`); `AiDraftCleanupJob` apaga os vencidos.
+  Cota `ai.imports.monthly` (escopo responsável pela cobrança; Free 15, Pro 300, Plus ilimitado) contada em `AiUsage`
+  só quando a chamada dá certo, com tokens e modelo para acompanhar o custo.
+- **Holerite** (`documentType = payslip`): a IA devolve o bruto (`value`) dividido nos itens de receita (`lines`, que podem
+  vir sem subcategoria), os descontos (`withholdings`, cada um com subcategoria de despesa quando houver) e o líquido do
+  documento (`netValue`); o servidor confere bruto − descontos = líquido (aviso `payslip_totals_mismatch`) e indica a
+  forma "Retido na fonte" da conta (`withholdingPaymentMethod`, aviso `no_withheld_method` se não houver).
+  `POST /ai-draft/{draftId}/movements` grava tudo de uma vez (tudo ou nada, idempotente pelo `draftId`): a receita bruta
+  e uma despesa por desconto, origem `pdf_import_ai`; o arquivo vira anexo da receita. O saldo muda pelo líquido e cada
+  desconto entra na sua categoria. O schema tem 15 parâmetros com união (limite da API: 16).
+- Erros da API 16066–16072 (arquivo, páginas, cota, não configurada, indisponível, ilegível, rascunho expirado).
+
+## Repetir todo mês e autocompletar do nome
+
+- `RecurringMovement` (tabela própria, por conta): modelo do movimento (nome, valor, subcategoria ou linhas, forma,
+  cartão, descrição), `DayOfMonth` (meses curtos usam o último dia), `StartMonth`, `EndMonth`, `IsActive`, autoria.
+- `POST /financial-movement` com `repeatMonthly: true` cria a recorrência, liga o movimento (`RecurrenceId`) e já gera
+  os previstos dos próximos 3 meses. O `RecurringMovementJob` (diário, no accounts-api) mantém essa janela, idempotente
+  por recorrência + mês (um mês excluído não volta), e realiza as compras no cartão quando a data chega.
+- `PUT` com `repeatMonthly`: `true` começa, `false` para a partir deste mês (apaga os previstos futuros que ninguém
+  editou), `null` mantém; `applyToFuture: true` ("este e os próximos") leva a edição para a recorrência e os previstos
+  futuros. `GET/DELETE /recurring-movement/{id}` consulta ou para.
+- `GET /financial-movement/name-suggestions?q=` → até 5 nomes dos últimos 12 meses (comparados em maiúsculas), os mais
+  usados primeiro, cada um com o último movimento como modelo (`template`), a contagem e o dia do mês.
+
+## Importar movimentos (planilha)
+
+- `GET /financial-movement/import/template?format=xlsx|csv&lang=pt-BR|en|es` (sem `lang`: `Accept-Language`, depois
+  pt-BR). O .xlsx parte do modelo-base do idioma (`Import/Templates/movimentos.{lang}.xlsx`, embutido, gerado por
+  `tools/ImportTemplateGenerator` a partir de `movimentos.{lang}.texts.json`) e recebe a aba "Listas" oculta: categorias,
+  subcategorias por categoria (nomes definidos `SUB_n`, validação dependente por `INDIRECT`), formas ativas sem
+  "Pagamento de fatura" (cartões como "Crédito {nome}"), tipos e status, além da linha "Conta · Moeda · Gerado em".
+  Nomes de template (chaves i18n) saem traduzidos por `labels.{lang}.json`, cópia das mensagens do Kenobi.
+- `POST /import/preview` (multipart `file`, .xlsx/.csv, ≤5 MB, ≤500 linhas, sem macros): lê qualquer um dos 3 idiomas,
+  com colunas em qualquer ordem e cabeçalho até a linha 5. Não grava nada. Subcategoria vazia = a mais usada da
+  categoria (AUTO); sem categoria ou forma, sugestão pelo histórico do nome normalizado (`MovementNames.Normalize`,
+  o mesmo de `name-suggestions` e do contexto da IA); fatura do cartão pelo fechamento; status pela data; duplicados no
+  banco (data + nome normalizado + valor) e no próprio arquivo; exemplos do modelo ignorados.
+- `POST /import` com `Idempotency-Key`: revalida e grava tudo pelo `ImportFinancialMovementsCommand` (tudo ou nada; 400
+  com `data.errors` = `{ line, field, message }`). Cada movimento: origem `spreadsheet_import`, arquivo em
+  `OriginDetail`, `ImportBatchId`, autor = quem importou, evento de histórico. A mesma chave devolve o mesmo resultado
+  (`ImportBatch`). Levanta `AccountFinancialMovementsImportedDomainEvent`.
+- Erros da API 16080–16086.
+
+## Annual budget (Orçamento)
+
+`AnnualBudget` (`AnnualBudgetId`) is the yearly plan of an account: one per (`AccountId`, `Year`), unique index on both.
+It stores a planned amount **per subcategory and month** (`AnnualBudgetLine`: `SubCategoryId` + `M01`…`M12`,
+`decimal(18,2)`); category and section (income/expense) totals are sums computed by the client.
+
+- **`Version`** (concurrency token): 0 while never saved, +1 on each save. `PUT` sends the version it loaded; another one
+  fails with `AnnualBudgetVersionConflict` (16021). Two instances saving the same year are caught by the token too.
+- **`Replace(expectedVersion, lines, usableSubCategories, userId)`** replaces the whole year: each line needs exactly 12
+  amounts, `0 ≤ amount ≤ 9 999 999 999.99`, at most 2 decimals; no repeated subcategory; every subcategory must be usable
+  by the account now (custom or linked template, not deleted). Lines that are all zeros are not stored. Raises
+  `AnnualBudgetSavedDomainEvent` (`AccountId`, `Year`, `Version`, `LineCount`).
+- **Year range:** from `Account.StartYear − 1` (current year − 1 without a start) to current year + 5
+  (`AnnualBudgetYearOutOfRange`, 16025), for both GET and PUT.
+- **Deleted subcategories:** a subcategory soft-deleted after it was planned keeps its line. The GET returns it with
+  `deleted: true` plus its old `name` and `categoryId` (the subcategory list no longer has them), so the client shows it
+  read-only and the totals don't change silently. A PUT may send it back only unchanged; leaving it out (or zeroing it)
+  removes it.
+- Planned values only: the actual amounts and the "planned x actual" view are a later step.
 
 ## Invites
 

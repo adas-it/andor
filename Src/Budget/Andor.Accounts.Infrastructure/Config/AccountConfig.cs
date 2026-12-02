@@ -13,6 +13,9 @@ public class AccountConfig : IEntityTypeConfiguration<Account>
 {
     public void Configure(EntityTypeBuilder<Account> entity)
     {
+        // history entries waiting for the save (saved by the repository, not a navigation)
+        _ = entity.Ignore(x => x.PendingHistory);
+
         _ = entity.ToTable(nameof(Account), "Accounts");
         _ = entity.HasKey(k => k.Id);
 
@@ -28,6 +31,10 @@ public class AccountConfig : IEntityTypeConfiguration<Account>
             .HasMaxLength(Description.MaxLength);
 
         _ = entity.Property(k => k.IsDeleted);
+
+        _ = entity.Ignore(k => k.ModifiedCategoryIds);
+        _ = entity.Ignore(k => k.ModifiedSubCategoryIds);
+        _ = entity.Ignore(k => k.ModifiedPaymentMethodIds);
 
         _ = entity.Property(k => k.StartYear)
             .HasConversion(new ValueConverter<Year?, int?>(

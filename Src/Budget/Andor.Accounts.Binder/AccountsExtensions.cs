@@ -8,6 +8,9 @@ using Andor.Foundation.Domain.ValuesObjects;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.AspNetCore.Routing;
+using Andor.Accounts.Application.Realtime;
 
 namespace Andor.Accounts.Binder;
 
@@ -21,8 +24,50 @@ public static class AccountsExtensions
             .WithAccountsApplication()
             .WithAccountsInfrastructure(configuration);
 
+        builder.Services.UseAccountsRealtime(configuration);
+
         return builder;
     }
+
+    /// <summary>
+    /// Azure SignalR Service connection string (ConfigVault secret <c>accounts-signalr</c>). Empty = in-memory SignalR,
+    /// fine for development and a single replica.
+    /// </summary>
+    public const string AzureSignalRKey = "Azure:SignalR:ConnectionString";
+
+    /// <summary>The account hub and the notifier the save interceptor and the cash-flow projection push through.</summary>
+    private static void UseAccountsRealtime(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.Replace(ServiceDescriptor.Singleton<IAccountRealtimeNotifier, SignalRAccountRealtimeNotifier>());
+
+        var signalR = services.AddSignalR(options => options.MaximumReceiveMessageSize = 16 * 1024);
+        var azureSignalR = configuration[AzureSignalRKey];
+        if (!string.IsNullOrWhiteSpace(azureSignalR))
+        {
+            signalR.AddAzureSignalR(options => options.ConnectionString = azureSignalR);
+        }
+    }
+
+    /// <summary>The hub at <c>/hubs/account</c> (<c>/accounts/hubs/account</c> through the gateway).</summary>
+    public static IEndpointRouteBuilder MapAccountHub(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapHub<AccountHub>(AccountHub.Path);
+        return endpoints;
+    }
+
+    /// <summary>WebSocket/SSE clients cannot send headers: the hub's token comes as <c>access_token</c> in the query string.</summary>
+    public static IApplicationBuilder UseAccountHubToken(this IApplicationBuilder app)
+        => app.Use(async (context, next) =>
+        {
+            if (context.Request.Path.StartsWithSegments(AccountHub.Path) &&
+                string.IsNullOrEmpty(context.Request.Headers.Authorization) &&
+                AccountHub.BearerTokenOf(context.Request) is { Length: > 0 } token)
+            {
+                context.Request.Headers.Authorization = $"Bearer {token}";
+            }
+
+            await next(context);
+        });
 
     public static Task ApplyAccountsMigrationsAsync(this WebApplication app)
         => app.Services.ApplyAccountsMigrationsAsync();

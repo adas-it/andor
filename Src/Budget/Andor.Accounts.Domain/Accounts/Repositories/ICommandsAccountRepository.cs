@@ -1,4 +1,4 @@
-﻿using Andor.Accounts.Domain.Accounts.ValueObjects;
+using Andor.Accounts.Domain.Accounts.ValueObjects;
 using Andor.Accounts.Domain.FinancialMovements;
 using Andor.Accounts.Domain.FinancialMovements.ValueObjects;
 using Andor.Foundation.Domain.SeedWork.CommandRepository;
@@ -13,4 +13,42 @@ public interface ICommandsAccountRepository : ICommandRepository<Account, Accoun
 
     /// <summary>Whether the user is a member of any account (the personal account was already provisioned).</summary>
     Task<bool> UserHasAnyAccountAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>Adds a history event; saved with the next persist (same unit of work as the change).</summary>
+    void AddMovementEvent(FinancialMovementEvent movementEvent);
+
+    void AddAttachment(FinancialMovementAttachment attachment);
+
+    void AddImportBatch(Andor.Accounts.Domain.Imports.ImportBatch batch);
+
+    void AddUpgradeRequest(UpgradeRequest request);
+
+    /// <summary>The latest request of a member for a reason, for the 7-day antiflood.</summary>
+    Task<UpgradeRequest?> LastUpgradeRequestAsync(AccountId accountId, Guid requestedBy, string reason, CancellationToken cancellationToken);
+
+    void AddRecurrence(Andor.Accounts.Domain.RecurringMovements.RecurringMovement recurrence);
+
+    /// <summary>Marks a changed recurrence to be saved (the persist runs with manual state management).</summary>
+    void UpdateRecurrence(Andor.Accounts.Domain.RecurringMovements.RecurringMovement recurrence);
+
+    Task<Andor.Accounts.Domain.RecurringMovements.RecurringMovement?> GetRecurrenceAsync(Guid recurrenceId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Andor.Accounts.Domain.RecurringMovements.RecurringMovement>> ActiveRecurrencesAsync(AccountId accountId,
+        CancellationToken cancellationToken);
+
+    /// <summary>Every movement of a recurrence, deleted ones included (a deleted month is not generated again).</summary>
+    Task<IReadOnlyList<FinancialMovement>> RecurrenceMovementsAsync(Guid recurrenceId, CancellationToken cancellationToken);
+
+    void RemoveAttachment(FinancialMovementAttachment attachment);
+
+    Task<FinancialMovementAttachment?> GetAttachmentAsync(Guid attachmentId, CancellationToken cancellationToken);
+
+    /// <summary>History of a movement, newest first.</summary>
+    Task<IReadOnlyList<FinancialMovementEvent>> GetMovementEventsAsync(FinancialMovementId movementId, CancellationToken cancellationToken);
+
+    /// <summary>Movements (not deleted) of the account using any of the subcategories, or the payment method.</summary>
+    Task<long> CountMovementsAsync(AccountId accountId,
+        IReadOnlyCollection<Andor.Accounts.Domain.SubCategories.ValueObjects.SubCategoryId>? subCategoryIds,
+        Andor.Accounts.Domain.PaymentMethods.ValueObjects.PaymentMethodId? paymentMethodId,
+        CancellationToken cancellationToken);
 }

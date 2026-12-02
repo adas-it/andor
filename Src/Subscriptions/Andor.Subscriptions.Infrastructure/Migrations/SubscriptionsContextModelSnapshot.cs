@@ -314,6 +314,14 @@ namespace Andor.Subscriptions.Infrastructure.Migrations
                         },
                         new
                         {
+                            PlanId = new Guid("1f4d3b1e-0c6a-4d0e-9f53-7e2a10000001"),
+                            Key = "ai.imports.monthly",
+                            IsUnlimited = false,
+                            Kind = 2,
+                            LimitValue = 15L
+                        },
+                        new
+                        {
                             PlanId = new Guid("1f4d3b1e-0c6a-4d0e-9f53-7e2a10000002"),
                             Key = "reports.export",
                             Enabled = true,
@@ -394,6 +402,14 @@ namespace Andor.Subscriptions.Infrastructure.Migrations
                         },
                         new
                         {
+                            PlanId = new Guid("1f4d3b1e-0c6a-4d0e-9f53-7e2a10000002"),
+                            Key = "ai.imports.monthly",
+                            IsUnlimited = false,
+                            Kind = 2,
+                            LimitValue = 300L
+                        },
+                        new
+                        {
                             PlanId = new Guid("1f4d3b1e-0c6a-4d0e-9f53-7e2a10000003"),
                             Key = "reports.export",
                             Enabled = true,
@@ -471,6 +487,13 @@ namespace Andor.Subscriptions.Infrastructure.Migrations
                             IsUnlimited = false,
                             Kind = 2,
                             LimitValue = 5000L
+                        },
+                        new
+                        {
+                            PlanId = new Guid("1f4d3b1e-0c6a-4d0e-9f53-7e2a10000003"),
+                            Key = "ai.imports.monthly",
+                            IsUnlimited = true,
+                            Kind = 2
                         });
                 });
 

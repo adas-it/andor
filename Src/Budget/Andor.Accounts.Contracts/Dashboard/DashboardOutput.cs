@@ -1,0 +1,106 @@
+using Andor.Accounts.Contracts.FinancialMovements.Response;
+
+namespace Andor.Accounts.Contracts.Dashboard;
+
+/// <summary>
+/// <c>GET .../dashboard?year=&amp;month=&amp;upcomingDays=</c> (spec dashboard §2.1). When the month is out of the plan's
+/// history only <c>Currency</c> and <c>Locked</c> come back (spec avisos-limite §1d).
+/// </summary>
+public record DashboardOutput(string? Currency, bool Locked)
+{
+    public IReadOnlyList<int> LockedMonths { get; init; } = [];
+    public DashboardBalanceOutput? Balance { get; init; }
+    public DashboardSpendingOutput? Spending { get; init; }
+    public DashboardKpisOutput? Kpis { get; init; }
+    public DashboardWeeklyOutput? Weekly { get; init; }
+    public IReadOnlyList<DashboardCategoryOutput> ByCategory { get; init; } = [];
+
+    /// <summary>Null without <c>Budgets.View</c>.</summary>
+    public DashboardBudgetOutput? Budget { get; init; }
+
+    public IReadOnlyList<DashboardUpcomingOutput> Upcoming { get; init; } = [];
+    public IReadOnlyList<DashboardCardOutput> Cards { get; init; } = [];
+    public decimal OpenCardsTotal { get; init; }
+
+    /// <summary>The 5 latest by creation, in the format of the movement list.</summary>
+    public IReadOnlyList<FinancialMovementOutput> Recent { get; init; } = [];
+}
+
+public record DashboardBalanceOutput(decimal Current, decimal Forecast, DashboardForecastBreakdownOutput ForecastBreakdown);
+
+public record DashboardForecastBreakdownOutput(
+    IReadOnlyList<DashboardForecastInvoiceOutput> Invoices,
+    decimal PlannedExpenses,
+    decimal PlannedIncome,
+    IReadOnlyList<DashboardForecastNoteOutput> Notes);
+
+public record DashboardForecastInvoiceOutput(string CardId, string Card, string DueDate, decimal Amount);
+
+/// <summary>An invoice due in a later month: "entra só na previsão de {mês}".</summary>
+public record DashboardForecastNoteOutput(string CardId, string Card, decimal Amount, int DueMonth, int DueYear);
+
+/// <summary><c>Planned</c>: planned expenses of the month (not in <c>Month</c>, shown as "+ R$ x previstos").</summary>
+public record DashboardSpendingOutput(decimal Month, decimal OnCard, decimal AccountOutflows, decimal Planned);
+
+public record DashboardKpisOutput(decimal PlannedExpenses, decimal PlannedIncomeAhead, decimal PreviousMonthBalance, decimal MonthlyResult);
+
+public record DashboardWeeklyOutput(IReadOnlyList<DashboardWeekOutput> Weeks, IReadOnlyList<DashboardWeeklyRowOutput> Rows);
+
+public record DashboardWeekOutput(string Label, string From, string To);
+
+/// <summary><c>Type</c>: income | expense. One cell per week.</summary>
+public record DashboardWeeklyRowOutput(
+    string SubCategoryId,
+    string SubCategory,
+    string Category,
+    string? Icon,
+    string? Color,
+    string Type,
+    IReadOnlyList<DashboardWeeklyCellOutput> Cells);
+
+/// <summary><c>CardAmount</c>: the part bought on a card (the toggle "Cartão de crédito" removes it).</summary>
+public record DashboardWeeklyCellOutput(decimal Amount, decimal CardAmount, IReadOnlyList<string> CardIds);
+
+public record DashboardCategoryOutput(string CategoryId, string Name, string? Icon, string? Color, decimal Total, decimal OnCard);
+
+public record DashboardBudgetOutput(decimal Planned, decimal Actual, int OverCount, IReadOnlyList<DashboardBudgetCategoryOutput> Top)
+{
+    /// <summary>False when the year has no saved budget: "Monte o orçamento do ano".</summary>
+    public bool HasBudget { get; init; } = true;
+}
+
+public record DashboardBudgetCategoryOutput(string CategoryId, string Name, string? Icon, string? Color, decimal Planned, decimal Actual);
+
+/// <summary><c>Kind</c>: movement | invoice. For an invoice, <c>Id</c> is the card and <c>Invoice</c> its month.</summary>
+public record DashboardUpcomingOutput(string Kind, string Id, string Date, string Name, string? Subtitle, decimal Amount, bool Paid)
+{
+    public MovementInvoiceOutput? Invoice { get; init; }
+    public string? Color { get; init; }
+}
+
+public record DashboardCardOutput(
+    string CardId,
+    string Name,
+    string? Color,
+    int DueDay,
+    int ClosingDay,
+    IReadOnlyList<DashboardInvoiceOutput> Invoices);
+
+/// <summary><c>Status</c>: closed_unpaid (closed, not paid) | accumulating (between closings) | paid.</summary>
+public record DashboardInvoiceOutput(
+    int Year,
+    int Month,
+    string Status,
+    decimal Total,
+    string DueDate,
+    string ClosingDate,
+    decimal? StatementAmount,
+    IReadOnlyList<DashboardPurchaseOutput> Purchases);
+
+public record DashboardPurchaseOutput(string MovementId, string Date, string Name, string? Category, decimal Amount);
+
+/// <summary><c>PATCH .../financial-movement/{id}/status</c>: "Marcar paga". <c>Date</c> optional (today when the planned date is future).</summary>
+public record ChangeMovementStatusInput(string Status, DateTime? Date);
+
+/// <summary><c>PUT .../payment-method/{cardId}/invoices/{year}/{month}/statement</c>.</summary>
+public record InvoiceStatementInput(decimal Amount);

@@ -17,6 +17,19 @@ public static class FinancialMovementErrorMessages
     public const string PaymentMethodNotInAccount = "The payment method does not belong to this account.";
     public const string CategoryNotInAccount = "The category does not belong to this account.";
     public const string PaymentMethodTypeMismatch = "The payment method type must match the category type.";
+    public const string NameRequired = "The movement needs a name (as it appears on the statement), up to 120 characters.";
+    public const string CategoryOrLines = "A movement has either one subcategory or 2 to 20 lines.";
+    public const string LinesMustAddUp = "The lines must add up to the movement value.";
+    public const string LinesMixTypes = "All lines must be of the movement type.";
+    public const string InvoiceRequired = "A credit card purchase needs its invoice (year and month).";
+    public const string InvoicePaymentShape = "An invoice payment has no category, and needs the card and the invoice month.";
+    public const string PaymentMethodInactive = "This payment method is deactivated in the account.";
+    public const string InvalidInstallment = "Invalid installment.";
+    public const string RestoreWindowOver = "Deleted movements can be restored for 30 days.";
+    public const string NotDeleted = "The movement is not in the trash.";
+    public const string NotRevertable = "Only the latest edit that was not reverted yet can be restored.";
+    public const string AttachmentNotFound = "Attachment not found.";
+    public const string RecurrenceNotFound = "Recurring movement not found.";
 }
 
 /// <summary>
@@ -33,4 +46,17 @@ public sealed record FinancialMovementErrorCode
     public static readonly DomainErrorCode PaymentMethodNotInAccount = DomainErrorCode.New(5_004);
     public static readonly DomainErrorCode CategoryNotInAccount = DomainErrorCode.New(5_005);
     public static readonly DomainErrorCode PaymentMethodTypeMismatch = DomainErrorCode.New(5_006);
+    public static readonly DomainErrorCode NameRequired = DomainErrorCode.New(5_007);
+    public static readonly DomainErrorCode CategoryOrLines = DomainErrorCode.New(5_008);
+    public static readonly DomainErrorCode LinesMustAddUp = DomainErrorCode.New(5_009);
+    public static readonly DomainErrorCode LinesMixTypes = DomainErrorCode.New(5_010);
+    public static readonly DomainErrorCode InvoiceRequired = DomainErrorCode.New(5_011);
+    public static readonly DomainErrorCode InvoicePaymentShape = DomainErrorCode.New(5_012);
+    public static readonly DomainErrorCode PaymentMethodInactive = DomainErrorCode.New(5_013);
+    public static readonly DomainErrorCode InvalidInstallment = DomainErrorCode.New(5_014);
+    public static readonly DomainErrorCode RestoreWindowOver = DomainErrorCode.New(5_015);
+    public static readonly DomainErrorCode NotDeleted = DomainErrorCode.New(5_016);
+    public static readonly DomainErrorCode NotRevertable = DomainErrorCode.New(5_017);
+    public static readonly DomainErrorCode AttachmentNotFound = DomainErrorCode.New(5_018);
+    public static readonly DomainErrorCode RecurrenceNotFound = DomainErrorCode.New(5_019);
 }

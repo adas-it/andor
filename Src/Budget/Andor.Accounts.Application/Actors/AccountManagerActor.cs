@@ -74,6 +74,26 @@ public class AccountManagerActor : ReceiveActor
             Handler(serviceProvider, cmd);
         });
 
+        Receive<RestoreFinancialMovementCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<GenerateRecurringMovementsCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<Andor.Accounts.Application.Import.ImportFinancialMovementsCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<StopRecurringMovementCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<Andor.Accounts.Application.Movements.AddMovementAttachmentCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<Andor.Accounts.Application.Movements.RemoveMovementAttachmentCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<RevertFinancialMovementEditCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<UpdateCategoryCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<DeleteCategoryCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<UpdateSubCategoryCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<DeleteSubCategoryCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<UpdatePaymentMethodCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<SetPaymentMethodActiveCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<DeletePaymentMethodCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<CancelInviteCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<ChangeMemberRoleCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<RemoveMemberCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<LeaveAccountCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<RequestUpgradeCommand>(cmd => Handler(serviceProvider, cmd));
+
     }
 
     private static void Handler(IServiceProvider serviceProvider, ICommands<AccountId> cmd)

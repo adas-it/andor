@@ -11,9 +11,6 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using OpenIddict.Abstractions;
 using OpenIddict.Validation.AspNetCore;
@@ -54,7 +51,9 @@ public static class UseIdentityExtensions
 
         builder.Services.AddDbContext<AppDbContext>(options =>
         {
-            _ = options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"));
+            var conn = "Server=localhost\\SQLEXPRESS;Database=adasit_identiy;Trusted_Connection=True;TrustServerCertificate=True;";
+            //_ = options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"));
+            _ = options.UseSqlServer(conn);
             _ = options.UseOpenIddict();
         });
 

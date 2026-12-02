@@ -35,6 +35,16 @@ public class PaymentMethodConfig : IEntityTypeConfiguration<PaymentMethod>
         _ = entity.Property(k => k.Type)
             .HasConversion(id => id.Key, value => MovementType.GetByKey<MovementType>(value));
 
+        _ = entity.Property(k => k.Kind).HasConversion<int>();
+
+        _ = entity.Property(k => k.Limit).HasPrecision(18, 2);
+
+        _ = entity.Property(k => k.Color).HasMaxLength(7);
+
+        _ = entity.Ignore(k => k.IsLocked);
+
+        _ = entity.Ignore(k => k.IsCredit);
+
         _ = entity.Property(k => k.IsDeleted);
     }
 }

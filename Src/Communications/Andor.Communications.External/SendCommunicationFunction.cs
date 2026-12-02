@@ -28,7 +28,9 @@ public class SendCommunicationFunction(
 {
     [Function(nameof(SendCommunicationFunction))]
     public async Task Run(
-        [ServiceBusTrigger("send-communication", Connection = "ServiceBusConnection")]
+        // Queue name from the "SendCommunicationQueueName" app setting: send-communication-dev locally
+        // (local.settings.json), send-communication on the production Function App.
+        [ServiceBusTrigger("%SendCommunicationQueueName%", Connection = "ServiceBusConnection")]
         ServiceBusReceivedMessage message,
         ServiceBusMessageActions messageActions,
         CancellationToken cancellationToken)

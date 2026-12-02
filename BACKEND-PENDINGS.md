@@ -14,7 +14,7 @@ Legend: 🔴 blocks a shipped frontend screen today · 🟡 nice-to-have / edge 
 
 ---
 
-## 1. Category — update & delete 🔴
+## 1. Category — update & delete ✅ resolvido (spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`; ver `docs/docs/domains/budget.md` › Categorias e formas de pagamento)
 
 Today `Andor.Accounts.RestApi/AccountCategoriesController` only has Create + Read
 (`POST`/`GET v1/account/{accountId}/category`). The new "Configurations → Categories" screen
@@ -48,7 +48,7 @@ is enough for now.
 Frontend call sites: `kenobi/src/store/slices/categoriesMovement.ts`
 (`useUpdateAccountCategoryMutation`, `useDeleteAccountCategoryMutation`).
 
-## 2. SubCategory — update & delete 🔴
+## 2. SubCategory — update & delete ✅ resolvido (spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`; ver `docs/docs/domains/budget.md` › Categorias e formas de pagamento)
 
 Same gap as above, mirrored for `AccountSubCategoriesController`:
 
@@ -70,7 +70,7 @@ the "New Category" modal (spec §1b) can create a category + several sub-categor
 right now by issuing one `POST .../category` followed by N `POST .../sub-category` calls — no
 new "combined" endpoint is needed for create, only for edit/delete.
 
-## 3. Category — Avatar/Color fields 🔴
+## 3. Category — Avatar/Color fields ✅ resolvido (spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`; ver `docs/docs/domains/budget.md` › Categorias e formas de pagamento)
 
 The design spec's "New Category" modal (`02-criar-categoria.md`) has an "Icon & Color" picker
 that has no backend field to persist into. Today's `Category` domain entity and `CategoryOutput`
@@ -86,7 +86,7 @@ Suggested: add two nullable string columns to `Category` (`Avatar`, `Color`), re
 if you want to be strict, otherwise a free string is fine since the frontend already falls back
 to a default icon/color when the value is unknown.
 
-## 4. PaymentMethod — kind + credit card fields 🔴🟡
+## 4. PaymentMethod — kind + credit card fields ✅ resolvido (spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`; ver `docs/docs/domains/budget.md` › Categorias e formas de pagamento)
 
 This is the biggest gap and has a **naming clash** worth resolving deliberately, not blindly:
 
@@ -124,7 +124,7 @@ Validation per the design spec (`03-metodo-pagamento.md` → "Validação / erro
 `DueDay` required and in `1..31` only when `Kind == Credit`; `Limit` optional but must be `>= 0`
 when present; `Name` required and unique among the account's payment methods.
 
-## 5. PaymentMethod — update & delete 🔴
+## 5. PaymentMethod — update & delete ✅ resolvido (spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`; ver `docs/docs/domains/budget.md` › Categorias e formas de pagamento)
 
 Same Create-only gap as Category/SubCategory:
 
@@ -181,25 +181,26 @@ maybe a thumbnail generation step for `avatarThumbUrl`). Once this exists, wire 
 with the returned URLs — that part is pure frontend work once the endpoint exists, not included
 in this pass.
 
-## 8. Chat 🔵 — planned for later, SignalR
+## 8. Chat ✅ implementado (specs `specs/chat-conta/` e `specs/chat-painel/`; ver `docs/docs/domains/chat.md`)
 
-Confirmed: **no chat feature and no SignalR package anywhere in the solution today**
-(`Directory.Packages.props` has no `Microsoft.AspNetCore.SignalR*` reference, and no
-chat/message domain exists in `Src/Communications` or elsewhere).
+Módulo novo `Andor.Chat.*` (7 projetos, schema `Chat`, `chat-api` no AppHost, rota YARP `/chat/{**catch-all}`), hub
+SignalR `/chat/hubs/chat`, Azure SignalR Service pelo segredo `chat-signalr` do ConfigVault (vazio = em memória).
+Kenobi: `src/chat/` (`@microsoft/signalr` 8.0.7), tela `/chat` e painel no cabeçalho.
 
-Per direction from the project owner, this is explicitly **not being built now** — implementation
-is planned for later using **SignalR** (not the raw WebSocket endpoint described in §9). No
-endpoint contract is proposed here yet; when it's picked up, a reasonable starting shape is:
-
-- A `ChatHub : Hub` in a new (or existing `Andor.Communications`) service, mounted at e.g.
-  `/hubs/chat`, authenticated the same way as the REST API (OpenIddict bearer token via
-  `.AddAuthentication()` on the hub connection).
-- Message persistence (sender, account/conversation id, body, timestamp, read state) needs a
-  home — `Andor.Communications.Domain` is the natural fit given the existing bounded-context
-  layout, but this should be scoped properly when the feature is actually picked up rather than
-  guessed at here.
-- Frontend has no chat UI, Redux slice, or `@microsoft/signalr` dependency yet either — all of
-  that is greenfield work for whenever this is scheduled.
+- 🟡 **Criar no Azure:** o recurso SignalR (colar a connection string em `chat-signalr`), a subscription
+  `chat-movement-changes` no tópico `andor-accounts-events(-dev)` e o tópico `andor-chat-events(-dev)`; segredos
+  `chat-database` e `chat-servicebus`; token `configvault-chat-token` no AppHost (`--vault-provision`).
+- 🟡 **Tipos de notificação no Admin portal (Communications):** `chat.topic_opened` (app + e-mail, "{author} perguntou
+  sobre um movimento seu"), `chat.topic_reply` e `chat.mention` (app). Sem eles o Communications descarta o pedido.
+- 🟡 **Nomes:** em vez do read model `ChatMember` alimentado por `UserCreatedDomainEvent`, o chat lê os membros (com
+  nome) do Accounts em `GET chat-access` a cada requisição, com o token de quem chama. Nunca fica desatualizado, mas é uma
+  chamada a mais por requisição (cache por escopo). As mensagens de sistema enviadas em tempo real pelo consumidor vão sem
+  nome do editor; a tela resolve pelo id nos membros da conta.
+- 🔵 **Retenção:** apagar tudo ao excluir a conta depende do evento de conta excluída, que ainda não existe.
+- 🔵 **Rate limit (30/min) em memória:** por réplica. Com várias réplicas, mover para Redis/Azure.
+- 🔵 **Não lidas** contam lendo as mensagens da conta (sem contador materializado): ok para famílias; para contas muito
+  ativas, materializar por tópico.
+- 🔵 **Busca de membros do `@nome`:** casa primeiro nome ou nome completo; nomes com espaço só pelo primeiro nome.
 
 ## 9. Existing raw WebSocket endpoint — clarify its role 🟡
 
@@ -336,7 +337,7 @@ Progress on the 6-stage design handoff (`Categoria e método de pagamento/design
   sessions-list concept (list + revoke a specific refresh token/session) that doesn't exist
   anywhere in `Andor.Users`/`Andor.Authentication.Jwt` today. Not started on either side yet.
 
-## 12. Template vs. custom Category/SubCategory/PaymentMethod — `IsTemplate` not exposed on any output 🔴
+## 12. Template vs. custom Category/SubCategory/PaymentMethod — `IsTemplate` not exposed on any output ✅ resolvido (spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`; ver `docs/docs/domains/budget.md` › Categorias e formas de pagamento)
 
 Confirmed business rule (per the project owner): **template** categories/sub-categories/payment
 methods — the seeded, shared ones with `Owner == null` (`Category.IsTemplate`,
@@ -399,6 +400,169 @@ What's needed on the backend:
   `appsettings.json` só tem origens locais. Confirmar que a origem de produção do Kenobi está na configuração do ambiente.
 - 🔵 **Fora do escopo:** preço anual e seletor Mensal/Anual; pagamento dentro do app (Payment Element, Express Checkout,
   3-D Secure); cupons além do de retenção; impostos.
+
+## 14. Orçamento anual: pendências (spec `specs/orcamento-anual/IMPLEMENTACAO.md`)
+
+- ✅ ~~**`AccountOutput.Currency.Iso` traz o símbolo.**~~ Corrigido (spec de categorias e pagamentos). `AccountMapperExtensions.ToAccountOutput` monta
+  `CurrencyOutput(id, name, symbol)`, então `iso` vale `"R$"`. O Kenobi usa esse campo como prefixo do valor nos
+  movimentos e meios de pagamento, por isso não foi corrigido aqui: ao corrigir, trocar esses usos por `symbol`.
+  `AnnualBudgetOutput.Currency` já vem certo (`iso` e `symbol`).
+- ✅ ~~`GET .../sub-category` e `GET .../category` sem itens respondem 400~~: agora respondem lista vazia (também
+  `GET .../payment-method`).
+- 🔵 **Orçado x Realizado:** o `GET .../budget/{year}` não traz valores realizados (fora do escopo).
+
+## 15. Categorias e formas de pagamento: pendências
+
+- 🟡 **Assinatura `accounts-member-profiles`** no tópico `andor-users-events` (Service Bus): precisa ser criada em cada
+  ambiente para o `MemberProfileSyncConsumer` (nomes dos membros). Os membros que já existiam (semeados como "Membro")
+  recebem o nome no próximo acesso (`MemberProfileFromTokenMiddleware`, só quando o perfil falta ou é "Membro"):
+  primeiro do Users (`GET v1/users/{id}` com o token do próprio usuário; `Users:BaseUrl`, padrão
+  `https+http://user-service`, precisa ser configurado fora do Aspire), senão da claim `name` (o fallback de e-mail do
+  Identity é ignorado). Usuários novos recebem o nome também pela mensagem `request-account-creation`.
+- 🟡 **Users: evento de alteração de nome (`UserUpdated`).** Hoje só o `UserCreatedDomainEvent` alimenta o
+  `MemberProfile`; um nome trocado no perfil não chega ao Accounts.
+- 🟡 **Revisar `Accounts.PaymentMethodKindBackfill`** depois da migration `CategoriesAndPaymentMethods`: formas cujo tipo
+  não foi reconhecido pelo nome ficaram como `Transfer` (inclui os templates "(f)"/"(g)" de fatura).
+- 🔵 **Migrar "(f) Fatura deste mês" / "(g) do próximo mês" para um cartão:** script manual
+  `tools/sql/move-invoice-methods-to-card.sql` (uma conta por vez, idempotente; não roda sozinho).
+- 🟡 **Matriz de papéis:** por padrão o Editor cria, mas não edita nem exclui categorias e formas de pagamento
+  (`categories.edit/delete`, `paymentMethods.edit/delete` só no Owner). Ajustável no Admin Portal.
+
+## 16. Lista de movimentos: pendências (spec `specs/lista-movimentos/IMPLEMENTACAO.md`)
+
+- 🟡 **Aviso de "edição revertida" (Communications).** O Accounts já grava `FinancialMovementEditRevertedDomainEvent`
+  no Outbox (movimento, nome, quem editou, campos). Falta no Communications: assinatura no tópico do Accounts, o
+  `NotificationType` "movement-edit-reverted" com template (pt-br/en/es) e o consumer que cria a notificação para
+  `EditorUserId`.
+- 🟡 **Secret `movements-blob-connection`** (ConfigVault → `Attachments:ConnectionString`). Sem ele os anexos ficam em
+  memória (só serve para rodar localmente); o container `movement-attachments` é criado privado no primeiro upload.
+- 🔵 **Backfill da fatura** de compras no cartão antigas: não havia cartão antes da migration `MovementsList`, então
+  `InvoiceYear/Month` ficam nulos nos movimentos antigos; se alguém migrar formas "(f)/(g)" para cartão
+  (`tools/sql/move-invoice-methods-to-card.sql`), a fatura é calculada na próxima edição do movimento.
+- 🔵 **Purga da lixeira** (`FinancialMovementPurgeJob`, a cada 6 h) roda em cada instância do `accounts-api`; é
+  idempotente, mas com várias réplicas vale mover para um job único.
+
+## 17. Adicionar movimentação / importação por IA: pendências (spec `specs/adicionar-movimentacao/IMPLEMENTACAO.md`)
+
+- 🟡 **Secret `anthropic-api-key`** (ConfigVault → `Ai:ApiKey`). Sem ele o `ai-draft/status` responde `enabled: false` e o
+  front esconde "Importar de PDF". Modelo e parâmetros em `Ai:*` do `appsettings` do accounts-api (padrão
+  `claude-haiku-5-5`, effort `low`, 4000 tokens, 45 s).
+- 🔵 **Teste com a API real:** `AnthropicExtractorExternalTests` (`dotnet test --filter Category=External` com
+  `ANTHROPIC_API_KEY`); sem a variável o teste não faz nada. Rodar uma vez por ambiente depois de configurar a chave.
+- 🔵 **Contagem de páginas** do PDF é heurística (`/Type /Page`); PDFs com a árvore de páginas comprimida passam e a API
+  é quem recusa o que for grande demais.
+- 🔵 **Transferência** entre contas/formas: fora do escopo do modal v3 (aba desabilitada "Em breve").
+- 🔵 **Holerite + "Repetir todo mês":** a gravação do holerite (`POST ai-draft/{id}/movements`) não cria recorrência;
+  cada holerite é importado no seu mês. Se quiser previsão de salário, falta ligar a recorrência ao lote.
+
+## 18. Importar movimentos (planilha): pendências (spec `specs/importar-movimentos/IMPLEMENTACAO.md`)
+
+- 🟡 **Aviso "{nome} importou N movimentos" (Communications).** O `AccountFinancialMovementsImportedDomainEvent` já sai
+  pelo Outbox (lote, quantidade, autor, arquivo); falta o tipo de notificação e o consumer, como no §16.
+- 🔵 **Sugestão por IA para nomes sem histórico** (spec §3.6, opcional, fase 2): não implementada. O caminho é
+  `IDocumentExtractor.ClassifyNamesAsync` com `Ai:ImportSuggestionsEnabled`, contando 1 uso de `ai.imports.monthly`.
+- 🔵 **Validação dependente** da Subcategoria (`INDIRECT(INDEX(...MATCH(...)))`) gerada e conferida por teste; falta
+  abrir uma vez no Excel e no LibreOffice para confirmar a lista suspensa.
+- 🔵 **Rótulos dos templates na planilha** (`Import/Templates/labels.{lang}.json`) são uma cópia das mensagens do
+  Kenobi; rode `tools/ImportTemplateGenerator` com o kenobi ao lado depois de mudar as traduções dos templates.
+- 🔵 **Medição com 500 linhas** (alvo < 3 s) só em InMemory nos testes; medir no SQL Server de homologação.
+
+## 19. Importar de PDF na lista (extrato → revisão da planilha): pendências
+
+Dois fluxos de IA, de propósito: **"Novo movimento" → Importar de PDF** continua lendo **um** documento (conta, recibo,
+holerite) e anexa o arquivo ao movimento; **"Importar de PDF" na lista** lê um **extrato bancário ou fatura de cartão**
+(`POST import/statement-preview`, `IStatementExtractor`) e cai na mesma revisão/importação da planilha
+(`/movements/import?from=pdf`), com `Source = statement` → origem `pdf_import_ai`. Conta 1 uso de `ai.imports.monthly`.
+
+- 🟡 **Timeout:** um extrato de ~90 linhas leva bem mais que uma conta. `Ai:StatementTimeoutSeconds` (180 s) e
+  `Ai:StatementMaxTokens` (20000); o YARP ganhou `HttpRequest.ActivityTimeout = 00:03:30` no `accounts_cluster` (o padrão
+  é 100 s). No Azure App Service o limite fixo é 230 s: extratos muito longos dariam "Não consegui ler agora". Se virar
+  problema: streaming + job assíncrono (polling) em vez de uma requisição longa.
+- 🔵 **Sem cache por hash:** reenviar o mesmo extrato ("Trocar arquivo" e voltar) chama a IA de novo e conta outro uso.
+  O rascunho (`AiDraft`) guarda um movimento só; para cachear, guardar as linhas propostas por hash por 24 h.
+- 🔵 **Arquivo do extrato não é anexado** a nenhum movimento (seria um anexo de N movimentos). Só o nome fica na origem.
+- 🔵 **Pagamento da fatura no extrato bancário** (ex.: "PAG.CARTAO CLAS.CEMG"): vem como despesa comum; a importação
+  recusa a forma "Pagamento de fatura", então a pessoa marca "Não importar" ou lança pela tela do movimento.
+- 🔵 **Teste com a API real:** `RealApi_ReadsABankStatement` / `ReadsACardStatement` / `ReadsASingleBillAsOneRow` em
+  `AnthropicExtractorExternalTests`, com os PDFs em `Fixtures/Private/` (git-ignored).
+
+## 20. Orçamento × Realizado, Dashboard, Plano e uso: pendências
+
+- 🟡 **Saldo inicial da conta não existe:** o dashboard calcula o saldo a partir dos movimentos (começa em 0). A projeção
+  do CashFlow não segue as regras do cartão; o dashboard não a usa.
+- 🔵 **Faturas da Stripe** (`GET v1/me/billing/invoices`) com cache de 60 s em memória.
+- 🔵 `AiUsage` agora tem `UserId` e `Kind` (`document_read` / `statement_read`); usos antigos ficam sem usuário.
+
+## 21. Configurações da conta: pendências (spec `specs/configuracoes-conta/IMPLEMENTACAO.md`)
+
+- 🔵 Histórico da conta guardado 12 meses (`AccountEventRetentionJob`); "Restaurar" só para itens excluídos há ≤ 30 dias.
+- 🔵 Bug corrigido de passagem: remover membro não apagava a linha `AccountUser` (o `PersistAsync` agora marca as
+  removidas).
+
+## 22. Avisos de limite: pendências (spec `specs/avisos-limite/IMPLEMENTACAO.md`)
+
+- 🟡 **Tipo de notificação `account.upgrade_requested`** (app + e-mail para o responsável pela cobrança) precisa ser
+  criado no Admin portal (Communications), com o template.
+- 🟡 **Exportação:** em vez de link SAS, o arquivo é baixado por um endpoint autorizado da API
+  (`GET /accounts/v1/account/{id}/export/{exportId}`, guardado 15 min); gerado na própria requisição (sem job). O limite
+  de 1 exportação a cada 10 min é em memória (por réplica).
+- 🔵 Meses fora do histórico do plano recusam criar/editar/excluir/restaurar movimentos e importar linhas
+  (`16100 HistoryLocked`); o orçamento anual mantém os valores guardados desses meses ao salvar.
+
+## 23. Convites: aviso e resposta do convidado
+
+Implementado: o convite avisa o convidado (e-mail sempre; In-app quando o e-mail é de um usuário cadastrado) pelo
+`AccountMemberInviteNoticeDomainEvent` → fila `request-notification`, tipo `account_invite` (template de e-mail já
+existente; In-app semeado pela migration `SeedAccountInviteInAppTemplates` do Communications). O convidado vê os
+convites em `GET v1/invites/mine` (por user id ou pelo e-mail do login) e responde em
+`POST v1/account/{id}/invites/{inviteId}/answer`; um convite por e-mail é ligado ao usuário no aceite/recusa quando o
+e-mail do token bate. Kenobi: página `/invites` (menu), aviso no layout e Aceitar/Recusar na própria mensagem do
+sino (a `Message` guarda `Type` e `Data` com `invite_id`/`account_id`). Recusar responde 204 (sem os dados da conta).
+
+- 🟡 **Migration do Communications** `20261202140000_MessageTypeAndData` precisa rodar em cada ambiente. Mensagens
+  gravadas antes dela não têm `Data`; o sino mostra esses convites num card próprio, com os botões.
+- 🔵 **Claim `email` no password grant** (Identity `TokenController`): sem ela `GET v1/invites/mine` só achava
+  convites por user id. Vale para tokens emitidos depois da mudança (sair e entrar de novo).
+
+- 🟡 **Fila `request-notification` por ambiente.** O evento leva a chave lógica `RequestNotification`; o Outbox envia
+  para `ServiceBus:Queues:RequestNotification:QueueName` (`request-notification-dev` em Development,
+  `request-notification` em produção) ou, sem essa chave, para a fila padrão do módulo. Precisa: criar a fila
+  `request-notification-dev` no namespace de dev (Communications e Chat em dev também passaram a usá-la) e cadastrar
+  no ConfigVault o segredo `accounts-request-notification-send` (SAS só de envio nessa fila). Mensagens que já
+  falharam: `UPDATE <schema>.OutboxMessages SET TargetQueue = 'RequestNotification', Attempts = 0, Error = NULL
+  WHERE TargetQueue = 'request-notification' AND ProcessedOn IS NULL`.
+- 🟡 **`SendCommunicationQueueName` na Function App** (`Andor.Communications.External`): a fila do trigger vem desse
+  app setting (`send-communication` em produção; `send-communication-dev` no `local.settings.json`). Sem ele a função
+  não inicia.
+- 🟡 **`App__PublicUrl` no Accounts** (endereço do Kenobi em cada ambiente). Vazio = link relativo no e-mail, que não
+  abre. Desenvolvimento: `http://localhost:3001`.
+- 🟡 **Migration do Communications** `20261130120000_SeedAccountInviteInAppTemplates` precisa rodar em cada ambiente
+  (habilita `in_app` no `account_invite`). Os textos podem ser ajustados no Admin portal.
+- 🟡 **Nível de acesso no e-mail sempre em português** (`<access_level>`: Leitor/Editor/Proprietário): o Accounts não
+  sabe o idioma do convidado.
+- 🟡 **Aceite pelo e-mail confia na claim `email` do token.** O cadastro confirma o e-mail por código antes de criar o
+  login; um usuário criado por outro caminho sem confirmação poderia aceitar convites do e-mail dele.
+- 🟡 **Convite ao e-mail de outro membro.** Recusado só para o e-mail do próprio login de quem convida (claim `email`).
+  O Accounts não guarda o e-mail dos membros; um convite ao e-mail de outro membro é criado, mas não aparece em
+  `/convites` dele nem pode ser aceito. Para recusar na criação, guardar o e-mail no `MemberProfile` (migration).
+- 🔵 **Convites antigos** (criados antes deste aviso) não mandam e-mail; aparecem em `/convites` para quem entrar com o
+  e-mail convidado. Para avisar, cancelar e convidar de novo.
+- 🟡 **Chaves dos avisos do pedido de upgrade e do chat sem `<…>`.** O render do Communications troca o texto exato da
+  chave (`<inviter_name>`); `AccountUpgradeRequestedDomainEvent` e o chat mandam `requester`, `link`… sem os sinais, e
+  não há template para `account.upgrade_requested`. Conferir os templates quando forem criados.
+
+## 24. Tempo real da conta (AccountHub) ✅ implementado
+
+Substitui o `/ws` antigo do Accounts (sem autenticação, preso ao id de uma linha de cash flow, lista estática numa réplica).
+Hub SignalR `/accounts/hubs/account` (JWT em `access_token`); `JoinAccount` exige `transactions.view`. Evento único
+`accountChanged(accountId, kinds, byUserId)` sem dados: o cliente invalida o cache e relê por REST. `kinds`: `movements`,
+`cashflow`, `categories`, `payment-methods`, `members`, `account`, `budget`.
+
+- Origem: `AccountRealtimeInterceptor` (EF) lê as linhas do Outbox de cada save e avisa logo após o commit (sem esperar
+  Outbox/Service Bus); `CashFlowProjectionConsumer` avisa `cashflow` depois de recalcular o saldo.
+- 🟡 **Criar no Azure:** com mais de uma réplica do Accounts, colar a connection string do Azure SignalR no segredo
+  `accounts-signalr` (pode ser o mesmo recurso do chat). Vazio = SignalR em memória.
+- 🔵 Remover `REACT_APP_API_WS` das variáveis de build do kenobi (não é mais lido).
 
 ## Suggested order
 

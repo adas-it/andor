@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -12,6 +12,10 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <PackageReference Include="Azure.Storage.Blobs" />
+    <PackageReference Include="Anthropic" />
+    <PackageReference Include="ClosedXML" />
+    <PackageReference Include="CsvHelper" />
   </ItemGroup>
 
   <ItemGroup>
@@ -19,6 +23,14 @@
     <ProjectReference Include="..\Andor.Accounts.Domain\Andor.Accounts.Domain.csproj" />
     <ProjectReference Include="..\..\Shared\Andor.Foundation.Application\Andor.Foundation.Application.csproj" />
     <ProjectReference Include="..\..\Shared\Andor.Foundation.Infrastructure\Andor.Foundation.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Base templates of the spreadsheet import (regenerate with tools/ImportTemplateGenerator) and their texts. -->
+    <EmbeddedResource Include="Import\Templates\movimentos.*.xlsx" WithCulture="false" />
+    <EmbeddedResource Include="Import\Templates\movimentos.*.texts.json" WithCulture="false" />
+    <!-- Copy of the Kenobi messages: template names (i18n keys) are translated the same way as labelOf in the app. -->
+    <EmbeddedResource Include="Import\Templates\labels.*.json" WithCulture="false" />
   </ItemGroup>
 
 </Project>

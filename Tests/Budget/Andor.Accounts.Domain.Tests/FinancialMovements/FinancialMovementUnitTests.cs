@@ -40,7 +40,7 @@ public class FinancialMovementUnitTests
     }
 
     [Fact]
-    public async Task New_WithMismatchedPaymentMethodType_ShouldReturnFailure()
+    public async Task New_WithMismatchedPaymentMethodType_IsAccepted()
     {
         // Arrange
         var account = await CreateValidAccountAsync();
@@ -60,11 +60,9 @@ public class FinancialMovementUnitTests
             value);
 
         // Assert
-        Assert.True(result.IsFailure);
-        Assert.Null(movement);
-        Assert.Contains(result.Errors, e =>
-            e.FieldName == nameof(FinancialMovement.PaymentMethod) &&
-            e.Error.Equals(FinancialMovementErrorCode.PaymentMethodTypeMismatch));
+        // A payment method works for income and expenses (the old payment-method type is discontinued).
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(movement);
     }
 
     [Fact]
@@ -116,7 +114,7 @@ public class FinancialMovementUnitTests
     }
 
     [Fact]
-    public async Task New_MoneySpendingCategory_WithMoneyDepositPaymentMethod_ShouldFail()
+    public async Task New_MoneySpendingCategory_WithMoneyDepositPaymentMethod_IsAccepted()
     {
         // Arrange
         var account = await CreateValidAccountAsync();
@@ -134,13 +132,13 @@ public class FinancialMovementUnitTests
             100.00m);
 
         // Assert
-        Assert.True(result.IsFailure);
-        Assert.Null(movement);
-        Assert.Contains(result.Errors, e => e.Error.Equals(FinancialMovementErrorCode.PaymentMethodTypeMismatch));
+        // A payment method works for income and expenses (the old payment-method type is discontinued).
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(movement);
     }
 
     [Fact]
-    public async Task New_MoneyDepositCategory_WithMoneySpendingPaymentMethod_ShouldFail()
+    public async Task New_MoneyDepositCategory_WithMoneySpendingPaymentMethod_IsAccepted()
     {
         // Arrange
         var account = await CreateValidAccountAsync();
@@ -158,9 +156,9 @@ public class FinancialMovementUnitTests
             1000.00m);
 
         // Assert
-        Assert.True(result.IsFailure);
-        Assert.Null(movement);
-        Assert.Contains(result.Errors, e => e.Error.Equals(FinancialMovementErrorCode.PaymentMethodTypeMismatch));
+        // A payment method works for income and expenses (the old payment-method type is discontinued).
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(movement);
     }
 
     #endregion

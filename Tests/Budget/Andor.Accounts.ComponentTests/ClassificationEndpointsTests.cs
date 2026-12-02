@@ -1,0 +1,285 @@
+using System.Net;
+using System.Net.Http.Json;
+using Andor.Accounts.Contracts.Categories;
+using Andor.Accounts.Contracts.Categories.Response;
+using Andor.Accounts.Contracts.PaymentMethods;
+using Andor.Accounts.Contracts.PaymentMethods.Responses;
+using Andor.Accounts.Contracts.SubCategories;
+using Andor.Accounts.Contracts.SubCategories.Responses;
+using Andor.Accounts.Domain.Accounts;
+using Andor.Accounts.Domain.Categories;
+using Andor.Accounts.Domain.Members;
+using Andor.Accounts.Domain.MovementTypes;
+using Andor.Accounts.Domain.PermissionTypes;
+using Andor.Accounts.Infrastructure.Context;
+using Andor.ComponentTests.Common;
+using Andor.Foundation.Domain.ValuesObjects;
+using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using static Andor.Accounts.ComponentTests.AccountsTestApi;
+
+namespace Andor.Accounts.ComponentTests;
+
+/// <summary>Categories / subcategories / payment methods: edit, delete, (de)activate (spec "Categorias e Pagamentos").</summary>
+public sealed class ClassificationEndpointsTests : IAsyncLifetime
+{
+    private readonly AccountsApiFactory _factory = new();
+    private AccountsTestApi Api => new(_factory);
+
+    public async ValueTask InitializeAsync() => await _factory.PublishPlansAsync(1, FreePlan);
+
+    public async ValueTask DisposeAsync() => await _factory.DisposeAsync();
+
+    // ------------------------------------------------------------ categories
+
+    [Fact]
+    public async Task Category_CreateWithIcon_ThenUpdate_ThenDelete()
+    {
+        var (accountId, owner, _) = await Api.CreateBudgetAsync();
+
+        var created = await CreateCategoryAsync(owner, accountId, "Lazer", avatar: "Movie", color: "#BA68C8");
+        created.Avatar.Should().Be("Movie");
+        created.Id.Should().NotBeNullOrEmpty();
+        _ = await CreateSubCategoryAsync(owner, accountId, created.Id, "Cinema");
+
+        var listed = (await ListAsync<CategoryOutput>(owner, $"v1/account/{accountId}/category?per_page=100")).Single(c => c.Id == created.Id);
+        listed.SubCategoryCount.Should().Be(1);
+
+        var updated = await ReadAsync<CategoryOutput>(await owner.PutAsJsonAsync($"v1/account/{accountId}/category/{created.Id}",
+            new UpdateCategoryInput { Name = "Diversão", Avatar = "Movie", Color = "#4FC3F7" }, ComponentTestJson.Options));
+        updated.Name.Should().Be("Diversão");
+        updated.Color.Should().Be("#4FC3F7");
+
+        (await owner.DeleteAsync($"v1/account/{accountId}/category/{created.Id}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await ListAsync<CategoryOutput>(owner, $"v1/account/{accountId}/category")).Should().NotContain(c => c.Id == created.Id);
+        (await ListAsync<SubCategoryOutput>(owner, $"v1/account/{accountId}/sub-category")).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Category_WithMovements_IsNotDeleted_AndTheCountComesBack()
+    {
+        var (accountId, owner, _) = await Api.CreateBudgetAsync();
+        var category = await CreateCategoryAsync(owner, accountId, "Mercado");
+        var sub = await CreateSubCategoryAsync(owner, accountId, category.Id, "Feira");
+        var pm = await CreatePaymentMethodAsync(owner, accountId, new CreatePaymentMethodInput { Name = "Débito", Kind = 2 });
+        (await AddMovementAsync(owner, accountId, sub.Id, pm.Id, 30)).EnsureSuccessStatusCode();
+
+        var response = await owner.DeleteAsync($"v1/account/{accountId}/category/{category.Id}");
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ErrorAsync(response)).Should().Be((16_034, "1"));
+    }
+
+    [Fact]
+    public async Task Category_RepeatedName_IsRejected()
+    {
+        var (accountId, owner, _) = await Api.CreateBudgetAsync();
+        _ = await CreateCategoryAsync(owner, accountId, "Lazer");
+
+        var again = await owner.PostAsJsonAsync($"v1/account/{accountId}/category",
+            new CreateCategoryInput { Name = "lazer", TypeId = MovementType.MoneySpending.Key }, ComponentTestJson.Options);
+
+        (await ErrorAsync(again)).Code.Should().Be(16_031);
+    }
+
+    [Fact]
+    public async Task Viewer_CannotEditOrDelete_EditorOnlyCreatesByDefault()
+    {
+        var (accountId, owner, _) = await Api.CreateBudgetAsync();
+        var category = await CreateCategoryAsync(owner, accountId, "Lazer");
+        var (viewer, _) = await Api.AddMemberAsync(owner, accountId, PermissionType.Viewer);
+        var (editor, _) = await Api.AddMemberAsync(owner, accountId, PermissionType.Editor);
+        var body = new UpdateCategoryInput { Name = "Outro nome" };
+
+        (await viewer.PutAsJsonAsync($"v1/account/{accountId}/category/{category.Id}", body, ComponentTestJson.Options))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await viewer.DeleteAsync($"v1/account/{accountId}/category/{category.Id}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        // Default role matrix: editors create categories but don't edit or delete them (configurable in the Admin Portal).
+        (await editor.PutAsJsonAsync($"v1/account/{accountId}/category/{category.Id}", body, ComponentTestJson.Options))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await editor.PostAsJsonAsync($"v1/account/{accountId}/category",
+            new CreateCategoryInput { Name = "Do editor", TypeId = MovementType.MoneySpending.Key }, ComponentTestJson.Options))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task OtherAccount_CannotTouchTheCategory()
+    {
+        var (accountId, owner, _) = await Api.CreateBudgetAsync();
+        var category = await CreateCategoryAsync(owner, accountId, "Lazer");
+        var (_, outsider, _) = await Api.CreateBudgetAsync();
+
+        (await outsider.PutAsJsonAsync($"v1/account/{accountId}/category/{category.Id}", new UpdateCategoryInput { Name = "X x x" },
+            ComponentTestJson.Options)).StatusCode.Should().BeOneOf(HttpStatusCode.NotFound, HttpStatusCode.Forbidden);
+        (await outsider.DeleteAsync($"v1/account/{accountId}/category/{category.Id}")).StatusCode
+            .Should().BeOneOf(HttpStatusCode.NotFound, HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task TemplateOverride_DoesNotLeakToOtherAccounts()
+    {
+        var templateId = await SeedTemplateCategoryAsync("feeding");
+        var (a, ownerA, _) = await Api.CreateBudgetAsync();
+        var (b, ownerB, _) = await Api.CreateBudgetAsync();
+        (await ownerA.PostAsync($"v1/account/{a}/seed", null)).EnsureSuccessStatusCode();
+        (await ownerB.PostAsync($"v1/account/{b}/seed", null)).EnsureSuccessStatusCode();
+
+        var renamed = await ReadAsync<CategoryOutput>(await ownerA.PutAsJsonAsync($"v1/account/{a}/category/{templateId}",
+            new UpdateCategoryInput { Name = "Mercado", Avatar = "ShoppingCart" }, ComponentTestJson.Options));
+        var deleted = await ownerA.DeleteAsync($"v1/account/{a}/category/{templateId}");
+
+        renamed.Name.Should().Be("Mercado");
+        renamed.IsTemplate.Should().BeTrue();
+        (await ErrorAsync(deleted)).Code.Should().Be(16_033);
+        (await ListAsync<CategoryOutput>(ownerB, $"v1/account/{b}/category")).Single(c => c.Id == templateId.ToString())
+            .Name.Should().Be("feeding");
+    }
+
+    // ------------------------------------------------------------ subcategories
+
+    [Fact]
+    public async Task SubCategory_MovesWithinTheSameType_AndRejectsAnotherType()
+    {
+        var (accountId, owner, _) = await Api.CreateBudgetAsync();
+        var leisure = await CreateCategoryAsync(owner, accountId, "Lazer");
+        var home = await CreateCategoryAsync(owner, accountId, "Casa");
+        var salary = await CreateCategoryAsync(owner, accountId, "Salário", MovementType.MoneyDeposit);
+        var sub = await CreateSubCategoryAsync(owner, accountId, leisure.Id, "Streaming");
+
+        var moved = await ReadAsync<SubCategoryOutput>(await owner.PutAsJsonAsync($"v1/account/{accountId}/sub-category/{sub.Id}",
+            new UpdateSubCategoryInput { Name = "Streaming", CategoryId = Guid.Parse(home.Id) }, ComponentTestJson.Options));
+        var wrongType = await owner.PutAsJsonAsync($"v1/account/{accountId}/sub-category/{sub.Id}",
+            new UpdateSubCategoryInput { Name = "Streaming", CategoryId = Guid.Parse(salary.Id) }, ComponentTestJson.Options);
+
+        moved.Category.Id.Should().Be(home.Id);
+        (await ErrorAsync(wrongType)).Code.Should().Be(16_038);
+        (await owner.DeleteAsync($"v1/account/{accountId}/sub-category/{sub.Id}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
+    // ------------------------------------------------------------ payment methods
+
+    [Fact]
+    public async Task CreditCard_ComesBackWithHolderAndOpenInvoice()
+    {
+        var (accountId, owner, user) = await Api.CreateBudgetAsync();
+        await SeedProfileAsync(user.Id, "Marina", "Oliveira");
+
+        var card = await CreatePaymentMethodAsync(owner, accountId, new CreatePaymentMethodInput
+        {
+            Name = "Nubank", Kind = 3, ClosingDay = 18, DueDay = 25, Limit = 5000, HolderUserId = user.Id, Color = "#7E57C2",
+        });
+
+        card.Kind.Should().Be(3);
+        card = (await ListAsync<PaymentMethodOutput>(owner, $"v1/account/{accountId}/payment-method")).Single(x => x.Id == card.Id);
+        card.Holder!.Name.Should().Be("Marina Oliveira");
+        card.Holder.Initials.Should().Be("MO");
+        card.OpenInvoice.Should().NotBeNull();
+        card.OpenInvoice!.Used.Should().Be(0);
+        card.IsActive.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task CreditCard_WithoutClosingDay_IsRejected()
+    {
+        var (accountId, owner, _) = await Api.CreateBudgetAsync();
+
+        var response = await owner.PostAsJsonAsync($"v1/account/{accountId}/payment-method",
+            new CreatePaymentMethodInput { Name = "Nubank", Kind = 3, DueDay = 25 }, ComponentTestJson.Options);
+
+        (await ErrorAsync(response)).Code.Should().Be(16_043);
+    }
+
+    [Fact]
+    public async Task Pix_IsRejectedOutsideBrl()
+    {
+        var (accountId, owner, _) = await Api.CreateBudgetAsync("EUR");
+
+        var response = await owner.PostAsJsonAsync($"v1/account/{accountId}/payment-method",
+            new CreatePaymentMethodInput { Name = "Pix", Kind = 4 }, ComponentTestJson.Options);
+
+        (await ErrorAsync(response)).Code.Should().Be(16_037);
+    }
+
+    [Fact]
+    public async Task Deactivated_LeavesThePickers_ButNotTheSettings()
+    {
+        var (accountId, owner, _) = await Api.CreateBudgetAsync();
+        var pm = await CreatePaymentMethodAsync(owner, accountId, new CreatePaymentMethodInput { Name = "Débito Inter", Kind = 2 });
+
+        var off = await ReadAsync<PaymentMethodOutput>(await owner.PatchAsJsonAsync($"v1/account/{accountId}/payment-method/{pm.Id}/active",
+            new SetPaymentMethodActiveInput(false), ComponentTestJson.Options));
+
+        off.IsActive.Should().BeFalse();
+        (await ListAsync<PaymentMethodOutput>(owner, $"v1/account/{accountId}/payment-method")).Should().NotContain(x => x.Id == pm.Id);
+        (await ListAsync<PaymentMethodOutput>(owner, $"v1/account/{accountId}/payment-method?includeInactive=true"))
+            .Should().Contain(x => x.Id == pm.Id && !x.IsActive);
+    }
+
+    [Fact]
+    public async Task UsageCount_AndDeleteRules()
+    {
+        var (accountId, owner, _) = await Api.CreateBudgetAsync();
+        var category = await CreateCategoryAsync(owner, accountId, "Mercado");
+        var used = await CreatePaymentMethodAsync(owner, accountId, new CreatePaymentMethodInput { Name = "Débito", Kind = 2 });
+        var unused = await CreatePaymentMethodAsync(owner, accountId, new CreatePaymentMethodInput { Name = "Boleto", Kind = 7 });
+        var sub = await CreateSubCategoryAsync(owner, accountId, category.Id, "Feira", unused.Id);
+        (await AddMovementAsync(owner, accountId, sub.Id, used.Id, 10)).EnsureSuccessStatusCode();
+        (await AddMovementAsync(owner, accountId, sub.Id, used.Id, 20)).EnsureSuccessStatusCode();
+
+        var listed = await ListAsync<PaymentMethodOutput>(owner, $"v1/account/{accountId}/payment-method");
+        listed.Single(x => x.Id == used.Id).UsageCount.Should().Be(2);
+
+        var blocked = await owner.DeleteAsync($"v1/account/{accountId}/payment-method/{used.Id}");
+        (await ErrorAsync(blocked)).Should().Be((16_034, "2"));
+
+        (await owner.DeleteAsync($"v1/account/{accountId}/payment-method/{unused.Id}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        var feira = (await ListAsync<SubCategoryOutput>(owner, $"v1/account/{accountId}/sub-category")).Single(x => x.Id == sub.Id);
+        feira.DefaultPaymentMethod.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task CreditCardPurchases_CountAsUsedInTheOpenInvoice()
+    {
+        var (accountId, owner, _) = await Api.CreateBudgetAsync();
+        var category = await CreateCategoryAsync(owner, accountId, "Mercado");
+        var sub = await CreateSubCategoryAsync(owner, accountId, category.Id, "Feira");
+        var card = await CreatePaymentMethodAsync(owner, accountId, new CreatePaymentMethodInput
+        {
+            Name = "Nubank", Kind = 3, ClosingDay = 31, DueDay = 10, Limit = 1000,
+        });
+        (await AddMovementAsync(owner, accountId, sub.Id, card.Id, 73.80m)).EnsureSuccessStatusCode();
+
+        var listed = (await ListAsync<PaymentMethodOutput>(owner, $"v1/account/{accountId}/payment-method")).Single(x => x.Id == card.Id);
+
+        listed.OpenInvoice!.Used.Should().Be(73.80m);
+    }
+
+    [Fact]
+    public async Task Viewer_CannotChangePaymentMethods()
+    {
+        var (accountId, owner, _) = await Api.CreateBudgetAsync();
+        var pm = await CreatePaymentMethodAsync(owner, accountId, new CreatePaymentMethodInput { Name = "Débito", Kind = 2 });
+        var (viewer, _) = await Api.AddMemberAsync(owner, accountId, PermissionType.Viewer);
+
+        (await viewer.PatchAsJsonAsync($"v1/account/{accountId}/payment-method/{pm.Id}/active", new SetPaymentMethodActiveInput(false),
+            ComponentTestJson.Options)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await viewer.DeleteAsync($"v1/account/{accountId}/payment-method/{pm.Id}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await viewer.GetAsync($"v1/account/{accountId}/payment-method")).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    private async Task<Guid> SeedTemplateCategoryAsync(string name)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AccountsContext>();
+        var (_, category) = Category.New(name, Description.Empty, MovementType.MoneySpending, null);
+        _ = context.Set<Category>().Add(category!);
+        _ = await context.SaveChangesAsync();
+        return category!.Id.Value;
+    }
+
+    private async Task SeedProfileAsync(Guid userId, string first, string last)
+    {
+        using var scope = _factory.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<IMemberProfileRepository>().UpsertAsync(userId, first, last, CancellationToken.None);
+    }
+}

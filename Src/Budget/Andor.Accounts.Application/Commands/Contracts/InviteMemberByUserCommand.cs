@@ -1,3 +1,4 @@
+using Andor.Accounts.Domain.Accounts;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
 using Andor.Accounts.Domain.PermissionTypes;
 using Andor.Accounts.Domain.Users.ValueObjects;
@@ -11,4 +12,5 @@ public record InviteMemberByUserCommand(
     UserId InvitedUserId,
     PermissionType Permission,
     ApplicationUser CurrentUser,
-    CancellationToken CancellationToken) : ICommands<AccountId>;
+    CancellationToken CancellationToken,
+    InviteNotice? Notice = null) : ICommands<AccountId>;

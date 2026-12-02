@@ -1,4 +1,4 @@
-﻿namespace Andor.Accounts.Contracts.Accounts.Responses;
+namespace Andor.Accounts.Contracts.Accounts.Responses;
 
 public record AccountOutput
 {
@@ -13,6 +13,18 @@ public record AccountOutput
 
     /// <summary>First month the budget is planned for; null until chosen at onboarding.</summary>
     public AccountStartMonthOutput? StartMonth { get; set; }
+
+    /// <summary>Spec configuracoes-conta: counts for the "Suas contas" column and the header.</summary>
+    public int MemberCount { get; set; }
+
+    public int PendingInvites { get; set; }
+
+    /// <summary>The caller's role key in this account (1 Viewer, 2 Editor, 3 Owner); 0 when not a member.</summary>
+    public int MyRole { get; set; }
+
+    public bool IsBillingOwner { get; set; }
+
+    public string? BillingOwnerUserId { get; set; }
 }
 
 public record AccountStartMonthOutput(int Year, int Month);
@@ -28,6 +40,11 @@ public record ParticipantOutput
 {
     public string Id { get; set; }
     public PermissionTypeOutput PermissionType { get; set; }
+
+    /// <summary>From the member profile read model (filled by the queries).</summary>
+    public string? Name { get; set; }
+
+    public string? Initials { get; set; }
 }
 
 public record PermissionTypeOutput(int Key, string Name);

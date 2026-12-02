@@ -72,7 +72,7 @@ public sealed class CategoriesPaymentMethodsControllerTests : IClassFixture<Acco
     }
 
     [Fact]
-    public async Task CreateSubCategory_ForExistingCategory_ReturnsCreatedAccount()
+    public async Task CreateSubCategory_ForExistingCategory_ReturnsTheCreatedSubCategory()
     {
         var (accountId, client) = await CreateAccountAsync();
         using var owner = client;
@@ -86,8 +86,10 @@ public sealed class CategoriesPaymentMethodsControllerTests : IClassFixture<Acco
         var response = await owner.PostAsJsonAsync($"v1/account/{accountId}/sub-category", subCategoryInput, ComponentTestJson.Options);
 
         _ = response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var body = await response.Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options);
+        var body = await response.Content.ReadFromJsonAsync<DefaultResponse<Andor.Accounts.Contracts.SubCategories.Responses.SubCategoryOutput>>(ComponentTestJson.Options);
         _ = body!.Errors.Should().BeEmpty();
+        _ = body.Data!.Name.Should().Be("Restaurants");
+        _ = body.Data.Id.Should().NotBeNullOrEmpty();
     }
 
     [Fact]

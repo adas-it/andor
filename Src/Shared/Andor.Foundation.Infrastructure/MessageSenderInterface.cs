@@ -47,6 +47,22 @@ internal sealed class MessageSenderAzure : IMessageSenderInterface
         return SendAsync(sender, data, messageId, cancellationToken);
     }
 
+    public Task RoutedQueueSendAsync(string queueKey, object data, string messageId, CancellationToken cancellationToken)
+    {
+        if (_senders.NamedQueues.TryGetValue(queueKey, out var sender))
+        {
+            return SendAsync(sender, data, messageId, cancellationToken);
+        }
+
+        if (_senders.Queue is null)
+        {
+            throw new InvalidOperationException(
+                $"No queue was configured under ServiceBus:Queues:{queueKey} and ServiceBus:QueueName is empty.");
+        }
+
+        return SendAsync(_senders.Queue, data, messageId, cancellationToken);
+    }
+
     private async Task SendAsync(ServiceBusSender sender, object data, string messageId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(data);

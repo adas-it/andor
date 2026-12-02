@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Regenerates the 3 base templates of the spreadsheet import from their texts:
+      dotnet run, project tools/ImportTemplateGenerator
+    Reads and writes Src/Budget/Andor.Accounts.Infrastructure/Import/Templates/movimentos.{lang}.(texts.json|xlsx).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ClosedXML" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\Src\Budget\Andor.Accounts.Infrastructure\Import\ImportTexts.cs" Link="Shared\ImportTexts.cs" />
+    <Compile Include="..\..\Src\Budget\Andor.Accounts.Infrastructure\Import\BaseTemplateBuilder.cs" Link="Shared\BaseTemplateBuilder.cs" />
+  </ItemGroup>
+
+</Project>

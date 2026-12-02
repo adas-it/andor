@@ -42,6 +42,28 @@ public class AccountQueriesRepository : QueryHelper<Account, AccountId>, IAccoun
         return Task.FromResult(new SearchOutput<Account>(input.Page, input.PerPage, total, items!));
     }
 
+    public async Task<IReadOnlyDictionary<Guid, int>> CountMovementsByPaymentMethodAsync(AccountId account,
+        CancellationToken cancellationToken)
+        => await context.Set<Andor.Accounts.Domain.FinancialMovements.FinancialMovement>().AsNoTracking()
+            .Where(x => x.AccountId == account)
+            .GroupBy(x => x.PaymentMethodId)
+            .Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Key.Value, x => x.Count, cancellationToken);
+
+    public async Task<decimal> SumExpensesAsync(AccountId account,
+        Andor.Accounts.Domain.PaymentMethods.ValueObjects.PaymentMethodId paymentMethodId, DateOnly from, DateOnly to,
+        CancellationToken cancellationToken)
+    {
+        var start = from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var end = to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var values = await context.Set<Andor.Accounts.Domain.FinancialMovements.FinancialMovement>().AsNoTracking()
+            .Where(x => x.AccountId == account && x.PaymentMethodId == paymentMethodId && x.Date >= start && x.Date < end)
+            .Where(x => x.Type == Andor.Accounts.Domain.MovementTypes.MovementType.MoneySpending)
+            .Select(x => x.Value)
+            .ToListAsync(cancellationToken);
+        return values.Sum();
+    }
+
     public Task<bool> IsMemberOfAccountAsync(AccountId account, Guid member, CancellationToken cancellationToken)
         => context.Set<AccountUser>().AnyAsync(
             x => x.AccountId == account &&

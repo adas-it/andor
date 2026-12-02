@@ -10,4 +10,5 @@ public static class UserErrorMessages
 public sealed record UserErrorCode
 {
     public static readonly DomainErrorCode EmailAlreadyInUse = DomainErrorCode.New(4_001);
+    public static readonly DomainErrorCode InvalidProfile = DomainErrorCode.New(4_002);
 }

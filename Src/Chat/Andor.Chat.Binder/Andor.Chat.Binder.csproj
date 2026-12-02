@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.Azure.SignalR" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Shared\Andor.Foundation.Binder\Andor.Foundation.Binder.csproj" />
+    <ProjectReference Include="..\..\Shared\Andor.Foundation.ServerServices\Andor.Foundation.ServerServices.csproj" />
+    <ProjectReference Include="..\Andor.Chat.Infrastructure\Andor.Chat.Infrastructure.csproj" />
+    <ProjectReference Include="..\Andor.Chat.RestApi\Andor.Chat.RestApi.csproj" />
+  </ItemGroup>
+
+</Project>

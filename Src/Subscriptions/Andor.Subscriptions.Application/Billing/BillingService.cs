@@ -66,6 +66,9 @@ public interface IBillingService
     Task<ApplicationResult<MySubscriptionOutput?>> ResumeAsync(ApplicationUser user, CancellationToken cancellationToken);
 
     Task<WebhookOutcome> HandleWebhookAsync(string payload, string? signature, CancellationToken cancellationToken);
+
+    /// <summary>The caller's own invoices (only the paying user has a customer); empty without one. Cached 60 s.</summary>
+    Task<ApplicationResult<IReadOnlyList<ProviderInvoiceItem>?>> MyInvoicesAsync(ApplicationUser user, int take, CancellationToken cancellationToken);
 }
 
 /// <summary>Values accepted by the billing endpoints and the provider values they map to.</summary>
@@ -172,6 +175,26 @@ public sealed class BillingService(
         var url = await provider.CreateCheckoutSessionAsync(
             new CheckoutRequest(user.UserId, customerId, plan.CurrentPrice.ProviderPriceId!, plan.Code), cancellationToken);
         return ApplicationResult<BillingRedirectOutput?>.Success(Data: new BillingRedirectOutput(url));
+    }
+
+    public async Task<ApplicationResult<IReadOnlyList<ProviderInvoiceItem>?>> MyInvoicesAsync(ApplicationUser user, int take,
+        CancellationToken cancellationToken)
+    {
+        take = Math.Clamp(take, 1, 24);
+        var customerId = provider.IsConfigured ? await store.GetCustomerIdAsync(user.UserId, cancellationToken) : null;
+        if (customerId is null)
+        {
+            return ApplicationResult<IReadOnlyList<ProviderInvoiceItem>?>.Success(Data: []);
+        }
+
+        var key = $"billing:invoices:{customerId}:{take}";
+        if (!cache.TryGetValue(key, out IReadOnlyList<ProviderInvoiceItem>? invoices) || invoices is null)
+        {
+            invoices = await provider.ListInvoicesAsync(customerId, take, cancellationToken);
+            cache.Set(key, invoices, TimeSpan.FromSeconds(60));
+        }
+
+        return ApplicationResult<IReadOnlyList<ProviderInvoiceItem>?>.Success(Data: invoices);
     }
 
     public async Task<ApplicationResult<BillingRedirectOutput?>> PortalAsync(ApplicationUser user,

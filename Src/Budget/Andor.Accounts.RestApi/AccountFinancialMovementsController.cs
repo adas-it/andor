@@ -1,18 +1,25 @@
-using Microsoft.AspNetCore.Authorization;
-using Andor.Authorizations.Domain.Permissions;
 using System.Net.Mime;
 using Andor.Accounts.Application.Commands.Contracts;
-using Andor.Accounts.Application.Commands.Interfaces;
+using Andor.Accounts.Application.Movements;
 using Andor.Accounts.Application.Queries;
 using Andor.Accounts.Application.Queries.Contracts;
 using Andor.Accounts.Contracts.FinancialMovements.Response;
 using Andor.Accounts.Contracts.FinancialMovements.Resquests;
+using Andor.Accounts.Domain.Accounts.ValueObjects;
+using Andor.Accounts.Domain.FinancialMovements;
+using Andor.Accounts.Domain.FinancialMovements.ValueObjects;
 using Andor.Accounts.Domain.MovementStatuses;
+using Andor.Accounts.Domain.PaymentMethods;
+using Andor.Accounts.Domain.PaymentMethods.ValueObjects;
+using Andor.Accounts.Domain.SubCategories.ValueObjects;
+using Andor.Authorizations.Application;
 using Andor.Authorizations.Domain;
+using Andor.Authorizations.Domain.Permissions;
 using Andor.Foundation.Api;
 using Andor.Foundation.Contracts.Requests;
 using Andor.Foundation.Contracts.Results;
 using Asp.Versioning;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
@@ -24,9 +31,32 @@ namespace Andor.Accounts.RestApi;
 [Produces(MediaTypeNames.Application.Json)]
 [Consumes(MediaTypeNames.Application.Json)]
 public class AccountFinancialMovementsController(IAccountFinancialMovementsQueriesService service,
-    IAccountCommandsService accountService,
+    IFinancialMovementCommandsService movements,
+    IRecurringMovementsService recurrences,
+    Andor.Accounts.Application.Ai.IAiDraftService aiDrafts,
+    IPermissionService permissions,
     ICurrentUserService currentUserService) : BaseController
 {
+    /// <summary><c>X-Client: mobile|web</c> (default web): the origin written in the movement and its history.</summary>
+    private bool FromMobile => string.Equals(Request.Headers["X-Client"].ToString(), "mobile", StringComparison.OrdinalIgnoreCase);
+
+    internal static MovementData DataOf(MovementFieldsInput input)
+        => new(
+            input.Date,
+            string.IsNullOrWhiteSpace(input.Name) ? input.Description : input.Name,
+            input.Description,
+            input.Value,
+            input.StatusId == 0 ? null : MovementStatus.GetByKey<MovementStatus>(input.StatusId),
+            input.SubCategoryId is { } sub && sub != Guid.Empty ? SubCategoryId.Load(sub) : null,
+            input.Lines is { Count: > 0 } lines
+                ? lines.Select(l => new MovementLineData(SubCategoryId.Load(l.SubCategoryId), l.Value, l.Description)).ToList()
+                : null,
+            PaymentMethodId.Load(input.PaymentMethodId),
+            input.Invoice is { } invoice ? new InvoicePeriod.Invoice(invoice.Year, invoice.Month) : null,
+            input.InvoiceCardId is { } card ? PaymentMethodId.Load(card) : null,
+            input.Installment is { } i ? new MovementInstallment(i.Number, i.Total, i.GroupId ?? Guid.NewGuid()) : null,
+            input.RecurrenceId);
+
     [HttpPost("{accountId:guid}/financial-movement")]
     [Authorize(Policy = AccountOperations.TransactionsCreate)]
     [MapToApiVersion("1.0")]
@@ -35,24 +65,18 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
     public async Task<IActionResult> RegisterFinancialMovement(
         [FromRoute] Guid accountId,
         [FromBody] RegisterFinancialMovementInput input,
-        CancellationToken cancellationToken
-    )
+        CancellationToken cancellationToken)
     {
-        var command = new AddFinancialMovementCommand(
-            Id: accountId,
-            Date: input.Date,
-            Description: input.Description,
-            SubCategoryId: input.SubCategoryId,
-            PaymentMethodId: input.PaymentMethodId,
-            Value: input.Value,
-            Status: MovementStatus.GetByKey<MovementStatus>(input.StatusId),
-            CurrentUser: currentUserService.GetCurrentUser(),
-            CancellationToken: cancellationToken
-        );
+        var command = new AddFinancialMovementCommand(AccountId.Load(accountId), DataOf(input), currentUserService.GetCurrentUser(),
+            cancellationToken)
+        {
+            Origin = FromMobile ? MovementOrigin.Mobile : MovementOrigin.Manual,
+            RepeatMonthly = input.RepeatMonthly == true,
+        };
 
-        var output = await accountService.AddFinancialMovementAsync(command);
-
-        return Result(output);
+        return Result(input.DraftId is { } draftId
+            ? await aiDrafts.AddFromDraftAsync(command, draftId)
+            : await movements.AddAsync(command));
     }
 
     [HttpPut("{accountId:guid}/financial-movement/{id:guid}")]
@@ -60,72 +84,117 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<FinancialMovementOutput>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> Update(
         [FromRoute] Guid accountId,
         [FromBody] ModifyFinancialMovementInput input,
         [FromRoute] Guid id,
-        CancellationToken cancellationToken
-    )
-    {
-        var command = new EditFinancialMovementCommand(
-            Id: accountId,
-            FinancialMovementId: id,
-            Date: input.Date,
-            Description: input.Description,
-            SubCategoryId: input.SubCategoryId,
-            PaymentMethodId: input.PaymentMethodId,
-            Value: input.Value,
-            Status: MovementStatus.GetByKey<MovementStatus>(input.StatusId),
-            CurrentUser: currentUserService.GetCurrentUser(),
-            CancellationToken: cancellationToken
-        );
+        CancellationToken cancellationToken)
+        => Result(await movements.EditAsync(new EditFinancialMovementCommand(AccountId.Load(accountId), FinancialMovementId.Load(id),
+            DataOf(input), currentUserService.GetCurrentUser(), cancellationToken)
+        {
+            Mobile = FromMobile,
+            RepeatMonthly = input.RepeatMonthly,
+            ApplyToFuture = input.ApplyToFuture,
+        }));
 
-        var output = await accountService.EditFinancialMovementAsync(command);
-
-        return Result(output);
-    }
-
+    /// <summary>Moves the movement to the trash (30 days, restorable).</summary>
     [HttpDelete("{accountId:guid}/financial-movement/{id:guid}")]
     [Authorize(Policy = AccountOperations.TransactionsDelete)]
     [MapToApiVersion("1.0")]
-    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(DefaultResponse<FinancialMovementOutput>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> Delete(
-        [FromRoute] Guid accountId,
-        [FromRoute] Guid id,
-        CancellationToken cancellationToken
-    )
+    public async Task<IActionResult> Delete([FromRoute] Guid accountId, [FromRoute] Guid id, CancellationToken cancellationToken)
+        => Result(await movements.DeleteAsync(new DeleteFinancialMovementCommand(AccountId.Load(accountId), FinancialMovementId.Load(id),
+            currentUserService.GetCurrentUser(), cancellationToken) { Mobile = FromMobile }));
+
+    /// <summary>Takes the movement out of the trash (within 30 days).</summary>
+    [HttpPost("{accountId:guid}/financial-movement/{id:guid}/restore")]
+    [Authorize(Policy = AccountOperations.TransactionsDelete)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<FinancialMovementOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Restore([FromRoute] Guid accountId, [FromRoute] Guid id, CancellationToken cancellationToken)
+        => Result(await movements.RestoreAsync(new RestoreFinancialMovementCommand(AccountId.Load(accountId), FinancialMovementId.Load(id),
+            currentUserService.GetCurrentUser(), cancellationToken) { Mobile = FromMobile }));
+
+    /// <summary>Restores the values before the latest edit (only that one, once). Notifies whoever had edited.</summary>
+    [HttpPost("{accountId:guid}/financial-movement/{id:guid}/history/{eventId:guid}/revert")]
+    [Authorize(Policy = AccountOperations.TransactionsEdit)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<FinancialMovementOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Revert([FromRoute] Guid accountId, [FromRoute] Guid id, [FromRoute] Guid eventId,
+        CancellationToken cancellationToken)
+        => Result(await movements.RevertEditAsync(new RevertFinancialMovementEditCommand(AccountId.Load(accountId),
+            FinancialMovementId.Load(id), eventId, currentUserService.GetCurrentUser(), cancellationToken)));
+
+    [HttpGet("{accountId:guid}/recurring-movement/{recurrenceId:guid}")]
+    [Authorize(Policy = AccountOperations.TransactionsView)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<RecurringMovementOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetRecurringMovement([FromRoute] Guid accountId, [FromRoute] Guid recurrenceId,
+        CancellationToken cancellationToken)
+        => Result(await recurrences.GetAsync(AccountId.Load(accountId), recurrenceId, cancellationToken));
+
+    /// <summary>Stops repeating from this month and removes the future planned movements nobody edited.</summary>
+    [HttpDelete("{accountId:guid}/recurring-movement/{recurrenceId:guid}")]
+    [Authorize(Policy = AccountOperations.TransactionsEdit)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<RecurringMovementOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> StopRecurringMovement([FromRoute] Guid accountId, [FromRoute] Guid recurrenceId,
+        CancellationToken cancellationToken)
+        => Result(await recurrences.StopAsync(AccountId.Load(accountId), recurrenceId, currentUserService.GetCurrentUser(),
+            cancellationToken));
+
+    /// <summary>Autocomplete of the name: up to 5 names of the last 12 months, each with its latest movement as template.</summary>
+    [HttpGet("{accountId:guid}/financial-movement/name-suggestions")]
+    [Authorize(Policy = AccountOperations.TransactionsView)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<List<NameSuggestionOutput>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> NameSuggestions([FromRoute] Guid accountId, [FromQuery] string? q, CancellationToken cancellationToken)
+        => Result(await service.NameSuggestionsAsync(AccountId.Load(accountId), q, cancellationToken));
+
+    [HttpGet("{accountId:guid}/financial-movement/{financialMovementId:guid}/history")]
+    [Authorize(Policy = AccountOperations.TransactionsView)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<List<MovementHistoryEventOutput>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> History([FromRoute] Guid accountId, [FromRoute] Guid financialMovementId,
+        CancellationToken cancellationToken)
     {
-        var command = new DeleteFinancialMovementCommand(
-            Id: accountId,
-            FinancialMovementId: id,
-            CurrentUser: currentUserService.GetCurrentUser(),
-            CancellationToken: cancellationToken
-        );
+        var canEdit = false;
+        if (HttpContext.Items[AccountOperationHandler.AccessItemKey] is AccountAccess access)
+        {
+            var granted = await permissions.GetPermissionsAsync(access.Role, cancellationToken);
+            canEdit = granted.Contains(AccountPermissions.Transactions.Edit);
+        }
 
-        var output = await accountService.DeleteFinancialMovementAsync(command);
-
-        return Result(output);
+        return Result(await service.GetHistoryAsync(AccountId.Load(accountId), FinancialMovementId.Load(financialMovementId), canEdit,
+            cancellationToken));
     }
+
+    [HttpGet("{accountId:guid}/financial-movement/{financialMovementId:guid}/invoice-purchases")]
+    [Authorize(Policy = AccountOperations.TransactionsView)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<List<InvoicePurchaseOutput>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> InvoicePurchases([FromRoute] Guid accountId, [FromRoute] Guid financialMovementId,
+        CancellationToken cancellationToken)
+        => Result(await service.GetInvoicePurchasesAsync(AccountId.Load(accountId), FinancialMovementId.Load(financialMovementId),
+            cancellationToken));
 
     [HttpGet("{accountId:guid}/financial-movement/{financialMovementId:guid}")]
     [Authorize(Policy = AccountOperations.TransactionsView)]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<FinancialMovementOutput?>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> GetById(
-        [FromRoute] Guid accountId,
-        [FromRoute] Guid financialMovementId,
-        CancellationToken cancellationToken
-    )
-    {
-        var output = await service.GetByAccountIdAndFinancialMovementIdAsync(accountId, financialMovementId, cancellationToken);
+    public async Task<IActionResult> GetById([FromRoute] Guid accountId, [FromRoute] Guid financialMovementId,
+        CancellationToken cancellationToken)
+        => Result(await service.GetByAccountIdAndFinancialMovementIdAsync(accountId, financialMovementId, cancellationToken));
 
-        return Result(output);
-    }
-
+    /// <summary>
+    /// The month's movements with filters (<c>memberId</c>, <c>payment</c>, <c>status</c>, <c>audit</c>, <c>search</c> on
+    /// name + description, <c>category</c>, <c>subCategory</c> (also by split lines), <c>card</c>) and the <c>summary</c>.
+    /// <c>card</c> + <c>invoice=YYYY-MM</c> lists the purchases of that card invoice, whatever their date ("Ver fatura").
+    /// </summary>
     [HttpGet("{accountId:guid}/financial-movement")]
     [Authorize(Policy = AccountOperations.TransactionsView)]
     [MapToApiVersion("1.0")]
@@ -139,8 +208,15 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
         [FromQuery] string? sort = null,
         [FromQuery] SearchOrder? dir = null,
         [FromQuery] int? year = null,
-        [FromQuery] int? month = null
-    )
+        [FromQuery] int? month = null,
+        [FromQuery] Guid? memberId = null,
+        [FromQuery] string? payment = null,
+        [FromQuery] string? status = null,
+        [FromQuery] string? audit = null,
+        [FromQuery] Guid? category = null,
+        [FromQuery] Guid? subCategory = null,
+        [FromQuery] Guid? card = null,
+        [FromQuery] string? invoice = null)
     {
         var input = new ListFinancialMovementsQuery();
         if (page is not null)
@@ -151,15 +227,27 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
             input.Search = search;
         if (!string.IsNullOrWhiteSpace(sort))
             input.OrderBy = sort;
-        if (dir is not null)
-            input.Order = (Andor.Foundation.Application.Queries.SearchOrder)dir.Value;
+        input.Order = dir is null ? Andor.Foundation.Application.Queries.SearchOrder.Desc : (Andor.Foundation.Application.Queries.SearchOrder)dir.Value;
 
         input.Year = year ?? DateTime.UtcNow.Year;
         input.Month = month ?? DateTime.UtcNow.Month;
         input.AccountId = accountId;
+        input.MemberId = memberId;
+        input.Payment = payment;
+        input.Status = status;
+        input.Audit = audit;
+        input.CategoryId = category;
+        input.SubCategoryId = subCategory;
+        input.CardId = card;
+        if (invoice is { Length: 7 } && int.TryParse(invoice[..4], out var invoiceYear) && int.TryParse(invoice[5..], out var invoiceMonth))
+        {
+            input.InvoiceYear = invoiceYear;
+            input.InvoiceMonth = invoiceMonth;
+        }
 
-        var output = await service.GetByAccountIdAndFinancialMovementAsync(input, cancellationToken);
+        if (input.PerPage <= 0)
+            input.PerPage = 500;
 
-        return Result(output);
+        return Result(await service.GetByAccountIdAndFinancialMovementAsync(input, cancellationToken));
     }
 }

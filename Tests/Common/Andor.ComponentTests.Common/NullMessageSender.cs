@@ -18,4 +18,7 @@ public sealed class NullMessageSender : IMessageSenderInterface
 
     public Task QueueSendAsync(string queueKey, object data, string messageId, CancellationToken cancellationToken)
         => Task.CompletedTask;
+
+    public Task RoutedQueueSendAsync(string queueKey, object data, string messageId, CancellationToken cancellationToken)
+        => Task.CompletedTask;
 }

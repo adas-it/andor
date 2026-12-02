@@ -20,6 +20,8 @@ public class MessageConfig : IEntityTypeConfiguration<Message>
         _ = entity.Property(x => x.Title).HasMaxLength(100);
         _ = entity.Property(x => x.Body);
         _ = entity.Property(x => x.SentAt);
+        _ = entity.Property(x => x.Type).HasMaxLength(64);
+        _ = entity.Property(x => x.Data);
 
         _ = entity.HasIndex(x => x.RecipientId);
     }

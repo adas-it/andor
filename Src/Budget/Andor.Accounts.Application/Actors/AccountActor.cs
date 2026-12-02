@@ -18,7 +18,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Andor.Accounts.Application.Actors;
 
-public class AccountActor : ReceiveActor, IWithUnboundedStash
+public partial class AccountActor : ReceiveActor, IWithUnboundedStash
 {
     private readonly AccountId _id;
     private Account? _account;
@@ -85,6 +85,8 @@ public class AccountActor : ReceiveActor, IWithUnboundedStash
         ReceiveAsync<AddFinancialMovementCommand>(HandleAddFinancialMovementAsync);
         ReceiveAsync<EditFinancialMovementCommand>(HandleEditFinancialMovementAsync);
         ReceiveAsync<DeleteFinancialMovementCommand>(HandleDeleteFinancialMovementAsync);
+        ReceiveAsync<RestoreFinancialMovementCommand>(HandleRestoreFinancialMovementAsync);
+        ReceiveAsync<RevertFinancialMovementEditCommand>(HandleRevertFinancialMovementEditAsync);
         ReceiveAsync<InviteMemberByEmailCommand>(HandleInviteMemberByEmailAsync);
         ReceiveAsync<InviteMemberByUserCommand>(HandleInviteMemberByUserAsync);
         ReceiveAsync<AnswerInviteCommand>(HandleAnswerInviteAsync);
@@ -93,6 +95,11 @@ public class AccountActor : ReceiveActor, IWithUnboundedStash
         ReceiveAsync<CreateCustomPaymentMethodCommand>(HandleCreateCustomPaymentMethodAsync);
         ReceiveAsync<UpdateAccountDetailsCommand>(HandleUpdateAccountDetailsAsync);
         ReceiveAsync<SetAccountStartMonthCommand>(HandleSetStartMonthAsync);
+        ReadyClassification();
+        ReadyMembers();
+        ReadyAttachments();
+        ReadyRecurrences();
+        ReadyImport();
     }
 
     private async Task HandleSetStartMonthAsync(SetAccountStartMonthCommand cmd)
@@ -287,221 +294,13 @@ public class AccountActor : ReceiveActor, IWithUnboundedStash
         Sender.Tell((result, _account));
     }
 
-    private async Task HandleAddFinancialMovementAsync(AddFinancialMovementCommand cmd)
-    {
-        // Reuse the SubCategory/PaymentMethod instances already hanging off _account (loaded via
-        // AutoInclude on AccountSubCategory.SubCategory / AccountPaymentMethod.PaymentMethod)
-        // instead of fetching separate copies. AddFinancialMovement below requires them to belong
-        // to the account anyway, and fetching separate copies gives EF two different tracked
-        // instances for the same row later, which blows up on save ("cannot track twice").
-        var accountSubCategory = _account!.SubCategories.FirstOrDefault(x => x.SubCategoryId == cmd.SubCategoryId);
-        var accountPaymentMethod = _account.PaymentMethods.FirstOrDefault(x => x.PaymentMethodId == cmd.PaymentMethodId);
-
-        if (accountSubCategory == null || accountPaymentMethod == null)
-        {
-            var errors = new List<Notification>();
-
-            if (accountSubCategory == null)
-                errors.Add(new(nameof(cmd.SubCategoryId), "SubCategory not found.", AccountErrorCode.FinancialMovementSubCategoryNotFound));
-
-            if (accountPaymentMethod == null)
-                errors.Add(new(nameof(cmd.PaymentMethodId), "PaymentMethod not found.", AccountErrorCode.FinancialMovementPaymentMethodNotFound));
-
-            Sender.Tell((DomainResult.Failure(errors: errors), _account));
-            return;
-        }
-
-        var (movementResult, movement) = FinancialMovement.New(
-            cmd.Date,
-            cmd.Description,
-            accountSubCategory.SubCategory,
-            accountPaymentMethod.PaymentMethod,
-            _account,
-            cmd.Value,
-            cmd.Status);
-
-        if (movement == null)
-        {
-            Sender.Tell((movementResult, _account));
-            return;
-        }
-
-        using var scope = _serviceProvider.CreateScope();
-        var monthlyLimit = await LimitAsync(scope.ServiceProvider, _account!.BillingOwnerUserId,
-            EntitlementCatalog.Limits.MonthlyTransactionsMax, cmd.CancellationToken);
-        var inMonth = await scope.ServiceProvider.GetRequiredService<IAccountUsageQueries>()
-            .CountTransactionsInMonthAsync(_account.Id.Value, movement.Date, cmd.CancellationToken);
-
-        var result = _account!.AddFinancialMovement(movement, cmd.CurrentUser.UserId, monthlyLimit, inMonth);
-
-        if (result.IsSuccess && _account.Events.Count > 0)
-        {
-            var repo = scope.ServiceProvider.GetRequiredService<ICommandsAccountRepository>();
-
-            await repo.UpsertFinancialMovement(movement, cmd.CancellationToken);
-            await repo.PersistAsync(_account, cmd.CancellationToken);
-        }
-
-        Sender.Tell((result, _account));
-    }
-
-    private async Task HandleEditFinancialMovementAsync(EditFinancialMovementCommand cmd)
-    {
-        using var scope = _serviceProvider.CreateScope();
-        var repo = scope.ServiceProvider.GetRequiredService<ICommandsAccountRepository>();
-
-        var movement = await repo.GetFinancialMovementByIdAsync(cmd.FinancialMovementId, cmd.CancellationToken);
-
-        if (movement == null || movement.AccountId != _account!.Id)
-        {
-            var notFound = DomainResult.Failure(errors: new List<Notification>
-            {
-                new(nameof(cmd.FinancialMovementId), "Financial movement not found.", AccountErrorCode.FinancialMovementNotFound),
-            });
-
-            Sender.Tell((notFound, (FinancialMovement?)null));
-            return;
-        }
-
-        // Same lookup as HandleAddFinancialMovementAsync: reuse the SubCategory/PaymentMethod
-        // instances already hanging off _account instead of fetching separate tracked copies.
-        var accountSubCategory = _account.SubCategories.FirstOrDefault(x => x.SubCategoryId == cmd.SubCategoryId);
-        var accountPaymentMethod = _account.PaymentMethods.FirstOrDefault(x => x.PaymentMethodId == cmd.PaymentMethodId);
-
-        if (accountSubCategory == null || accountPaymentMethod == null)
-        {
-            var errors = new List<Notification>();
-
-            if (accountSubCategory == null)
-                errors.Add(new(nameof(cmd.SubCategoryId), "SubCategory not found.", AccountErrorCode.FinancialMovementSubCategoryNotFound));
-
-            if (accountPaymentMethod == null)
-                errors.Add(new(nameof(cmd.PaymentMethodId), "PaymentMethod not found.", AccountErrorCode.FinancialMovementPaymentMethodNotFound));
-
-            Sender.Tell((DomainResult.Failure(errors: errors), (FinancialMovement?)null));
-            return;
-        }
-
-        var monthChanged = movement.Date.Year != cmd.Date.Year || movement.Date.Month != cmd.Date.Month;
-        var typeChanged = movement.Type != accountSubCategory.SubCategory.Type;
-
-        DomainResult result;
-        FinancialMovement? output;
-
-        if (monthChanged || typeChanged)
-        {
-            // The CashFlow projection buckets by account/month/type, so a movement that crosses
-            // either boundary can't be adjusted in place: pull it out of its current bucket
-            // (soft-delete + Removed event) and drop a brand new movement into the new one
-            // (Added event), instead of trying to move value between two different rows.
-            result = _account.RemoveFinancialMovement(movement, cmd.CurrentUser.UserId);
-
-            if (result.IsFailure)
-            {
-                Sender.Tell((result, (FinancialMovement?)null));
-                return;
-            }
-
-            _ = movement.SoftDelete();
-
-            var (createResult, newMovement) = FinancialMovement.New(
-                cmd.Date,
-                cmd.Description,
-                accountSubCategory.SubCategory,
-                accountPaymentMethod.PaymentMethod,
-                _account,
-                cmd.Value,
-                cmd.Status);
-
-            if (newMovement == null)
-            {
-                Sender.Tell((createResult, (FinancialMovement?)null));
-                return;
-            }
-
-            result = _account.AddFinancialMovement(newMovement, cmd.CurrentUser.UserId);
-
-            if (result.IsSuccess)
-            {
-                await repo.UpsertFinancialMovement(movement, cmd.CancellationToken);
-                await repo.UpsertFinancialMovement(newMovement, cmd.CancellationToken);
-                await repo.PersistAsync(_account, cmd.CancellationToken);
-            }
-
-            output = result.IsSuccess ? newMovement : null;
-        }
-        else
-        {
-            var previousValue = movement.Value;
-            var previousStatus = movement.Status;
-
-            result = movement.Edit(
-                cmd.Date,
-                cmd.Description,
-                accountSubCategory.SubCategory,
-                accountPaymentMethod.PaymentMethod,
-                cmd.Value,
-                cmd.Status);
-
-            if (result.IsSuccess)
-            {
-                result = _account.EditFinancialMovement(movement, previousValue, previousStatus, cmd.CurrentUser.UserId);
-            }
-
-            if (result.IsSuccess)
-            {
-                try
-                {
-                    await repo.UpsertFinancialMovement(movement, cmd.CancellationToken);
-                    await repo.PersistAsync(_account, cmd.CancellationToken);
-                }
-                catch (Exception ex)
-                {
-                    throw;
-                }
-            }
-
-            output = result.IsSuccess ? movement : null;
-        }
-
-        Sender.Tell((result, output));
-    }
-
-    private async Task HandleDeleteFinancialMovementAsync(DeleteFinancialMovementCommand cmd)
-    {
-        using var scope = _serviceProvider.CreateScope();
-        var repo = scope.ServiceProvider.GetRequiredService<ICommandsAccountRepository>();
-
-        var movement = await repo.GetFinancialMovementByIdAsync(cmd.FinancialMovementId, cmd.CancellationToken);
-
-        if (movement == null || movement.AccountId != _account!.Id)
-        {
-            var notFound = DomainResult.Failure(errors: new List<Notification>
-            {
-                new(nameof(cmd.FinancialMovementId), "Financial movement not found.", AccountErrorCode.FinancialMovementNotFound),
-            });
-
-            Sender.Tell((notFound, (FinancialMovement?)null));
-            return;
-        }
-
-        var result = _account.RemoveFinancialMovement(movement, cmd.CurrentUser.UserId);
-
-        if (result.IsSuccess)
-        {
-            await repo.UpsertFinancialMovement(movement, cmd.CancellationToken);
-            await repo.PersistAsync(_account, cmd.CancellationToken);
-        }
-
-        Sender.Tell((result, result.IsSuccess ? movement : null));
-    }
-
     private async Task HandleInviteMemberByEmailAsync(InviteMemberByEmailCommand cmd)
     {
         using var limitScope = _serviceProvider.CreateScope();
         var memberLimit = await LimitAsync(limitScope.ServiceProvider, _account!.BillingOwnerUserId,
             EntitlementCatalog.Limits.MembersMax, cmd.CancellationToken);
-        var result = _account!.InviteMemberByEmail(cmd.Email, cmd.Permission, cmd.CurrentUser.UserId, memberLimit);
+        var result = _account!.InviteMemberByEmail(cmd.Email, cmd.Permission, cmd.CurrentUser.UserId, memberLimit, cmd.Notice,
+            cmd.Notice?.InviterEmail);
 
         if (result.IsSuccess && _account.Events.Count > 0)
         {
@@ -518,7 +317,7 @@ public class AccountActor : ReceiveActor, IWithUnboundedStash
         using var limitScope = _serviceProvider.CreateScope();
         var memberLimit = await LimitAsync(limitScope.ServiceProvider, _account!.BillingOwnerUserId,
             EntitlementCatalog.Limits.MembersMax, cmd.CancellationToken);
-        var result = _account!.InviteMemberByUser(cmd.InvitedUserId, cmd.Permission, cmd.CurrentUser.UserId, memberLimit);
+        var result = _account!.InviteMemberByUser(cmd.InvitedUserId, cmd.Permission, cmd.CurrentUser.UserId, memberLimit, cmd.Notice);
 
         if (result.IsSuccess && _account.Events.Count > 0)
         {
@@ -533,8 +332,8 @@ public class AccountActor : ReceiveActor, IWithUnboundedStash
     private async Task HandleAnswerInviteAsync(AnswerInviteCommand cmd)
     {
         var result = cmd.Accept
-            ? _account!.RespondInvite(cmd.InviteId, cmd.CurrentUser.UserId)
-            : _account!.RejectInvite(cmd.InviteId, cmd.CurrentUser.UserId);
+            ? _account!.RespondInvite(cmd.InviteId, cmd.CurrentUser.UserId, cmd.UserEmail)
+            : _account!.RejectInvite(cmd.InviteId, cmd.CurrentUser.UserId, cmd.UserEmail);
 
         if (result.IsSuccess && _account.Events.Count > 0)
         {
@@ -551,7 +350,8 @@ public class AccountActor : ReceiveActor, IWithUnboundedStash
         using var limitScope = _serviceProvider.CreateScope();
         var categoryLimit = await LimitAsync(limitScope.ServiceProvider, _account!.BillingOwnerUserId,
             EntitlementCatalog.Limits.CustomCategoriesMax, cmd.CancellationToken);
-        var result = _account!.CreateCustomCategory(cmd.Name, cmd.Description, cmd.Type, cmd.CurrentUser.UserId, categoryLimit);
+        var result = _account!.CreateCustomCategory(cmd.Name, cmd.Description, cmd.Type, cmd.CurrentUser.UserId, categoryLimit,
+            cmd.Avatar, cmd.Color, cmd.CategoryId);
 
         if (result.IsSuccess && _account.Events.Count > 0)
         {
@@ -565,7 +365,8 @@ public class AccountActor : ReceiveActor, IWithUnboundedStash
 
     private async Task HandleCreateCustomPaymentMethodAsync(CreateCustomPaymentMethodCommand cmd)
     {
-        var result = _account!.CreateCustomPaymentMethod(cmd.Name, cmd.Description, cmd.Type, cmd.CurrentUser.UserId);
+        var result = _account!.CreateCustomPaymentMethod(cmd.Name, cmd.Description, cmd.Kind, cmd.Card, cmd.Color,
+            cmd.CurrentUser.UserId, cmd.PaymentMethodId);
 
         if (result.IsSuccess && _account.Events.Count > 0)
         {
@@ -615,7 +416,7 @@ public class AccountActor : ReceiveActor, IWithUnboundedStash
             defaultPaymentMethod = accountPaymentMethod.PaymentMethod;
         }
 
-        var result = _account.CreateCustomSubCategory(cmd.Name, cmd.Description, accountCategory.Category, defaultPaymentMethod, cmd.CurrentUser.UserId);
+        var result = _account.CreateCustomSubCategory(cmd.Name, cmd.Description, accountCategory.Category, defaultPaymentMethod, cmd.CurrentUser.UserId, cmd.SubCategoryId);
 
         if (result.IsSuccess && _account.Events.Count > 0)
         {

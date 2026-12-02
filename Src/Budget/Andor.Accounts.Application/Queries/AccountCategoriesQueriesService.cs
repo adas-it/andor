@@ -9,42 +9,35 @@ using Andor.Foundation.Contracts.Results;
 
 namespace Andor.Accounts.Application.Queries;
 
+/// <summary>Categories of the account with their effective names/icons and subcategory count. No items = empty list.</summary>
 public class AccountCategoriesQueriesService(IAccountQueriesRepository accountQueriesRepository,
     ICurrentUserService currentUserService) : IAccountCategoriesQueriesService
 {
-    private readonly IAccountQueriesRepository _accountQueriesRepository = accountQueriesRepository;
-    private readonly ICurrentUserService _currentUserService = currentUserService;
-
     public async Task<ApplicationResult<ListCategoriesOutput?>> GetByAccountIdAndCategoryAsync(ListCategoriesQuery query, CancellationToken cancellationToken)
     {
-        var user = _currentUserService.GetCurrentUser();
-
-        var account = await _accountQueriesRepository.GetByIdAsync(query.AccountId, cancellationToken);
+        var user = currentUserService.GetCurrentUser();
+        var account = await accountQueriesRepository.GetByIdAsync(query.AccountId, cancellationToken);
 
         if (account == null || !account.Members.Any(x => x.UserId == user.UserId))
         {
-            return ApplicationResult<ListCategoriesOutput?>.Failure(new List<ErrorModel> { new ErrorModel(ApplicationErrorCode.New(12224), $"Account with ID '{query.AccountId}' not found or user does not have access.") });
+            return ApplicationResult<ListCategoriesOutput?>.Failure([new ErrorModel(ApplicationErrorCode.New(12224),
+                $"Account with ID '{query.AccountId}' not found or user does not have access.")]);
         }
 
-        var querable = account.Categories.Select(x => x.Category.ToCategoryOutput(x.Order))
+        var items = account.ActiveCategories()
+            .Select(x => x.ToCategoryOutput(account))
             .Where(x => x.Name.Contains(query.Search ?? string.Empty, StringComparison.OrdinalIgnoreCase));
 
         if (query.Type.HasValue)
         {
-            querable = querable.Where(x => x.Type.Key == query.Type.Value);
+            items = items.Where(x => x.Type.Key == query.Type.Value);
         }
 
-        querable = query.Order == SearchOrder.Desc
-            ? querable.OrderByDescending(x => x.Name)
-            : querable.OrderBy(x => x.Name);
+        items = query.Order == SearchOrder.Desc
+            ? items.OrderByDescending(x => x.Name)
+            : items.OrderBy(x => x.Order ?? int.MaxValue).ThenBy(x => x.Name);
 
-        var categories = querable.ToList();
-
-        if (categories.Count == 0)
-        {
-            return ApplicationResult<ListCategoriesOutput?>.Failure(new List<ErrorModel> { new ErrorModel(ApplicationErrorCode.New(12225), $"No categories found for account with ID '{query.AccountId}'.") });
-        }
-
+        var categories = items.ToList();
         var output = new ListCategoriesOutput(query.Page, query.PerPage, categories.Count,
             categories.Skip(query.Page * query.PerPage).Take(query.PerPage).ToList());
 
@@ -53,24 +46,22 @@ public class AccountCategoriesQueriesService(IAccountQueriesRepository accountQu
 
     public async Task<ApplicationResult<CategoryOutput?>> GetByAccountIdAndCategoryIdAsync(AccountId accountId, CategoryId categoryId, CancellationToken cancellationToken)
     {
-        var user = _currentUserService.GetCurrentUser();
-
-        var account = await _accountQueriesRepository.GetByIdAsync(accountId, cancellationToken);
+        var user = currentUserService.GetCurrentUser();
+        var account = await accountQueriesRepository.GetByIdAsync(accountId, cancellationToken);
 
         if (account == null || !account.Members.Any(x => x.UserId == user.UserId))
         {
-            return ApplicationResult<CategoryOutput?>.Failure(new List<ErrorModel> { new ErrorModel(ApplicationErrorCode.New(12224), $"Account with ID '{accountId}' not found or user does not have access.") });
+            return ApplicationResult<CategoryOutput?>.Failure([new ErrorModel(ApplicationErrorCode.New(12224),
+                $"Account with ID '{accountId}' not found or user does not have access.")]);
         }
 
-        var accountCategory = account.Categories.FirstOrDefault(x => x.CategoryId == categoryId);
-
-        if (accountCategory is null || accountCategory.Category is null)
+        var link = account.ActiveCategories().FirstOrDefault(x => x.CategoryId == categoryId);
+        if (link is null)
         {
-            return ApplicationResult<CategoryOutput?>.Failure(new List<ErrorModel> { new ErrorModel(ApplicationErrorCode.New(12225), $"Category with ID '{categoryId}' not found for account with ID '{accountId}'.") });
+            return ApplicationResult<CategoryOutput?>.Failure([new ErrorModel(ApplicationErrorCode.New(12225),
+                $"Category with ID '{categoryId}' not found for account with ID '{accountId}'.")]);
         }
 
-        var category = accountCategory.Category.ToCategoryOutput(accountCategory.Order);
-
-        return ApplicationResult<CategoryOutput?>.Success().SetData(category);
+        return ApplicationResult<CategoryOutput?>.Success().SetData(link.ToCategoryOutput(account));
     }
 }

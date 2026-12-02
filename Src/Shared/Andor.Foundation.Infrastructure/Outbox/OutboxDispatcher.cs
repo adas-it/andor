@@ -111,7 +111,7 @@ public sealed class OutboxDispatcher(
                 }
                 else
                 {
-                    await sender.QueueSendAsync(payload, message.Id.ToString("N"), cancellationToken);
+                    await sender.RoutedQueueSendAsync(message.TargetQueue, payload, message.Id.ToString("N"), cancellationToken);
                 }
 
                 message.ProcessedOn = DateTimeOffset.UtcNow;

@@ -16,6 +16,10 @@ internal class ApplicationAkkaModule : IAkkaModule
 
             var actorRef = system.ActorOf(props, nameof(AccountManagerActor));
             registry.Register<AccountManagerActor>(actorRef);
+
+            var budgetManager = system.ActorOf(
+                DependencyResolver.For(system).Props<AnnualBudgetManagerActor>(), nameof(AnnualBudgetManagerActor));
+            registry.Register<AnnualBudgetManagerActor>(budgetManager);
         });
     }
 }

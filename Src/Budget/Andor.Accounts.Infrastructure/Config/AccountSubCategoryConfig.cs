@@ -11,6 +11,16 @@ public class AccountSubCategoryConfig : IEntityTypeConfiguration<AccountSubCateg
     public void Configure(EntityTypeBuilder<AccountSubCategory> entity)
     {
         _ = entity.ToTable(nameof(AccountSubCategory), "Accounts");
+        _ = entity.Property(x => x.DisplayName).HasMaxLength(70);
+        _ = entity.Property(x => x.DefaultPaymentMethodId)
+            .HasConversion(
+                id => id == null ? (Guid?)null : id.Value.Value,
+                value => value == null ? (Andor.Accounts.Domain.PaymentMethods.ValueObjects.PaymentMethodId?)null
+                    : Andor.Accounts.Domain.PaymentMethods.ValueObjects.PaymentMethodId.Load(value.Value));
+        _ = entity.Property(x => x.HasDefaultPaymentMethodOverride).HasDefaultValue(false);
+        _ = entity.Ignore(x => x.EffectiveName);
+        _ = entity.Ignore(x => x.EffectiveDefaultPaymentMethodId);
+
         _ = entity.HasKey(x => new { x.AccountId, x.SubCategoryId });
 
         _ = entity.Navigation(x => x.SubCategory).AutoInclude();

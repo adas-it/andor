@@ -65,6 +65,9 @@ public class TokenController : ControllerBase
 
         identity.AddClaim(Claims.Subject, user.Id.ToString());
         identity.AddClaim(Claims.Name, user.UserName!);
+        // Same as the authorization code flow: Accounts finds and answers invites sent to this address by it.
+        if (!string.IsNullOrWhiteSpace(user.Email))
+            identity.AddClaim(Claims.Email, user.Email);
         // Every group of the account: the role claims drive [Authorize(Roles)], "groups" is the documented claim.
         // Both are read at issuance, so they are only as fresh as the token (see the ADR on groups).
         GroupClaims.Replace(identity, user.GroupNames, Destinations.AccessToken);

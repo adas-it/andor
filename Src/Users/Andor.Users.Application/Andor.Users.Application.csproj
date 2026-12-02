@@ -10,6 +10,7 @@
     <ProjectReference Include="..\..\Shared\Andor.Foundation.Application\Andor.Foundation.Application.csproj" />
     <ProjectReference Include="..\..\Shared\Andor.Foundation.Contracts\Andor.Foundation.Contracts.csproj" />
     <ProjectReference Include="..\..\Shared\AuthorizationDomain\Andor.Authorizations.Domain\Andor.Authorizations.Domain.csproj" />
+    <ProjectReference Include="..\..\Shared\Andor.Shared.Lookups\Andor.Shared.Lookups.csproj" />
     <ProjectReference Include="..\Andor.Users.Contracts\Andor.Users.Contracts.csproj" />
     <ProjectReference Include="..\Users\Andor.Users.Domain.csproj" />
   </ItemGroup>

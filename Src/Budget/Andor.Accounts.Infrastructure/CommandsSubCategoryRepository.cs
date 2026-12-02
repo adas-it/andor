@@ -31,6 +31,21 @@ public class CommandsSubCategoryRepository(AccountsContext context) : ICommandsS
         return Task.FromResult(entities);
     }
 
+    public async Task<IReadOnlyList<SubCategory>> GetManyIncludingDeletedAsync(IReadOnlyCollection<SubCategoryId> ids, CancellationToken cancellationToken)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        return await DbSet
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Include(x => x.Category)
+            .Where(x => ids.Contains(x.Id))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task PersistAsync(SubCategory entity, CancellationToken cancellationToken)
     {
         context.Upsert<SubCategory, SubCategoryId>(entity);
