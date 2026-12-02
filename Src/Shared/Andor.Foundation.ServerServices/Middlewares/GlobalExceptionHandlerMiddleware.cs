@@ -50,6 +50,6 @@ public class GlobalExceptionHandlerMiddleware(ILogger<GlobalExceptionHandlerMidd
 
         context.Response.ContentType = "application/json";
         context.Response.StatusCode = statusCode;
-        await context.Response.WriteAsync(serialized);
+        await context.Response.WriteAsync(serialized, context.RequestAborted);
     }
 }

@@ -144,7 +144,7 @@ public interface IAccountRolesService
         CancellationToken cancellationToken);
 
     Task<Andor.Foundation.Contracts.Results.ApplicationResult<Andor.Accounts.Contracts.Entitlements.AccountRolesOutput?>> UpdateAsync(
-        string role, IReadOnlyList<string> permissions, Guid actorId, string? actorName, CancellationToken cancellationToken);
+        string role, IReadOnlyList<string> requested, Guid actorId, string? actorName, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<Andor.Accounts.Contracts.Entitlements.AccountRoleChangeOutput>> GetChangesAsync(int take,
         CancellationToken cancellationToken);

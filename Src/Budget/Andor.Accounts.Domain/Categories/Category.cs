@@ -13,7 +13,7 @@ namespace Andor.Accounts.Domain.Categories;
 
 public class Category : Entity<CategoryId>, ISoftDeletableEntity
 {
-    public static Category Empty = new Category();
+    public static readonly Category Empty = new Category();
     public AccountId? Owner { get; private set; }
     public bool IsTemplate => Owner == null;
 

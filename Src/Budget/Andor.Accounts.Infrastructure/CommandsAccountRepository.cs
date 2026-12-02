@@ -27,6 +27,8 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
             .Include(x => x.Members)
             .Include(x => x.Invites)
             .Include(x => x.Currency)
+            // One query per collection: joined, they multiply every category by every member, invite...
+            .AsSplitQuery()
             .FirstOrDefault(x => x.Id == id);
 
         return Task.FromResult<Account?>(entity);
