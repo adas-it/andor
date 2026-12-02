@@ -551,6 +551,19 @@ sino (a `Message` guarda `Type` e `Data` com `invite_id`/`account_id`). Recusar 
   chave (`<inviter_name>`); `AccountUpgradeRequestedDomainEvent` e o chat mandam `requester`, `link`… sem os sinais, e
   não há template para `account.upgrade_requested`. Conferir os templates quando forem criados.
 
+## 24. Tempo real da conta (AccountHub) ✅ implementado
+
+Substitui o `/ws` antigo do Accounts (sem autenticação, preso ao id de uma linha de cash flow, lista estática numa réplica).
+Hub SignalR `/accounts/hubs/account` (JWT em `access_token`); `JoinAccount` exige `transactions.view`. Evento único
+`accountChanged(accountId, kinds, byUserId)` sem dados: o cliente invalida o cache e relê por REST. `kinds`: `movements`,
+`cashflow`, `categories`, `payment-methods`, `members`, `account`, `budget`.
+
+- Origem: `AccountRealtimeInterceptor` (EF) lê as linhas do Outbox de cada save e avisa logo após o commit (sem esperar
+  Outbox/Service Bus); `CashFlowProjectionConsumer` avisa `cashflow` depois de recalcular o saldo.
+- 🟡 **Criar no Azure:** com mais de uma réplica do Accounts, colar a connection string do Azure SignalR no segredo
+  `accounts-signalr` (pode ser o mesmo recurso do chat). Vazio = SignalR em memória.
+- 🔵 Remover `REACT_APP_API_WS` das variáveis de build do kenobi (não é mais lido).
+
 ## Suggested order
 
 1. §1–§5 (Category/SubCategory/PaymentMethod update+delete, PaymentMethod kind/credit fields,

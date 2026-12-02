@@ -14,13 +14,17 @@ public static class TenantDbContextExtensions
 {
     /// <summary>
     /// Registers <typeparamref name="TContext"/> resolving the SQL Server connection string
-    /// from the current user's tenant at request time.
+    /// from the current user's tenant at request time. <paramref name="configure"/> adds what a module needs on top
+    /// (an interceptor, for one), whatever the tenant's database.
     /// </summary>
-    public static IServiceCollection WithTenantDbContext<TContext>(this IServiceCollection services)
+    public static IServiceCollection WithTenantDbContext<TContext>(this IServiceCollection services,
+        Action<IServiceProvider, DbContextOptionsBuilder>? configure = null)
         where TContext : PrincipalContext
     {
         services.AddDbContext<TContext>((serviceProvider, optionsBuilder) =>
         {
+            configure?.Invoke(serviceProvider, optionsBuilder);
+
             var currentUserService = serviceProvider.GetService<ICurrentUserService>();
             var tenantService = serviceProvider.GetService<ITenantService>();
 
