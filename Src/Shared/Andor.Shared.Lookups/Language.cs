@@ -33,13 +33,13 @@ public record Language
     public static Language GetByISO(string iso)
     {
         var languages = GetAll();
-        return languages.FirstOrDefault(lang => lang.ISO.Equals(iso, StringComparison.OrdinalIgnoreCase)) ?? languages.First();
+        return languages.FirstOrDefault(lang => lang.ISO.Equals(iso, StringComparison.OrdinalIgnoreCase)) ?? languages[0];
     }
 
     public static Language GetById(Guid id)
     {
         var languages = GetAll();
-        return languages.FirstOrDefault(lang => lang.Id == id) ?? languages.First();
+        return languages.FirstOrDefault(lang => lang.Id == id) ?? languages[0];
     }
 
 }

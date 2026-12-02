@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Src\Shared\Andor.Shared.Lookups\Andor.Shared.Lookups.csproj" />
+  </ItemGroup>
+</Project>

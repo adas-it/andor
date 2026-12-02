@@ -19,7 +19,7 @@
       "build": {
         "name": "Andor Accounts",
         "projectName": "Src/Budget/Andor.Accounts.Service/Andor.Accounts.Service.csproj",
-        "projectTestNames": "Tests/Budget/Andor.Accounts.Domain.Tests/Andor.Accounts.Domain.Tests.csproj\nTests/Budget/Andor.Accounts.Infrastructure.Tests/Andor.Accounts.Infrastructure.Tests.csproj\nTests/Budget/Andor.Accounts.ComponentTests/Andor.Accounts.ComponentTests.csproj\nTests/Common/Andor.Foundation.Domain.Tests/Andor.Foundation.Domain.Tests.csproj",
+        "projectTestNames": "Tests/Budget/Andor.Accounts.Domain.Tests/Andor.Accounts.Domain.Tests.csproj\nTests/Budget/Andor.Accounts.Infrastructure.Tests/Andor.Accounts.Infrastructure.Tests.csproj\nTests/Budget/Andor.Accounts.ComponentTests/Andor.Accounts.ComponentTests.csproj\nTests/Common/Andor.Foundation.Domain.Tests/Andor.Foundation.Domain.Tests.csproj\nTests/Common/Andor.Shared.Lookups.Tests/Andor.Shared.Lookups.Tests.csproj",
         "sonarProjectKey": "adas-it_andor-accounts",
         "coverageFile": "coverage-andor-accounts.xml"
       },
@@ -79,7 +79,7 @@
       "build": {
         "name": "Andor Users Service",
         "projectName": "Src/Users/Andor.Users.Service/Andor.Users.Service.csproj",
-        "projectTestNames": "Tests/Users/Andor.Users.Tests/Andor.Users.Domain.Tests.csproj",
+        "projectTestNames": "Tests/Users/Andor.Users.Tests/Andor.Users.Domain.Tests.csproj\nTests/Common/Andor.Shared.Lookups.Tests/Andor.Shared.Lookups.Tests.csproj",
         "sonarProjectKey": "adas-it_andor-user-service",
         "coverageFile": "coverage-andor-user-service.xml"
       },
@@ -99,7 +99,7 @@
       "build": {
         "name": "Andor Communications",
         "projectName": "Src/Communications/Andor.Communications.Service/Andor.Communications.Service.csproj",
-        "projectTestNames": "Tests/Communications/Andor.Communications.Domain.Tests/Andor.Communications.Domain.Tests.csproj\nTests/Communications/Andor.Communications.Infrastructure.Tests/Andor.Communications.Infrastructure.Tests.csproj\nTests/Communications/Andor.Communications.ComponentTests/Andor.Communications.ComponentTests.csproj",
+        "projectTestNames": "Tests/Communications/Andor.Communications.Domain.Tests/Andor.Communications.Domain.Tests.csproj\nTests/Communications/Andor.Communications.Infrastructure.Tests/Andor.Communications.Infrastructure.Tests.csproj\nTests/Communications/Andor.Communications.ComponentTests/Andor.Communications.ComponentTests.csproj\nTests/Common/Andor.Shared.Lookups.Tests/Andor.Shared.Lookups.Tests.csproj",
         "sonarProjectKey": "adas-it_andor-communications",
         "coverageFile": "coverage-andor-communications.xml"
       },
@@ -119,7 +119,7 @@
       "build": {
         "name": "Andor Onboarding",
         "projectName": "Src/Onboarding/Andor.Onboarding.Service/Andor.Onboarding.Service.csproj",
-        "projectTestNames": "Tests/Onboarding/Andor.Onboarding.Domain.Tests/Andor.Onboarding.Domain.Tests.csproj\nTests/Onboarding/Andor.Onboarding.Infrastructure.Tests/Andor.Onboarding.Infrastructure.Tests.csproj\nTests/Onboarding/Andor.Onboarding.ComponentTests/Andor.Onboarding.ComponentTests.csproj",
+        "projectTestNames": "Tests/Onboarding/Andor.Onboarding.Domain.Tests/Andor.Onboarding.Domain.Tests.csproj\nTests/Onboarding/Andor.Onboarding.Infrastructure.Tests/Andor.Onboarding.Infrastructure.Tests.csproj\nTests/Onboarding/Andor.Onboarding.ComponentTests/Andor.Onboarding.ComponentTests.csproj\nTests/Common/Andor.Shared.Lookups.Tests/Andor.Shared.Lookups.Tests.csproj",
         "sonarProjectKey": "adas-it_andor-onboarding",
         "coverageFile": "coverage-andor-onboarding.xml"
       },
