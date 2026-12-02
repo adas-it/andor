@@ -11,11 +11,15 @@
   "modules": [
     {
       "key": "accounts",
-      "paths": ["Src/Budget/", "Tests/Budget/"],
+      "paths": [
+        "Src/Budget/",
+        "Tests/Budget/",
+        "Tests/Common/"
+      ],
       "build": {
         "name": "Andor Accounts",
         "projectName": "Src/Budget/Andor.Accounts.Service/Andor.Accounts.Service.csproj",
-        "projectTestNames": "Tests/Budget/Andor.Accounts.Domain.Tests/Andor.Accounts.Domain.Tests.csproj\nTests/Budget/Andor.Accounts.Infrastructure.Tests/Andor.Accounts.Infrastructure.Tests.csproj\nTests/Budget/Andor.Accounts.ComponentTests/Andor.Accounts.ComponentTests.csproj",
+        "projectTestNames": "Tests/Budget/Andor.Accounts.Domain.Tests/Andor.Accounts.Domain.Tests.csproj\nTests/Budget/Andor.Accounts.Infrastructure.Tests/Andor.Accounts.Infrastructure.Tests.csproj\nTests/Budget/Andor.Accounts.ComponentTests/Andor.Accounts.ComponentTests.csproj\nTests/Common/Andor.Foundation.Domain.Tests/Andor.Foundation.Domain.Tests.csproj",
         "sonarProjectKey": "adas-it_andor-accounts",
         "coverageFile": "coverage-andor-accounts.xml"
       },
@@ -28,7 +32,10 @@
     },
     {
       "key": "assets",
-      "paths": ["Src/Assets/", "Tests/Assets/"],
+      "paths": [
+        "Src/Assets/",
+        "Tests/Assets/"
+      ],
       "build": {
         "name": "Andor Investments",
         "projectName": "Src/Assets/Andor.Assets.Service/Andor.Assets.Service.csproj",
@@ -45,7 +52,10 @@
     },
     {
       "key": "userIdentity",
-      "paths": ["Src/Administrations/Identity/", "Tests/Administrations/Identity/"],
+      "paths": [
+        "Src/Administrations/Identity/",
+        "Tests/Administrations/Identity/"
+      ],
       "build": {
         "name": "Andor User Identity",
         "projectName": "Src/Administrations/Identity/Andor.Identity.Service/Andor.Identity.Service.csproj",
@@ -62,7 +72,10 @@
     },
     {
       "key": "userService",
-      "paths": ["Src/Users/", "Tests/Users/"],
+      "paths": [
+        "Src/Users/",
+        "Tests/Users/"
+      ],
       "build": {
         "name": "Andor Users Service",
         "projectName": "Src/Users/Andor.Users.Service/Andor.Users.Service.csproj",
@@ -79,7 +92,10 @@
     },
     {
       "key": "communications",
-      "paths": ["Src/Communications/", "Tests/Communications/"],
+      "paths": [
+        "Src/Communications/",
+        "Tests/Communications/"
+      ],
       "build": {
         "name": "Andor Communications",
         "projectName": "Src/Communications/Andor.Communications.Service/Andor.Communications.Service.csproj",
@@ -96,7 +112,10 @@
     },
     {
       "key": "onboarding",
-      "paths": ["Src/Onboarding/", "Tests/Onboarding/"],
+      "paths": [
+        "Src/Onboarding/",
+        "Tests/Onboarding/"
+      ],
       "build": {
         "name": "Andor Onboarding",
         "projectName": "Src/Onboarding/Andor.Onboarding.Service/Andor.Onboarding.Service.csproj",
@@ -113,24 +132,30 @@
     },
     {
       "key": "configurations",
-      "paths": ["Src/Administrations/Configurations/", "Tests/Administrations/Configurations/"],
+      "paths": [
+        "Src/Administrations/Configurations/",
+        "Tests/Administrations/Configurations/"
+      ],
       "build": {
         "name": "Andor Configurations",
-        "projectName": "Src/Administrations/Configurations/Andor.Configurations.Service/Andor.Configurations.Service.csproj",
-        "projectTestNames": "Tests/Administrations/Configurations/Andor.Configurations.Domain.Tests/Andor.Configurations.Domain.Tests.csproj\nTests/Administrations/Configurations/Andor.Configurations.ComponentTests/Andor.Configurations.ComponentTests.csproj",
+        "projectName": "Src/Administrations/Configurations/Andor.ConfigVault.Service/Andor.ConfigVault.Service.csproj",
+        "projectTestNames": "Tests/Administrations/Configurations/Andor.ConfigVault.Tests/Andor.ConfigVault.Tests.csproj",
         "sonarProjectKey": "adas-it_andor-configurations",
         "coverageFile": "coverage-andor-configurations.xml"
       },
       "image": {
         "image": "configurations-service",
-        "project": "Src/Administrations/Configurations/Andor.Configurations.Service/Andor.Configurations.Service.csproj",
-        "dll": "Andor.Configurations.Service.dll",
+        "project": "Src/Administrations/Configurations/Andor.ConfigVault.Service/Andor.ConfigVault.Service.csproj",
+        "dll": "Andor.ConfigVault.Service.dll",
         "webApp": "andor-configurations"
       }
     },
     {
       "key": "goals",
-      "paths": ["Src/Goals/", "Tests/Goals/"],
+      "paths": [
+        "Src/Goals/",
+        "Tests/Goals/"
+      ],
       "build": {
         "name": "Andor Goals",
         "projectName": "Src/Goals/Andor.Goals.Service/Andor.Goals.Service.csproj",
@@ -147,7 +172,10 @@
     },
     {
       "key": "tasks",
-      "paths": ["Src/Tasks/", "Tests/Tasks/"],
+      "paths": [
+        "Src/Tasks/",
+        "Tests/Tasks/"
+      ],
       "build": {
         "name": "Andor Tasks",
         "projectName": "Src/Tasks/Andor.Tasks.Service/Andor.Tasks.Service.csproj",
@@ -164,25 +192,68 @@
     },
     {
       "key": "subscriptions",
-      "paths": ["Src/Subscriptions/", "Tests/Subscriptions/"],
+      "paths": [
+        "Src/Subscriptions/",
+        "Tests/Subscriptions/"
+      ],
       "build": {
         "name": "Andor Subscriptions",
         "projectName": "Src/Subscriptions/Andor.Subscriptions.Service/Andor.Subscriptions.Service.csproj",
         "projectTestNames": "Tests/Subscriptions/Andor.Subscriptions.Domain.Tests/Andor.Subscriptions.Domain.Tests.csproj\nTests/Subscriptions/Andor.Subscriptions.ComponentTests/Andor.Subscriptions.ComponentTests.csproj",
         "sonarProjectKey": "adas-it_andor-subscriptions",
         "coverageFile": "coverage-andor-subscriptions.xml"
+      },
+      "image": {
+        "image": "subscriptions-api",
+        "project": "Src/Subscriptions/Andor.Subscriptions.Service/Andor.Subscriptions.Service.csproj",
+        "dll": "Andor.Subscriptions.Service.dll",
+        "webApp": "andor-subscriptions"
+      }
+    },
+    {
+      "key": "chat",
+      "paths": [
+        "Src/Chat/",
+        "Tests/Chat/"
+      ],
+      "build": {
+        "name": "Andor Chat",
+        "projectName": "Src/Chat/Andor.Chat.Service/Andor.Chat.Service.csproj",
+        "projectTestNames": "Tests/Chat/Andor.Chat.ComponentTests/Andor.Chat.ComponentTests.csproj",
+        "sonarProjectKey": "adas-it_andor-chat",
+        "coverageFile": "coverage-andor-chat.xml"
+      },
+      "image": {
+        "image": "chat-api",
+        "project": "Src/Chat/Andor.Chat.Service/Andor.Chat.Service.csproj",
+        "dll": "Andor.Chat.Service.dll",
+        "webApp": "andor-chat"
       }
     }
   ],
   "extraImages": [
     {
       "key": "reverse-proxy",
-      "paths": ["Src/Administrations/ReverseProxy/"],
+      "paths": [
+        "Src/Administrations/ReverseProxy/"
+      ],
       "image": {
         "image": "reverse-proxy",
         "project": "Src/Administrations/ReverseProxy/Andor.Admin.ReverseProxy.Yarp/Andor.Admin.ReverseProxy.Yarp.csproj",
         "dll": "Andor.Admin.ReverseProxy.Yarp.dll",
         "webApp": "andor-reverse-proxy"
+      }
+    },
+    {
+      "key": "admin-web",
+      "paths": [
+        "Src/Administrations/AdminPortal/"
+      ],
+      "image": {
+        "image": "admin-web",
+        "project": "Src/Administrations/AdminPortal/Andor.Admin.Web/Andor.Admin.Web.csproj",
+        "dll": "Andor.Admin.Web.dll",
+        "webApp": "andor-admin-web"
       }
     }
   ]
