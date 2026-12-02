@@ -71,6 +71,8 @@ jobs:
           echo "images_matrix=$(echo "$RESULT" | jq -c '.images_matrix')"
 
   build:
+    # Named after the module (ci-matrix.json "name"), so a red check on the PR says which project failed.
+    name: ${{ matrix.name }}
     needs: changes
     if: needs.changes.outputs.build_matrix != '[]'
     runs-on: ubuntu-latest
@@ -175,7 +177,9 @@ jobs:
       contents: read
       id-token: write
     concurrency:
-      group: images-${{ github.sha }}
+      # One group per image: with the sha alone every matrix entry shared the group and cancel-in-progress made each
+      # new image cancel the previous one (only the last image of a run was ever deployed).
+      group: images-${{ github.sha }}-${{ matrix.image }}
       cancel-in-progress: true
     env:
       ACR_LOGIN_SERVER: adait.azurecr.io

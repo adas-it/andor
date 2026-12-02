@@ -392,7 +392,7 @@ public sealed class ImportTemplateWriter : IImportTemplateWriter
         _ = lists.Protect();
 
         var accountLine = string.Format(CultureInfo.InvariantCulture, texts.Instructions.AccountLine, context.AccountName, context.Currency,
-            utcNow.ToString(lang == "en" ? "dd/MM/yyyy" : "dd/MM/yyyy", CultureInfo.InvariantCulture));
+            utcNow.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
         var marker = instructions.CellsUsed().FirstOrDefault(c => c.GetString() == BaseTemplateBuilder.AccountLineMarker);
         if (marker is not null)
         {

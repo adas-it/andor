@@ -16,7 +16,7 @@ public abstract record StringValueObject
             return;
         }
 
-        value = value?.Trim() ?? string.Empty;
+        value = value.Trim();
 
         if (value.Length < minLength || value.Length > maxLength)
             throw new ArgumentOutOfRangeException(nameof(value),

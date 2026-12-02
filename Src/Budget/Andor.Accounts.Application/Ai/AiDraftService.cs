@@ -359,7 +359,8 @@ public partial class AiDraftService(
             Origin = MovementOrigin.PdfImportAi,
             AnnounceImport = false,
         };
-        var (result, output) = await actorRegistry.Get<Actors.AccountManagerActor>()
+        var manager = await actorRegistry.GetAsync<Actors.AccountManagerActor>(cancellationToken);
+        var (result, output) = await manager
             .Ask<(DomainResult, Contracts.FinancialMovements.Import.ImportResultOutput?)>(command, TimeSpan.FromMinutes(1), cancellationToken);
         if (output is { Errors.Count: > 0 })
         {

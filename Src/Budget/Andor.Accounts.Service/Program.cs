@@ -142,4 +142,4 @@ await app.ApplyAccountsMigrationsAsync();
 
 await app.SeedDefaultCurrencyAsync();
 
-app.Run();
+await app.RunAsync();

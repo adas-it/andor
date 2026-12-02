@@ -198,7 +198,7 @@ public sealed class AccountAuthorizationResultHandler : IAuthorizationMiddleware
             errors = new[] { new { code, message, innerMessage = detail } },
             warnings = Array.Empty<object>(),
             infos = Array.Empty<object>(),
-        }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        }, new JsonSerializerOptions(JsonSerializerDefaults.Web), context.RequestAborted);
     }
 }
 
