@@ -35,8 +35,17 @@ public class AccountRolesTests
     }
 
     [Fact]
-    public void Viewer_DefaultsAreReadOnly()
-        => Assert.All(AccountRoles.DefaultPermissions[AccountRoles.Viewer], key => Assert.EndsWith(".view", key));
+    public void Viewer_DefaultsAreReadOnly_ButCanWriteInTheChat()
+        // Spec chat-conta: every member talks in the account's chat, Viewer included; everything else stays read-only.
+        => Assert.All(AccountRoles.DefaultPermissions[AccountRoles.Viewer].Where(key => key != AccountPermissions.Chat.Write),
+            key => Assert.EndsWith(".view", key));
+
+    [Fact]
+    public void Viewer_Defaults_CanReadAndWriteTheChat()
+    {
+        Assert.Contains(AccountPermissions.Chat.View, AccountRoles.DefaultPermissions[AccountRoles.Viewer]);
+        Assert.Contains(AccountPermissions.Chat.Write, AccountRoles.DefaultPermissions[AccountRoles.Viewer]);
+    }
 
     [Theory]
     [InlineData(AccountPermissions.Members.Invite)]
