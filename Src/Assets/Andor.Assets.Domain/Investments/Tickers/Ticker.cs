@@ -41,11 +41,6 @@ public class Ticker : AggregateRoot<TickerId>, ISoftDeletableEntity
 
         var result = await entity.ValidateAsync(validator, cancellationToken);
 
-        if (result.IsSuccess)
-        {
-            //entity.RaiseDomainEvent(AccountCreatedDomainEvent.FromAggregator(entity, userId));
-        }
-
         return (result, result.IsSuccess ? entity : null);
     }
 

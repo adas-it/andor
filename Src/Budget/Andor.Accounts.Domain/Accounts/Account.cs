@@ -296,7 +296,7 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
 
         var nextOrder = GetNextOrder(_categories, x => x.Order);
 
-        _categories.Add(new AccountCategory(this, category!, nextOrder));
+        _categories.Add(new AccountCategory(this, category, nextOrder));
 
         RaiseDomainEvent(AccountCategoryAddedDomainEvent.FromAggregator(this, userId));
 
@@ -928,7 +928,7 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
                 _ = movement.Delete(userId, DateTime.UtcNow);
             }
 
-            RaiseDomainEvent(AccountFinancialMovementRemovedDomainEvent.FromAggregator(this, movement!, userId));
+            RaiseDomainEvent(AccountFinancialMovementRemovedDomainEvent.FromAggregator(this, movement, userId));
             LastUpdate = DateTime.UtcNow;
         }
 
@@ -1152,7 +1152,7 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// <summary>
     /// Calculates the next Order value for a collection.
     /// </summary>
-    private int GetNextOrder<T>(IEnumerable<T> collection, Func<T, int> orderSelector)
+    private static int GetNextOrder<T>(IEnumerable<T> collection, Func<T, int> orderSelector)
     {
         return collection.Any()
             ? collection.Max(orderSelector) + 1

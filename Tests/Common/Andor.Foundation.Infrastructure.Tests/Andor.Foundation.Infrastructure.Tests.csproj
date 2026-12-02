@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Src\Shared\Andor.Foundation.Infrastructure\Andor.Foundation.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\Src\Shared\Andor.Foundation.ServerServices\Andor.Foundation.ServerServices.csproj" />
+  </ItemGroup>
+</Project>

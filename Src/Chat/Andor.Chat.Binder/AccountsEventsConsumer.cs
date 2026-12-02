@@ -48,6 +48,7 @@ internal sealed class AccountsEventsConsumer(
         }
         catch (OperationCanceledException)
         {
+            // Expected on shutdown: the stopping token was cancelled.
         }
         finally
         {

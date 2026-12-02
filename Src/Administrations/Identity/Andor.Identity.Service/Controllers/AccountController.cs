@@ -33,7 +33,7 @@ public sealed class AccountController(
     public async Task<IActionResult> Login(
         [FromQuery] string? returnUrl, [FromQuery] bool externalError, CancellationToken cancellationToken)
     {
-        var safeReturnUrl = Url.IsLocalUrl(returnUrl) ? returnUrl! : Url.Content("~/");
+        var safeReturnUrl = Url.IsLocalUrl(returnUrl) ? returnUrl : Url.Content("~/");
         if (User.Identity?.IsAuthenticated == true)
             return LocalRedirect(safeReturnUrl);
 
@@ -56,10 +56,10 @@ public sealed class AccountController(
         if (status != PasswordCheckStatus.Succeeded || user is null)
         {
             Response.StatusCode = StatusCodes.Status401Unauthorized;
-            return View("Login", await LoginModelAsync(returnUrl!, true, username, false, cancellationToken));
+            return View("Login", await LoginModelAsync(returnUrl, true, username, false, cancellationToken));
         }
 
-        return await ContinueSignInAsync(user, returnUrl!, mfaVerified: false, cancellationToken);
+        return await ContinueSignInAsync(user, returnUrl, mfaVerified: false, cancellationToken);
     }
 
     [HttpGet("mfa")]

@@ -487,7 +487,7 @@ if (authenticationEnabled)
 
 app.MapDefaultEndpoints();
 
-app.Run();
+await app.RunAsync();
 
 static async Task<IResult> ForwardToIdentityAsync(
     HttpContext context,

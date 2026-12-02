@@ -67,7 +67,6 @@ public sealed class SignupCodeGeneratedConsumer : BackgroundService
             await args.CompleteMessageAsync(args.Message, args.CancellationToken);
             return;
         }
-        ;
 
         var message = args.Message.Body.ToObjectFromJson<UserVerifiedMessage>();
 

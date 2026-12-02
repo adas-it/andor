@@ -267,7 +267,7 @@
     private string _newName = "";
     private string _newKey = "";
     private int _newCategory;
-    private HashSet<string> _newChannels = [CommunicationsFormat.Email];
+    private readonly HashSet<string> _newChannels = [CommunicationsFormat.Email];
 
     private sealed record TestRow(string Name, string Channel, string Recipient, string Status, string? Error, DateTime At);
 
@@ -457,6 +457,7 @@
             }
             catch (JSDisconnectedException)
             {
+                // The circuit is gone: there is no browser left to talk to.
             }
         }
     }

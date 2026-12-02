@@ -52,7 +52,7 @@ public class BaseController() : ControllerBase
         return NoContent();
     }
 
-    protected ApplicationResult<T> IdIsNullOrEmpty<T>(Guid? id) where T : class
+    protected static ApplicationResult<T> IdIsNullOrEmpty<T>(Guid? id) where T : class
     {
         var response = ApplicationResult<T>.Success();
 

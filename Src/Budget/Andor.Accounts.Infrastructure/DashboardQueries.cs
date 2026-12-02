@@ -43,7 +43,7 @@ public sealed class DashboardQueries(AccountsContext context) : IDashboardQuerie
         => Full(accountId)
             .Where(x => x.PaymentMethod.Kind == PaymentMethodKind.InvoicePayment && x.InvoiceCardId != null && x.InvoiceYear != null)
             .Where(x => (x.InvoiceYear!.Value * 12) + x.InvoiceMonth!.Value - 1 >= fromIndex &&
-                        (x.InvoiceYear!.Value * 12) + x.InvoiceMonth!.Value - 1 <= toIndex)
+                        (x.InvoiceYear.Value * 12) + x.InvoiceMonth.Value - 1 <= toIndex)
             .ToListAsync(cancellationToken);
 
     public Task<List<FinancialMovement>> InvoicePurchasesAsync(Guid accountId, IReadOnlyCollection<Guid> cardIds, int fromIndex, int toIndex,
@@ -53,7 +53,7 @@ public sealed class DashboardQueries(AccountsContext context) : IDashboardQuerie
         return Full(accountId)
             .Where(x => cards.Contains(x.PaymentMethodId) && x.InvoiceYear != null)
             .Where(x => (x.InvoiceYear!.Value * 12) + x.InvoiceMonth!.Value - 1 >= fromIndex &&
-                        (x.InvoiceYear!.Value * 12) + x.InvoiceMonth!.Value - 1 <= toIndex)
+                        (x.InvoiceYear.Value * 12) + x.InvoiceMonth.Value - 1 <= toIndex)
             .OrderBy(x => x.Date)
             .ToListAsync(cancellationToken);
     }

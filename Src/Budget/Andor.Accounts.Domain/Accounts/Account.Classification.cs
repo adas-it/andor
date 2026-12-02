@@ -97,9 +97,6 @@ public partial class Account
         Record(AccountEventKinds.Categories, $"{prefix}_{change}", userId, name ?? nameBefore, diffs, refType: prefix, refId: id);
     }
 
-    private static DomainResult Fail(string field, string message, Andor.Domain.Common.ValuesObjects.DomainErrorCode code)
-        => DomainResult.Failure(errors: [new Notification(field, message, code)]);
-
     // ------------------------------------------------------------------ categories
 
     /// <summary>Renames / re-icons a category. A template keeps its entity untouched: the values go to the link.</summary>

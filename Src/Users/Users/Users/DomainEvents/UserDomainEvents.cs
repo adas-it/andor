@@ -22,8 +22,8 @@ public record UserCreatedDomainEvent : DomainEvent
             FirstName = entity.FirstName,
             LastName = entity.LastName,
             Email = entity.Email.Value,
-            PreferredCurrencyId = (Guid)entity.PreferredCurrencyId,
-            PreferredLanguageId = (Guid)entity.PreferredLanguageId,
+            PreferredCurrencyId = entity.PreferredCurrencyId,
+            PreferredLanguageId = entity.PreferredLanguageId,
             MarketingOptIn = entity.MarketingOptIn,
             TermsAndConditionsAccepted = entity.TermsAndConditionsAccepted,
             PrivacyPolicyAccepted = entity.PrivacyPolicyAccepted

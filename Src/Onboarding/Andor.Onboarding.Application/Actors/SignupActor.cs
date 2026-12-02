@@ -135,5 +135,5 @@ public class SignupActor : ReceiveActor, IWithUnboundedStash
         Sender.Tell((result, _signupRequest));
     }
 
-    private record PreLoadSignupRequest(SignupRequestId Id);
+    private sealed record PreLoadSignupRequest(SignupRequestId Id);
 }

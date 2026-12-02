@@ -54,6 +54,6 @@ app.MapChatHub();
 
 await app.ApplyChatMigrationsAsync();
 
-app.Run();
+await app.RunAsync();
 
 public partial class Program;

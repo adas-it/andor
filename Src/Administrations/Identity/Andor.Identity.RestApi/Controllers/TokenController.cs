@@ -64,7 +64,7 @@ public class TokenController : ControllerBase
             roleType: Claims.Role);
 
         identity.AddClaim(Claims.Subject, user.Id.ToString());
-        identity.AddClaim(Claims.Name, user.UserName!);
+        identity.AddClaim(Claims.Name, user.UserName);
         // Same as the authorization code flow: Accounts finds and answers invites sent to this address by it.
         if (!string.IsNullOrWhiteSpace(user.Email))
             identity.AddClaim(Claims.Email, user.Email);
@@ -95,7 +95,7 @@ public class TokenController : ControllerBase
         if (!result.Succeeded)
             return BadRequest(new { error = "invalid_grant", error_description = "The authorization code is invalid." });
 
-        var principal = result.Principal!;
+        var principal = result.Principal;
 
         // The account may have been disabled or locked since the code or refresh token was issued.
         var user = Guid.TryParse(principal.GetClaim(Claims.Subject), out var userId)

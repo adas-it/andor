@@ -138,7 +138,7 @@ public class MovementImportService(
             new ListPaymentMethodsQuery { AccountId = accountId, Page = 0, PerPage = 1000, IncludeInactive = true }, cancellationToken)).Data?.Items ?? [];
         var (names, usage) = await history.NamesAsync(accountId.Value, DateTime.UtcNow.AddMonths(-12), cancellationToken);
 
-        string TypeOf(int key) => key == MovementType.MoneyDeposit.Key ? "income" : "expense";
+        static string TypeOf(int key) => key == MovementType.MoneyDeposit.Key ? "income" : "expense";
         var importSubs = subs.Select(s => new ImportSubCategory(Guid.Parse(s.Id), s.Name, Guid.Parse(s.Category.Id), s.Category.Name,
             TypeOf(s.Category.Type.Key), s.Order ?? 0)).ToList();
         var categories = subs.GroupBy(s => s.Category.Id)

@@ -73,4 +73,4 @@ app.MapControllers();
 
 await app.ApplyOnboardingMigrationsAsync();
 
-app.Run();
+await app.RunAsync();

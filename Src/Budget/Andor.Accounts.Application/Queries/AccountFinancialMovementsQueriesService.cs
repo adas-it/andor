@@ -139,7 +139,7 @@ public class AccountFinancialMovementsQueriesService(
         var byMember = expenses.GroupBy(x => x.CreatedByUserId).ToList();
         var profiles = await members.GetManyAsync(byMember.Select(g => g.Key).ToList(), cancellationToken);
 
-        decimal Signed(FinancialMovement m) => m.Type == MovementType.MoneyDeposit ? m.Value : -m.Value;
+        static decimal Signed(FinancialMovement m) => m.Type == MovementType.MoneyDeposit ? m.Value : -m.Value;
 
         return new MovementsSummaryOutput(
             new MovementsMonthSummary(

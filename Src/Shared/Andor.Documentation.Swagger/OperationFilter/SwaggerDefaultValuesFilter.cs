@@ -22,15 +22,6 @@ public class SwaggerDefaultValuesFilter : IOperationFilter
             var description = apiDescription.ParameterDescriptions.First(p => p.Name == parameter.Name);
 
             parameter.Description ??= description.ModelMetadata?.Description;
-
-            /*
-            if (parameter.Schema.Default is null && description.DefaultValue is not null)
-            {
-                parameter.Schema.Default = new OpenApiString(description.DefaultValue.ToString());
-            }
-
-            parameter.Required |= description.IsRequired;
-            */
         }
     }
 }

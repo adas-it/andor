@@ -20,7 +20,7 @@ public static class ExpressionExtensions
         return Expression.Lambda<Func<T, bool>>(body, parameter);
     }
 
-    private class ReplaceParameterVisitor : ExpressionVisitor
+    private sealed class ReplaceParameterVisitor : ExpressionVisitor
     {
         private readonly ParameterExpression _oldParameter;
         private readonly ParameterExpression _newParameter;

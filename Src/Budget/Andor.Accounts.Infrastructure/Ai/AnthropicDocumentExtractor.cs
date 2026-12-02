@@ -71,7 +71,7 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
 
     private static Dictionary<string, JsonElement> BuildSchema()
     {
-        object Nullable(string type) => new { type = new[] { type, "null" } };
+        static object Nullable(string type) => new { type = new[] { type, "null" } };
         var confidence = new
         {
             type = "object",
@@ -177,7 +177,7 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
 
     private static Dictionary<string, JsonElement> BuildStatementSchema()
     {
-        object Nullable(string type) => new { type = new[] { type, "null" } };
+        static object Nullable(string type) => new { type = new[] { type, "null" } };
         var row = new
         {
             type = "object",

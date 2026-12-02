@@ -15,7 +15,7 @@ public class SignupRequestConfig : IEntityTypeConfiguration<SignupRequest>
         _ = entity.HasKey(k => k.Id);
 
         _ = entity.Property(k => k.Id)
-            .HasConversion(id => id!.Value, value => value);
+            .HasConversion(id => id.Value, value => value);
 
         _ = entity.Property(k => k.Name)
             .HasConversion(Converters.GetNameConverter())

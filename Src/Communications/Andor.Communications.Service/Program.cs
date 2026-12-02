@@ -77,4 +77,4 @@ app.MapControllers();
 
 await app.ApplyCommunicationMigrationsAsync();
 
-app.Run();
+await app.RunAsync();

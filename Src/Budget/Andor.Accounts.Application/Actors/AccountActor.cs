@@ -299,7 +299,7 @@ public partial class AccountActor : ReceiveActor, IWithUnboundedStash
         using var limitScope = _serviceProvider.CreateScope();
         var memberLimit = await LimitAsync(limitScope.ServiceProvider, _account!.BillingOwnerUserId,
             EntitlementCatalog.Limits.MembersMax, cmd.CancellationToken);
-        var result = _account!.InviteMemberByEmail(cmd.Email, cmd.Permission, cmd.CurrentUser.UserId, memberLimit, cmd.Notice,
+        var result = _account.InviteMemberByEmail(cmd.Email, cmd.Permission, cmd.CurrentUser.UserId, memberLimit, cmd.Notice,
             cmd.Notice?.InviterEmail);
 
         if (result.IsSuccess && _account.Events.Count > 0)
@@ -317,7 +317,7 @@ public partial class AccountActor : ReceiveActor, IWithUnboundedStash
         using var limitScope = _serviceProvider.CreateScope();
         var memberLimit = await LimitAsync(limitScope.ServiceProvider, _account!.BillingOwnerUserId,
             EntitlementCatalog.Limits.MembersMax, cmd.CancellationToken);
-        var result = _account!.InviteMemberByUser(cmd.InvitedUserId, cmd.Permission, cmd.CurrentUser.UserId, memberLimit, cmd.Notice);
+        var result = _account.InviteMemberByUser(cmd.InvitedUserId, cmd.Permission, cmd.CurrentUser.UserId, memberLimit, cmd.Notice);
 
         if (result.IsSuccess && _account.Events.Count > 0)
         {
@@ -350,7 +350,7 @@ public partial class AccountActor : ReceiveActor, IWithUnboundedStash
         using var limitScope = _serviceProvider.CreateScope();
         var categoryLimit = await LimitAsync(limitScope.ServiceProvider, _account!.BillingOwnerUserId,
             EntitlementCatalog.Limits.CustomCategoriesMax, cmd.CancellationToken);
-        var result = _account!.CreateCustomCategory(cmd.Name, cmd.Description, cmd.Type, cmd.CurrentUser.UserId, categoryLimit,
+        var result = _account.CreateCustomCategory(cmd.Name, cmd.Description, cmd.Type, cmd.CurrentUser.UserId, categoryLimit,
             cmd.Avatar, cmd.Color, cmd.CategoryId);
 
         if (result.IsSuccess && _account.Events.Count > 0)
@@ -428,5 +428,5 @@ public partial class AccountActor : ReceiveActor, IWithUnboundedStash
         Sender.Tell((result, _account));
     }
 
-    private record PreLoadAccount(AccountId Id);
+    private sealed record PreLoadAccount(AccountId Id);
 }

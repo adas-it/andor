@@ -58,7 +58,7 @@ namespace Andor.Accounts.Application.Import
             }
 
             var text = new string(cell.Text.Where(c => char.IsDigit(c) || c is ',' or '.' or '-').ToArray());
-            if (text.Count(char.IsDigit) == 0)
+            if (!text.Any(char.IsDigit))
             {
                 return null;
             }

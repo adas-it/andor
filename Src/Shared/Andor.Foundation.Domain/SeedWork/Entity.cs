@@ -30,7 +30,7 @@ public abstract class Entity<TEntityId> where TEntityId : IEquatable<TEntityId>,
 
     protected virtual DomainResult Validate()
     {
-        AddNotification(Id!.NotNull());
+        AddNotification(Id.NotNull());
 
         return Notifications.Count != 0
             ? DomainResult.Failure(errors: _notifications)
@@ -88,7 +88,7 @@ public abstract class Entity<TEntityId> where TEntityId : IEquatable<TEntityId>,
         var notifications = await validator.ValidateCreationAsync(entity, cancellationToken);
 
         AddNotification(notifications);
-        AddNotification(Id!.NotNull());
+        AddNotification(Id.NotNull());
 
         var domainResult = Notifications.Count != 0
             ? DomainResult.Failure(errors: _notifications)

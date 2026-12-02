@@ -56,4 +56,4 @@ builder.Services.AddScoped<INotificationDispatcher, NotificationDispatcher>();
 builder.Services.AddScoped<INotificationRequestService, NotificationRequestService>();
 builder.Services.AddScoped<IRequestCommunicationService, RequestCommunicationService>();
 
-builder.Build().Run();
+await builder.Build().RunAsync();

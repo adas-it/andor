@@ -31,6 +31,7 @@ public sealed class RecurringMovementJob(IServiceScopeFactory scopes, ILogger<Re
         }
         catch (OperationCanceledException)
         {
+            // Expected on shutdown: the stopping token was cancelled.
         }
     }
 

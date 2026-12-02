@@ -23,6 +23,6 @@ public class Config
         }
 
         public static ValueConverter<TickerId, Guid> GetInvestmentIdConverter()
-            => new(id => id!.Value, value => TickerId.Load(value));
+            => new(id => id.Value, value => TickerId.Load(value));
     }
 }

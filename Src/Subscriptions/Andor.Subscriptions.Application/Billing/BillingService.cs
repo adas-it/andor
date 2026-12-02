@@ -484,7 +484,7 @@ public sealed class BillingService(
         }
         catch (InvalidWebhookException ex)
         {
-            logger.LogWarning("Rejected billing webhook: {Reason}", ex.Message);
+            logger.LogWarning(ex, "Rejected billing webhook: {Reason}", ex.Message);
             return WebhookOutcome.Invalid;
         }
 

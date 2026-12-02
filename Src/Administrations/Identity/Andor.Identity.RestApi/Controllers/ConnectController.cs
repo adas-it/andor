@@ -31,12 +31,12 @@ public class ConnectController(UserGroupService groups) : Controller
 
         // Groups are read from the database, not from the session cookie, so a membership change is picked up
         // by the next authorization even for a browser that is still signed in.
-        var currentGroups = Guid.TryParse(result.Principal!.FindFirst(Claims.Subject)?.Value, out var userId)
+        var currentGroups = Guid.TryParse(result.Principal.FindFirst(Claims.Subject)?.Value, out var userId)
             ? await groups.GetGroupNamesAsync(userId, HttpContext.RequestAborted)
             : Array.Empty<string>();
 
         var identity = new ClaimsIdentity(
-            result.Principal!.Claims.Where(claim => claim.Type != AccountAuthentication.SecurityStampClaim
+            result.Principal.Claims.Where(claim => claim.Type != AccountAuthentication.SecurityStampClaim
                 && claim.Type != Claims.Role
                 && claim.Type != IdentityGroups.ClaimType),
             OpenIddictServerAspNetCoreDefaults.AuthenticationScheme,

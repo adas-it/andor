@@ -30,4 +30,4 @@ app.UseCors(CorsPolicyName);
 
 app.MapReverseProxy();
 
-app.Run();
+await app.RunAsync();

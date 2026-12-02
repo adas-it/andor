@@ -281,7 +281,7 @@ public sealed class StripePaymentProvider(IOptions<StripeOptions> options) : IPa
     {
         var service = new SubscriptionService(Client);
         var subscription = await service.GetAsync(subscriptionId, cancellationToken: cancellationToken);
-        var item = subscription.Items.Data.First();
+        var item = subscription.Items.Data[0];
         await service.UpdateAsync(subscriptionId, new SubscriptionUpdateOptions
         {
             Items = [new SubscriptionItemOptions { Id = item.Id, Price = newPriceId, Quantity = 1 }],
