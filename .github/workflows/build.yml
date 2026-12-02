@@ -139,6 +139,23 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: dotnet-sonarscanner end /d:sonar.token="${{ secrets.SONAR_TOKEN }}"
 
+  ci-result:
+    # Fixed-name check to require on main (branch protection): the matrix jobs are named after each module, so they
+    # cannot be required one by one. Green when every module that changed built and passed its tests (or none changed).
+    name: CI result
+    needs: [ changes, build ]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the module builds
+        run: |
+          echo "changes: ${{ needs.changes.result }}  build: ${{ needs.build.result }}"
+          if [ "${{ needs.changes.result }}" != "success" ]; then exit 1; fi
+          case "${{ needs.build.result }}" in
+            success|skipped) exit 0 ;;
+            *) exit 1 ;;
+          esac
+
   build-push:
     name: Build & push service images to ACR
     needs: [ changes, build ]
