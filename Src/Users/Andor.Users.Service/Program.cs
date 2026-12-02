@@ -95,4 +95,4 @@ app.MapControllers();
 
 await app.ApplyUserMigrationsAsync();
 
-app.Run();
+await app.RunAsync();

@@ -53,6 +53,6 @@ app.MapControllers();
 
 await app.ApplySubscriptionsMigrationsAsync();
 
-app.Run();
+await app.RunAsync();
 
 public partial class Program;

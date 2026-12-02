@@ -28,5 +28,5 @@ internal record AreaConfig : IEntityTypeConfiguration<Area>
     }
 
     public static ValueConverter<AreaId, Guid> GetInvestmentIdConverter()
-        => new(id => id!.Value, value => AreaId.Load(value));
+        => new(id => id.Value, value => AreaId.Load(value));
 }

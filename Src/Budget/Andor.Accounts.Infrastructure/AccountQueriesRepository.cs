@@ -39,7 +39,7 @@ public class AccountQueriesRepository : QueryHelper<Account, AccountId>, IAccoun
                 out var total)
             .ToList();
 
-        return Task.FromResult(new SearchOutput<Account>(input.Page, input.PerPage, total, items!));
+        return Task.FromResult(new SearchOutput<Account>(input.Page, input.PerPage, total, items));
     }
 
     public async Task<IReadOnlyDictionary<Guid, int>> CountMovementsByPaymentMethodAsync(AccountId account,

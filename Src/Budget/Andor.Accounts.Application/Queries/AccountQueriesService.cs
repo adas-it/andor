@@ -57,7 +57,6 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
             return ApplicationResult<AccountOutput>.Failure();
         }
 
-        var latestPeriodDate = await _commandsCashFlowRepository.GetLatestPeriodDateAsync(id, cancellationToken);
         var firstMovementDate = await _commandsCashFlowRepository.GetFirstMovementDateAsync(id, cancellationToken);
 
         var resultAccount = result.ToAccountOutput(UserId)!;

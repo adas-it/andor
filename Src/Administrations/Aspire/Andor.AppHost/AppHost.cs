@@ -114,4 +114,4 @@ if (!string.IsNullOrWhiteSpace(otlpEndpoint))
     }
 }
 
-builder.Build().Run();
+await builder.Build().RunAsync();

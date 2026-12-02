@@ -24,11 +24,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
-    protected override void OnModelCreating(ModelBuilder builder)
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        base.OnModelCreating(builder);
+        base.OnModelCreating(modelBuilder);
 
-        builder.Entity<ApplicationUser>(user =>
+        modelBuilder.Entity<ApplicationUser>(user =>
         {
             user.Property(u => u.FullName).HasMaxLength(256);
             user.Property(u => u.Email).HasMaxLength(254);
@@ -43,14 +43,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             user.HasIndex(u => u.ExternalKey).IsUnique().HasFilter("[ExternalKey] IS NOT NULL");
         });
 
-        builder.Entity<IdentityGroup>(group =>
+        modelBuilder.Entity<IdentityGroup>(group =>
         {
             group.HasKey(g => g.Name);
             group.Property(g => g.Name).HasMaxLength(128);
             group.Property(g => g.Description).HasMaxLength(512);
         });
 
-        builder.Entity<UserGroup>(membership =>
+        modelBuilder.Entity<UserGroup>(membership =>
         {
             membership.HasKey(m => new { m.UserId, m.Group });
             membership.Property(m => m.Group).HasMaxLength(128);
@@ -62,7 +62,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-        builder.Entity<ExternalProviderDefinition>(provider =>
+        modelBuilder.Entity<ExternalProviderDefinition>(provider =>
         {
             provider.HasKey(p => p.Key);
             provider.Property(p => p.Key).HasMaxLength(64);
@@ -73,13 +73,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             provider.Property(p => p.GroupClaim).IsRequired().HasMaxLength(64);
         });
 
-        builder.Entity<ExternalProviderState>(state =>
+        modelBuilder.Entity<ExternalProviderState>(state =>
         {
             state.HasKey(s => s.Provider);
             state.Property(s => s.Provider).HasMaxLength(64);
         });
 
-        builder.Entity<ExternalGroupMapping>(mapping =>
+        modelBuilder.Entity<ExternalGroupMapping>(mapping =>
         {
             mapping.Property(m => m.Provider).HasMaxLength(64);
             mapping.Property(m => m.ExternalGroup).HasMaxLength(256);
@@ -87,7 +87,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             mapping.HasIndex(m => new { m.Provider, m.ExternalGroup }).IsUnique();
         });
 
-        builder.Entity<AuditEntry>(entry =>
+        modelBuilder.Entity<AuditEntry>(entry =>
         {
             entry.HasKey(e => e.Id);
             entry.Property(e => e.Category).IsRequired().HasMaxLength(64);
@@ -102,6 +102,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entry.HasIndex(e => new { e.Category, e.OccurredAt });
         });
 
-        builder.UseOpenIddict();
+        modelBuilder.UseOpenIddict();
     }
 }

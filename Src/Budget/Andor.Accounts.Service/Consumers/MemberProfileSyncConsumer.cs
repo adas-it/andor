@@ -58,6 +58,7 @@ public sealed class MemberProfileSyncConsumer : BackgroundService
         }
         catch (OperationCanceledException)
         {
+            // Expected on shutdown: the stopping token was cancelled.
         }
         finally
         {

@@ -47,8 +47,6 @@ public sealed class DashboardService(
 
     private static string Day(DateOnly date) => date.ToString(Iso, CultureInfo.InvariantCulture);
 
-    private static decimal Signed(FinancialMovement m) => m.Type == MovementType.MoneyDeposit ? m.Value : -m.Value;
-
     private static bool IsRealized(FinancialMovement m) => m.Status == MovementStatus.Accomplished;
 
     private static bool IsExpense(FinancialMovement m) => m.Type == MovementType.MoneySpending;
@@ -203,7 +201,7 @@ public sealed class DashboardService(
         return result;
     }
 
-    private DashboardCardOutput CardOutput(Card card, List<InvoiceState> shown)
+    private static DashboardCardOutput CardOutput(Card card, List<InvoiceState> shown)
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         return new DashboardCardOutput(card.Id.ToString(), card.Name, card.Color, card.DueDay, card.ClosingDay,

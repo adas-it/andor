@@ -49,6 +49,7 @@ public sealed class SignupCodeGeneratedConsumer : BackgroundService
         }
         catch (OperationCanceledException)
         {
+            // Expected on shutdown: the stopping token was cancelled.
         }
         finally
         {
@@ -67,7 +68,6 @@ public sealed class SignupCodeGeneratedConsumer : BackgroundService
             await args.CompleteMessageAsync(args.Message, args.CancellationToken);
             return;
         }
-        ;
 
         var message = args.Message.Body.ToObjectFromJson<UserVerifiedMessage>();
 

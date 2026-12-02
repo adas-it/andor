@@ -6,7 +6,7 @@ namespace Andor.Assets.Infrastructure;
 
 public class CommandsAreaRepository : ICommandsAreaRepository
 {
-    private Dictionary<AreaId, Area> _areas = new Dictionary<AreaId, Area>();
+    private readonly Dictionary<AreaId, Area> _areas = new Dictionary<AreaId, Area>();
     public async Task PersistAsync(Area entity, CancellationToken cancellationToken)
     {
         _areas[entity.Id] = entity;

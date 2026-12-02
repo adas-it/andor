@@ -18,7 +18,7 @@ public class TickerValidator()
 
     }
 
-    public Task<List<Notification>> ValidateUpdateAsync(Ticker account,
+    public Task<List<Notification>> ValidateUpdateAsync(Ticker ticker,
         CancellationToken cancellationToken)
     {
         List<Notification> notifications = [];

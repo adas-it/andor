@@ -87,9 +87,11 @@
         }
         catch (JSDisconnectedException)
         {
+            // The circuit is gone: there is no browser left to talk to.
         }
         catch (OperationCanceledException)
         {
+            // Cancelled because the component is going away.
         }
     }
 
@@ -142,12 +144,15 @@
         }
         catch (JSException)
         {
+            // Best effort: browser storage may be unavailable.
         }
         catch (JSDisconnectedException)
         {
+            // The circuit is gone: there is no browser left to talk to.
         }
         catch (OperationCanceledException)
         {
+            // Cancelled because the component is going away.
         }
     }
 
@@ -173,6 +178,7 @@
             }
             catch (JSDisconnectedException)
             {
+                // The circuit is gone: there is no browser left to talk to.
             }
         }
     }

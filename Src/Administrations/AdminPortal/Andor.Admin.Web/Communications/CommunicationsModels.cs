@@ -159,7 +159,7 @@ public static partial class CommunicationsFormat
     public static string SampleFor(string variable)
     {
         var name = variable.Trim('{', '}', '<', '>', ' ');
-        var last = name.Split('.').Last().ToLowerInvariant();
+        var last = name.Split('.')[^1].ToLowerInvariant();
         return last switch
         {
             "firstname" => "Mei",

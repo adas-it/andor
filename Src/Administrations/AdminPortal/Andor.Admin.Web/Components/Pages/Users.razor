@@ -814,7 +814,8 @@
     {
         _page = 1;
         UpdateUrl();
-        _searchDelay?.Cancel();
+        if (_searchDelay is not null)
+            await _searchDelay.CancelAsync();
         _searchDelay?.Dispose();
         var searchDelay = new CancellationTokenSource();
         _searchDelay = searchDelay;
@@ -825,6 +826,7 @@
         }
         catch (OperationCanceledException) when (searchDelay.IsCancellationRequested)
         {
+            // A newer keystroke replaced this search.
         }
         finally
         {
@@ -1449,6 +1451,7 @@
         }
         catch (JsonException)
         {
+            // Not the expected JSON: fall through to the empty result.
         }
 
         return codes;
@@ -1466,7 +1469,8 @@
     public async ValueTask DisposeAsync()
     {
         T.Changed -= OnLanguageChanged;
-        _searchDelay?.Cancel();
+        if (_searchDelay is not null)
+            await _searchDelay.CancelAsync();
         _searchDelay?.Dispose();
         if (_module is not null)
         {
@@ -1476,6 +1480,7 @@
             }
             catch (JSDisconnectedException)
             {
+                // The circuit is gone: there is no browser left to talk to.
             }
         }
     }

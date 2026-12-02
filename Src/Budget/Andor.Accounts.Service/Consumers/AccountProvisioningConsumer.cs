@@ -66,6 +66,7 @@ public sealed class AccountProvisioningConsumer : BackgroundService
         }
         catch (OperationCanceledException)
         {
+            // Expected on shutdown: the stopping token was cancelled.
         }
         finally
         {

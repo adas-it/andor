@@ -78,20 +78,13 @@ public abstract class PrincipalContext(DbContextOptions options, IMessageSenderI
         where T : Entity<TEntityId>
         where TEntityId : IEquatable<TEntityId>, IId<TEntityId>
     {
-        if (Set<T>().Where(x => x.Id.Equals(entity.Id)).Any())
+        if (Set<T>().Any(x => x.Id.Equals(entity.Id)))
         {
             _ = Set<T>().Update(entity);
         }
         else
         {
-            try
-            {
-                _ = Set<T>().Add(entity);
-            }
-            catch (Exception ex)
-            {
-                throw;
-            }
+            _ = Set<T>().Add(entity);
         }
     }
 

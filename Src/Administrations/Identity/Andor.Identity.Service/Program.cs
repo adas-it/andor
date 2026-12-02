@@ -19,7 +19,6 @@ builder.Services.AddSwaggerGen(options =>
     options.SwaggerDoc("v1", new OpenApiInfo { Title = "Andor Users API", Version = "v1" });
 
     var authority = builder.Configuration["OpenIddict:Authority"] ?? "https://localhost:7116";
-    var clientId = builder.Configuration.GetSection("OpenIddictClients:WebApp")["ClientId"] ?? "web-app";
 
     options.AddSecurityDefinition("oauth2", new OpenApiSecurityScheme
     {
@@ -86,4 +85,4 @@ app.MapDefaultControllerRoute();
 app.MapRazorComponents<ProviderApp>()
     .AddInteractiveServerRenderMode();
 
-app.Run();
+await app.RunAsync();

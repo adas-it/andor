@@ -20,7 +20,7 @@ public class GlobalExceptionHandlerMiddleware(ILogger<GlobalExceptionHandlerMidd
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "unexpected error | {request_path}", context.Request.Path.Value);
+            _logger.LogError(ex, "unexpected error | {RequestPath}", context.Request.Path.Value);
             await HandleExceptionAsync(context, ex);
         }
     }

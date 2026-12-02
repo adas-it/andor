@@ -104,7 +104,7 @@ public sealed class AccountHistoryService(
         var next = merged.Count > take ? Cursor(page[^1].At, page[^1].Id) : null;
 
         var userIds = page.Select(x => x.Account?.ActorUserId ?? x.Movement?.Event.ActorUserId)
-            .Concat(page.Where(x => x.Account?.RefType == "user").Select(x => x.Account!.RefId))
+            .Concat(page.Where(x => x.Account?.RefType == "user").Select(x => x.Account.RefId))
             .OfType<Guid>().Distinct().ToList();
         var names = await profiles.GetManyAsync(userIds, cancellationToken);
         HistoryActorOutput? Actor(Guid? id) => id is { } user

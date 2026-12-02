@@ -113,6 +113,7 @@ public class SendCommunicationFunction(
         }
         catch (JsonException)
         {
+            // Not the expected JSON: fall through to the empty result.
         }
 
         return false;

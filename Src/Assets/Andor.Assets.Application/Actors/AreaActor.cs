@@ -90,6 +90,6 @@ public class AreaActor : ReceiveActor, IWithUnboundedStash
     }
 
 
-    private record PreLoadArea(AreaId Id);
+    private sealed record PreLoadArea(AreaId Id);
 
 }

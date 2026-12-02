@@ -331,7 +331,7 @@ else if (_catalog is not null)
             var priceId = plan.ProviderPriceId.Trim();
             if (priceId.Length > 0 && (!priceId.StartsWith("price_", StringComparison.Ordinal) || priceId.Any(char.IsWhiteSpace)))
                 problems.Add(T["Plans.StripePriceInvalid", plan.Code].Value);
-            foreach (var (key, limit) in plan.Limits.Where(l => !l.Value.Unlimited && l.Value.Value is null or < 0))
+            foreach (var (key, _) in plan.Limits.Where(l => !l.Value.Unlimited && l.Value.Value is null or < 0))
                 problems.Add(T["Plans.LimitInvalid", key, plan.Code].Value);
         }
 
@@ -369,6 +369,7 @@ else if (_catalog is not null)
             }
             catch (JSDisconnectedException)
             {
+                // The circuit is gone: there is no browser left to talk to.
             }
         }
     }

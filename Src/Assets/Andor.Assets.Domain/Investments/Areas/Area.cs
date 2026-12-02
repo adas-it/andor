@@ -13,7 +13,7 @@ public class Area : AggregateRoot<AreaId>, ISoftDeletableEntity
     public Name Name { get; set; } = Name.Empty;
 
     public IReadOnlyCollection<Ticker> Tickers => [.. _tickers];
-    private ICollection<Ticker> _tickers = new HashSet<Ticker>();
+    private readonly ICollection<Ticker> _tickers = new HashSet<Ticker>();
 
 
     public IReadOnlyCollection<Guid> Members => [.. _members];

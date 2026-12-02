@@ -165,7 +165,6 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
         {
             TrackOrMergeState(line.SubCategory, EntityState.Unchanged);
         }
-        //TrackOrMergeState(entity.Account, EntityState.Unchanged);
 
         // Don't use context.Upsert/Update here: it cascades into the same reachable navigations
         // above (SubCategory/PaymentMethod/Account) and would try to re-attach whichever instance
