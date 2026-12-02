@@ -112,7 +112,9 @@ jobs:
             /d:sonar.token="${{ secrets.SONAR_TOKEN }}" \
             /d:sonar.host.url="https://sonarcloud.io" \
             /d:sonar.exclusions="docs/**,k8s/**,.github/**" \
-            /d:sonar.cs.vscoveragexml.reportsPaths=${{ matrix.coverageFile }}
+            /d:sonar.cs.vscoveragexml.reportsPaths=${{ matrix.coverageFile }} \
+            /d:sonar.qualitygate.wait=${{ github.event_name == 'pull_request' }} \
+            /d:sonar.qualitygate.timeout=300
 
       - name: Build
         run: |
@@ -134,10 +136,29 @@ jobs:
           done <<< "${{ matrix.projectTestNames }}"
           dotnet-coverage collect -f xml -o "${{ matrix.coverageFile }}" -- bash -c "$TEST_CMD"
 
+      # On pull requests the end step waits for the SonarCloud quality gate and fails the job when it is red, which
+      # fails "CI result" (the required check). Pushes to main only report, so a red gate never blocks a deploy.
       - name: End SonarCloud analysis
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: dotnet-sonarscanner end /d:sonar.token="${{ secrets.SONAR_TOKEN }}"
+
+  ci-result:
+    # Fixed-name check to require on main (branch protection): the matrix jobs are named after each module, so they
+    # cannot be required one by one. Green when every module that changed built and passed its tests (or none changed).
+    name: CI result
+    needs: [ changes, build ]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the module builds
+        run: |
+          echo "changes: ${{ needs.changes.result }}  build: ${{ needs.build.result }}"
+          if [ "${{ needs.changes.result }}" != "success" ]; then exit 1; fi
+          case "${{ needs.build.result }}" in
+            success|skipped) exit 0 ;;
+            *) exit 1 ;;
+          esac
 
   build-push:
     name: Build & push service images to ACR
