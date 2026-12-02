@@ -49,7 +49,6 @@ public sealed class SignupCodeGeneratedConsumer : BackgroundService
         }
         catch (OperationCanceledException)
         {
-            // Expected on shutdown: the stopping token was cancelled.
         }
         finally
         {
