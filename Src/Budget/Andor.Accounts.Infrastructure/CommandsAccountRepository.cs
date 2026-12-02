@@ -185,16 +185,19 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
                 .Where(x => x.FinancialMovementId == entity.Id)
                 .Select(x => x.Id)
                 .ToListAsync(cancellationToken);
+            foreach (var line in entity.Lines)
+            {
+                context.Entry(line).State = stale.Contains(line.Id) ? EntityState.Unchanged : EntityState.Added;
+            }
+
+            // Delete the replaced lines only after the new ones are tracked: tracking a new line runs EF's fixup on the
+            // movement's lines, which brought the already-Deleted old lines back to Unchanged, so every edit of a split
+            // movement kept the old lines and added the new ones (the lines doubled on each save).
             foreach (var id in stale.Where(id => !current.Contains(id)))
             {
                 var row = context.Set<FinancialMovementLine>().Local.FirstOrDefault(x => x.Id == id)
                           ?? await context.Set<FinancialMovementLine>().FirstAsync(x => x.Id == id, cancellationToken);
                 context.Entry(row).State = EntityState.Deleted;
-            }
-
-            foreach (var line in entity.Lines)
-            {
-                context.Entry(line).State = stale.Contains(line.Id) ? EntityState.Unchanged : EntityState.Added;
             }
         }
         else
