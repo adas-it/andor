@@ -51,8 +51,7 @@ public static class UseIdentityExtensions
 
         builder.Services.AddDbContext<AppDbContext>(options =>
         {
-            var conn = "Server=localhost\\SQLEXPRESS;Database=adasit_identiy;Trusted_Connection=True;TrustServerCertificate=True;";
-            //_ = options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"));
+            var conn = builder.Configuration.GetConnectionString("DefaultConnection");
             _ = options.UseSqlServer(conn);
             _ = options.UseOpenIddict();
         });
