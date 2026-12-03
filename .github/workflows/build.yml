@@ -14,6 +14,7 @@ jobs:
     outputs:
       build_matrix: ${{ steps.compute.outputs.build_matrix }}
       images_matrix: ${{ steps.compute.outputs.images_matrix }}
+      functions_matrix: ${{ steps.compute.outputs.functions_matrix }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -57,18 +58,22 @@ jobs:
               ([ $changed[] as $f | paths[] as $p | ($f | startswith($p)) ] | any);
             ( $forceAll or matches(.shared) ) as $all |
             {
-              build_matrix: [ .modules[] | select($all or matches(.paths)) | .build ],
+              build_matrix: [ .modules[] | select($all or matches(.paths))
+                              | .build + { functionProject: (.function.project // "") } ],
               images_matrix: ( [ .modules[] | select($all or matches(.paths)) | .image // empty ]
-                                + [ .extraImages[] | select($all or matches(.paths)) | .image ] )
+                                + [ .extraImages[] | select($all or matches(.paths)) | .image ] ),
+              functions_matrix: [ .modules[] | select($all or matches(.paths)) | .function // empty ]
             }
             ' .github/ci-matrix.json)
           echo "build_matrix=$(echo "$RESULT" | jq -c '.build_matrix')" >> "$GITHUB_OUTPUT"
           echo "images_matrix=$(echo "$RESULT" | jq -c '.images_matrix')" >> "$GITHUB_OUTPUT"
+          echo "functions_matrix=$(echo "$RESULT" | jq -c '.functions_matrix')" >> "$GITHUB_OUTPUT"
           echo "Changed files:"
           printf '%s\n' "${{ steps.diff.outputs.files }}"
           echo "force_all=${{ steps.diff.outputs.force_all }}"
           echo "build_matrix=$(echo "$RESULT" | jq -c '.build_matrix')"
           echo "images_matrix=$(echo "$RESULT" | jq -c '.images_matrix')"
+          echo "functions_matrix=$(echo "$RESULT" | jq -c '.functions_matrix')"
 
   build:
     # Named after the module (ci-matrix.json "name"), so a red check on the PR says which project failed.
@@ -144,6 +149,12 @@ jobs:
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: dotnet-sonarscanner end /d:sonar.token="${{ secrets.SONAR_TOKEN }}"
+
+      # The module's Function App is not referenced by its Service or tests, so it is compiled here to fail the pull
+      # request instead of the deploy. After the Sonar end step: it stays out of the analysis.
+      - name: Build function app
+        if: matrix.functionProject != ''
+        run: dotnet build ${{ matrix.functionProject }} --configuration Release
 
   ci-result:
     # Fixed-name check to require on main (branch protection): the matrix jobs are named after each module, so they
@@ -246,3 +257,50 @@ jobs:
 
       - name: Restart ${{ matrix.webApp }}
         run: az webapp restart --name ${{ matrix.webApp }} --resource-group ${{ env.AZURE_RESOURCE_GROUP }}
+
+  deploy-functions:
+    name: Deploy function app ${{ matrix.app }}
+    needs: [ changes, build ]
+    if: >
+      always() &&
+      github.event_name == 'push' &&
+      needs.changes.outputs.functions_matrix != '[]' &&
+      needs.build.result != 'failure' &&
+      needs.build.result != 'cancelled'
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      # Newer runs wait: cancelling a deploy halfway could leave the Function App with a partial package.
+      group: function-${{ matrix.app }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.functions_matrix) }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publish ${{ matrix.app }}
+        run: dotnet publish ${{ matrix.project }} --configuration Release --output "${{ runner.temp }}/function"
+
+      - name: Log in to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy ${{ matrix.app }}
+        uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ matrix.app }}
+          package: ${{ runner.temp }}/function
