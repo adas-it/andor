@@ -31,35 +31,24 @@ builder.Services.AddLocalization();
 builder.Services.AddScoped<WebText>();
 
 // Back-office access to the Communications API (templates, drafts, test sends). The browser never calls it
-// directly: /api/communications/* below forwards with the signed-in admin's access token. The call goes
-// through the gateway (YARP "reverse-proxy"), whose /communications route strips the prefix, so it is
-// resolved by Aspire service discovery locally; set Communications:BaseAddress to the gateway URL plus
-// "/communications" elsewhere.
+// directly: /api/communications/* below forwards with the signed-in admin's access token. Communications, plans
+// (Subscriptions API) and the per-budget role matrix (Accounts API) go through the gateway (YARP "reverse-proxy"),
+// whose route prefixes are stripped before reaching each service. Aspire service discovery resolves the gateway
+// locally; set Gateway:BaseAddress to its URL elsewhere.
+var gatewayBaseAddress = (builder.Configuration["Gateway:BaseAddress"] ?? "https+http://reverse-proxy").TrimEnd('/');
 builder.Services.AddHttpClient("CommunicationsApi", client =>
-{
-    var baseAddress = builder.Configuration["Communications:BaseAddress"] ?? "https+http://reverse-proxy/communications";
-    client.BaseAddress = new Uri($"{baseAddress.TrimEnd('/')}/");
-});
-
-// Plans (Subscriptions API) and the per-budget role matrix (Accounts API), both through the gateway like Communications.
-// Set Subscriptions:BaseAddress / Accounts:BaseAddress to the gateway URL plus the route prefix elsewhere.
+    client.BaseAddress = new Uri($"{gatewayBaseAddress}/communications/"));
 builder.Services.AddHttpClient("SubscriptionsApi", client =>
-{
-    var baseAddress = builder.Configuration["Subscriptions:BaseAddress"] ?? "https+http://reverse-proxy/subscriptions";
-    client.BaseAddress = new Uri($"{baseAddress.TrimEnd('/')}/");
-});
+    client.BaseAddress = new Uri($"{gatewayBaseAddress}/subscriptions/"));
 builder.Services.AddHttpClient("AccountsApi", client =>
-{
-    var baseAddress = builder.Configuration["Accounts:BaseAddress"] ?? "https+http://reverse-proxy/accounts";
-    client.BaseAddress = new Uri($"{baseAddress.TrimEnd('/')}/");
-});
+    client.BaseAddress = new Uri($"{gatewayBaseAddress}/accounts/"));
 
-// ConfigVault management (secrets metadata, write-only values, service tokens). Called directly on the vault's internal
-// HTTPS listener (no gateway route: the vault starts before Identity and the gateway). Aspire service discovery
-// resolves "configvault-service"; set ConfigVault:ManagementBaseAddress elsewhere.
+// ConfigVault management (secrets metadata, write-only values, service tokens). Called directly on the vault
+// (no gateway route: the vault starts before Identity and the gateway), at the same ConfigVault:Url used to load
+// secrets. Without it (standalone run), Aspire service discovery resolves "configvault-service".
 builder.Services.AddHttpClient("ConfigVaultApi", client =>
 {
-    var baseAddress = builder.Configuration["ConfigVault:ManagementBaseAddress"] ?? "https://configvault-service";
+    var baseAddress = builder.Configuration["ConfigVault:Url"] ?? "https://configvault-service";
     client.BaseAddress = new Uri($"{baseAddress.TrimEnd('/')}/");
     client.Timeout = TimeSpan.FromSeconds(30);
 }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
