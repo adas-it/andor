@@ -108,6 +108,10 @@
         "project": "Src/Communications/Andor.Communications.Service/Andor.Communications.Service.csproj",
         "dll": "Andor.Communications.Service.dll",
         "webApp": "andor-communications"
+      },
+      "function": {
+        "app": "andor-communications-external",
+        "project": "Src/Communications/Andor.Communications.External/Andor.Communications.External.csproj"
       }
     },
     {
