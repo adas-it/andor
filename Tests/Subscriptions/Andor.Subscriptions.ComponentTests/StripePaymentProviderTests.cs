@@ -18,6 +18,16 @@ public sealed class StripePaymentProviderTests
         WebhookSecret = Secret,
     }));
 
+    [Fact]
+    public void ReturnPages_AreAppendedToTheFrontEndAddress()
+    {
+        var options = new StripeOptions { PublicUrl = "https://app.example.com/" };
+
+        options.SuccessUrl.Should().Be("https://app.example.com/assinatura/confirmada?session_id={CHECKOUT_SESSION_ID}");
+        options.CancelUrl.Should().Be("https://app.example.com/assinatura/escolher");
+        options.PortalReturnUrl.Should().Be("https://app.example.com/assinatura/gerenciar");
+    }
+
     private const string SubscriptionEvent = """
         {"id":"evt_1","object":"event","api_version":"2020-08-27","created":1700000000,"type":"customer.subscription.updated",
          "data":{"object":{"id":"sub_1","object":"subscription","customer":"cus_1","status":"active"}}}

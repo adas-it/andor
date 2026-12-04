@@ -271,6 +271,21 @@ public sealed class NotificationsControllerTests : IClassFixture<CommunicationsA
         _factory.Smtp.SentTo(email).Should().ContainSingle(m => m.Subject.StartsWith(NotificationTestSendService.SubjectPrefix));
     }
 
+    [Fact]
+    public async Task Inbox_ReturnsTheCallersInAppMessages()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var type = await CreateTypeAsync(client, "in_app");
+        var recipientId = Guid.NewGuid();
+        await RequestAndDeliverAsync(client, new RequestNotificationInput(
+            Type: type.Key, RecipientId: recipientId, ContentLanguage: "en", Values: new() { ["{{name}}"] = "Ana" }));
+        using var recipient = _factory.CreateAuthenticatedClient(TestUser.Default with { Id = recipientId });
+
+        var inbox = await GetOkAsync<List<MessageOutput>>(recipient, "v1/communications/messages");
+
+        inbox.Should().ContainSingle(m => m.Body == "Hello Ana in the app");
+    }
+
     private static string NewEmail() => $"user-{Guid.NewGuid():N}@example.com";
 
     private static async Task<NotificationTypeOutput> CreateTypeAsync(HttpClient client, params string[] channels)
