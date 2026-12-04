@@ -34,7 +34,6 @@ public sealed class IdentityGroupsTests
 
         groups.IsAdministratorGroup(IdentityGroups.Admin).Should().BeTrue();
         groups.IsAdministratorGroup("admin").Should().BeTrue();
-        groups.IsAdministratorGroup("Administrador Senior").Should().BeFalse("the former groups are merged into Admin");
         groups.IsAdministratorGroup(IdentityGroups.Users).Should().BeFalse();
         groups.IsAdministratorGroup(null).Should().BeFalse();
     }
@@ -54,53 +53,6 @@ public sealed class IdentityGroupsTests
         (await db.Groups.CountAsync(group => group.Name == IdentityGroups.Admin)).Should().Be(1);
         (await db.Groups.CountAsync(group => group.Name == IdentityGroups.Users)).Should().Be(1);
         (await db.UserGroups.CountAsync(m => m.Group == IdentityGroups.Users)).Should().Be(1);
-    }
-
-    [Fact]
-    public async Task Seed_migrates_the_former_single_group_into_memberships()
-    {
-        var clock = AccountFixture.Clock();
-        await using var db = AccountFixture.Database();
-        var legacyAdmin = new ApplicationUser { Id = Guid.NewGuid(), UserName = "old-admin", PasswordHash = "x", Group = "Administrador Senior" };
-        var legacyUser = new ApplicationUser { Id = Guid.NewGuid(), UserName = "old-user", PasswordHash = "x", Group = IdentityGroups.LegacyUser };
-        db.Users.AddRange(legacyAdmin, legacyUser);
-        await db.SaveChangesAsync();
-
-        await AccountFixture.Groups(db, clock).SeedAsync(Ct);
-
-        var groups = AccountFixture.Groups(db, clock);
-        (await groups.GetGroupNamesAsync(legacyAdmin.Id, Ct)).Should()
-            .BeEquivalentTo([IdentityGroups.Users, IdentityGroups.Admin]);
-        (await groups.GetGroupNamesAsync(legacyUser.Id, Ct)).Should().BeEquivalentTo([IdentityGroups.Users]);
-        legacyUser.Group.Should().Be(IdentityGroups.Users);
-        AccountFixture.Options().IsAdministrator((await db.Users.Include(u => u.Memberships).SingleAsync(u => u.Id == legacyAdmin.Id)))
-            .Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task Seed_merges_the_former_administrator_groups_into_Admin()
-    {
-        var clock = AccountFixture.Clock();
-        await using var db = await AccountFixture.SeededDatabaseAsync(clock);
-        var now = DateTime.UtcNow;
-        var migrated = new ApplicationUser { Id = Guid.NewGuid(), UserName = "senior", PasswordHash = "x", Group = "Administrador Senior" };
-        migrated.AddMembership(IdentityGroups.Users, UserGroupSources.System, now);
-        migrated.AddMembership("Administrador Senior", UserGroupSources.Legacy, now);
-        migrated.AddMembership("Administrador", UserGroupSources.Administrator, now);
-        db.Users.Add(migrated);
-        db.Groups.AddRange(new IdentityGroup { Name = "Administrador" }, new IdentityGroup { Name = "Administrador Senior" });
-        db.ExternalGroupMappings.Add(new ExternalGroupMapping
-            { Id = Guid.NewGuid(), Provider = "entra", ExternalGroup = "admins", AndorGroup = "Administrador", Priority = 1 });
-        await db.SaveChangesAsync();
-
-        await AccountFixture.Groups(db, clock).SeedAsync(Ct);
-
-        var groups = AccountFixture.Groups(db, clock);
-        (await groups.GetGroupNamesAsync(migrated.Id, Ct)).Should().BeEquivalentTo([IdentityGroups.Users, IdentityGroups.Admin]);
-        (await db.Groups.Select(group => group.Name).ToListAsync()).Should().NotContain(IdentityGroups.LegacyAdministrators);
-        (await db.ExternalGroupMappings.SingleAsync()).AndorGroup.Should().Be(IdentityGroups.Admin);
-        AccountFixture.Options().IsAdministrator(await db.Users.Include(u => u.Memberships).SingleAsync(u => u.Id == migrated.Id))
-            .Should().BeTrue("nobody loses administration in the merge");
     }
 
     // ---- automatic membership -----------------------------------------------------------------------------------
@@ -332,7 +284,7 @@ public sealed class IdentityGroupsTests
     }
 
     [Fact]
-    public void Principals_are_matched_on_the_groups_claim_and_on_legacy_role_claims()
+    public void Principals_are_matched_on_the_groups_claim_and_on_role_claims()
     {
         var withGroups = Principal((IdentityGroups.ClaimType, IdentityGroups.Admin));
         var withRole = Principal((Claims.Role, IdentityGroups.Admin));

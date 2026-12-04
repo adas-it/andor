@@ -1525,7 +1525,6 @@
     {
         "system" => T["GroupSourceSystem"].Value,
         "administrator" => T["GroupSourceAdministrator"].Value,
-        "legacy" => T["GroupSourceLegacy"].Value,
         _ when source.StartsWith(ExternalSourcePrefix, StringComparison.Ordinal)
             => T["GroupSourceExternal", source[ExternalSourcePrefix.Length..]].Value,
         _ => source,

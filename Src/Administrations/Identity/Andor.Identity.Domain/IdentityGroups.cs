@@ -11,15 +11,6 @@ public static class IdentityGroups
 
     /// <summary>Multi-valued claim carrying every group of the account in access and identity tokens.</summary>
     public const string ClaimType = "groups";
-
-    /// <summary>Group names used before the <see cref="Admin"/>/<see cref="Users"/> groups existed.</summary>
-    public const string LegacyUser = "User";
-
-    /// <summary>
-    /// Former administrator groups. The startup seed moves their members (and external group mappings) to
-    /// <see cref="Admin"/> and deletes them: there is a single administrator group.
-    /// </summary>
-    public static readonly IReadOnlyList<string> LegacyAdministrators = ["Administrador", "Administrador Senior"];
 }
 
 /// <summary>A group that exists in the identity context. Authorization is based on groups; plans and entitlements are a separate concern.</summary>
@@ -53,9 +44,6 @@ public static class UserGroupSources
 
     /// <summary>Added by an authorized administrator operation (or when an administrator created the account).</summary>
     public const string Administrator = "administrator";
-
-    /// <summary>Migrated from the former single group of the account.</summary>
-    public const string Legacy = "legacy";
 
     public const string ExternalPrefix = "external:";
 
