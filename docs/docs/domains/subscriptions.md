@@ -76,13 +76,13 @@ the default plan; plus the effective value of every entitlement. A missing value
 | `POST v1/webhooks/stripe` | anonymous, `Stripe-Signature` | Stripe webhooks. 200 when handled, duplicated or irrelevant; 400 for a bad signature; 500 when Stripe should retry (price not linked yet); 503 while billing is not configured. |
 
 `subscriptions.admin` requires the scope **and** the Identity `Admin` group (`groups` claim; role claims accepted for
-older tokens). In entitlement responses an unlimited limit is `null`.
+external principals). In entitlement responses an unlimited limit is `null`.
 
 ## Billing (Stripe)
 
 - **Configuration:** ConfigVault secrets `stripe-api-key` (`Stripe:ApiKey`) and `stripe-webhook-secret`
-  (`Stripe:WebhookSecret`); `Stripe:SuccessUrl`, `CancelUrl` and `PortalReturnUrl` are kenobi pages. Without the
-  secrets the service runs and billing endpoints answer `15108`.
+  (`Stripe:WebhookSecret`); `App:PublicUrl` is the kenobi address, and the checkout and portal return pages are
+  appended to it. Without the secrets the service runs and billing endpoints answer `15108`.
 - **Stripe dashboard:** one monthly recurring price per paid plan (same amount and currency as the plan); the
   billing portal configured to allow switching between those prices and canceling; a webhook endpoint
   `https://<gateway>/subscriptions/v1/webhooks/stripe` with at least `checkout.session.completed`,

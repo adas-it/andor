@@ -90,11 +90,10 @@ Rationale: [ADR-0003](adr/0003-transactional-outbox.md).
 - **AuthZ:** `ICurrentUserService` exposes the acting user (controllers do not read
   `HttpContext` directly); `IAuthorizationService` + `Permissions` + license types
   (`AuthorizationDomain`) gate operations.
-- **Secrets / passwords:** `Foundation.PasswordHasher` (shared) hashes in the application layer
-  **before** the value reaches the domain or any event. Plain-text passwords are never persisted
-  or transmitted onward.
+- **Passwords:** only Identity handles them; they are hashed before being persisted and never travel on the bus.
 - **Transport:** services assume TLS is terminated upstream; `UseHttpsRedirection()` locally.
-- **CORS:** centralised (`AddFoundationCors` / `UseFoundationCors`), allowed origins from config.
+- **CORS:** only where the browser calls: the reverse proxy (`Cors:AllowedOrigins`) and Identity
+  (`Cors:AllowedOrigins`). Services behind the gateway have no CORS policy.
 
 ## 8.7 Observability & operability
 

@@ -31,8 +31,7 @@ user and the account in other domains via events.
   becomes invalid automatically, since there is no time-based expiration.
 - A request that has already been verified cannot be restarted or verified again (error
   `AlreadyVerified`).
-- The password is never transmitted or persisted in plain text: the hash (`PasswordHasher`) is
-  computed in the application service before the command reaches the domain layer or any event.
+- Onboarding never receives a password: the browser sets the first one on Identity with a one-time ticket.
 - Each signup request is processed by a dedicated actor (Akka.NET), identified by the
   `SignupRequestId` and managed by `SignupManagerActor`, guaranteeing sequential processing per
   signup.
@@ -51,14 +50,14 @@ user and the account in other domains via events.
 - **`SignupCodeGenerated`** — raised when the verification code is generated (or regenerated);
   consumed by the Communications domain to send the e-mail.
 - **`SignupVerifiedDomainEvent`** — raised when the code is confirmed; carries a new `UserId` and
-  the password hash. Onboarding's own `UserProvisioningRequestConsumer` forwards it to the Users
+  the hash of the password setup ticket. Onboarding's own `UserProvisioningRequestConsumer` forwards it to the Users
   module via the `request-user-provisioning` queue.
 
 ## Consumed events
 
 - **`UserCreatedDomainEvent`** (topic `andor-users-events`, from the Users module) —
-  `UserCreatedConsumer` requests the welcome e-mail (`RuleId 875725eb-…`, template `wellcome`)
-  on `request-communication`. It is sent on User creation, not on code verification, so no
+  `UserCreatedConsumer` requests the welcome e-mail (type `welcome`)
+  on `request-notification`. It is sent on User creation, not on code verification, so no
   welcome goes out for a signup whose User was never created.
 
 ## Next steps
