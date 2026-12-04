@@ -24,7 +24,7 @@ public class VaultBootstrapServiceTests
     }
 
     private VaultBootstrapService Service(DateTime? now = null)
-        => new(_repository, new FakeProtector(), _codec, new FixedTime(now ?? VaultFixture.Now));
+        => new(_repository, new FakeProtector(), _codec, VaultFixture.Catalog(), new FixedTime(now ?? VaultFixture.Now));
 
     [Fact]
     public async Task Bootstrap_ShouldReturnOnlyTheServicesAssignedValuesDecrypted()
@@ -37,6 +37,21 @@ public class VaultBootstrapServiceTests
         result.IsSuccess.Should().BeTrue();
         result.Data!.Values.Should().Equal(new Dictionary<string, string> { ["Tenants:0:ConnectionString"] = "Server=db;Database=users" });
         credential.LastUsedAt.Should().Be(VaultFixture.Now);
+    }
+
+    [Fact]
+    public async Task Bootstrap_ShouldIgnoreSecretsThatLeftTheCatalog()
+    {
+        var token = await ProvisionUsersAsync();
+        var retired = VaultFixture.Secret("retired-queue-send", ("users", "ServiceBus:Queues:Retired:ConnectionString"));
+        retired.SetValue(Guid.NewGuid(), "protected", VaultFixture.Admin, VaultFixture.Now);
+        _repository.Secrets.Add(retired);
+        var credential = await Service().AuthenticateAsync(token, default);
+
+        var result = await Service().BootstrapAsync(credential!.Id, default);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Data!.Values.Keys.Should().Equal("Tenants:0:ConnectionString");
     }
 
     [Fact]
