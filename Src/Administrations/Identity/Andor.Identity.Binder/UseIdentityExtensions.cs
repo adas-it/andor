@@ -120,12 +120,12 @@ public static class UseIdentityExtensions
                 .RequireAssertion(context => GroupClaims.IsInAnyGroup(context.User, administratorGroups)));
         });
 
-        // Anonymous first-password endpoint used by the Kenobi signup (origins come from CorsAllowedOrigins below).
+        // Anonymous first-password endpoint used by the Kenobi signup (origins come from Cors:AllowedOrigins below).
         builder.Services.AddInitialPasswordRateLimits();
 
         builder.Services.AddCors(options =>
         {
-            var allowedOrigins = builder.Configuration.GetSection("CorsAllowedOrigins").Get<string[]>() ?? [];
+            var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
             options.AddPolicy("AllowSwaggerOrigins", policy =>
                 policy.WithOrigins(allowedOrigins)
                       .AllowAnyHeader()

@@ -46,7 +46,7 @@ public class NotificationDispatcher(
         return response;
     }
 
-    internal async Task DispatchAsync(Notification notification, CancellationToken cancellationToken)
+    private async Task DispatchAsync(Notification notification, CancellationToken cancellationToken)
     {
         var type = await typeRepository.GetByIdAsync(notification.NotificationTypeId, cancellationToken);
 

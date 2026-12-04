@@ -181,29 +181,6 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
         return result.IsFailure ? (result, null) : (result, entity);
     }
 
-    /// <summary>Legacy shape (simple movement, name = description).</summary>
-    public static (DomainResult, FinancialMovement?) New(
-        FinancialMovementId id,
-        DateTime date,
-        string? description,
-        SubCategory subCategory,
-        PaymentMethod paymentMethod,
-        Account account,
-        decimal value,
-        MovementStatus? status = null)
-        => Create(id, new MovementDetails(date, description, description, value, paymentMethod, status ?? MovementStatus.Expected,
-            SubCategory: subCategory), account, Guid.Empty, DateTime.UtcNow);
-
-    public static (DomainResult, FinancialMovement?) New(
-        DateTime date,
-        string? description,
-        SubCategory subCategory,
-        PaymentMethod paymentMethod,
-        Account account,
-        decimal value,
-        MovementStatus? status = null)
-        => New(FinancialMovementId.New(), date, description, subCategory, paymentMethod, account, value, status);
-
     /// <summary>Replaces the movement's fields, keeping its identity and origin. Fields stay as they were when invalid.</summary>
     public DomainResult Update(MovementDetails details, Guid userId, DateTime utcNow)
     {
@@ -220,17 +197,6 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
         UpdatedAt = utcNow;
         return result;
     }
-
-    /// <summary>Legacy shape kept for the old dialog: simple movement, name unchanged unless empty.</summary>
-    public DomainResult Edit(
-        DateTime date,
-        string? description,
-        SubCategory subCategory,
-        PaymentMethod paymentMethod,
-        decimal value,
-        MovementStatus? status)
-        => Update(new MovementDetails(date, string.IsNullOrWhiteSpace(Name) ? description : Name, description, value, paymentMethod,
-            status ?? MovementStatus.Expected, SubCategory: subCategory), UpdatedByUserId ?? CreatedByUserId, DateTime.UtcNow);
 
     /// <summary>Marks the status as realized (e.g. a receipt was attached). False when it already was.</summary>
     public bool MarkRealized(Guid? userId, DateTime utcNow)

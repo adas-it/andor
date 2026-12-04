@@ -27,7 +27,7 @@ flowchart TB
       FI["Foundation.Infrastructure<br/>EF helpers, Outbox, Service Bus"]
       FAPI["Foundation.Api<br/>BaseController"]
       AUTH["AuthorizationDomain<br/>CurrentUser, Permissions"]
-      JWT["Authentication.Jwt · Documentation.Swagger · PasswordHasher"]
+      JWT["Authentication.Jwt · Documentation.Swagger"]
     end
 
     SB[("Azure Service Bus")]
@@ -48,7 +48,7 @@ flowchart TB
 | **Assets / Investing slice** (`assets-service`) | Investment assets & positions, FIFO cost calculation. | |
 | **Users / Identity slice** (`users-service` + `users-api`) | User records (`Andor.Users.Service`) and identity credentials (`Andor.Identity.*`, hosted by `Andor.Identity.Service`). | Users.Service consumes `request-user-provisioning`, orchestrates Identity/Accounts via `request-identity-user` / `request-account-creation`, and emits `UserCreatedDomainEvent` on `andor-users-events`. |
 | **Onboarding slice** (`onboarding-api`) | Public signup: `start` (code) and `verify` (password). Only `[AllowAnonymous]` surface. | Emits `SignupCodeGenerated`, `SignupVerifiedDomainEvent`; requests User provisioning; sends the welcome e-mail on `UserCreatedDomainEvent`. |
-| **Communications slice** (`communications-api` + `communications-external` Function) | Renders and sends outbound notifications from `Rule` + `Template`. | API consumes `request-communication`, enriches/consent-gates, republishes `send-communication`; the Azure Function consumes `send-communication` and sends via `InHousePartner` (SMTP). |
+| **Communications slice** (`communications-api` + `communications-external` Function) | Renders and sends outbound notifications from notification types and templates. | API consumes `request-notification`, enriches/consent-gates and publishes `send-communication`; the Azure Function consumes it and delivers (SMTP for e-mail). |
 | **Configurations slice** (`configurations-service`) | Cross-cutting runtime configuration. | |
 | **Foundation / Shared** | Base types, Result pattern, EF/Outbox/Service Bus helpers, `BaseController`, JWT, Swagger, password hashing, authorization. | No slice-specific code; every slice references it. |
 
@@ -65,7 +65,7 @@ navigable once you have learned one, and lets CI treat modules interchangeably.
 flowchart TB
     subgraph Slice["&lt;Module&gt; slice"]
       direction TB
-      SVC["<b>*.Service</b> (or *.WebApi)<br/>Program.cs — entry point.<br/>Aspire defaults, Swagger, JWT, CORS,<br/>UseAkkaModules(), Use&lt;Module&gt;(), consumers"]
+      SVC["<b>*.Service</b> (or *.WebApi)<br/>Program.cs — entry point.<br/>Aspire defaults, Swagger, JWT,<br/>UseAkkaModules(), Use&lt;Module&gt;(), consumers"]
       BND["<b>*.Binder</b> — composition root<br/>*Ioc.cs (DI), *AkkaModule.cs (actors),<br/>Use&lt;Module&gt;Extensions.cs"]
       API["<b>*.RestApi</b><br/>Controllers : BaseController<br/>ApiExtensions.UseApi()"]
       APP["<b>*.Application</b><br/>Akka actors (Manager/Actor),<br/>*CommandsService / *QueriesService"]
@@ -92,7 +92,7 @@ flowchart TB
 | `*.Infrastructure` | `DbContext`, repository implementations, `IEntityTypeConfiguration`s, EF migrations, outbox context provider. | `*.Domain`, `Foundation.Infrastructure`. |
 | `*.Binder` | `*Ioc.cs` (DI registration), `*AkkaModule.cs` (actor wiring), one `Use<Module>Extensions.cs`. | `*.Application`, `*.Infrastructure`, `*.RestApi`. |
 | `*.RestApi` | ASP.NET controllers extending `BaseController`; `ApiExtensions.UseApi()` registers the assembly part. | `*.Application`, `*.Contracts`, `Foundation.Api`. |
-| `*.Service` / `*.WebApi` | `Program.cs`: `AddServiceDefaults()`, Swagger, JWT, CORS, `UseAkkaModules("<System>")`, `builder.Use<Module>(...)`, hosted consumers, migrations on start. | `*.Binder`, `ServiceDefaults`, `Authentication.Jwt`. |
+| `*.Service` / `*.WebApi` | `Program.cs`: `AddServiceDefaults()`, Swagger, JWT, `UseAkkaModules("<System>")`, `builder.Use<Module>(...)`, hosted consumers, migrations on start. | `*.Binder`, `ServiceDefaults`, `Authentication.Jwt`. |
 
 ### Dependency rules
 
@@ -154,6 +154,6 @@ repository from the application service. See [ADR-0002](adr/0002-actor-model-for
 | `Foundation.Contracts` | `ErrorModel`, `DefaultResponse<T>`, `PaginatedListOutput`. |
 | `Foundation.Api` | `BaseController.Result<T>(ApplicationResult<T>)` → `200/204/400/404/500` with `DefaultResponse<T>` + `TraceId`. |
 | `Foundation.Infrastructure` | `GlobalQueryExtensions`, `TenantDbContextExtensions`, `QueryHelper`; **Outbox** (`OutboxDispatcher`, `IOutboxContextProvider`, `OutboxMessage`); **Service Bus** (`ServiceBusIoc.WithAzureServiceBusMessaging`, `IMessageSenderInterface`). |
-| `Foundation.ServerServices` | `GlobalExceptionHandlerMiddleware`, CORS, JSON provider. |
+| `Foundation.ServerServices` | `GlobalExceptionHandlerMiddleware`, JSON provider. |
 | `ServiceDefaults` | `AddServiceDefaults()` — OpenTelemetry, `/health` + `/alive`, service discovery, standard HTTP resilience. |
 | `AuthorizationDomain` | `ICurrentUserService` / `CurrentUserService`, `IAuthorizationService`, `Permissions`, license types. |

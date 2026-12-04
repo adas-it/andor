@@ -61,7 +61,7 @@ Format: *stimulus → expected response*. These are the concrete, checkable vers
 | QS-O1 | A new contributor clones the repo and runs the AppHost. | One command brings up all six services + proxy; the Aspire dashboard shows each as healthy. |
 | QS-O2 | A user reports an error and quotes the `traceId` from the response. | The operator finds the full distributed trace for that request (health-check noise excluded). |
 | QS-O3 | An orchestrator probes a service. | `/alive` reflects liveness; `/health` reflects readiness (all checks). |
-| QS-O4 | A single module has a regression on `main`. | Only that module's image needs rebuilding/rolling; `images.yml` builds per service. |
+| QS-O4 | A single module has a regression on `main`. | Only that module's image needs rebuilding/rolling; `build.yml` builds and deploys per service. |
 
 ### Security
 

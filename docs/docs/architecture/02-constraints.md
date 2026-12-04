@@ -13,7 +13,7 @@ limits.
 | TC-3 | **Central Package Management** — every NuGet version is pinned once in `Directory.Packages.props`. | No per-project version drift; upgrades are a single-file change. |
 | TC-4 | **.NET Aspire** is the local orchestration model; `Andor.AppHost` is the single source of truth for which services exist locally. | New deployable services must be registered in the AppHost and in the image build matrix. |
 | TC-5 | **Akka.NET** is available as the actor runtime (`Akka.Hosting`). | The write model is expressed as actors; each module hosts its own `ActorSystem`. |
-| TC-6 | **Azure Service Bus** is the production message transport; **Azure Container Registry** hosts images; **Azure Web App / Kubernetes** is the runtime target. | Messaging code is written against `IMessageSenderInterface`; delivery is queue-based and retryable. |
+| TC-6 | **Azure Service Bus** is the production message transport; **Azure Container Registry** hosts images; **Azure Web App** is the runtime target. | Messaging code is written against `IMessageSenderInterface`; delivery is queue-based and retryable. |
 | TC-7 | **OpenIddict / JWT Bearer** for authentication; API versioning via `Asp.Versioning`. | Every service validates JWTs the same way; routes are `/v{version}/…`. |
 | TC-8 | **Containerised deployment** — one reusable `Dockerfile` parameterised by build args selects the service. Kestrel listens on plain HTTP `8080`; TLS is terminated at the ingress. | Services must not assume they own TLS; configuration comes from the environment. |
 | TC-9 | **OpenTelemetry** is the only telemetry API (traces, metrics, logs) via `Andor.ServiceDefaults`. | No direct vendor SDK calls in service code. |

@@ -46,32 +46,8 @@ public sealed class UserGroupService(
 
         EnsureGroup(IdentityGroups.Admin, "Platform administrators.", isSystem: true);
         EnsureGroup(IdentityGroups.Users, "Default group of every account.", isSystem: true);
-        foreach (var configured in Options.Groups.Where(name => !string.IsNullOrWhiteSpace(name)
-                     && !IdentityGroups.LegacyAdministrators.Contains(name.Trim(), StringComparer.OrdinalIgnoreCase)))
+        foreach (var configured in Options.Groups.Where(name => !string.IsNullOrWhiteSpace(name)))
             EnsureGroup(configured.Trim(), null, isSystem: false);
-
-        await MergeLegacyAdministratorGroupsAsync(cancellationToken);
-
-        var pending = await db.Users
-            .Include(user => user.Memberships)
-            .Where(user => !user.Memberships.Any(membership => membership.Group == IdentityGroups.Users))
-            .ToListAsync(cancellationToken);
-
-        var now = UtcNow;
-        foreach (var user in pending)
-        {
-            if (string.Equals(user.Group, IdentityGroups.LegacyUser, StringComparison.OrdinalIgnoreCase))
-                user.Group = IdentityGroups.Users;
-
-            _ = user.AddMembership(IdentityGroups.Users, UserGroupSources.System, now);
-
-            if (!string.Equals(user.Group, IdentityGroups.Users, StringComparison.OrdinalIgnoreCase)
-                && !string.IsNullOrWhiteSpace(user.Group))
-            {
-                EnsureGroup(user.Group, "Migrated from the former single group.", isSystem: false);
-                _ = user.AddMembership(user.Group, UserGroupSources.Legacy, now);
-            }
-        }
 
         try
         {
@@ -81,46 +57,6 @@ public sealed class UserGroupService(
         {
             // Another instance seeded concurrently; the seed is idempotent, so the next start completes whatever is left.
         }
-    }
-
-    /// <summary>
-    /// Moves every member of a former administrator group ("Administrador", "Administrador Senior") to <c>Admin</c>,
-    /// points external group mappings at <c>Admin</c> and deletes the former groups. Nobody loses administration.
-    /// </summary>
-    private async Task MergeLegacyAdministratorGroupsAsync(CancellationToken cancellationToken)
-    {
-        var legacy = IdentityGroups.LegacyAdministrators.ToArray();
-        var now = UtcNow;
-
-        var users = await db.Users
-            .Include(user => user.Memberships)
-            .Where(user => legacy.Contains(user.Group) || user.Memberships.Any(membership => legacy.Contains(membership.Group)))
-            .ToListAsync(cancellationToken);
-
-        foreach (var user in users)
-        {
-            if (legacy.Contains(user.Group, StringComparer.OrdinalIgnoreCase))
-                user.Group = IdentityGroups.Admin;
-
-            foreach (var membership in user.Memberships
-                         .Where(membership => legacy.Contains(membership.Group, StringComparer.OrdinalIgnoreCase)).ToArray())
-            {
-                _ = user.Memberships.Remove(membership);
-                _ = db.UserGroups.Remove(membership);
-            }
-
-            // Only accounts already migrated to memberships; the others get Admin from their primary group below.
-            if (user.Memberships.Count > 0)
-                _ = user.AddMembership(IdentityGroups.Admin, UserGroupSources.Legacy, now);
-        }
-
-        var mappings = await db.ExternalGroupMappings
-            .Where(mapping => legacy.Contains(mapping.AndorGroup))
-            .ToListAsync(cancellationToken);
-        foreach (var mapping in mappings)
-            mapping.AndorGroup = IdentityGroups.Admin;
-
-        db.Groups.RemoveRange(await db.Groups.Where(group => legacy.Contains(group.Name)).ToListAsync(cancellationToken));
     }
 
     /// <summary>Every group name that exists: persisted, configured or already assigned.</summary>

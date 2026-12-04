@@ -19,9 +19,6 @@ public class SignupRequest : AggregateRoot<SignupRequestId>
     public VerificationCode VerificationCode { get; private set; }
     public string PreferredLanguage { get; private set; }
     public Guid PreferredLanguageId => Language.GetByISO(PreferredLanguage).Id;
-    public string? PreferredCurrency { get; private set; }
-    /// <summary>No longer collected at signup (the currency is chosen on the account after login); kept for old rows.</summary>
-    public Guid? PreferredCurrencyId => string.IsNullOrWhiteSpace(PreferredCurrency) ? null : Currency.GetByISO(PreferredCurrency).Id;
     public bool IsVerified { get; private set; }
     public DateTime CreatedAt { get; private set; }
 

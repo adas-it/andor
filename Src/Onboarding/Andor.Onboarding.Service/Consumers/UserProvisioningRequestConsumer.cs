@@ -13,7 +13,6 @@ internal sealed record SignupVerifiedForProvisioningMessage(
     string PasswordSetupTicketHash,
     DateTime PasswordSetupTicketExpiresAt,
     Guid PreferredLanguageId,
-    Guid? PreferredCurrencyId,
     bool MarketingOptIn,
     bool TermsAndConditionsAccepted,
     bool PrivacyPolicyAccepted);
@@ -94,7 +93,6 @@ public sealed class UserProvisioningRequestConsumer : BackgroundService
                 message.PasswordSetupTicketHash,
                 message.PasswordSetupTicketExpiresAt,
                 message.PreferredLanguageId,
-                message.PreferredCurrencyId,
                 message.MarketingOptIn,
                 message.TermsAndConditionsAccepted,
                 message.PrivacyPolicyAccepted),

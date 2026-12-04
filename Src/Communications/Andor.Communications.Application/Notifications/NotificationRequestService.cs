@@ -8,7 +8,6 @@ using Andor.Communications.Domain.Users.ValueObjects;
 using Andor.Communications.Domain.ValueObjects;
 using Andor.Foundation.Contracts.Results;
 using Andor.Shared.Lookups;
-using Microsoft.Extensions.Options;
 
 namespace Andor.Communications.Application.Notifications;
 
@@ -16,26 +15,19 @@ namespace Andor.Communications.Application.Notifications;
 /// The single entry point for "send this notice to this person": resolves the notification type,
 /// enriches the recipient (consent, email, language), picks the channels and stores one
 /// <see cref="Notification"/> with a delivery per channel. Delivery then happens through the outbox and
-/// the "send-communication" queue, or inline when <see cref="NotificationDispatchMode.InProcess"/>.
+/// the "send-communication" queue.
 /// Requests with an idempotency key that was already accepted return the stored notification.
 /// </summary>
 public class NotificationRequestService(
     ICommandsNotificationTypeRepository typeRepository,
     ICommandsNotificationRepository notificationRepository,
     ICommandsRecipientRepository recipientRepository,
-    INotificationDispatcher dispatcher,
-    IOptions<NotificationOptions> options,
     TimeProvider timeProvider) : INotificationRequestService
 {
-    public Task<ApplicationResult<NotificationAcceptedOutput?>> RequestAsync(
-        RequestNotificationInput input, Guid requestedBy, CancellationToken cancellationToken)
-        => RequestAsync(input, requestedBy, null, cancellationToken);
-
     public async Task<ApplicationResult<NotificationAcceptedOutput?>> RequestAsync(
-        RequestNotificationInput input, Guid requestedBy, bool? dispatchInline, CancellationToken cancellationToken)
+        RequestNotificationInput input, Guid requestedBy, CancellationToken cancellationToken)
     {
         var response = ApplicationResult<NotificationAcceptedOutput?>.Success();
-        var inline = dispatchInline ?? options.Value.DispatchMode == NotificationDispatchMode.InProcess;
 
         var idempotencyKey = string.IsNullOrWhiteSpace(input.IdempotencyKey)
             ? Guid.NewGuid().ToString("N")
@@ -50,11 +42,6 @@ public class NotificationRequestService(
         var existing = await notificationRepository.GetByIdempotencyKeyAsync(idempotencyKey, cancellationToken);
         if (existing is not null)
         {
-            if (inline && existing.Deliveries.Any(d => d.NeedsDelivery))
-            {
-                await DispatchInlineAsync(existing, cancellationToken);
-            }
-
             return response.SetData(existing.ToAcceptedOutput(duplicate: true));
         }
 
@@ -138,25 +125,11 @@ public class NotificationRequestService(
             return response;
         }
 
-        if (!inline)
-        {
-            notification.RequestDispatch(requestedBy);
-        }
-
+        notification.RequestDispatch(requestedBy);
         await notificationRepository.PersistAsync(notification, cancellationToken);
-
-        if (inline)
-        {
-            await DispatchInlineAsync(notification, cancellationToken);
-        }
 
         return response.SetData(notification.ToAcceptedOutput(duplicate: false));
     }
-
-    internal Task DispatchInlineAsync(Notification notification, CancellationToken cancellationToken)
-        => dispatcher is NotificationDispatcher concrete
-            ? concrete.DispatchAsync(notification, cancellationToken)
-            : dispatcher.DispatchAsync(notification.Id.Value, cancellationToken);
 
     private async Task<NotificationType?> ResolveTypeAsync(RequestNotificationInput input, CancellationToken cancellationToken)
     {

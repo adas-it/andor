@@ -137,7 +137,6 @@
   <data name="GroupsManagedByProvider" xml:space="preserve"><value>Managed by the {0} group mappings</value></data>
   <data name="GroupSourceSystem" xml:space="preserve"><value>Default group</value></data>
   <data name="GroupSourceAdministrator" xml:space="preserve"><value>Added by an administrator</value></data>
-  <data name="GroupSourceLegacy" xml:space="preserve"><value>Migrated from the previous single group</value></data>
   <data name="GroupSourceExternal" xml:space="preserve"><value>From the {0} group mappings</value></data>
   <data name="PasswordReused" xml:space="preserve"><value>This password was used recently. Choose a different password.</value></data>
   <data name="UserNotFound" xml:space="preserve"><value>The user no longer exists. Refresh the list.</value></data>
@@ -191,7 +190,7 @@
   <data name="Shell.DesignSystemDescription" xml:space="preserve"><value>Tokens, typography and BlazorBlueprint components themed for AdasIT.</value></data>
   <data name="Shell.OpenComponentPreview" xml:space="preserve"><value>Open component preview</value></data>
   <data name="Shell.NotBuiltYet" xml:space="preserve"><value>Not built yet</value></data>
-  <data name="Shell.PlaceholderDescription" xml:space="preserve"><value>This page is a placeholder in the Andor preview. Whether the legacy WPF screen is copied, adapted or rewritten is decided per feature (see docs/legacy).</value></data>
+  <data name="Shell.PlaceholderDescription" xml:space="preserve"><value>This page is a placeholder in the Andor preview.</value></data>
   <data name="Shell.PageNotFound" xml:space="preserve"><value>Page not found</value></data>
   <data name="Shell.PageNotFoundDescription" xml:space="preserve"><value>The page you are looking for does not exist or has been moved.</value></data>
   <data name="Shell.GoToDashboard" xml:space="preserve"><value>Go to the dashboard</value></data>
@@ -503,6 +502,7 @@
   <data name="Comms.SendTest" xml:space="preserve"><value>Send test</value></data>
   <data name="Comms.TestsOfTemplate" xml:space="preserve"><value>Tests of this template</value></data>
   <data name="Comms.TestSent" xml:space="preserve"><value>Test sent to {0}.</value></data>
+  <data name="Comms.TestQueued" xml:space="preserve"><value>Test to {0} is queued. The result shows up in the list of tests.</value></data>
   <data name="Comms.TestFailed" xml:space="preserve"><value>The test could not be sent.</value></data>
   <data name="Comms.TestPartlyFailed" xml:space="preserve"><value>The test was sent on some channels only.</value></data>
   <!-- Audit -->

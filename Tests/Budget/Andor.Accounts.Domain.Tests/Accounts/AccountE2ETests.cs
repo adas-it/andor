@@ -98,7 +98,9 @@ public class AccountE2ETests
         var paymentMethodResult = account.CreateCustomPaymentMethod(
             "Debit Card",
             "My debit card",
-            MovementType.MoneySpending,
+            Andor.Accounts.Domain.PaymentMethods.PaymentMethodKind.Debit,
+            null,
+            null,
             ownerUserId);
         Assert.True(paymentMethodResult.IsSuccess);
         var customPaymentMethod = account.PaymentMethods.First().PaymentMethod;

@@ -2,7 +2,6 @@ using Andor.Authentication.Jwt;
 using Andor.Authorizations.Application;
 using Andor.Documentation.Swagger;
 using Andor.Foundation.Binder;
-using Andor.Foundation.ServerServices;
 using Andor.Onboarding.Binder;
 using Andor.Onboarding.Service.Consumers;
 using Andor.ServiceDefaults;
@@ -26,8 +25,6 @@ builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
 builder.Services.AddEndpointsApiExplorer();
 builder.AddSwagger();
-
-builder.AddFoundationCors();
 
 builder.Services.ConfigureJwt(builder.Configuration);
 
@@ -60,8 +57,6 @@ app.UseCustomSwagger(
     app.Configuration);
 
 app.UseHttpsRedirection();
-
-app.UseFoundationCors();
 
 app.MapDefaultEndpoints();
 

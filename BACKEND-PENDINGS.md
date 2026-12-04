@@ -382,11 +382,6 @@ What's needed on the backend:
 
 ## 13. Onboarding e assinatura: pendências (spec `specs/onboarding-assinatura/IMPLEMENTACAO.md`)
 
-- 🟡 **Identity: remover o `PasswordHash` legado da fila `request-identity-user`.** O `IdentityProvisioningConsumer`
-  ainda aceita `PasswordHash` opcional para mensagens antigas que estejam na fila durante o deploy. Depois que a fila
-  esvaziar, remover o campo de `IdentityProvisioningRequestedMessage`.
-- 🟡 **Remover `Src/Shared/Andor.Foundation.PasswordHasher`.** Nenhum projeto o referencia mais (o Onboarding não faz hash
-  de senha); falta tirá-lo do `Andor.slnx`.
 - 🔴 **Identity: redefinição de senha por e-mail não existe.** Quando o ticket de criação de senha expira (30 min) ou se
   perde (outra aba, sessionStorage limpo), a tela 01b mostra "O link expirou" e manda para `/forgot-password`, que hoje só
   existe no front. Falta `POST api/account/forgot-password` + e-mail com link + `POST api/account/reset-password` no
@@ -396,7 +391,7 @@ What's needed on the backend:
 - 🟡 **Budget API: nome do responsável pela cobrança.** `GET v1/account/{id}/entitlements` só expõe `isBillingOwner`. A
   tela 09 (falha de pagamento) mostra aos outros membros um texto genérico ("Peça para o responsável pela cobrança
   atualizar o cartão") até a API expor o nome do billing owner.
-- 🟡 **Identity: CORS de produção.** `POST api/account/initial-password` é chamado do browser; o `CorsAllowedOrigins` do
+- 🟡 **Identity: CORS de produção.** `POST api/account/initial-password` é chamado do browser; o `Cors:AllowedOrigins` do
   `appsettings.json` só tem origens locais. Confirmar que a origem de produção do Kenobi está na configuração do ambiente.
 - 🔵 **Fora do escopo:** preço anual e seletor Mensal/Anual; pagamento dentro do app (Payment Element, Express Checkout,
   3-D Secure); cupons além do de retenção; impostos.

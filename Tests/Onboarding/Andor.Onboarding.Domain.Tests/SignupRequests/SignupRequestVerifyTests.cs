@@ -47,7 +47,6 @@ public class SignupRequestVerifyTests
         Assert.Equal(signupRequest.Email, domainEvent.Email);
         Assert.Equal("ticket-hash", domainEvent.PasswordSetupTicketHash);
         Assert.True(domainEvent.PasswordSetupTicketExpiresAt > DateTime.UtcNow);
-        Assert.Null(domainEvent.PreferredCurrencyId);
         Assert.Equal(Language.GetByISO("br").Id, domainEvent.PreferredLanguageId);
         Assert.True(domainEvent.MarketingOptIn);
         Assert.True(domainEvent.TermsAndConditionsAccepted);

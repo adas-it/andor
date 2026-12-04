@@ -41,10 +41,10 @@ flowchart LR
 | **Operator** | in/out | `/health`, `/alive`, OTLP telemetry | Liveness/readiness and observability. |
 | **OpenIddict token issuer** | in | JWT validation (issuer, audience, signing key) | Every business service authenticates requests the same way. |
 | **SQL Server** | out | EF Core 10 provider | Persistence; one schema/database per module. |
-| **Azure Service Bus** | out/in | `IMessageSenderInterface` (send), `BackgroundService` consumers (receive), queues `request-communication` / `send-communication` + topic subscriptions | Asynchronous integration between modules and out to Communications. |
+| **Azure Service Bus** | out/in | `IMessageSenderInterface` (send), `BackgroundService` consumers (receive), queues `request-notification` / `send-communication` + topic subscriptions | Asynchronous integration between modules and out to Communications. |
 | **SMTP / e-mail provider** | out | `InHousePartner` (SMTP today); `Partner` enum reserves `SendGrid` | Actual delivery of notification e-mails. |
 | **OpenTelemetry backend** | out | OTLP exporter (enabled when `OTEL_EXPORTER_OTLP_ENDPOINT` is set); Aspire dashboard locally | Traces, metrics and logs. |
-| **Container registry / runtime** | out | OCI images (`adait.azurecr.io/<service>`), Kubernetes/Azure Web App | Deployment target. |
+| **Container registry / runtime** | out | OCI images (`adait.azurecr.io/<service>`), Azure Web App | Deployment target. |
 
 ## 3.2 Technical context
 
@@ -56,7 +56,7 @@ flowchart LR
 | **In-process messaging** | Within a service, aggregate commands are Akka.NET messages (`ICommands<TId>`) routed `ManagerActor → Actor`. |
 | **Persistence** | EF Core 10 → SQL Server. Each module has its own `DbContext` and schema (`Communication.*`, `Accounts.*`, …). Migrations are applied on service start (`app.Apply<Module>MigrationsAsync()`). |
 | **AuthN/Z** | JWT Bearer validated in every service; `ICurrentUserService` exposes the acting user; `IAuthorizationService` + `Permissions` gate operations. |
-| **Config** | `appsettings.json` + environment. Notable keys: `ServiceBus:*`, `ApplicationSettings:SmtpConfig` (with `EmailTest` override), `Tenants` (per-schema connection strings), `OTEL_EXPORTER_OTLP_ENDPOINT`. |
+| **Config** | `appsettings.json` + environment. Notable keys: `ServiceBus:*`, `ApplicationSettings:SmtpConfig` on the Communications Function (with `EmailTest` override), `Tenants` (per-schema connection strings), `OTEL_EXPORTER_OTLP_ENDPOINT`. |
 
 ## 3.3 Scope
 

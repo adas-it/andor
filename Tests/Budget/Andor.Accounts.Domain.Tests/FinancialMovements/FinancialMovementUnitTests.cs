@@ -19,12 +19,12 @@ public class FinancialMovementUnitTests
         var account = await CreateValidAccountAsync();
         var category = CategoryFixture.GetTemplateCategory(type: MovementType.MoneySpending);
         var subCategory = SubCategoryFixture.GetTemplateSubCategory(category: category);
-        var paymentMethod = PaymentMethodFixture.GetTemplatePaymentMethod(type: MovementType.MoneySpending);
+        var paymentMethod = PaymentMethodFixture.GetTemplatePaymentMethod();
         var date = DateTime.UtcNow;
         var value = 100.50m;
 
         // Act
-        var (result, movement) = FinancialMovement.New(
+        var (result, movement) = SimpleMovementFixture.New(
             date,
             "Test movement",
             subCategory,
@@ -46,12 +46,12 @@ public class FinancialMovementUnitTests
         var account = await CreateValidAccountAsync();
         var category = CategoryFixture.GetTemplateCategory(type: MovementType.MoneySpending);
         var subCategory = SubCategoryFixture.GetTemplateSubCategory(category: category);
-        var paymentMethod = PaymentMethodFixture.GetTemplatePaymentMethod(type: MovementType.MoneyDeposit);
+        var paymentMethod = PaymentMethodFixture.GetTemplatePaymentMethod();
         var date = DateTime.UtcNow;
         var value = 100.50m;
 
         // Act
-        var (result, movement) = FinancialMovement.New(
+        var (result, movement) = SimpleMovementFixture.New(
             date,
             "Test movement",
             subCategory,
@@ -72,10 +72,10 @@ public class FinancialMovementUnitTests
         var account = await CreateValidAccountAsync();
         var category = CategoryFixture.GetTemplateCategory(type: MovementType.MoneySpending);
         var subCategory = SubCategoryFixture.GetTemplateSubCategory(category: category);
-        var paymentMethod = PaymentMethodFixture.GetTemplatePaymentMethod(type: MovementType.MoneySpending);
+        var paymentMethod = PaymentMethodFixture.GetTemplatePaymentMethod();
 
         // Act
-        var (result, movement) = FinancialMovement.New(
+        var (result, movement) = SimpleMovementFixture.New(
             DateTime.UtcNow,
             "Groceries",
             subCategory,
@@ -96,10 +96,10 @@ public class FinancialMovementUnitTests
         var account = await CreateValidAccountAsync();
         var category = CategoryFixture.GetTemplateCategory(type: MovementType.MoneyDeposit);
         var subCategory = SubCategoryFixture.GetTemplateSubCategory(category: category);
-        var paymentMethod = PaymentMethodFixture.GetTemplatePaymentMethod(type: MovementType.MoneyDeposit);
+        var paymentMethod = PaymentMethodFixture.GetTemplatePaymentMethod();
 
         // Act
-        var (result, movement) = FinancialMovement.New(
+        var (result, movement) = SimpleMovementFixture.New(
             DateTime.UtcNow,
             "Salary",
             subCategory,
@@ -120,10 +120,10 @@ public class FinancialMovementUnitTests
         var account = await CreateValidAccountAsync();
         var category = CategoryFixture.GetTemplateCategory(type: MovementType.MoneySpending);
         var subCategory = SubCategoryFixture.GetTemplateSubCategory(category: category);
-        var paymentMethod = PaymentMethodFixture.GetTemplatePaymentMethod(type: MovementType.MoneyDeposit);
+        var paymentMethod = PaymentMethodFixture.GetTemplatePaymentMethod();
 
         // Act
-        var (result, movement) = FinancialMovement.New(
+        var (result, movement) = SimpleMovementFixture.New(
             DateTime.UtcNow,
             "Invalid movement",
             subCategory,
@@ -144,10 +144,10 @@ public class FinancialMovementUnitTests
         var account = await CreateValidAccountAsync();
         var category = CategoryFixture.GetTemplateCategory(type: MovementType.MoneyDeposit);
         var subCategory = SubCategoryFixture.GetTemplateSubCategory(category: category);
-        var paymentMethod = PaymentMethodFixture.GetTemplatePaymentMethod(type: MovementType.MoneySpending);
+        var paymentMethod = PaymentMethodFixture.GetTemplatePaymentMethod();
 
         // Act
-        var (result, movement) = FinancialMovement.New(
+        var (result, movement) = SimpleMovementFixture.New(
             DateTime.UtcNow,
             "Invalid deposit",
             subCategory,

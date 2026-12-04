@@ -7,7 +7,7 @@ public sealed class AccountOptions
 
     /// <summary>
     /// Groups whose members may sign in to the administration portal and call the administration API. There is one,
-    /// <see cref="IdentityGroups.Admin"/>; the former groups are merged into it at startup.
+    /// <see cref="IdentityGroups.Admin"/>.
     /// </summary>
     public string[] AdministratorGroups { get; set; } = [IdentityGroups.Admin];
 

@@ -93,39 +93,6 @@ public class PaymentMethod : Entity<PaymentMethodId>, ISoftDeletableEntity
         string? color = null)
         => New(PaymentMethodId.New(), name, description, kind, owner, card, color);
 
-    /// <summary>Legacy shape (entrada/saída). The type no longer matters; the kind defaults to cash.</summary>
-    public static (DomainResult, PaymentMethod?) New(
-        Name name,
-        Description description,
-        MovementType type,
-        AccountId? owner)
-    {
-        var (result, entity) = New(PaymentMethodId.New(), name, description, PaymentMethodKind.Cash, owner);
-        if (entity != null)
-        {
-            entity.Type = type;
-        }
-
-        return (result, entity);
-    }
-
-    /// <summary>Legacy shape used by the template fixtures.</summary>
-    public static (DomainResult, PaymentMethod?) New(
-        PaymentMethodId id,
-        Name name,
-        Description description,
-        MovementType type,
-        AccountId? owner)
-    {
-        var (result, entity) = New(id, name, description, PaymentMethodKind.Cash, owner);
-        if (entity != null)
-        {
-            entity.Type = type;
-        }
-
-        return (result, entity);
-    }
-
     /// <summary>Edits a custom payment method. The kind never changes after creation.</summary>
     public DomainResult Update(Name name, Description? description, CreditCardDetails? card, string? color)
     {

@@ -64,7 +64,8 @@ public class CommandsAccountRepositoryTests
         var ownerId = account!.Members.Single().UserId;
 
         account.CreateCustomCategory(GeneralFixture.GetValidName(), GeneralFixture.GetValidDescription(), MovementType.MoneyDeposit, ownerId);
-        account.CreateCustomPaymentMethod(GeneralFixture.GetValidName(), GeneralFixture.GetValidDescription(), MovementType.MoneyDeposit, ownerId);
+        account.CreateCustomPaymentMethod(GeneralFixture.GetValidName(), GeneralFixture.GetValidDescription(),
+            Andor.Accounts.Domain.PaymentMethods.PaymentMethodKind.Cash, null, null, ownerId);
         account.InviteMemberByUser(Guid.NewGuid(), PermissionType.Viewer, ownerId);
 
         await new CommandsAccountRepository(CreateContext()).PersistAsync(account, CancellationToken.None);
@@ -171,7 +172,8 @@ public class CommandsAccountRepositoryTests
         account.CreateCustomCategory(GeneralFixture.GetValidName(), GeneralFixture.GetValidDescription(), MovementType.MoneyDeposit, ownerId);
         var category = account.Categories.Single().Category;
 
-        account.CreateCustomPaymentMethod(GeneralFixture.GetValidName(), GeneralFixture.GetValidDescription(), MovementType.MoneyDeposit, ownerId);
+        account.CreateCustomPaymentMethod(GeneralFixture.GetValidName(), GeneralFixture.GetValidDescription(),
+            Andor.Accounts.Domain.PaymentMethods.PaymentMethodKind.Cash, null, null, ownerId);
         var paymentMethod = account.PaymentMethods.Single().PaymentMethod;
 
         account.CreateCustomSubCategory(GeneralFixture.GetValidName(), GeneralFixture.GetValidDescription(), category, null, ownerId);
@@ -188,7 +190,9 @@ public class CommandsAccountRepositoryTests
         var subCategoryForAdd = accountForAdd!.SubCategories.Single().SubCategory;
         var paymentMethodForAdd = accountForAdd.PaymentMethods.Single().PaymentMethod;
 
-        var (_, movement) = FinancialMovement.New(DateTime.UtcNow, "initial", subCategoryForAdd, paymentMethodForAdd, accountForAdd, 10m);
+        var (_, movement) = FinancialMovement.Create(Andor.Accounts.Domain.FinancialMovements.ValueObjects.FinancialMovementId.New(),
+            new MovementDetails(DateTime.UtcNow, "initial", "initial", 10m, paymentMethodForAdd, MovementStatus.Expected,
+                SubCategory: subCategoryForAdd), accountForAdd, ownerId, DateTime.UtcNow);
         _ = accountForAdd.AddFinancialMovement(movement!, ownerId);
 
         var addPersistRepository = new CommandsAccountRepository(CreateContext());
@@ -205,13 +209,9 @@ public class CommandsAccountRepositoryTests
 
         accountSubCategory.SubCategory.Should().NotBeSameAs(loadedMovement!.SubCategory);
 
-        var editResult = loadedMovement!.Edit(
-            DateTime.UtcNow,
-            "edited",
-            accountSubCategory.SubCategory,
-            accountPaymentMethod.PaymentMethod,
-            20m,
-            MovementStatus.Accomplished);
+        var editResult = loadedMovement!.Update(
+            new MovementDetails(DateTime.UtcNow, loadedMovement.Name, "edited", 20m, accountPaymentMethod.PaymentMethod,
+                MovementStatus.Accomplished, SubCategory: accountSubCategory.SubCategory), ownerId, DateTime.UtcNow);
 
         editResult.IsSuccess.Should().BeTrue();
 

@@ -12,8 +12,6 @@ public sealed record SignupVerifiedDomainEvent : DomainEvent
     public required DateTime PasswordSetupTicketExpiresAt { get; init; }
     public required Guid PreferredLanguageId { get; init; }
 
-    /// <summary>Optional: the currency is no longer collected at signup.</summary>
-    public Guid? PreferredCurrencyId { get; init; }
     public required bool MarketingOptIn { get; init; }
     public required bool TermsAndConditionsAccepted { get; init; }
     public required bool PrivacyPolicyAccepted { get; init; }
@@ -30,7 +28,6 @@ public sealed record SignupVerifiedDomainEvent : DomainEvent
             PasswordSetupTicketHash = passwordSetupTicketHash,
             PasswordSetupTicketExpiresAt = passwordSetupTicketExpiresAt,
             PreferredLanguageId = request.PreferredLanguageId,
-            PreferredCurrencyId = request.PreferredCurrencyId,
             MarketingOptIn = marketingOptIn,
             TermsAndConditionsAccepted = termsAndConditionsAccepted,
             PrivacyPolicyAccepted = privacyPolicyAccepted,

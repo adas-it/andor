@@ -87,11 +87,11 @@ sequenceDiagram
     ONB->>ONB: SignupActor generates 6-digit code
     ONB->>OBX: persist SignupRequest + OutboxMessage(SignupCodeGenerated)
     OBX->>SB: relay SignupCodeGenerated
-    SB->>COM: request-communication (RequestCommunicationInput)
-    COM->>V: e-mail with code (SMTP / InHousePartner, via send-communication)
+    SB->>COM: request-notification (RequestNotificationInput)
+    COM->>V: e-mail with code (SMTP, via send-communication)
 
     V->>ONB: POST /onboarding/verify { email, code, password }
-    ONB->>ONB: validate code; hash password (PasswordHasher)
+    ONB->>ONB: validate code; issue password setup ticket
     ONB->>OBX: persist verified state + OutboxMessage(SignupVerifiedDomainEvent)
     OBX->>SB: relay SignupVerifiedDomainEvent on user-verified-events
     SB->>ONB: UserProvisioningRequestConsumer
@@ -110,8 +110,8 @@ sequenceDiagram
         SB->>COM: RecipientSyncConsumer → upsert Recipient projection
     and
         SB->>ONB: UserCreatedConsumer → request welcome e-mail
-        ONB->>SB: request-communication (UserId only)
-        SB->>COM: RequestCommunicationConsumer → enrich from Recipient, send
+        ONB->>SB: request-notification (UserId only)
+        SB->>COM: RequestNotificationConsumer → enrich from Recipient, send
     end
 ```
 
@@ -120,9 +120,8 @@ Accounts provisioning through dedicated single-purpose queues. Everything that r
 now exists" (the Recipient projection, the welcome e-mail) subscribes to `UserCreatedDomainEvent`
 on `andor-users-events` rather than to the signup being verified, so it never runs for a signup
 whose User failed to be created. The welcome request can reach Communications before the
-Recipient projection is written; `RequestCommunicationConsumer` abandons it and Service Bus
-retries. Consumers must be **idempotent** (at-least-once delivery). The password is hashed before
-it ever reaches the domain layer or an event.
+Recipient projection is written; `RequestNotificationConsumer` abandons it and Service Bus
+retries. Consumers must be **idempotent** (at-least-once delivery). No password travels on the bus.
 
 ## 6.4 Outbound notification — request to delivery
 
@@ -130,37 +129,28 @@ it ever reaches the domain layer or an event.
 sequenceDiagram
     autonumber
     participant Mod as Any module (e.g. Onboarding)
-    participant Req as Service Bus queue<br/>request-communication
-    participant RCons as RequestCommunicationConsumer<br/>(Andor.Communications.Service)
+    participant Req as Service Bus queue<br/>request-notification
+    participant RCons as RequestNotificationConsumer<br/>(Andor.Communications.Service)
     participant Rec as Recipient projection
     participant Send as Service Bus queue<br/>send-communication
     participant Fn as SendCommunicationFunction<br/>(Andor.Communications.External)
-    participant P as InHousePartner (SMTP)
+    participant P as SMTP
 
-    Mod->>Req: RequestCommunicationInput { RuleId, TemplateTitle, UserId | RecipientEmail, Values }
-    RCons->>Rec: enrich Email/ContentLanguage/"<name>" from UserId; gate Marketing on consent
-    alt allowed
-        RCons->>Send: SendNotificationInput
+    Mod->>Req: RequestNotificationInput { Type, UserId | RecipientEmail, Values }
+    RCons->>Rec: enrich e-mail, language and name from UserId; gate Marketing on consent
+    alt accepted
+        RCons->>Send: NotificationId (through the Communications outbox)
         RCons->>Req: CompleteMessageAsync
-        Fn->>Fn: load Rule + Templates; pick Template where Title == x && ContentLanguage == y
-        alt template found
-            Fn->>P: render (string.Replace over Values on Subject + Value), send
-            Fn->>Send: CompleteMessageAsync
-        else template not found
-            Fn->>Send: AbandonMessageAsync (Service Bus retries, then dead-letters)
-        end
-    else RecipientNotFound / MarketingConsentRequired / RuleNotFound
-        RCons->>Req: AbandonMessageAsync (Service Bus retries, then dead-letters)
+        Fn->>P: dispatch pending channel deliveries
+        Fn->>Send: CompleteMessageAsync (abandon when a delivery fails)
+    else recipient not synced yet
+        RCons->>Req: AbandonMessageAsync (Service Bus retries)
+    else any other failure
+        RCons->>Req: DeadLetterMessageAsync
     end
 ```
 
-`send-communication` is not a public entry point — `RequestCommunicationConsumer` is the only
-sanctioned producer, so `SendCommunicationFunction` never dispatches anything that hasn't passed
-the enrichment/consent gate. A REST endpoint (`POST /v1/Communications/notifications`) reaches a
-separate, actor-backed `RuleManagerActor → RuleActor` path and is meant for operational one-offs;
-production traffic from other modules goes through `request-communication` so delivery stays
-decoupled, retryable and consent-gated. See the
-[Communications domain page](../domains/communications.md) for `Rule`/`Template` details.
+See the [Communications domain page](../domains/communications.md) for notification types and templates.
 
 ## 6.5 Error & recovery behaviour
 

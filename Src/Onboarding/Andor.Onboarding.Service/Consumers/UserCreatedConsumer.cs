@@ -10,7 +10,7 @@ internal sealed record UserCreatedMessage(Guid UserId);
 /// <summary>
 /// Subscribes to the Users module's "andor-users-events" topic and, upon receiving a
 /// UserCreatedDomainEvent, requests the welcome email by publishing onto Communications'
-/// "request-communication" queue — passing only the UserId, since the consumer on the other end
+/// "request-notification" queue — passing only the UserId, since the consumer on the other end
 /// enriches Email/PreferredLanguage/"&lt;name&gt;" from its own Recipient projection instead of
 /// needing them resent here. Triggering on User creation (not on signup verification) means the
 /// welcome only goes out once the User actually exists.
@@ -76,8 +76,7 @@ public sealed class UserCreatedConsumer : BackgroundService
         var communicationRequestClient = scope.ServiceProvider.GetRequiredService<ICommunicationRequestClient>();
 
         var result = await communicationRequestClient.RequestAsync(
-            ruleId: Guid.Parse("875725eb-683a-4f33-b27f-32489d127e4b"),
-            templateTitle: "wellcome",
+            type: "welcome",
             userId: message.UserId,
             recipientEmail: null,
             contentLanguage: null,

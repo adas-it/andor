@@ -525,18 +525,6 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     }
 
     /// <summary>
-    /// Creates a new custom payment method specific to this account.
-    /// </summary>
-    /// <param name="name">The payment method name.</param>
-    /// <param name="description">The payment method description.</param>
-    /// <param name="type">The movement type for the payment method.</param>
-    /// <param name="userId">The ID of the user performing the action. Must be a member; the role permission matrix (ADR-0010) decides the rest.</param>
-    /// <returns>A domain result indicating success or failure with validation errors.</returns>
-    /// <remarks>Legacy shape (entrada/saída): the type is discontinued; creates a cash method.</remarks>
-    public DomainResult CreateCustomPaymentMethod(Name name, Description description, MovementType type, Guid userId)
-        => CreateCustomPaymentMethod(name, description, PaymentMethodKind.Cash, null, null, userId);
-
-    /// <summary>
     /// Links (adds) a user as a member of this account with the specified permission level.
     /// Who may add members is decided by the role permission matrix.
     /// </summary>

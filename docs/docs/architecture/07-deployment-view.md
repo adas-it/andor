@@ -65,28 +65,21 @@ docker build \
 ```mermaid
 flowchart LR
     PR["push / PR to main, v* tags"] --> B[".NET workflow (build.yml)<br/>matrix per module:<br/>restore → sonar begin → build → test+coverage → sonar end"]
-    B -->|"success on main / v*"| I["images.yml<br/>matrix per service:<br/>buildx → push to ACR"]
+    B -->|"push to main / v*"| I["build.yml: build-push<br/>one image per changed service<br/>→ ACR → Azure Web App"]
+    B -->|"push to main / v*"| F["build.yml: deploy-functions<br/>publish → Azure Function App"]
     D["push under docs/**"] --> DG["docs.yml<br/>mkdocs build --strict → GitHub Pages"]
 ```
 
 | Workflow | Trigger | Output |
 |---|---|---|
-| `.github/workflows/build.yml` | push/PR to `main`, `v*` tags | Per-module build + tests + coverage, analysed by SonarCloud project `adas-it_andor-<module>`. No aggregate job. |
-| `.github/workflows/images.yml` | after a green `.NET` run on `main`; `v*` tags; manual | One image per service pushed to ACR with buildx GHA cache. |
+| `.github/workflows/build.yml` | push/PR to `main`, `v*` tags | Build, tests and coverage of each changed module, analysed by SonarCloud project `adas-it_andor-<module>`; `CI result` is the aggregate check. On pushes it also publishes the changed service images to ACR, points each Azure Web App at the new image and deploys the changed Function Apps. The modules are listed in `.github/ci-matrix.json`. |
 | `.github/workflows/docs.yml` | changes under `docs/**` | MkDocs Material site → GitHub Pages (`https://adas-it.github.io/andor/`). |
-| `.github/workflows/cd.yaml` | after a green run | Legacy path — Docker Hub image + Kustomize image bump + Azure Web App deploy. |
 
 ## 7.4 Runtime target
 
 | Artifact | Target |
 |---|---|
-| Service images | Azure Container Registry → Kubernetes (`k8s/`, Kustomize: `namespace` `prod`, `Deployment`, `Service`) and/or Azure Web App for Containers (`cd.yaml`). |
+| Service images | Azure Container Registry → Azure Web App for Containers. |
 | TLS | Platform ingress / gateway; services speak plain HTTP on `8080`. |
-| Configuration | Environment + `appsettings.{Environment}.json`: `ServiceBus:*`, `ApplicationSettings:SmtpConfig` (`EmailTest` to redirect all mail), `Tenants` connection strings, `OTEL_EXPORTER_OTLP_ENDPOINT`. |
-| Database | SQL Server; migrations applied by each service on startup (`app.Apply<Module>MigrationsAsync()`), plus seed steps (e.g. default currency, seeded communication rules). |
-
-!!! warning "Deployment inconsistencies"
-    `k8s/` manifests still describe a single `andor-familybudget` container on port 80/5000 and a
-    Docker Hub image, which predates the per-service ACR model in `images.yml`. `cd.yaml`
-    references a workflow name (`"CI build"`) that does not match `build.yml`'s `name:` (`.NET`),
-    so it never triggers. See [chapter 11](11-risks-and-technical-debt.md).
+| Configuration | Environment + `appsettings.{Environment}.json`: `ServiceBus:*`, `ApplicationSettings:SmtpConfig` on the Communications Function (`EmailTest` to redirect all mail), `Tenants` connection strings, `OTEL_EXPORTER_OTLP_ENDPOINT`. |
+| Database | SQL Server; migrations applied by each service on startup (`app.Apply<Module>MigrationsAsync()`), plus seed steps (e.g. default currency, seeded notification types). |

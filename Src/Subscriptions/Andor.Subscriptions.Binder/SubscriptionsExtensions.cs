@@ -38,6 +38,7 @@ public static class SubscriptionsExtensions
         // Stripe: without stripe-api-key / stripe-webhook-secret in ConfigVault the service still runs, billing
         // endpoints answer "not configured" and plans cannot be linked to Stripe prices.
         services.Configure<StripeOptions>(configuration.GetSection(StripeOptions.SectionName));
+        services.PostConfigure<StripeOptions>(options => options.PublicUrl = configuration["App:PublicUrl"] ?? options.PublicUrl);
         services.TryAddSingleton<IPaymentProvider, StripePaymentProvider>();
         services.AddScoped<IBillingStore, BillingStore>();
 

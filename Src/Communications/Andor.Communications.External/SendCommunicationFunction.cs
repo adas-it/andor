@@ -1,6 +1,5 @@
 ﻿using System.Text.Json;
 using Andor.Communications.Application.Interfaces;
-using Andor.Communications.Contracts.Requests;
 using Azure.Messaging.ServiceBus;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Caching.Memory;
@@ -9,20 +8,13 @@ using Microsoft.Extensions.Logging;
 namespace Andor.Communications.External;
 
 /// <summary>
-/// Delivery side of the "send-communication" queue. Two payloads are accepted:
-/// <list type="bullet">
-/// <item>The current one, <c>{ "NotificationId": ... }</c>, raised by
-/// <c>NotificationDispatchRequested</c> through the Communications outbox. The stored notification
-/// is dispatched; only its pending or failed channel deliveries are attempted, so a redelivered or
-/// abandoned message never repeats a channel that was already sent.</item>
-/// <item>The legacy <see cref="SendNotificationInput"/> (RuleId/TemplateTitle) still in flight from
-/// before the Notification model. It is turned into a notification keyed by the Service Bus
-/// MessageId, which makes redeliveries idempotent as well.</item>
-/// </list>
+/// Delivery side of the "send-communication" queue. The payload is <c>{ "NotificationId": ... }</c>, raised by
+/// <c>NotificationDispatchRequested</c> through the Communications outbox. The stored notification is dispatched;
+/// only its pending or failed channel deliveries are attempted, so a redelivered or abandoned message never
+/// repeats a channel that was already sent.
 /// </summary>
 public class SendCommunicationFunction(
     INotificationDispatcher dispatcher,
-    IRequestCommunicationService requestCommunicationService,
     IMemoryCache cache,
     ILogger<SendCommunicationFunction> logger)
 {
@@ -46,11 +38,15 @@ public class SendCommunicationFunction(
 
         try
         {
-            var succeeded = TryReadNotificationId(message.Body, out var notificationId)
-                ? await DispatchAsync(notificationId, cancellationToken)
-                : await SendLegacyAsync(message, cancellationToken);
+            if (!TryReadNotificationId(message.Body, out var notificationId))
+            {
+                logger.LogError("Message {MessageId} has no NotificationId.", message.MessageId);
+                await messageActions.DeadLetterMessageAsync(message, deadLetterReason: "invalid-payload",
+                    cancellationToken: cancellationToken);
+                return;
+            }
 
-            if (!succeeded)
+            if (!await DispatchAsync(notificationId, cancellationToken))
             {
                 await messageActions.AbandonMessageAsync(message, cancellationToken: cancellationToken);
                 return;
@@ -78,20 +74,6 @@ public class SendCommunicationFunction(
 
         logger.LogError("Notification {NotificationId} not fully delivered: {Errors}.",
             notificationId, string.Join("; ", result.Errors.Select(e => e.Message)));
-        return false;
-    }
-
-    private async Task<bool> SendLegacyAsync(ServiceBusReceivedMessage message, CancellationToken cancellationToken)
-    {
-        var input = message.Body.ToObjectFromJson<SendNotificationInput>()!;
-        var result = await requestCommunicationService.SendAsync(input, $"legacy:{message.MessageId}", cancellationToken);
-        if (result.IsSuccess)
-        {
-            return true;
-        }
-
-        logger.LogError("Legacy communication {MessageId} for rule {RuleId} not delivered: {Errors}.",
-            message.MessageId, input.RuleId, string.Join("; ", result.Errors.Select(e => e.Message)));
         return false;
     }
 

@@ -30,7 +30,7 @@ public static class SubscriptionPoliciesExtensions
         return services;
     }
 
-    /// <summary>Tokens carry the <c>groups</c> claim (ADR-0007); older tokens and external principals carry roles.</summary>
+    /// <summary>Tokens carry the <c>groups</c> claim (ADR-0007); external principals carry roles.</summary>
     public static bool IsInAnyGroup(ClaimsPrincipal user, IReadOnlyCollection<string> groups)
         => user.Claims.Any(claim =>
             (claim.Type == "groups" || claim.Type == OpenIddictConstants.Claims.Role || claim.Type == ClaimTypes.Role)

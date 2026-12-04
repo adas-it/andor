@@ -73,7 +73,8 @@ public sealed class UserProvisioningRequestedConsumer : BackgroundService
             new Email(message.Email),
             firstName,
             lastName,
-            PreferredCurrencyId: message.PreferredCurrencyId ?? Guid.Empty,
+            // Not collected at signup.
+            PreferredCurrencyId: Guid.Empty,
             PreferredLanguageId: message.PreferredLanguageId,
             MarketingOptIn: message.MarketingOptIn,
             TermsAndConditionsAccepted: message.TermsAndConditionsAccepted,

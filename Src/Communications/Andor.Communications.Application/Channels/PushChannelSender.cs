@@ -9,7 +9,7 @@ namespace Andor.Communications.Application.Channels;
 /// <summary>
 /// Sends to the recipient's browser or device through the configured <see cref="IPushProvider"/>.
 /// While no provider is configured, the push is recorded in the recipient's in-app inbox instead (the
-/// bell lists it through GET /v1/communications/messages), as the former Push partner did.
+/// bell lists it through GET /v1/communications/messages).
 /// </summary>
 public class PushChannelSender(IPushProvider provider, ICommandsMessageRepository messageRepository)
     : INotificationChannelSender

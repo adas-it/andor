@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Andor.Communications.Application.Interfaces;
+using Andor.Communications.Application.Notifications;
 using Andor.Communications.Contracts.Requests;
 using Andor.Communications.Contracts.Responses;
 using Andor.Communications.Domain.Repositories;
@@ -9,6 +10,7 @@ using Andor.Communications.Domain.Users.ValueObjects;
 using Andor.Communications.Infrastructure.Context;
 using Andor.ComponentTests.Common;
 using Andor.Foundation.Contracts.Results;
+using Andor.Foundation.Infrastructure.Outbox;
 using Andor.Shared.Lookups;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,8 +19,8 @@ namespace Andor.Communications.ComponentTests;
 
 /// <summary>
 /// Component tests for POST /v1/notifications and the notification-type administration API: multi-channel
-/// fan-out, seasonal template selection, idempotency, per-channel retries and the legacy welcome path.
-/// Deliveries run inline (<c>Notifications:DispatchMode=InProcess</c>) with SMTP faked by <see cref="FakeSmtp"/>.
+/// fan-out, seasonal template selection, idempotency, per-channel retries and queue redelivery.
+/// The queue side is played by running the dispatcher, with SMTP faked by <see cref="FakeSmtp"/>.
 /// </summary>
 public sealed class NotificationsControllerTests : IClassFixture<CommunicationsApiFactory>
 {
@@ -37,7 +39,7 @@ public sealed class NotificationsControllerTests : IClassFixture<CommunicationsA
         var recipientId = Guid.NewGuid();
         var email = NewEmail();
 
-        var accepted = await RequestAsync(client, new RequestNotificationInput(
+        var accepted = await RequestAndDeliverAsync(client, new RequestNotificationInput(
             Type: type.Key, RecipientEmail: email, RecipientId: recipientId, ContentLanguage: "en",
             Values: new() { ["{{name}}"] = "Ana" }, IdempotencyKey: Guid.NewGuid().ToString()));
 
@@ -63,7 +65,7 @@ public sealed class NotificationsControllerTests : IClassFixture<CommunicationsA
         }
 
         // Outbox events carry UserId = Guid.Empty when the request names only an address (account invites).
-        var accepted = await RequestAsync(client, new RequestNotificationInput(
+        var accepted = await RequestAndDeliverAsync(client, new RequestNotificationInput(
             Type: type.Key, UserId: Guid.Empty, RecipientEmail: email,
             Values: new() { ["{{name}}"] = "Ana" }));
 
@@ -78,7 +80,7 @@ public sealed class NotificationsControllerTests : IClassFixture<CommunicationsA
         var type = await CreateTypeAsync(client, "email", "in_app");
         var email = NewEmail();
 
-        var accepted = await RequestAsync(client, new RequestNotificationInput(
+        var accepted = await RequestAndDeliverAsync(client, new RequestNotificationInput(
             Type: type.Key, RecipientEmail: email, ContentLanguage: "en", Values: new() { ["{{name}}"] = "Bia" }));
 
         accepted.Status.Should().Be("sent");
@@ -94,7 +96,7 @@ public sealed class NotificationsControllerTests : IClassFixture<CommunicationsA
         var recipientId = Guid.NewGuid();
         var email = NewEmail();
 
-        var accepted = await RequestAsync(client, new RequestNotificationInput(
+        var accepted = await RequestAndDeliverAsync(client, new RequestNotificationInput(
             Type: type.Key, RecipientEmail: email, RecipientId: recipientId, ContentLanguage: "en",
             Channels: ["in_app"]));
 
@@ -113,7 +115,7 @@ public sealed class NotificationsControllerTests : IClassFixture<CommunicationsA
             new TemplateSelectionRuleInput("All year", "halloween", "email", 1, 1, 12, 31, 10, true));
         var email = NewEmail();
 
-        var accepted = await RequestAsync(client, new RequestNotificationInput(
+        var accepted = await RequestAndDeliverAsync(client, new RequestNotificationInput(
             Type: type.Key, RecipientEmail: email, ContentLanguage: "en", Values: new() { ["{{name}}"] = "Ana" }));
 
         withRule.SelectionRules.Should().ContainSingle(r => r.ActiveNow);
@@ -130,8 +132,8 @@ public sealed class NotificationsControllerTests : IClassFixture<CommunicationsA
         var input = new RequestNotificationInput(Type: type.Key, RecipientEmail: email, ContentLanguage: "en");
         var key = Guid.NewGuid().ToString();
 
-        var first = await RequestAsync(client, input, key);
-        var second = await RequestAsync(client, input, key);
+        var first = await RequestAndDeliverAsync(client, input, key);
+        var second = await RequestAndDeliverAsync(client, input, key);
 
         second.Duplicate.Should().BeTrue();
         second.NotificationId.Should().Be(first.NotificationId);
@@ -147,7 +149,7 @@ public sealed class NotificationsControllerTests : IClassFixture<CommunicationsA
         var email = NewEmail();
         _factory.Smtp.FailFor.Add(email);
 
-        var accepted = await RequestAsync(client, new RequestNotificationInput(
+        var accepted = await RequestAndDeliverAsync(client, new RequestNotificationInput(
             Type: type.Key, RecipientEmail: email, RecipientId: recipientId, ContentLanguage: "en"));
 
         accepted.Status.Should().Be("partially_sent");
@@ -155,7 +157,8 @@ public sealed class NotificationsControllerTests : IClassFixture<CommunicationsA
         accepted.Deliveries.Should().Contain(d => d.Channel == "in_app" && d.Status == "sent");
 
         _factory.Smtp.FailFor.Remove(email);
-        var retried = await PostOkAsync<NotificationOutput>(client, $"v1/notifications/{accepted.NotificationId}/retry", null);
+        await PostOkAsync<NotificationOutput>(client, $"v1/notifications/{accepted.NotificationId}/retry", null);
+        var retried = await DeliverAsync(accepted.NotificationId);
 
         retried.Status.Should().Be("sent");
         retried.Deliveries.Single(d => d.Channel == "email").Attempts.Should().Be(2);
@@ -172,15 +175,10 @@ public sealed class NotificationsControllerTests : IClassFixture<CommunicationsA
     }
 
     [Fact]
-    public async Task LegacyWelcomeRequest_FromTheQueue_ResolvesTheDefaultTemplate_AndQueueRedeliveryIsIdempotent()
+    public async Task RequestForAUser_FromTheQueue_EnrichesFromTheRecipient_AndRedeliveryIsIdempotent()
     {
         using var client = _factory.CreateAuthenticatedClient();
-
-        // Same shape as the seeded welcome rule: an in-house (email) template titled "wellcome".
-        var ruleResponse = await client.PostAsJsonAsync("v1/Communications/rules",
-            new CreateRuleInput("Welcome legacy", 1, [new RuleTemplateInput("Welcome <name>", "en", "wellcome", 1)], false),
-            ComponentTestJson.Options);
-        var rule = (await ruleResponse.Content.ReadFromJsonAsync<DefaultResponse<RuleOutput>>(ComponentTestJson.Options))!.Data!;
+        var type = await CreateTypeAsync(client, "email");
 
         var userId = Guid.NewGuid();
         var email = NewEmail();
@@ -192,16 +190,18 @@ public sealed class NotificationsControllerTests : IClassFixture<CommunicationsA
                 .PersistAsync(recipient!, CancellationToken.None);
         }
 
-        var input = new RequestCommunicationInput(rule.Id, "wellcome", userId, null, null, null);
-        for (var delivery = 0; delivery < 2; delivery++)
+        var input = new RequestNotificationInput(Type: type.Key, UserId: userId,
+            IdempotencyKey: "request-notification:" + userId);
+        for (var attempt = 0; attempt < 2; attempt++)
         {
             using var scope = _factory.Services.CreateScope();
-            var result = await scope.ServiceProvider.GetRequiredService<IRequestCommunicationService>()
-                .RequestAsync(input, "request-communication:message-1-" + userId, CancellationToken.None);
+            var result = await scope.ServiceProvider.GetRequiredService<INotificationRequestService>()
+                .RequestAsync(input, Guid.Empty, CancellationToken.None);
             result.IsSuccess.Should().BeTrue();
+            await DeliverAsync(result.Data!.NotificationId);
         }
 
-        _factory.Smtp.SentTo(email).Should().ContainSingle(m => m.Body == "Welcome Ana" && m.Subject == "wellcome");
+        _factory.Smtp.SentTo(email).Should().ContainSingle(m => m.Subject == "Welcome");
     }
 
     [Fact]
@@ -246,6 +246,46 @@ public sealed class NotificationsControllerTests : IClassFixture<CommunicationsA
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
+    [Fact]
+    public async Task TestSend_GoesThroughTheOutbox_AndIsDeliveredByTheQueueSide()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var type = await CreateTypeAsync(client, "email");
+        var email = NewEmail();
+
+        var result = await PostOkAsync<TestSendOutput>(client, $"v1/notification-types/{type.Id}/test-send",
+            new TestSendInput(email, "en", null, null));
+
+        result.Status.Should().Be("pending");
+        _factory.Smtp.SentTo(email).Should().BeEmpty("the API only publishes");
+        var notificationId = result.NotificationId.ToString();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<CommunicationContext>();
+            (await context.Set<OutboxMessage>().AsNoTracking().CountAsync(m => m.Content.Contains(notificationId)))
+                .Should().Be(1);
+        }
+
+        await DeliverAsync(result.NotificationId);
+
+        _factory.Smtp.SentTo(email).Should().ContainSingle(m => m.Subject.StartsWith(NotificationTestSendService.SubjectPrefix));
+    }
+
+    [Fact]
+    public async Task Inbox_ReturnsTheCallersInAppMessages()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        var type = await CreateTypeAsync(client, "in_app");
+        var recipientId = Guid.NewGuid();
+        await RequestAndDeliverAsync(client, new RequestNotificationInput(
+            Type: type.Key, RecipientId: recipientId, ContentLanguage: "en", Values: new() { ["{{name}}"] = "Ana" }));
+        using var recipient = _factory.CreateAuthenticatedClient(TestUser.Default with { Id = recipientId });
+
+        var inbox = await GetOkAsync<List<MessageOutput>>(recipient, "v1/communications/messages");
+
+        inbox.Should().ContainSingle(m => m.Body == "Hello Ana in the app");
+    }
+
     private static string NewEmail() => $"user-{Guid.NewGuid():N}@example.com";
 
     private static async Task<NotificationTypeOutput> CreateTypeAsync(HttpClient client, params string[] channels)
@@ -272,7 +312,15 @@ public sealed class NotificationsControllerTests : IClassFixture<CommunicationsA
         return await context.Message.AsNoTracking().Where(m => m.RecipientId == id).ToListAsync();
     }
 
-    private static async Task<NotificationAcceptedOutput> RequestAsync(HttpClient client, RequestNotificationInput input,
+    private async Task<NotificationOutput> DeliverAsync(Guid notificationId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var result = await scope.ServiceProvider.GetRequiredService<INotificationDispatcher>()
+            .DispatchAsync(notificationId, CancellationToken.None);
+        return result.Data!;
+    }
+
+    private async Task<NotificationAcceptedOutput> RequestAndDeliverAsync(HttpClient client, RequestNotificationInput input,
         string? idempotencyHeader = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "v1/notifications")
@@ -284,7 +332,9 @@ public sealed class NotificationsControllerTests : IClassFixture<CommunicationsA
             request.Headers.Add("Idempotency-Key", idempotencyHeader);
         }
 
-        return await ReadOkAsync<NotificationAcceptedOutput>(await client.SendAsync(request));
+        var accepted = await ReadOkAsync<NotificationAcceptedOutput>(await client.SendAsync(request));
+        var delivered = await DeliverAsync(accepted.NotificationId);
+        return accepted with { Status = delivered.Status, Deliveries = delivered.Deliveries };
     }
 
     private static Task<T> PostOkAsync<T>(HttpClient client, string url, object? body) where T : class

@@ -44,7 +44,7 @@ Each business module is analyzed as its own project on SonarCloud (organization 
 | API docs | Swagger / Swashbuckle, API versioning |
 | Tests | xUnit, Moq, component tests via `WebApplicationFactory` |
 | CI / Quality | GitHub Actions, SonarCloud, dotnet-coverage |
-| Delivery | Docker (single reusable image), Kubernetes (Kustomize), Azure Container Registry |
+| Delivery | Docker (single reusable image), Azure Container Registry |
 | Docs site | MkDocs Material → GitHub Pages |
 
 ## Modules
@@ -113,7 +113,6 @@ Tests/
   <Area>/<Module>.Infrastructure.Tests
   <Area>/<Module>.ComponentTests
 docs/                  # MkDocs Material source -> GitHub Pages
-k8s/                   # Kustomize manifests
 Dockerfile             # one reusable image for every deployable service
 ```
 
@@ -183,14 +182,13 @@ docker build \
   -t andor/accounts-api .
 ```
 
-Kestrel listens on `8080` (plain HTTP); TLS is terminated by the platform ingress. Kubernetes manifests live in `k8s/` and are managed with Kustomize.
+Kestrel listens on `8080` (plain HTTP); TLS is terminated by the platform ingress.
 
 ## CI / CD
 
 | Workflow | Trigger | Does |
 |---|---|---|
-| `.github/workflows/build.yml` | push / PR to `main`, `v*` tags | Matrix build + test of each module against SonarCloud with coverage. |
-| `.github/workflows/images.yml` | after a green `.NET` run on `main`, `v*` tags | Builds and pushes each service image to Azure Container Registry. |
+| `.github/workflows/build.yml` | push / PR to `main`, `v*` tags | Builds and tests each changed module with SonarCloud coverage; on pushes, publishes the service images to Azure Container Registry, deploys them to Azure Web Apps and deploys the Function Apps. |
 | `.github/workflows/docs.yml` | changes under `docs/**` | Builds the MkDocs site and deploys it to GitHub Pages. |
 
 There is no single "test everything" job by design — each domain module is validated independently.
