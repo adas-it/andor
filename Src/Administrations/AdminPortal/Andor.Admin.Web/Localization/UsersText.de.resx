@@ -137,7 +137,6 @@
   <data name="GroupsManagedByProvider" xml:space="preserve"><value>Verwaltet durch die Gruppenzuordnungen von {0}</value></data>
   <data name="GroupSourceSystem" xml:space="preserve"><value>Standardgruppe</value></data>
   <data name="GroupSourceAdministrator" xml:space="preserve"><value>Von einem Administrator hinzugefügt</value></data>
-  <data name="GroupSourceLegacy" xml:space="preserve"><value>Aus der früheren einzelnen Gruppe übernommen</value></data>
   <data name="GroupSourceExternal" xml:space="preserve"><value>Aus den Gruppenzuordnungen von {0}</value></data>
   <data name="PasswordReused" xml:space="preserve"><value>Dieses Passwort wurde kürzlich verwendet. Wählen Sie ein anderes Passwort.</value></data>
   <data name="UserNotFound" xml:space="preserve"><value>Der Benutzer ist nicht mehr vorhanden. Aktualisieren Sie die Liste.</value></data>
@@ -190,7 +189,7 @@
   <data name="Shell.DesignSystemDescription" xml:space="preserve"><value>Design-Tokens, Typografie und für AdasIT gestaltete BlazorBlueprint-Komponenten.</value></data>
   <data name="Shell.OpenComponentPreview" xml:space="preserve"><value>Komponentenvorschau öffnen</value></data>
   <data name="Shell.NotBuiltYet" xml:space="preserve"><value>Noch nicht implementiert</value></data>
-  <data name="Shell.PlaceholderDescription" xml:space="preserve"><value>Diese Seite ist ein Platzhalter in der Andor-Vorschau. Ob die entsprechende WPF-Seite übernommen, angepasst oder neu geschrieben wird, wird für jede Funktion einzeln entschieden (siehe docs/legacy).</value></data>
+  <data name="Shell.PlaceholderDescription" xml:space="preserve"><value>Diese Seite ist ein Platzhalter in der Andor-Vorschau.</value></data>
   <data name="Shell.PageNotFound" xml:space="preserve"><value>Seite nicht gefunden</value></data>
   <data name="Shell.PageNotFoundDescription" xml:space="preserve"><value>Die gesuchte Seite ist nicht vorhanden oder wurde verschoben.</value></data>
   <data name="Shell.GoToDashboard" xml:space="preserve"><value>Zum Dashboard</value></data>
@@ -503,6 +502,7 @@
   <data name="Comms.SendTest" xml:space="preserve"><value>Test senden</value></data>
   <data name="Comms.TestsOfTemplate" xml:space="preserve"><value>Tests dieser Vorlage</value></data>
   <data name="Comms.TestSent" xml:space="preserve"><value>Test an {0} gesendet.</value></data>
+  <data name="Comms.TestQueued" xml:space="preserve"><value>Test an {0} ist in der Warteschlange. Das Ergebnis erscheint in der Testliste.</value></data>
   <data name="Comms.TestFailed" xml:space="preserve"><value>Der Test konnte nicht gesendet werden.</value></data>
   <data name="Comms.TestPartlyFailed" xml:space="preserve"><value>Der Test wurde nur auf einigen Kanälen gesendet.</value></data>
   <!-- Audit -->

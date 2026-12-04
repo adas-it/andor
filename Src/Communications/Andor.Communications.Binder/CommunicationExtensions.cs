@@ -12,7 +12,7 @@ public static class CommunicationExtensions
     public static WebApplicationBuilder UseCommunications(this WebApplicationBuilder builder, IConfiguration configuration)
     {
         _ = builder.Services.UseApi()
-            .WithCommunicationApplication(configuration)
+            .WithCommunicationApplication()
             .WithCommunicationInfrastructure(configuration);
 
         return builder;

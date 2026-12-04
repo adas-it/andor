@@ -137,7 +137,6 @@
   <data name="GroupsManagedByProvider" xml:space="preserve"><value>Gerenciado pelos mapeamentos de grupo de {0}</value></data>
   <data name="GroupSourceSystem" xml:space="preserve"><value>Grupo padrão</value></data>
   <data name="GroupSourceAdministrator" xml:space="preserve"><value>Adicionado por um administrador</value></data>
-  <data name="GroupSourceLegacy" xml:space="preserve"><value>Migrado do grupo único anterior</value></data>
   <data name="GroupSourceExternal" xml:space="preserve"><value>Dos mapeamentos de grupo de {0}</value></data>
   <data name="PasswordReused" xml:space="preserve"><value>Esta senha foi usada recentemente. Escolha outra senha.</value></data>
   <data name="UserNotFound" xml:space="preserve"><value>O usuário não existe mais. Atualize a lista.</value></data>
@@ -191,7 +190,7 @@
   <data name="Shell.DesignSystemDescription" xml:space="preserve"><value>Tokens, tipografia e componentes BlazorBlueprint com o tema AdasIT.</value></data>
   <data name="Shell.OpenComponentPreview" xml:space="preserve"><value>Abrir prévia dos componentes</value></data>
   <data name="Shell.NotBuiltYet" xml:space="preserve"><value>Ainda não implementado</value></data>
-  <data name="Shell.PlaceholderDescription" xml:space="preserve"><value>Esta página é um espaço reservado na prévia do Andor. A cópia, adaptação ou reescrita da tela WPF legada é decidida por funcionalidade (consulte docs/legacy).</value></data>
+  <data name="Shell.PlaceholderDescription" xml:space="preserve"><value>Esta página é um espaço reservado na prévia do Andor.</value></data>
   <data name="Shell.PageNotFound" xml:space="preserve"><value>Página não encontrada</value></data>
   <data name="Shell.PageNotFoundDescription" xml:space="preserve"><value>A página que você procura não existe ou foi movida.</value></data>
   <data name="Shell.GoToDashboard" xml:space="preserve"><value>Ir para o painel</value></data>
@@ -503,6 +502,7 @@
   <data name="Comms.SendTest" xml:space="preserve"><value>Enviar teste</value></data>
   <data name="Comms.TestsOfTemplate" xml:space="preserve"><value>Testes deste modelo</value></data>
   <data name="Comms.TestSent" xml:space="preserve"><value>Teste enviado para {0}.</value></data>
+  <data name="Comms.TestQueued" xml:space="preserve"><value>Teste para {0} na fila. O resultado aparece na lista de testes.</value></data>
   <data name="Comms.TestFailed" xml:space="preserve"><value>Não foi possível enviar o teste.</value></data>
   <data name="Comms.TestPartlyFailed" xml:space="preserve"><value>O teste foi enviado apenas em alguns canais.</value></data>
   <!-- Audit -->

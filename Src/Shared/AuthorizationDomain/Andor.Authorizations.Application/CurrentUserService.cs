@@ -36,8 +36,8 @@ internal class CurrentUserService(
                            ?? user.FindFirst("organization")?.Value
                            ?? DefaultTenant;
 
-            // Identity issues one "groups" value per group (ADR-0007). Older tokens only carry "role"; principals from
-            // an external IdP get ClaimTypes.Role through ClaimsTransformer. Groups are global and never grant access
+            // Identity issues one "groups" value per group (ADR-0007); principals from an external IdP get
+            // ClaimTypes.Role through ClaimsTransformer. Groups are global and never grant access
             // to a budget's data (ADR-0010); this is informational only.
             var groupName = user.FindFirst(GroupsClaim)?.Value
                             ?? user.FindFirst("role")?.Value

@@ -9,7 +9,7 @@ internal sealed record UserVerifiedMessage(Guid UserId, string Name, string Emai
 
 /// <summary>
 /// Subscribes to the "user-verified-events" topic and, upon receiving a message, requests the
-/// verification-code email by publishing onto Communications' "request-communication" queue. No
+/// verification-code email by publishing onto Communications' "request-notification" queue. No
 /// User exists yet at this point in the flow, so this passes RecipientEmail (not UserId) — the
 /// one case the enrichment/consent path on the other end doesn't apply to.
 /// </summary>
@@ -74,8 +74,7 @@ public sealed class SignupCodeGeneratedConsumer : BackgroundService
         var communicationRequestClient = scope.ServiceProvider.GetRequiredService<ICommunicationRequestClient>();
 
         var result = await communicationRequestClient.RequestAsync(
-            ruleId: Guid.Parse("acb860a5-1af6-4b03-afae-e290dfcac7d4"),
-            templateTitle: "wellcome",
+            type: "signup_verification_code",
             userId: null,
             recipientEmail: message.Email,
             contentLanguage: string.IsNullOrWhiteSpace(message.PreferredLanguage) ? "en" : message.PreferredLanguage,

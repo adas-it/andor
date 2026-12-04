@@ -36,6 +36,5 @@ public class SignupRequestConfig : IEntityTypeConfiguration<SignupRequest>
         _ = entity.Ignore(x => x.Events);
 
         _ = entity.Ignore(x => x.PreferredLanguageId);
-        _ = entity.Ignore(x => x.PreferredCurrencyId);
     }
 }

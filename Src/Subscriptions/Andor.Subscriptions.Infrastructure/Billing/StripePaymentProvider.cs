@@ -18,13 +18,16 @@ public sealed class StripeOptions
 
     public string? WebhookSecret { get; set; }
 
+    /// <summary>Front end address (<c>App:PublicUrl</c>); the return pages below are appended to it.</summary>
+    public string PublicUrl { get; set; } = "http://localhost:3000";
+
     /// <summary>Where checkout returns after payment (screen 07). <c>{CHECKOUT_SESSION_ID}</c> is filled in by Stripe.</summary>
-    public string SuccessUrl { get; set; } = "https://localhost:3000/assinatura/confirmada?session_id={CHECKOUT_SESSION_ID}";
+    public string SuccessUrl => PageUrl("assinatura/confirmada?session_id={CHECKOUT_SESSION_ID}");
 
     /// <summary>Where an abandoned checkout returns (screen 05).</summary>
-    public string CancelUrl { get; set; } = "https://localhost:3000/assinatura/escolher";
+    public string CancelUrl => PageUrl("assinatura/escolher");
 
-    public string PortalReturnUrl { get; set; } = "https://localhost:3000/assinatura/gerenciar";
+    public string PortalReturnUrl => PageUrl("assinatura/gerenciar");
 
     /// <summary>Coupon of the "discount" retention offer (screen 10). Without it the offer is not shown.</summary>
     public string? RetentionCouponId { get; set; }
@@ -37,6 +40,8 @@ public sealed class StripeOptions
 
     /// <summary>Webhooks older than this are rejected (replay protection), as Stripe recommends.</summary>
     public long WebhookToleranceSeconds { get; set; } = 300;
+
+    private string PageUrl(string path) => $"{PublicUrl.TrimEnd('/')}/{path}";
 }
 
 /// <summary>

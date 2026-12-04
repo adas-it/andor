@@ -5,7 +5,6 @@ using Andor.Communications.Service;
 using Andor.Communications.Service.Consumers;
 using Andor.Documentation.Swagger;
 using Andor.Foundation.Binder;
-using Andor.Foundation.ServerServices;
 using Andor.ServiceDefaults;
 using Asp.Versioning.ApiExplorer;
 using Andor.ConfigVault.Client;
@@ -28,8 +27,6 @@ builder.Services.AddProblemDetails();
 builder.Services.AddEndpointsApiExplorer();
 builder.AddSwagger();
 
-builder.AddFoundationCors();
-
 builder.Services.ConfigureJwt(builder.Configuration);
 
 builder.UseAkkaModules("AndorCommunicationsSystem");
@@ -45,11 +42,6 @@ builder.Services.AddOptions<RecipientSyncSubscriptionOptions>()
 
 builder.Services.AddHostedService<RecipientSyncConsumer>();
 
-builder.Services.AddOptions<RequestCommunicationQueueOptions>()
-    .Bind(builder.Configuration.GetSection(RequestCommunicationQueueOptions.SectionName));
-
-builder.Services.AddHostedService<RequestCommunicationConsumer>();
-
 builder.Services.AddOptions<RequestNotificationQueueOptions>()
     .Bind(builder.Configuration.GetSection(RequestNotificationQueueOptions.SectionName));
 builder.Services.AddHostedService<RequestNotificationConsumer>();
@@ -64,8 +56,6 @@ app.UseCustomSwagger(
     app.Configuration);
 
 app.UseHttpsRedirection();
-
-app.UseFoundationCors();
 
 app.MapDefaultEndpoints();
 

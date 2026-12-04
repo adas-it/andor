@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
     <ItemGroup>
+      <Content Remove="appsettings.Development.json" />
+    </ItemGroup>
+
+    <ItemGroup>
         <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
           <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
           <PrivateAssets>all</PrivateAssets>
@@ -19,6 +23,10 @@
 
     <ItemGroup>
       <InternalsVisibleTo Include="Andor.Accounts.ComponentTests" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <None Include="appsettings.Development.json" />
     </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\Administrations\Configurations\Andor.ConfigVault.Client\Andor.ConfigVault.Client.csproj" />

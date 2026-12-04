@@ -3,7 +3,6 @@ using Andor.Authentication.Jwt;
 using Andor.Authorizations.Application;
 using Andor.Documentation.Swagger;
 using Andor.Foundation.Binder;
-using Andor.Foundation.ServerServices;
 using Andor.ServiceDefaults;
 using Asp.Versioning.ApiExplorer;
 using Andor.ConfigVault.Client;
@@ -26,8 +25,6 @@ builder.Services.AddProblemDetails();
 builder.Services.AddEndpointsApiExplorer();
 builder.AddSwagger();
 
-builder.AddFoundationCors();
-
 builder.Services.ConfigureJwt(builder.Configuration);
 
 builder.UseAkkaModules("AndorAssetsSystem");
@@ -46,8 +43,6 @@ app.UseCustomSwagger(
     app.Configuration);
 
 app.UseHttpsRedirection();
-
-app.UseFoundationCors();
 
 app.MapDefaultEndpoints();
 

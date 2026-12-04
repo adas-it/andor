@@ -296,7 +296,9 @@ else
 
     [Parameter] public Guid Id { get; set; }
 
-    private sealed record TestRow(string Channel, string Language, string Recipient, string Status, string? Error, DateTime At);
+    private readonly CancellationTokenSource _closed = new();
+
+    private sealed record TestRow(Guid NotificationId, string Channel, string Language, string Recipient, string Status, string? Error, DateTime At);
 
     private IJSObjectReference? _module;
     private EditorData? _data;
@@ -413,7 +415,7 @@ else
                      .OrderByDescending(i => i.CreatedAt))
         {
             foreach (var d in n.Deliveries ?? [])
-                _tests.Add(new TestRow(d.Channel, n.ContentLanguage, n.RecipientEmail ?? "", d.Status, d.LastError, d.SentAt ?? d.UpdatedAt ?? n.CreatedAt));
+                _tests.Add(new TestRow(n.Id, d.Channel, n.ContentLanguage, n.RecipientEmail ?? "", d.Status, d.LastError, d.SentAt ?? d.UpdatedAt ?? n.CreatedAt));
         }
 
         _tests = _tests.Take(5).ToList();
@@ -548,13 +550,27 @@ else
                 return;
             }
 
-            var failed = result.Data.Deliveries?.Any(d => d.Status == "failed") ?? false;
-            if (failed)
+            await LoadTestsAsync(module);
+
+            var statuses = result.Data.Deliveries?.Select(d => d.Status).ToList() ?? [];
+            if (statuses.Contains("pending"))
+            {
+                // Delivery happens on the queue: free the page and watch the list until the outcome shows up.
+                _busy = false;
+                StateHasChanged();
+                statuses = await WaitForTestAsync(module, result.Data.NotificationId);
+            }
+
+            if (statuses.Contains("failed"))
                 Toasts.Error(T["Comms.TestPartlyFailed"].Value, T["ErrorTitle"].Value);
+            else if (statuses.Contains("pending"))
+                Toasts.Success(T["Comms.TestQueued", recipient].Value, T["SuccessTitle"].Value);
             else
                 Toasts.Success(T["Comms.TestSent", recipient].Value, T["SuccessTitle"].Value);
-
-            await LoadTestsAsync(module);
+        }
+        catch (OperationCanceledException)
+        {
+            // The page was closed while waiting for the delivery.
         }
         catch (JSException)
         {
@@ -564,6 +580,23 @@ else
         {
             _busy = false;
         }
+    }
+
+    private async Task<List<string>> WaitForTestAsync(IJSObjectReference module, Guid notificationId)
+    {
+        List<string> statuses = ["pending"];
+        for (var attempt = 0; attempt < 10 && statuses.Contains("pending"); attempt++)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2), _closed.Token);
+            await LoadTestsAsync(module);
+            StateHasChanged();
+
+            var current = _tests.Where(t => t.NotificationId == notificationId).Select(t => t.Status).ToList();
+            if (current.Count > 0)
+                statuses = current;
+        }
+
+        return statuses;
     }
 
     private string Describe(string[]? messages, int status, string fallback)
@@ -600,6 +633,7 @@ else
 
     public async ValueTask DisposeAsync()
     {
+        await _closed.CancelAsync();
         T.Changed -= OnTextChanged;
         if (_module is not null)
         {

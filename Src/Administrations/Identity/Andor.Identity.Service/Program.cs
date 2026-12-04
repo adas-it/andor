@@ -18,7 +18,7 @@ builder.Services.AddSwaggerGen(options =>
 {
     options.SwaggerDoc("v1", new OpenApiInfo { Title = "Andor Users API", Version = "v1" });
 
-    var authority = builder.Configuration["OpenIddict:Authority"] ?? "https://localhost:7116";
+    var authority = builder.Configuration["IdentityProvider:Authority"] ?? "https://localhost:7116";
 
     options.AddSecurityDefinition("oauth2", new OpenApiSecurityScheme
     {

@@ -88,11 +88,11 @@ public class NotificationTypeResolveTemplateTests
         type.AddSelectionRule("Halloween", "halloween", null, 10, 25, 11, 1, 1, true);
 
         var forced = type.ResolveTemplate(NotificationChannel.Email, "en", "new_year", Halloween);
-        var legacyTitle = type.ResolveTemplate(NotificationChannel.Email, "en", "wellcome", Summer);
+        var unknown = type.ResolveTemplate(NotificationChannel.Email, "en", "unknown_variant", Summer);
 
         Assert.Equal("new_year", forced!.Template.Variant);
         Assert.Equal(TemplateResolutionSource.RequestedVariant, forced.Source);
-        Assert.Equal("default", legacyTitle!.Template.Variant);
+        Assert.Equal("default", unknown!.Template.Variant);
     }
 
     [Fact]

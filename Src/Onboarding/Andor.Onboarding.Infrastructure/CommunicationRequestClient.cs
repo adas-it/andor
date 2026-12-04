@@ -9,18 +9,18 @@ namespace Andor.Onboarding.Infrastructure;
 public sealed class CommunicationRequestClient(IMessageSenderInterface messageSender)
     : ICommunicationRequestClient
 {
-    private const string QueueKey = "RequestCommunication";
+    private const string QueueKey = "RequestNotification";
 
     public async Task<DomainResult> RequestAsync(
-        Guid ruleId,
-        string templateTitle,
+        string type,
         Guid? userId,
         string? recipientEmail,
         string? contentLanguage,
         Dictionary<string, string>? values,
         CancellationToken cancellationToken)
     {
-        var input = new RequestCommunicationInput(ruleId, templateTitle, userId, recipientEmail, contentLanguage, values);
+        var input = new RequestNotificationInput(Type: type, UserId: userId, RecipientEmail: recipientEmail,
+            ContentLanguage: contentLanguage, Values: values, Trigger: "onboarding");
 
         try
         {
@@ -32,7 +32,7 @@ public sealed class CommunicationRequestClient(IMessageSenderInterface messageSe
             {
                 new Notification(
                     nameof(ICommunicationRequestClient),
-                    $"Failed to publish onto the request-communication queue for rule '{ruleId}': {ex.Message}",
+                    $"Failed to publish onto the request-notification queue for type '{type}': {ex.Message}",
                     SignupErrorCodes.CommunicationRequestFailed),
             });
         }

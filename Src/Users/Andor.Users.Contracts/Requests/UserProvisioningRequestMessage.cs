@@ -11,7 +11,6 @@ public sealed record UserProvisioningRequestMessage(
     string? PasswordSetupTicketHash,
     DateTime? PasswordSetupTicketExpiresAt,
     Guid PreferredLanguageId,
-    Guid? PreferredCurrencyId,
     bool MarketingOptIn,
     bool TermsAndConditionsAccepted,
     bool PrivacyPolicyAccepted);

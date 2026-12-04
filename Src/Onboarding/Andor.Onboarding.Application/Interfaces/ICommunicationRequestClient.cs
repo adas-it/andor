@@ -3,16 +3,15 @@ using Andor.Foundation.Domain.ValuesObjects;
 namespace Andor.Onboarding.Application.Interfaces;
 
 /// <summary>
-/// Requests a communication be sent by publishing directly onto Communications' "request-communication"
-/// queue. Communications.Service consumes that queue, enriches from its Recipient projection, gates
-/// Marketing sends on consent, and republishes onto "send-communication" — the only queue its Azure
-/// Function actually dispatches from.
+/// Requests a notification by publishing onto Communications' "request-notification" queue. Communications.Service
+/// consumes it, enriches from its Recipient projection, gates Marketing sends on consent and hands the delivery to its
+/// Azure Function.
 /// </summary>
 public interface ICommunicationRequestClient
 {
+    /// <param name="type">Key of the notification type, e.g. "welcome".</param>
     Task<DomainResult> RequestAsync(
-        Guid ruleId,
-        string templateTitle,
+        string type,
         Guid? userId,
         string? recipientEmail,
         string? contentLanguage,

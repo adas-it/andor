@@ -38,6 +38,8 @@ public abstract class ComponentTestWebApplicationFactory<TEntryPoint, TDbContext
                 ["Tenants:0:Name"] = "TenantA",
                 ["Tenants:0:DatabaseType"] = "ComponentTest",
                 ["Tenants:0:ConnectionString"] = string.Empty,
+                // Service Bus options are validated at startup; nothing connects (senders and consumers are replaced).
+                ["ServiceBus:FullyQualifiedNamespace"] = "component-tests.servicebus.windows.net",
             };
 
             // A module that dropped per-tenant resolution (e.g. Communications) configures its

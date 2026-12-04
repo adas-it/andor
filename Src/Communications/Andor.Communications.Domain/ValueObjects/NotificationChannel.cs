@@ -3,9 +3,7 @@ using Andor.Foundation.Domain;
 namespace Andor.Communications.Domain.ValueObjects;
 
 /// <summary>
-/// The medium a notification is delivered through. Keys 1 and 3 match the former Partner keys
-/// (InHouse SMTP and Push, which recorded an in-app inbox message), so existing template rows keep
-/// their meaning; the former SendGrid key (2) was folded into <see cref="Email"/> by migration.
+/// The medium a notification is delivered through.
 /// </summary>
 public record NotificationChannel : Enumeration<int>
 {

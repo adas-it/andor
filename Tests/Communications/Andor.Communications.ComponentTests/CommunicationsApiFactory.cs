@@ -1,10 +1,9 @@
 ﻿using Andor.Application.Communications.Interfaces;
+using Andor.Communications.Infrastructure;
 using Andor.Communications.RestApi;
 using Andor.ComponentTests.Common;
 using Andor.Communications.Infrastructure.Context;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -16,17 +15,10 @@ public sealed class CommunicationsApiFactory : ComponentTestWebApplicationFactor
 
     protected override string? ConnectionStringName => "Communication";
 
-    protected override void ConfigureWebHost(IWebHostBuilder builder)
-    {
-        base.ConfigureWebHost(builder);
-
-        // No Service Bus here: deliver inline so the HTTP response reflects the channel outcome.
-        builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
-            new Dictionary<string, string?> { ["Notifications:DispatchMode"] = "InProcess" }));
-    }
-
     protected override void ConfigureAdditionalTestServices(IServiceCollection services)
     {
+        // Tests play the Function's part: they run the dispatcher on what the API stored and published.
+        services.AddNotificationDelivery();
         services.RemoveAll(typeof(ISMTP));
         services.AddSingleton<ISMTP>(Smtp);
 

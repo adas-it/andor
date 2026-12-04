@@ -5,14 +5,11 @@ using Andor.Communications.Domain.Notifications;
 using Andor.Communications.Domain.Repositories;
 using Andor.Communications.Domain.ValueObjects;
 using Andor.Foundation.Contracts.Results;
-using Microsoft.Extensions.Options;
 
 namespace Andor.Communications.Application.Notifications;
 
 public class NotificationCommandsService(
     ICommandsNotificationRepository repository,
-    INotificationDispatcher dispatcher,
-    IOptions<NotificationOptions> options,
     TimeProvider timeProvider) : INotificationCommandsService
 {
     public async Task<ApplicationResult<NotificationOutput?>> RetryAsync(Guid notificationId, Guid requestedBy,
@@ -29,12 +26,6 @@ public class NotificationCommandsService(
             && !notification.Deliveries.Any(d => d.NeedsDelivery))
         {
             return response.SetData(notification.ToOutput());
-        }
-
-        if (options.Value.DispatchMode == NotificationDispatchMode.InProcess)
-        {
-            await repository.PersistAsync(notification, cancellationToken);
-            return await dispatcher.DispatchAsync(notificationId, cancellationToken);
         }
 
         notification.RequestDispatch(requestedBy);

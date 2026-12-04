@@ -78,10 +78,6 @@ public interface INotificationRequestService
 {
     Task<ApplicationResult<NotificationAcceptedOutput?>> RequestAsync(
         RequestNotificationInput input, Guid requestedBy, CancellationToken cancellationToken);
-
-    /// <param name="dispatchInline">Overrides the configured dispatch mode when set.</param>
-    Task<ApplicationResult<NotificationAcceptedOutput?>> RequestAsync(
-        RequestNotificationInput input, Guid requestedBy, bool? dispatchInline, CancellationToken cancellationToken);
 }
 
 /// <summary>Delivers the pending or failed channel deliveries of a stored notification.</summary>

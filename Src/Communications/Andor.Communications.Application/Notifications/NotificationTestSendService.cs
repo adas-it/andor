@@ -10,16 +10,14 @@ using Andor.Foundation.Contracts.Results;
 namespace Andor.Communications.Application.Notifications;
 
 /// <summary>
-/// "Send a test" from the admin editor. It goes through the same dispatcher and channel senders as a
-/// real notification (so SMTP/push problems show up), but the content is the editor's working copy and
-/// the subject is prefixed with <see cref="SubjectPrefix"/>. Test notifications are always dispatched
-/// inline so the editor gets the result immediately.
+/// "Send a test" from the admin editor. The content is the editor's working copy and the subject is prefixed with
+/// <see cref="SubjectPrefix"/>. A test is delivered like any notification: through the outbox and the
+/// "send-communication" queue, so it also proves the Function can send. The answer is still pending.
 /// </summary>
 public class NotificationTestSendService(
     ICommandsNotificationTypeRepository typeRepository,
     ICommandsNotificationRepository notificationRepository,
     ICommandsRecipientRepository recipientRepository,
-    INotificationDispatcher dispatcher,
     TimeProvider timeProvider) : INotificationTestSendService
 {
     public const string SubjectPrefix = "[TEST] ";
@@ -96,16 +94,8 @@ public class NotificationTestSendService(
         }
 
         notification.MarkAsTest(content);
+        notification.RequestDispatch(requestedBy);
         await notificationRepository.PersistAsync(notification, cancellationToken);
-
-        if (dispatcher is NotificationDispatcher concrete)
-        {
-            await concrete.DispatchAsync(notification, cancellationToken);
-        }
-        else
-        {
-            await dispatcher.DispatchAsync(notification.Id.Value, cancellationToken);
-        }
 
         var output = notification.ToAcceptedOutput(false);
         return response.SetData(new TestSendOutput(notification.Id.Value, output.Status, output.Deliveries));

@@ -1,5 +1,6 @@
 using Andor.Communications.Application.Interfaces;
 using Andor.Communications.Contracts.Requests;
+using Andor.Communications.Contracts.Responses;
 using Azure.Messaging.ServiceBus;
 using Microsoft.Extensions.Options;
 
@@ -14,9 +15,10 @@ public sealed class RequestNotificationQueueOptions
 }
 
 /// <summary>
-/// Consumes "request-notification": other modules (Accounts' upgrade requests, spec avisos-limite §2) ask for a notice by
-/// notification type key, in the shape of <see cref="RequestNotificationInput"/>, through their Outbox. The type and its
-/// templates are data of the Admin portal (e.g. <c>account.upgrade_requested</c>); unknown types are dead-lettered.
+/// Consumes "request-notification": other modules (Onboarding's e-mails, Accounts' upgrade requests, spec
+/// avisos-limite §2) ask for a notice by notification type key, in the shape of <see cref="RequestNotificationInput"/>.
+/// The type and its templates are data of the Admin portal (e.g. <c>account.upgrade_requested</c>). A recipient not
+/// yet synced from Users is retried; any other failure (unknown type, for one) is dead-lettered.
 /// </summary>
 public sealed class RequestNotificationConsumer : BackgroundService
 {
@@ -76,6 +78,13 @@ public sealed class RequestNotificationConsumer : BackgroundService
 
         _logger.LogError("Notification request of type {Type} failed: {Errors}", input.Type,
             string.Join("; ", result.Errors.Select(e => e.Message)));
+        if (result.Errors.Any(e => e.Code == RequestCommunicationErrors.RecipientNotFound().Code))
+        {
+            // Service Bus redelivers and dead-letters on its own once the delivery count is exhausted.
+            await args.AbandonMessageAsync(args.Message, cancellationToken: args.CancellationToken);
+            return;
+        }
+
         await args.DeadLetterMessageAsync(args.Message, "request-failed", cancellationToken: args.CancellationToken);
     }
 

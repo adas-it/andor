@@ -1,6 +1,5 @@
 using Andor.Authentication.Jwt;
 using Andor.Documentation.Swagger;
-using Andor.Foundation.ServerServices;
 using Andor.Goals.Binder;
 using Andor.ServiceDefaults;
 using Asp.Versioning.ApiExplorer;
@@ -19,8 +18,6 @@ builder.Services.AddProblemDetails();
 builder.Services.AddEndpointsApiExplorer();
 builder.AddSwagger();
 
-builder.AddFoundationCors();
-
 builder.Services.ConfigureJwt(builder.Configuration);
 
 builder.UseGoals();
@@ -35,8 +32,6 @@ app.UseCustomSwagger(
     app.Configuration);
 
 app.UseHttpsRedirection();
-
-app.UseFoundationCors();
 
 app.MapDefaultEndpoints();
 

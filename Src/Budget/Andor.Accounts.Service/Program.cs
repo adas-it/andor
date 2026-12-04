@@ -6,7 +6,6 @@ using Andor.Authentication.Jwt;
 using Andor.Authorizations.Application;
 using Andor.Documentation.Swagger;
 using Andor.Foundation.Binder;
-using Andor.Foundation.ServerServices;
 using Andor.ServiceDefaults;
 using Asp.Versioning.ApiExplorer;
 using Azure.Identity;
@@ -31,8 +30,6 @@ builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
 builder.Services.AddEndpointsApiExplorer();
 builder.AddSwagger();
-
-builder.AddFoundationCors();
 
 builder.Services.ConfigureJwt(builder.Configuration);
 
@@ -119,8 +116,6 @@ app.UseCustomSwagger(
     app.Configuration);
 
 app.UseHttpsRedirection();
-
-app.UseFoundationCors();
 
 app.MapDefaultEndpoints();
 
