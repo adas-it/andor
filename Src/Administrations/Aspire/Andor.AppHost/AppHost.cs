@@ -100,6 +100,7 @@ if (!builder.ExecutionContext.IsPublishMode)
 {
     userIdentityApi.WithEnvironment("TestSupport__Enabled", "true");
     onboardingApi.WithEnvironment("TestSupport__Enabled", "true");
+    subscriptionsApi.WithEnvironment("TestSupport__Enabled", "true");
 }
 
 // Optional external OpenTelemetry backend (for example a local grafana/otel-lgtm container). When
