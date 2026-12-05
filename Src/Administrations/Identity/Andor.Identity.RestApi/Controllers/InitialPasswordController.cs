@@ -75,17 +75,24 @@ public static class InitialPasswordRateLimits
         AutoReplenishment = true,
     };
 
-    public static IServiceCollection AddInitialPasswordRateLimits(this IServiceCollection services)
+    /// <param name="services">The service collection.</param>
+    /// <param name="testSupport">
+    /// True only on local e2e runs (see <c>TestSupportAttribute.IsEnabled</c>, never in Production): the suite signs up
+    /// many users from one IP, so the per-IP window is lifted. The per-user limit still applies.
+    /// </param>
+    public static IServiceCollection AddInitialPasswordRateLimits(this IServiceCollection services, bool testSupport = false)
     {
         services.AddSingleton<InitialPasswordUserLimiter>();
         return services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            options.AddPolicy(IpPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
-                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                _ => Options()));
+            options.AddPolicy(IpPolicy, context => IpPartition(context.Connection.RemoteIpAddress?.ToString(), testSupport));
         });
     }
+
+    public static RateLimitPartition<string> IpPartition(string? clientIp, bool testSupport) => testSupport
+        ? RateLimitPartition.GetNoLimiter("test-support")
+        : RateLimitPartition.GetFixedWindowLimiter(clientIp ?? "unknown", _ => Options());
 }
 
 /// <summary>The per-user half of the limit; the user id is only known once the body is bound, so it is applied in the action.</summary>
