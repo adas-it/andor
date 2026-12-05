@@ -18,6 +18,9 @@ public record RemoveMemberCommand(AccountId Id, Guid MemberUserId, ApplicationUs
 
 public record LeaveAccountCommand(AccountId Id, ApplicationUser CurrentUser, CancellationToken CancellationToken) : ICommands<AccountId>;
 
+/// <summary>Soft-deletes the account; the global soft-delete filter then hides it from every query and denies access.</summary>
+public record DeleteAccountCommand(AccountId Id, ApplicationUser CurrentUser, CancellationToken CancellationToken) : ICommands<AccountId>;
+
 /// <summary>Spec avisos-limite §2: the request row and the notice to the billing owner go in one save.</summary>
 public record RequestUpgradeCommand(AccountId Id, Andor.Accounts.Domain.Accounts.UpgradeRequest Request, string RequesterName,
     ApplicationUser CurrentUser, CancellationToken CancellationToken) : ICommands<AccountId>;

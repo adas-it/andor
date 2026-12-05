@@ -32,6 +32,8 @@ public interface IAccountCommandsService
 
     Task<ApplicationResult<AccountOutput?>> LeaveAccountAsync(LeaveAccountCommand command);
 
+    Task<ApplicationResult<AccountOutput?>> DeleteAccountAsync(DeleteAccountCommand command);
+
     /// <summary>Creates a category and returns it (with its id).</summary>
     Task<ApplicationResult<CategoryOutput?>> CreateCustomCategoryAsync(CreateCustomCategoryCommand command);
 
