@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Src\Shared\Andor.Foundation.Api\Andor.Foundation.Api.csproj" />
+  </ItemGroup>
+</Project>
