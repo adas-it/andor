@@ -45,6 +45,8 @@ public class AccountCommandsService(ActorRegistry registry, ICommandsAccountRepo
 
     public Task<ApplicationResult<AccountOutput?>> LeaveAccountAsync(LeaveAccountCommand command) => Handler(command);
 
+    public Task<ApplicationResult<AccountOutput?>> DeleteAccountAsync(DeleteAccountCommand command) => Handler(command);
+
     public Task<ApplicationResult<CategoryOutput?>> CreateCustomCategoryAsync(CreateCustomCategoryCommand command)
         => Handler<Account, CategoryOutput?>(command, account => CategoryOf(account, command.CategoryId));
 

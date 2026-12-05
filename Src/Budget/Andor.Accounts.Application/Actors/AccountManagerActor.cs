@@ -92,6 +92,7 @@ public class AccountManagerActor : ReceiveActor
         Receive<ChangeMemberRoleCommand>(cmd => Handler(serviceProvider, cmd));
         Receive<RemoveMemberCommand>(cmd => Handler(serviceProvider, cmd));
         Receive<LeaveAccountCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<DeleteAccountCommand>(cmd => Handler(serviceProvider, cmd));
         Receive<RequestUpgradeCommand>(cmd => Handler(serviceProvider, cmd));
 
     }

@@ -78,6 +78,22 @@ public class MembersController(IAccountCommandsService commands, Andor.Accounts.
         => Result(await commands.RemoveMemberAsync(new RemoveMemberCommand(AccountId.Load(accountId), userId, currentUser.GetCurrentUser(),
             cancellationToken)));
 
+    /// <summary>
+    /// Soft-deletes the account (<c>budgets.delete</c>, Owner by default). It then disappears from every member's list and
+    /// any later request on it returns 404. The subscription belongs to the billing owner, not to the account, so it is kept.
+    /// </summary>
+    [HttpDelete]
+    [Authorize(Policy = AccountOperations.BudgetsDelete)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Delete([FromRoute] Guid accountId, CancellationToken cancellationToken)
+    {
+        var result = await commands.DeleteAccountAsync(new DeleteAccountCommand(AccountId.Load(accountId), currentUser.GetCurrentUser(),
+            cancellationToken));
+        return result.IsSuccess ? NoContent() : Result(result);
+    }
+
     /// <summary>Any member leaves the account, except its last Owner and the billing owner.</summary>
     [HttpPost("leave")]
     [Authorize(Policy = AccountOperations.BudgetsView)]
