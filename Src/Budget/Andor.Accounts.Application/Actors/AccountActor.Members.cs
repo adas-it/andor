@@ -20,6 +20,9 @@ public partial class AccountActor
         ReceiveAsync<LeaveAccountCommand>(cmd => RunAsync(cmd.CancellationToken, _ =>
             Task.FromResult(_account!.Leave(cmd.CurrentUser.UserId))));
 
+        ReceiveAsync<DeleteAccountCommand>(cmd => RunAsync(cmd.CancellationToken, _ =>
+            Task.FromResult(_account!.SoftDelete(cmd.CurrentUser.UserId))));
+
         ReceiveAsync<RequestUpgradeCommand>(cmd => RunAsync(cmd.CancellationToken, repo =>
         {
             var result = _account!.RequestUpgrade(cmd.Request, cmd.RequesterName, cmd.Request.Reason);

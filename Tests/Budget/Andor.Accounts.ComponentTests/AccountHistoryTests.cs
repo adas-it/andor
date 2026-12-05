@@ -160,6 +160,22 @@ public sealed class AccountHistoryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Delete_ByTheOwner_HidesTheAccountFromEveryMember()
+    {
+        var (accountId, owner, _) = await Api.CreateBudgetAsync();
+        var (editor, _) = await Api.AddMemberAsync(owner, accountId, PermissionType.Editor);
+
+        (await editor.DeleteAsync($"v1/account/{accountId}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        (await owner.DeleteAsync($"v1/account/{accountId}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        (await owner.GetAsync($"v1/account/{accountId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await editor.GetAsync($"v1/account/{accountId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await owner.GetStringAsync("v1/account")).Should().NotContain(accountId.ToString());
+        (await editor.GetStringAsync("v1/account")).Should().NotContain(accountId.ToString());
+    }
+
+    [Fact]
     public async Task NewAccount_KeepsTheDescription()
     {
         var (_, owner, _) = await Api.CreateBudgetAsync();
