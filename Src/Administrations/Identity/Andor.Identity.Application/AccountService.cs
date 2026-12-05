@@ -75,6 +75,9 @@ public sealed class AccountService(
     public Task<ApplicationUser?> FindByIdAsync(Guid id, CancellationToken cancellationToken)
         => db.Users.Include(user => user.Memberships).SingleOrDefaultAsync(user => user.Id == id, cancellationToken);
 
+    public Task<ApplicationUser?> FindByUserNameAsync(string userName, CancellationToken cancellationToken)
+        => db.Users.Include(user => user.Memberships).SingleOrDefaultAsync(user => user.UserName == userName.Trim(), cancellationToken);
+
     /// <summary>
     /// Checks a user name and password, counting failures towards lockout. Disabled and unknown accounts fail
     /// exactly like a wrong password so the response does not reveal which accounts exist.

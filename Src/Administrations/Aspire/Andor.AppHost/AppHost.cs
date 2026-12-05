@@ -94,6 +94,14 @@ builder.AddProject<Projects.Andor_Goals_Service>("goals-service")
 
 builder.AddAzureFunctionsProject<Projects.Andor_Communications_External>("andor-communications-external");
 
+// Test-only endpoints for the e2e suite (`v1/test-support`, see TestSupportAttribute): on for local runs only, never in a
+// published deployment. The services also refuse them in the Production environment.
+if (!builder.ExecutionContext.IsPublishMode)
+{
+    userIdentityApi.WithEnvironment("TestSupport__Enabled", "true");
+    onboardingApi.WithEnvironment("TestSupport__Enabled", "true");
+}
+
 // Optional external OpenTelemetry backend (for example a local grafana/otel-lgtm container). When
 // Telemetry:OtlpEndpoint is set (AppHost User Secrets), every service exports logs, metrics and traces there
 // instead of the Aspire dashboard; the dashboard keeps resources and console logs. OTEL_SERVICE_NAME stays the
