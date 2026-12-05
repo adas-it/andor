@@ -18,6 +18,7 @@ internal sealed class VaultBootstrapService(
     IVaultRepository repository,
     IVaultSecretProtector protector,
     IVaultTokenCodec tokens,
+    VaultCatalog catalog,
     TimeProvider time) : IVaultBootstrapService
 {
     private DateTime Now => time.GetUtcNow().UtcDateTime;
@@ -40,7 +41,11 @@ internal sealed class VaultBootstrapService(
         if (credential is null || !credential.IsActive(Now))
             return await DeniedAsync(credentialId, credential?.Service ?? "unknown", cancellationToken).ConfigureAwait(false);
 
-        var assignments = await repository.ListAssignmentsAsync(credential.Service, cancellationToken).ConfigureAwait(false);
+        // A secret removed or renamed in the catalog keeps its rows, and the portal no longer shows it: it must not
+        // reach the services any more.
+        var assignments = (await repository.ListAssignmentsAsync(credential.Service, cancellationToken).ConfigureAwait(false))
+            .Where(a => catalog.FindSecret(a.SecretName) is not null)
+            .ToList();
         if (assignments.Count == 0)
             return await DeniedAsync(credentialId, credential.Service, cancellationToken).ConfigureAwait(false);
 

@@ -50,7 +50,9 @@ public static class ServiceBusIoc
 
             var namedQueues = new Dictionary<string, ServiceBusSender>();
 
-            foreach (var (key, queue) in options.Queues)
+            // An entry without a queue name is only a leftover credential: ignoring it keeps one stray setting from
+            // taking down every sender (and the DbContexts that depend on them). Sending to that key still fails.
+            foreach (var (key, queue) in options.Queues.Where(q => !string.IsNullOrWhiteSpace(q.Value.QueueName)))
             {
                 // Each named queue may carry its own (narrower) credential, so it gets its own
                 // client instead of reusing the module's default one — a queue whose config omits
