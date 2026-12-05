@@ -1,4 +1,8 @@
 using Andor.Identity.RestApi.Controllers;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Andor.Identity.Tests;
 
@@ -36,6 +40,18 @@ public class InitialPasswordRateLimitTests
     {
         InitialPasswordRateLimits.IpPartition("10.0.0.1", testSupport: false).PartitionKey.Should().Be("10.0.0.1");
         InitialPasswordRateLimits.IpPartition(null, testSupport: false).PartitionKey.Should().Be("unknown");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Registers_the_ip_policy_and_the_user_limiter(bool testSupport)
+    {
+        using var provider = new ServiceCollection().AddInitialPasswordRateLimits(testSupport).BuildServiceProvider();
+
+        provider.GetRequiredService<IOptions<RateLimiterOptions>>().Value.RejectionStatusCode
+            .Should().Be(StatusCodes.Status429TooManyRequests);
+        provider.GetRequiredService<InitialPasswordUserLimiter>().Should().NotBeNull();
     }
 
     [Fact]
