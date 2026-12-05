@@ -1,6 +1,7 @@
 namespace Andor.Identity.RestApi.Controllers;
 
 using System.Threading.RateLimiting;
+using Andor.Foundation.Api;
 using Andor.Identity.Application;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
@@ -75,19 +76,21 @@ public static class InitialPasswordRateLimits
         AutoReplenishment = true,
     };
 
-    /// <param name="services">The service collection.</param>
-    /// <param name="testSupport">
-    /// True only on local e2e runs (see <c>TestSupportAttribute.IsEnabled</c>, never in Production): the suite signs up
-    /// many users from one IP, so the per-IP window is lifted. The per-user limit still applies.
-    /// </param>
-    public static IServiceCollection AddInitialPasswordRateLimits(this IServiceCollection services, bool testSupport = false)
+    /// <summary>
+    /// Registers both limits. When test support is on (local e2e runs only, see <see cref="TestSupportAttribute.IsEnabled"/>,
+    /// never in Production) the suite signs up many users from one IP, so the per-IP window is lifted; the per-user
+    /// limit still applies.
+    /// </summary>
+    public static IServiceCollection AddInitialPasswordRateLimits(this IServiceCollection services)
     {
         services.AddSingleton<InitialPasswordUserLimiter>();
-        return services.AddRateLimiter(options =>
+        services.AddRateLimiter(options => options.RejectionStatusCode = StatusCodes.Status429TooManyRequests);
+        services.AddOptions<RateLimiterOptions>().Configure<IConfiguration, IHostEnvironment>((options, configuration, environment) =>
         {
-            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            var testSupport = TestSupportAttribute.IsEnabled(configuration, environment);
             options.AddPolicy(IpPolicy, context => IpPartition(context.Connection.RemoteIpAddress?.ToString(), testSupport));
         });
+        return services;
     }
 
     public static RateLimitPartition<string> IpPartition(string? clientIp, bool testSupport) => testSupport

@@ -1,8 +1,11 @@
 using Andor.Identity.RestApi.Controllers;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Moq;
 
 namespace Andor.Identity.Tests;
 
@@ -43,11 +46,21 @@ public class InitialPasswordRateLimitTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Registers_the_ip_policy_and_the_user_limiter(bool testSupport)
+    [InlineData("true", "Development")]
+    [InlineData("true", "Production")]
+    [InlineData("false", "Development")]
+    public void Registers_the_ip_policy_and_the_user_limiter(string testSupport, string environmentName)
     {
-        using var provider = new ServiceCollection().AddInitialPasswordRateLimits(testSupport).BuildServiceProvider();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["TestSupport:Enabled"] = testSupport })
+            .Build();
+        var environment = new Mock<IHostEnvironment>();
+        environment.SetupGet(e => e.EnvironmentName).Returns(environmentName);
+        using var provider = new ServiceCollection()
+            .AddSingleton<IConfiguration>(configuration)
+            .AddSingleton(environment.Object)
+            .AddInitialPasswordRateLimits()
+            .BuildServiceProvider();
 
         provider.GetRequiredService<IOptions<RateLimiterOptions>>().Value.RejectionStatusCode
             .Should().Be(StatusCodes.Status429TooManyRequests);

@@ -1,4 +1,3 @@
-using Andor.Foundation.Api;
 using Andor.Identity.Application;
 using Andor.Identity.Domain;
 using Andor.Identity.Infrastructure;
@@ -122,7 +121,7 @@ public static class UseIdentityExtensions
         });
 
         // Anonymous first-password endpoint used by the Kenobi signup (origins come from Cors:AllowedOrigins below).
-        builder.Services.AddInitialPasswordRateLimits(TestSupportAttribute.IsEnabled(builder.Configuration, builder.Environment));
+        builder.Services.AddInitialPasswordRateLimits();
 
         builder.Services.AddCors(options =>
         {
