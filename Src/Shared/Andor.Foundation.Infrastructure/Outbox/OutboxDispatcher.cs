@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using OpenTelemetry;
 
 namespace Andor.Foundation.Infrastructure.Outbox;
 
@@ -75,16 +76,29 @@ public sealed class OutboxDispatcher(
         }
     }
 
+    /// <summary>
+    /// The poll runs every few seconds in every service and almost always finds nothing, so it is left out of
+    /// telemetry (it would dominate the Application Insights bill). Publishing what it finds is still traced, and a
+    /// failing poll is still logged by the loop.
+    /// </summary>
+    private static async Task<List<OutboxMessage>> LoadPendingAsync(PrincipalContext context,
+        CancellationToken cancellationToken)
+    {
+        using var _ = SuppressInstrumentationScope.Begin();
+
+        return await context.OutboxMessages
+            .Where(m => m.ProcessedOn == null && m.Attempts < MaxAttempts)
+            .OrderBy(m => m.OccurredOn)
+            .Take(BatchSize)
+            .ToListAsync(cancellationToken);
+    }
+
     private async Task ProcessContextAsync(
         PrincipalContext context,
         IMessageSenderInterface sender,
         CancellationToken cancellationToken)
     {
-        var pending = await context.OutboxMessages
-            .Where(m => m.ProcessedOn == null && m.Attempts < MaxAttempts)
-            .OrderBy(m => m.OccurredOn)
-            .Take(BatchSize)
-            .ToListAsync(cancellationToken);
+        var pending = await LoadPendingAsync(context, cancellationToken);
 
         if (pending.Count == 0)
         {
