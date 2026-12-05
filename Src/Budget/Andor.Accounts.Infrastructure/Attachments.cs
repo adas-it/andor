@@ -92,8 +92,11 @@ public sealed class AttachmentQueries(AccountsContext context) : IAttachmentQuer
 
     public async Task<long> UsedBytesAsync(Guid billingOwnerId, CancellationToken cancellationToken)
     {
-        var accountIds = context.Set<Account>().IgnoreQueryFilters()
-            .Where(x => x.BillingOwnerUserId == billingOwnerId).Select(x => x.Id.Value);
+        var accountIds = (await context.Set<Account>().IgnoreQueryFilters()
+                .Where(x => x.BillingOwnerUserId == billingOwnerId).Select(x => x.Id)
+                .ToListAsync(cancellationToken))
+            .Select(id => id.Value)
+            .ToList();
         return await context.Set<FinancialMovementAttachment>()
             .Where(x => accountIds.Contains(x.AccountId))
             .SumAsync(x => (long?)x.SizeBytes, cancellationToken) ?? 0;
