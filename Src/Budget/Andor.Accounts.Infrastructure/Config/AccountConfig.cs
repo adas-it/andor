@@ -68,21 +68,24 @@ public class AccountConfig : IEntityTypeConfiguration<Account>
 
         _ = entity.HasMany(x => x.SubCategories)
             .WithOne(x => x.Account)
-            .HasForeignKey(x => x.AccountId);
+            .HasForeignKey(x => x.AccountId)
+            .OnDelete(DeleteBehavior.Restrict);
         _ = entity.Navigation(x => x.SubCategories)
             .UsePropertyAccessMode(PropertyAccessMode.Field)
             .AutoInclude();
 
         _ = entity.HasMany(x => x.PaymentMethods)
             .WithOne(x => x.Account)
-            .HasForeignKey(x => x.AccountId);
+            .HasForeignKey(x => x.AccountId)
+            .OnDelete(DeleteBehavior.Restrict);
         _ = entity.Navigation(x => x.PaymentMethods)
             .UsePropertyAccessMode(PropertyAccessMode.Field)
             .AutoInclude();
 
         _ = entity.HasMany(x => x.Members)
             .WithOne(x => x.Account)
-            .HasForeignKey(x => x.AccountId);
+            .HasForeignKey(x => x.AccountId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         _ = entity.Navigation(x => x.Members)
             .UsePropertyAccessMode(PropertyAccessMode.Field)
