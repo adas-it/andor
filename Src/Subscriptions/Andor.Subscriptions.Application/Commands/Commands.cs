@@ -14,6 +14,8 @@ public interface ISubscriptionsCommand
 
 public interface IPlanCatalogCommand : ICommands<PlanCatalogId>, ISubscriptionsCommand
 {
+    /// <summary>Declared once so both parent interfaces resolve to the same member.</summary>
+    new ApplicationUser CurrentUser { get; }
 }
 
 public sealed record UpdatePlanCatalogCommand(
@@ -29,6 +31,8 @@ public sealed record UpdatePlanCatalogCommand(
 /// <summary>Commands on the subscription of one billing owner; <c>Id</c> is that user's id.</summary>
 public interface ISubscriptionCommand : ICommands<Guid>, ISubscriptionsCommand
 {
+    /// <summary>Declared once so both parent interfaces resolve to the same member.</summary>
+    new ApplicationUser CurrentUser { get; }
 }
 
 public sealed record GrantSubscriptionCommand(
