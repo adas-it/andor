@@ -35,7 +35,7 @@ By job: Accounts 408, Subscriptions 93, User Identity 67, Communications 35, Cha
 
 ### Local build of the whole solution
 
-866 unique warnings. Against the CI list:
+866 unique warnings in `.cs` files, plus 20 Sonar warnings in AdminPortal `.razor` files that the first count missed (S3358 9, S2365 5, S3267 3, S1121, S1854, S2930). Against the CI list:
 - **5 only in CI:**
   - S8747 ×2, S6964, MSB3277 and one xUnit1051 at shifted lines. These are the same warnings, moved by later commits.
   - S8747 appears only in CI: there it comes from the Sonar scanner's rule set, not from the local analyzer configuration.
@@ -103,6 +103,8 @@ Findings that keep projects in ERROR apart from coverage:
 - Other open reliability issues: S6964 in `MembersController.cs:20` and `InitialPasswordController.cs:54`; S6932 in three accounts controllers.
 
 ### Total without double counting
+
+> **Corrected in `coverage-plan.md`.** The estimate below only removes the `Src/Shared` repeats. Per-file data from SonarCloud shows more files counted by several projects (the Accounts domain in communications, onboarding and goals; AdminPortal JavaScript and `build/*.ps1` in all 11). Each file counted once, the total is **16,708 lines at 65.8%**, and 90% needs about **4,050** more covered lines, not ~11,650.
 
 `Src/Shared` belongs to every Sonar project, so the sum counts it 11 times.
 
