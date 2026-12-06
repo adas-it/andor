@@ -203,13 +203,12 @@ public sealed class PlanCatalog : AggregateRoot<PlanCatalogId>
                 }
             }
 
-            foreach (var definition in EntitlementCatalog.All)
+            foreach (var key in EntitlementCatalog.All
+                .Where(d => !update.Entitlements.ContainsKey(d.Key) && plan.Setting(d.Key) is null)
+                .Select(d => d.Key))
             {
-                if (!update.Entitlements.ContainsKey(definition.Key) && plan.Setting(definition.Key) is null)
-                {
-                    errors.Add(new Notification(definition.Key, $"{code}: '{definition.Key}' must be configured.",
-                        SubscriptionsErrorCodes.InvalidEntitlement));
-                }
+                errors.Add(new Notification(key, $"{code}: '{key}' must be configured.",
+                    SubscriptionsErrorCodes.InvalidEntitlement));
             }
         }
 

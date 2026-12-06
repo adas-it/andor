@@ -74,16 +74,16 @@ else if (_view is not null)
                         <tr class="border-t border-border bg-muted/50">
                             <th scope="colgroup" colspan="@(_view.Roles.Count + 1)" class="type-caps px-5 py-2 text-muted-foreground">@area.Key</th>
                         </tr>
-                        @foreach (var permission in area)
+                        @foreach (var permissionKey in area.Select(permission => permission.Key))
                         {
                             <tr class="border-t border-border">
-                                <th scope="row" class="px-5 py-2.5 font-mono text-xs font-normal">@permission.Key</th>
+                                <th scope="row" class="px-5 py-2.5 font-mono text-xs font-normal">@permissionKey</th>
                                 @foreach (var role in _view.Roles)
                                 {
                                     <td class="px-4 py-2.5 text-center">
-                                        <input type="checkbox" aria-label="@($"{permission.Key} · {role.Role}")"
-                                               checked="@Granted(role, permission.Key)" disabled="@role.Locked"
-                                               @onchange="e => Toggle(role.Role, permission.Key, (bool)(e.Value ?? false))" />
+                                        <input type="checkbox" aria-label="@($"{permissionKey} · {role.Role}")"
+                                               checked="@Granted(role, permissionKey)" disabled="@role.Locked"
+                                               @onchange="e => Toggle(role.Role, permissionKey, (bool)(e.Value ?? false))" />
                                     </td>
                                 }
                             </tr>
@@ -208,13 +208,13 @@ else if (_view is not null)
         {
             var module = await ModuleAsync();
             // One request per changed role; the service validates and audits each one.
-            foreach (var role in ChangedRoles)
+            foreach (var changedRole in ChangedRoles.Select(role => role.Role))
             {
-                var body = new AccountRoleBody(_edited[role.Role].Order(StringComparer.Ordinal).ToList());
-                var result = await module.InvokeAsync<BrowserResponse<object>>("sendJson", $"api/account-roles/{role.Role}", "PUT", body);
+                var body = new AccountRoleBody(_edited[changedRole].Order(StringComparer.Ordinal).ToList());
+                var result = await module.InvokeAsync<BrowserResponse<object>>("sendJson", $"api/account-roles/{changedRole}", "PUT", body);
                 if (!result.Ok)
                 {
-                    _error = result.Status is 401 or 403 ? ErrorFor(result.Status) : T["Roles.SaveFailed", RoleLabel(role.Role)].Value;
+                    _error = result.Status is 401 or 403 ? ErrorFor(result.Status) : T["Roles.SaveFailed", RoleLabel(changedRole)].Value;
                     _details = result.Messages?.Distinct().ToList() ?? [];
                     break;
                 }

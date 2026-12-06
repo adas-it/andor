@@ -135,16 +135,16 @@ else if (_catalog is not null)
                     <tr class="border-t border-border bg-muted/50">
                         <th scope="colgroup" colspan="@(_drafts.Count + 1)" class="type-caps px-5 py-2 text-muted-foreground">@T["Plans.Features"]</th>
                     </tr>
-                    @foreach (var feature in Features)
+                    @foreach (var featureKey in Features.Select(feature => feature.Key))
                     {
                         <tr class="border-t border-border">
-                            <th scope="row" class="px-5 py-3 font-mono text-xs font-normal">@feature.Key</th>
+                            <th scope="row" class="px-5 py-3 font-mono text-xs font-normal">@featureKey</th>
                             @foreach (var plan in _drafts)
                             {
                                 <td class="px-4 py-3">
-                                    <input type="checkbox" aria-label="@($"{feature.Key} · {plan.Code}")"
-                                           checked="@plan.Features.GetValueOrDefault(feature.Key)"
-                                           @onchange="e => plan.Features[feature.Key] = (bool)(e.Value ?? false)" />
+                                    <input type="checkbox" aria-label="@($"{featureKey} · {plan.Code}")"
+                                           checked="@plan.Features.GetValueOrDefault(featureKey)"
+                                           @onchange="e => plan.Features[featureKey] = (bool)(e.Value ?? false)" />
                                 </td>
                             }
                         </tr>
