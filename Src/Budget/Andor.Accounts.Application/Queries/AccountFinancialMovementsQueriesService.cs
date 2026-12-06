@@ -133,7 +133,7 @@ public class AccountFinancialMovementsQueriesService(
     private async Task<MovementsSummaryOutput> SummaryAsync(List<FinancialMovement> live, List<FinancialMovement> deleted,
         List<FinancialMovement> filtered, CancellationToken cancellationToken)
     {
-        var expenses = live.Where(x => x.Type == MovementType.MoneySpending && !x.IsInvoicePayment).ToList();
+        var expenses = live.Where(x => x.Type == MovementType.MoneySpending && x.CountsInResult).ToList();
         var byMember = expenses.GroupBy(x => x.CreatedByUserId).ToList();
         var profiles = await members.GetManyAsync(byMember.Select(g => g.Key).ToList(), cancellationToken);
 

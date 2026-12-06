@@ -51,4 +51,8 @@ internal sealed class MovementFixture
     public (DomainResult, FinancialMovement?) Create(MovementDetails details, DateTime? now = null)
         => FinancialMovement.Create(Andor.Accounts.Domain.FinancialMovements.ValueObjects.FinancialMovementId.New(), details, Account, OwnerId,
             now ?? Now);
+
+    /// <summary>A valid movement (throws when the details are refused).</summary>
+    public FinancialMovement Created(MovementDetails details, DateTime? now = null)
+        => Create(details, now) is (_, { } movement) ? movement : throw new InvalidOperationException("The movement was refused.");
 }

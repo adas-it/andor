@@ -114,8 +114,11 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
     /// <summary>A card purchase does not leave the balance (its invoice payment does).</summary>
     public bool AffectsBalance => !IsCreditPurchase;
 
-    /// <summary>An invoice payment does not count in the categories (its purchases already do).</summary>
-    public bool CountsInCategories => !IsInvoicePayment;
+    /// <inheritdoc cref="MovementResult"/>
+    public bool CountsInResult => MovementResult.Counts(Type, PaymentMethod?.Kind);
+
+    /// <summary>The categories follow <see cref="CountsInResult"/>: no invoice payment (its purchases already count), no transfer.</summary>
+    public bool CountsInCategories => CountsInResult;
 
     public bool IsSplit => _lines.Count > 0;
 
@@ -126,11 +129,11 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
 
     /// <summary>
     /// What the movement adds to each subcategory in the category reports: the lines of a split movement, the single
-    /// subcategory otherwise, nothing for an invoice payment (its purchases already count).
+    /// subcategory otherwise, nothing when it does not count in the result (<see cref="CountsInResult"/>).
     /// </summary>
     public IEnumerable<(SubCategory SubCategory, decimal Value)> CategoryParts()
     {
-        if (!CountsInCategories)
+        if (!CountsInResult)
         {
             yield break;
         }

@@ -90,7 +90,7 @@ public sealed class DashboardService(
         // balance and forecast
         var current = await queries.BalanceBeforeAsync(account.Id.Value, At(today.AddDays(1)), cancellationToken);
         var dueInMonth = invoices.Where(i => !i.Paid && i.Due >= monthStart && i.Due <= monthEnd && i.Total > 0).ToList();
-        var plannedOut = inMonth.Where(m => !IsRealized(m) && IsExpense(m) && !m.IsCreditPurchase && !m.IsInvoicePayment).Sum(m => m.Value);
+        var plannedOut = inMonth.Where(m => !IsRealized(m) && IsExpense(m) && !m.IsCreditPurchase && m.CountsInResult).Sum(m => m.Value);
         var plannedIn = inMonth.Where(m => !IsRealized(m) && m.Type == MovementType.MoneyDeposit).Sum(m => m.Value);
         var forecast = current - dueInMonth.Sum(i => i.Total) - plannedOut + plannedIn;
         var notes = invoices
@@ -101,9 +101,11 @@ public sealed class DashboardService(
             .ToList();
 
         // spending
-        var realizedExpenses = inMonth.Where(m => IsRealized(m) && IsExpense(m) && !m.IsInvoicePayment).ToList();
+        var realizedExpenses = inMonth.Where(m => IsRealized(m) && IsExpense(m) && m.CountsInResult).ToList();
+        // "Saídas da conta" (spec dashboard §1): expenses that leave the balance, invoice payments included by design; a
+        // transfer is not an expense (a cash advance enters the balance) and stays out with the type
         var outflows = inMonth.Where(m => IsRealized(m) && IsExpense(m) && !m.IsCreditPurchase).Sum(m => m.Value);
-        var plannedExpenses = inMonth.Where(m => !IsRealized(m) && IsExpense(m) && !m.IsInvoicePayment).Sum(m => m.Value);
+        var plannedExpenses = inMonth.Where(m => !IsRealized(m) && IsExpense(m) && m.CountsInResult).Sum(m => m.Value);
         var realizedIncome = inMonth.Where(m => IsRealized(m) && m.Type == MovementType.MoneyDeposit).Sum(m => m.Value);
 
         var aheadFrom = monthStart > today ? monthStart : today;
@@ -224,7 +226,7 @@ public sealed class DashboardService(
         DateOnly end)
     {
         var movements = loaded
-            .Where(m => !IsRealized(m) && IsExpense(m) && !m.IsCreditPurchase && !m.IsInvoicePayment)
+            .Where(m => !IsRealized(m) && IsExpense(m) && !m.IsCreditPurchase && m.CountsInResult)
             .Where(m => DateOnly.FromDateTime(m.Date) >= today && DateOnly.FromDateTime(m.Date) <= end)
             .Select(m => new DashboardUpcomingOutput("movement", m.Id.ToString(), Day(DateOnly.FromDateTime(m.Date)), m.Name,
                 m.SubCategory?.Name ?? m.PaymentMethodName, m.Value, false));
@@ -272,7 +274,7 @@ public sealed class DashboardService(
     {
         var weeks = MonthWeeks.Of(year, month);
         var rows = inMonth
-            .Where(m => IsRealized(m) && !m.IsInvoicePayment)
+            .Where(m => IsRealized(m) && m.CountsInResult)
             .SelectMany(m => Parts(m).Select(p => (Movement: m, p.Sub, p.Value)))
             .GroupBy(x => x.Sub.Id)
             .Select(g =>

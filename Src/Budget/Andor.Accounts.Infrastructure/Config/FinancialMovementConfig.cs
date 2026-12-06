@@ -116,6 +116,7 @@ public class FinancialMovementConfig : IEntityTypeConfiguration<FinancialMovemen
         _ = entity.Ignore(x => x.IsInvoicePayment);
         _ = entity.Ignore(x => x.AffectsBalance);
         _ = entity.Ignore(x => x.CountsInCategories);
+        _ = entity.Ignore(x => x.CountsInResult);
         _ = entity.Ignore(x => x.IsSplit);
         _ = entity.Ignore(x => x.EditedByOther);
         _ = entity.Ignore(x => x.PurgeAt);

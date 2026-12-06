@@ -5,8 +5,8 @@ public sealed record ActualAmount(Guid SubCategoryId, int Month, decimal Amount)
 
 /// <summary>
 /// The "realizado" of the spec Orçado x Realizado §1, shared by <c>vs-actual</c> and the dashboard: not deleted, status
-/// realized, by the movement date (a card purchase on its purchase date), split movements by their lines, invoice
-/// payments never (they have no category).
+/// realized, by the movement date (a card purchase on its purchase date), split movements by their lines, only what counts
+/// in the result (<c>CountsInResult</c>: never an invoice payment nor a transfer).
 /// </summary>
 public interface IBudgetActualsQueries
 {

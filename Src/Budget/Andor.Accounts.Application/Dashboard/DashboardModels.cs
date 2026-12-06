@@ -90,6 +90,9 @@ public sealed record DashboardMovement(
 
     /// <inheritdoc cref="FinancialMovement.IsSplit"/>
     public bool IsSplit => Lines.Count > 0;
+
+    /// <inheritdoc cref="FinancialMovement.CountsInResult"/>
+    public bool CountsInResult => MovementResult.Counts(Type, PaymentMethodKind);
 }
 
 /// <summary>Month index used to compare invoices: <c>year * 12 + (month − 1)</c>.</summary>
