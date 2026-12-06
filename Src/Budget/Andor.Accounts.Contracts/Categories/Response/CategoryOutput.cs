@@ -2,12 +2,12 @@ namespace Andor.Accounts.Contracts.Categories.Response;
 
 public record CategoryOutput
 {
-    public string Id { get; set; }
+    public string Id { get; set; } = string.Empty;
 
     /// <summary>Effective name: the account's override for a template, else the category's.</summary>
-    public string Name { get; set; }
-    public string Description { get; set; }
-    public CategoryTypeOutput Type { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public required CategoryTypeOutput Type { get; set; }
     public int? Order { get; set; }
     public bool IsTemplate { get; set; }
     public string? Avatar { get; set; }

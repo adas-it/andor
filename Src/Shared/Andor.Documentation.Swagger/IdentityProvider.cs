@@ -8,8 +8,8 @@ namespace Andor.Documentation.Swagger;
 
 public record IdentityProvider
 {
-    public string Authority { get; set; }
-    public string[] Scopes { get; set; }
-    public string SwaggerClientId { get; set; }
-    public string SecretKey { get; set; }
+    public string Authority { get; set; } = string.Empty;
+    public string[] Scopes { get; set; } = [];
+    public string SwaggerClientId { get; set; } = string.Empty;
+    public string SecretKey { get; set; } = string.Empty;
 }

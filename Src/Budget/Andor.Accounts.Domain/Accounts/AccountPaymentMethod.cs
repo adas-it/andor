@@ -24,14 +24,17 @@ public class AccountPaymentMethod
     }
 
     public AccountId AccountId { get; set; }
-    public Account Account { get; set; }
+    public Account? Account { get; set; }
     public PaymentMethodId PaymentMethodId { get; set; }
-    public PaymentMethod PaymentMethod { get; set; }
+    public PaymentMethod? PaymentMethod { get; set; }
     public int Order { get; set; }
 
     public bool IsActive { get; set; } = true;
 
     public string? DisplayName { get; set; }
+
+    /// <summary>The payment method; throws when the link was loaded without it.</summary>
+    public PaymentMethod RequiredPaymentMethod => PaymentMethod ?? throw new InvalidOperationException("The payment method link was loaded without its payment method.");
 
     public string EffectiveName => DisplayName ?? PaymentMethod?.Name?.Value ?? string.Empty;
 }

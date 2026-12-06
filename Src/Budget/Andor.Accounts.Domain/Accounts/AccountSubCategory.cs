@@ -22,9 +22,9 @@ public class AccountSubCategory
     }
 
     public AccountId AccountId { get; set; }
-    public Account Account { get; set; }
+    public Account? Account { get; set; }
     public SubCategoryId SubCategoryId { get; set; }
-    public SubCategory SubCategory { get; set; }
+    public SubCategory? SubCategory { get; set; }
     public int Order { get; set; }
 
     public string? DisplayName { get; set; }
@@ -34,6 +34,9 @@ public class AccountSubCategory
 
     /// <summary>True when the account chose its own suggestion (possibly none) for a template subcategory.</summary>
     public bool HasDefaultPaymentMethodOverride { get; set; }
+
+    /// <summary>The subcategory; throws when the link was loaded without it.</summary>
+    public SubCategory RequiredSubCategory => SubCategory ?? throw new InvalidOperationException("The subcategory link was loaded without its subcategory.");
 
     public string EffectiveName => DisplayName ?? SubCategory?.Name?.Value ?? string.Empty;
 

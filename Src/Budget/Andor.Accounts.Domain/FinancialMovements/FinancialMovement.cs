@@ -66,7 +66,7 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
 
     public PaymentMethodId PaymentMethodId { get; private set; }
 
-    public PaymentMethod PaymentMethod { get; private set; }
+    public PaymentMethod? PaymentMethod { get; private set; }
 
     /// <summary>Invoice payment: the card being paid. (A credit purchase's card is its payment method.)</summary>
     public PaymentMethodId? InvoiceCardId { get; private set; }
@@ -91,7 +91,7 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
 
     public AccountId AccountId { get; private set; }
 
-    public Account Account { get; private set; }
+    public Account? Account { get; private set; }
 
     public decimal Value { get; private set; }
 

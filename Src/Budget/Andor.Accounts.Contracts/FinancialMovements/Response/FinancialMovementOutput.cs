@@ -15,9 +15,9 @@ public record FinancialMovementOutput
 
     /// <summary>Simple movement only (null when split or an invoice payment).</summary>
     public SubCategoryOutput? SubCategory { get; set; }
-    public MovementTypeOutput Type { get; set; }
-    public FinancialMovementStatusOutput Status { get; set; }
-    public PaymentMethodOutput PaymentMethod { get; set; }
+    public required MovementTypeOutput Type { get; set; }
+    public required FinancialMovementStatusOutput Status { get; set; }
+    public required PaymentMethodOutput PaymentMethod { get; set; }
 
     public string Name { get; set; } = string.Empty;
 
