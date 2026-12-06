@@ -1,5 +1,4 @@
 using System.Reflection;
-using Andor.Foundation.Application;
 using Andor.Foundation.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
@@ -20,9 +19,8 @@ public class UserContextFactory : IDesignTimeDbContextFactory<UserContext>
 public class UserContext : PrincipalContext
 {
     public UserContext(
-        DbContextOptions<UserContext> options,
-        IMessageSenderInterface? messageSenderInterface = null)
-        : base(options, messageSenderInterface)
+        DbContextOptions<UserContext> options)
+        : base(options)
     {
     }
 

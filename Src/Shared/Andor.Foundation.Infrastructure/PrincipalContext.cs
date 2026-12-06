@@ -1,5 +1,4 @@
 ﻿using System.Text.Json;
-using Andor.Foundation.Application;
 using Andor.Foundation.Domain;
 using Andor.Foundation.Domain.Events;
 using Andor.Foundation.Domain.SeedWork;
@@ -23,7 +22,7 @@ public static class DbContextOptionsFactory
     }
 }
 
-public abstract class PrincipalContext(DbContextOptions options, IMessageSenderInterface? messageSenderInterface)
+public abstract class PrincipalContext(DbContextOptions options)
     : DbContext(options)
 {
     /// <summary>
