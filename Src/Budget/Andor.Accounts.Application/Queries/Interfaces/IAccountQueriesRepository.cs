@@ -4,9 +4,19 @@ using Andor.Foundation.Application.Queries;
 
 namespace Andor.Accounts.Application.Interfaces;
 
+/// <summary>First and last movement date of an account.</summary>
+public sealed record MovementDateRange(DateTime First, DateTime Last);
+
 public interface IAccountQueriesRepository :
     ISearchableRepository<Account, AccountId, SearchInput>
 {
+    /// <summary>
+    /// The first and the last date of the (not deleted) movements of each account, in one query. An account without
+    /// movements has no entry.
+    /// </summary>
+    Task<IReadOnlyDictionary<AccountId, MovementDateRange>> GetMovementDateRangesAsync(IReadOnlyCollection<AccountId> accounts,
+        CancellationToken cancellationToken);
+
     Task<bool> IsMemberOfAccountAsync(AccountId account, Guid member, CancellationToken cancellationToken);
 
     /// <summary>Movements (not deleted) per payment method id.</summary>

@@ -94,10 +94,13 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
             result.Items.Where(x => x.Members.Any(m => m.UserId == UserId)).Select(x => x.ToAccountOutput(UserId)!).ToList());
         await NameMembersAsync(resultAccount.Items, cancellationToken);
 
+        var ranges = await _accountQueriesRepository.GetMovementDateRangesAsync(
+            [.. resultAccount.Items.Select(x => AccountId.Load(x.Id))], cancellationToken);
         foreach (var item in resultAccount.Items)
         {
-            item.LastMovement = await _commandsCashFlowRepository.GetLatestPeriodDateAsync(AccountId.Load(item.Id), cancellationToken);
-            item.FirstMovement = await _commandsCashFlowRepository.GetFirstMovementDateAsync(AccountId.Load(item.Id), cancellationToken);
+            var range = ranges.GetValueOrDefault(AccountId.Load(item.Id));
+            item.LastMovement = range?.Last;
+            item.FirstMovement = range?.First;
         }
 
         return ApplicationResult<ListAccountOutput>.Success(Data: resultAccount);
