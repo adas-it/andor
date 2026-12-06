@@ -46,8 +46,20 @@ public sealed record MovementState(
     string? PaymentMethod,
     Guid? InvoiceCardId,
     int? InvoiceYear,
-    int? InvoiceMonth)
+    int? InvoiceMonth,
+    int Type = 0,
+    TransferKind? TransferKind = null)
 {
+    /// <summary>The <c>transferKind</c> value of the history and the API.</summary>
+    public static string TransferKindCode(TransferKind kind) => kind switch
+    {
+        FinancialMovements.TransferKind.CardCashAdvance => "card_cash_advance",
+        _ => kind.ToString(),
+    };
+
+    /// <summary>The fee created with a card cash advance, in the advance's creation event.</summary>
+    public static MovementDiff FeeDiff(decimal value) => new("fee", null, Money(value));
+
     public static MovementState Of(FinancialMovement m) => new(
         m.Date,
         m.Name,
@@ -66,7 +78,9 @@ public sealed record MovementState(
         m.PaymentMethod?.Name?.Value,
         m.InvoiceCardId?.Value,
         m.InvoiceYear,
-        m.InvoiceMonth);
+        m.InvoiceMonth,
+        m.Type.Key,
+        m.TransferKind);
 
     private static string Money(decimal value) => value.ToString("0.00", CultureInfo.InvariantCulture);
 
@@ -96,6 +110,13 @@ public sealed record MovementState(
         Add("paymentMethod", before?.PaymentMethod, after.PaymentMethod, before?.PaymentMethodId.ToString(), after.PaymentMethodId.ToString());
         Add("invoice", before?.InvoiceText(), after.InvoiceText());
         Add("status", before?.Status.ToString(CultureInfo.InvariantCulture), after.Status.ToString(CultureInfo.InvariantCulture));
+
+        // The type of a transfer is written on creation (it never changes afterwards).
+        if (before is null && after.TransferKind is { } kind)
+        {
+            diffs.Add(new MovementDiff("type", null, MovementTypes.MovementType.Transfer.Name));
+            diffs.Add(new MovementDiff("transferKind", null, TransferKindCode(kind)));
+        }
 
         // On creation only the filled fields are worth showing.
         return before is null ? diffs.Where(d => d.To != null).ToList() : diffs;

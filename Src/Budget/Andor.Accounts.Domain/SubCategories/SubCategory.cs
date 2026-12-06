@@ -15,6 +15,12 @@ namespace Andor.Accounts.Domain.SubCategories;
 
 public class SubCategory : Entity<SubCategoryId>, ISoftDeletableEntity
 {
+    /// <summary>
+    /// The template subcategory "Bank fees" (category "Financial services"): the fee of a card cash advance goes there
+    /// (spec transferencias; the existing template is reused, no new one is created).
+    /// </summary>
+    public const string BankFeesTemplateName = "bank-fees";
+
     public AccountId? Owner { get; private set; }
     public bool IsTemplate => Owner == null;
 

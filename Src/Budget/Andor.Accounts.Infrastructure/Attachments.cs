@@ -3,6 +3,7 @@ using Andor.Accounts.Application.Movements;
 using Andor.Accounts.Domain.Accounts;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
 using Andor.Accounts.Domain.FinancialMovements;
+using Andor.Accounts.Domain.FinancialMovements.ValueObjects;
 using Andor.Accounts.Infrastructure.Context;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
@@ -170,6 +171,9 @@ public sealed class FinancialMovementPurgeJob(IServiceScopeFactory scopes, IAtta
                 return total;
             }
 
+            // the children (the fee of a card cash advance) go with their parent: the self reference has no database cascade
+            var due = movements.Count;
+            await AddChildrenAsync(context, movements, cancellationToken);
             var ids = movements.Select(x => x.Id.Value).ToList();
             var attachments = await context.Set<FinancialMovementAttachment>().Where(x => ids.Contains(x.FinancialMovementId))
                 .ToListAsync(cancellationToken);
@@ -189,10 +193,28 @@ public sealed class FinancialMovementPurgeJob(IServiceScopeFactory scopes, IAtta
             }
 
             total += movements.Count;
-            if (movements.Count < BatchSize)
+            if (due < BatchSize)
             {
                 return total;
             }
+        }
+    }
+
+    /// <summary>Adds the children of the movements being purged (whatever their state), and theirs, not listed yet.</summary>
+    private static async Task AddChildrenAsync(AccountsContext context, List<FinancialMovement> movements, CancellationToken cancellationToken)
+    {
+        var parents = movements.Select(x => (FinancialMovementId?)x.Id).ToList();
+        while (parents.Count > 0)
+        {
+            var listed = movements.Select(x => x.Id).ToHashSet();
+            var children = (await context.Set<FinancialMovement>().IgnoreQueryFilters()
+                    .Include(x => x.Lines)
+                    .Where(x => parents.Contains(x.ParentMovementId))
+                    .ToListAsync(cancellationToken))
+                .Where(x => !listed.Contains(x.Id))
+                .ToList();
+            movements.AddRange(children);
+            parents = children.Select(x => (FinancialMovementId?)x.Id).ToList();
         }
     }
 }

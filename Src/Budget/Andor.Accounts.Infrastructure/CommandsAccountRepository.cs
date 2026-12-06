@@ -115,6 +115,20 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
             .Where(x => x.AccountId == accountId.Value && x.IsActive)
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<FinancialMovement>> GetChildMovementsAsync(FinancialMovementId parentId, CancellationToken cancellationToken)
+    {
+        FinancialMovementId? parent = parentId;
+        return await context.Set<FinancialMovement>()
+            .IgnoreQueryFilters()
+            .Include(x => x.SubCategory).ThenInclude(x => x!.Category)
+            .Include(x => x.Lines).ThenInclude(x => x.SubCategory).ThenInclude(x => x.Category)
+            .Include(x => x.PaymentMethod)
+            .Include(x => x.Account)
+            .AsNoTracking()
+            .Where(x => x.ParentMovementId == parent)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<FinancialMovement>> RecurrenceMovementsAsync(Guid recurrenceId, CancellationToken cancellationToken)
         => await context.Set<FinancialMovement>()
             .IgnoreQueryFilters()

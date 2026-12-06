@@ -719,6 +719,9 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.Property<int>("PeriodKey")
                         .HasColumnType("int");
 
+                    b.Property<decimal>("Transfers")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<int>("Year")
                         .HasColumnType("int");
 
@@ -851,6 +854,9 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         .HasMaxLength(260)
                         .HasColumnType("nvarchar(260)");
 
+                    b.Property<Guid?>("ParentMovementId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("PaymentMethodId")
                         .HasColumnType("uniqueidentifier");
 
@@ -862,6 +868,9 @@ namespace Andor.Accounts.Infrastructure.Migrations
 
                     b.Property<Guid?>("SubCategoryId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("TransferKind")
+                        .HasColumnType("int");
 
                     b.Property<int>("Type")
                         .HasColumnType("int");
@@ -876,6 +885,8 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         .HasColumnType("decimal(18,2)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ParentMovementId");
 
                     b.HasIndex("PaymentMethodId");
 
@@ -1477,6 +1488,11 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         .HasForeignKey("AccountId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("Andor.Accounts.Domain.FinancialMovements.FinancialMovement", null)
+                        .WithMany()
+                        .HasForeignKey("ParentMovementId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Andor.Accounts.Domain.PaymentMethods.PaymentMethod", "PaymentMethod")
                         .WithMany()

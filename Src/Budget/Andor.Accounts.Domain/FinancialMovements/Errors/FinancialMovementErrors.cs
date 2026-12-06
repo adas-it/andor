@@ -30,6 +30,13 @@ public static class FinancialMovementErrorMessages
     public const string NotRevertable = "Only the latest edit that was not reverted yet can be restored.";
     public const string AttachmentNotFound = "Attachment not found.";
     public const string RecurrenceNotFound = "Recurring movement not found.";
+    public const string TransferCardRequired = "A card cash advance is made with an active credit card.";
+    public const string TransferShape = "A transfer needs its kind, and has no category, lines, installments or recurrence.";
+    public const string TransferDateInFuture = "A transfer is always realized: its date cannot be after today.";
+    public const string TransferTypeImmutable = "The type of a movement does not change; delete it and add it again.";
+    public const string TransferFeeInvalid = "The fee is only for a card cash advance, with a value greater than zero.";
+    public const string TransferFeeSubCategoryUnavailable = "The account has no bank fees subcategory for the fee.";
+    public const string TransferParentInvalid = "The fee must belong to a card cash advance of the account that has no fee yet and is not in the trash.";
 }
 
 /// <summary>
@@ -59,4 +66,11 @@ public sealed record FinancialMovementErrorCode
     public static readonly DomainErrorCode NotRevertable = DomainErrorCode.New(5_017);
     public static readonly DomainErrorCode AttachmentNotFound = DomainErrorCode.New(5_018);
     public static readonly DomainErrorCode RecurrenceNotFound = DomainErrorCode.New(5_019);
+    public static readonly DomainErrorCode TransferCardRequired = DomainErrorCode.New(5_020);
+    public static readonly DomainErrorCode TransferShape = DomainErrorCode.New(5_021);
+    public static readonly DomainErrorCode TransferDateInFuture = DomainErrorCode.New(5_022);
+    public static readonly DomainErrorCode TransferTypeImmutable = DomainErrorCode.New(5_023);
+    public static readonly DomainErrorCode TransferFeeInvalid = DomainErrorCode.New(5_024);
+    public static readonly DomainErrorCode TransferFeeSubCategoryUnavailable = DomainErrorCode.New(5_025);
+    public static readonly DomainErrorCode TransferParentInvalid = DomainErrorCode.New(5_026);
 }

@@ -79,7 +79,7 @@ public partial class AccountActor
         }
 
         return (DomainResult.Success(), new MovementDetails(data.Date, data.Name, data.Description, data.Value, pmLink!.RequiredPaymentMethod,
-            data.Status, sub, lines, null, data.Invoice, card, data.Installment, data.RecurrenceId));
+            data.Status, sub, lines, data.Type, data.Invoice, card, data.Installment, data.RecurrenceId, data.TransferKind));
     }
 
     private async Task HandleAddFinancialMovementAsync(AddFinancialMovementCommand cmd)
@@ -88,6 +88,18 @@ public partial class AccountActor
         if (details == null)
         {
             Sender.Tell((resolved, (FinancialMovement?)null));
+            return;
+        }
+
+        if (details.Type == Andor.Accounts.Domain.MovementTypes.MovementType.Transfer || cmd.FeeValue is not null)
+        {
+            await AddTransferAsync(cmd, details);
+            return;
+        }
+
+        if (cmd.ParentMovementId is { } parentId)
+        {
+            await AddFeeOfAdvanceAsync(cmd, details, parentId);
             return;
         }
 
@@ -158,7 +170,13 @@ public partial class AccountActor
             return;
         }
 
-        var (resolved, details) = Resolve(cmd.Data);
+        // the type never changes: without one in the request, the movement keeps its own
+        var data = cmd.Data with
+        {
+            Type = cmd.Data.Type ?? (movement.IsTransfer ? movement.Type : null),
+            TransferKind = cmd.Data.TransferKind ?? movement.TransferKind,
+        };
+        var (resolved, details) = Resolve(data);
         if (details == null)
         {
             Sender.Tell((resolved, (FinancialMovement?)null));
@@ -227,16 +245,21 @@ public partial class AccountActor
             return;
         }
 
-        var result = _account!.RemoveFinancialMovement(movement, cmd.CurrentUser.UserId);
+        var children = await repo.GetChildMovementsAsync(movement.Id, cmd.CancellationToken);
+        var (result, deletedChildren) = _account!.RemoveFinancialMovementWithChildren(movement, cmd.CurrentUser.UserId, children);
 
         if (result.IsSuccess)
         {
             _account.RaiseMovementChangedByOther(movement, "deleted", [], cmd.CurrentUser.UserId);
-            await repo.UpsertFinancialMovement(movement, cmd.CancellationToken);
             // the state goes with the event: after the 30-day purge it is all the 12-month account history has left
-            repo.AddMovementEvent(FinancialMovementEvent.New(movement, MovementEventAction.Deleted, cmd.CurrentUser.UserId,
-                cmd.Mobile ? MovementEventOrigin.Mobile : MovementEventOrigin.Web, movement.DeletedAt ?? DateTime.UtcNow,
-                before: MovementState.Of(movement)));
+            foreach (var deleted in deletedChildren.Prepend(movement))
+            {
+                await repo.UpsertFinancialMovement(deleted, cmd.CancellationToken);
+                repo.AddMovementEvent(FinancialMovementEvent.New(deleted, MovementEventAction.Deleted, cmd.CurrentUser.UserId,
+                    cmd.Mobile ? MovementEventOrigin.Mobile : MovementEventOrigin.Web, deleted.DeletedAt ?? DateTime.UtcNow,
+                    before: MovementState.Of(deleted)));
+            }
+
             await repo.PersistAsync(_account, cmd.CancellationToken);
         }
 
@@ -254,13 +277,19 @@ public partial class AccountActor
         }
 
         var now = DateTime.UtcNow;
-        var result = _account!.RestoreFinancialMovement(movement, cmd.CurrentUser.UserId, now);
+        var parent = movement.ParentMovementId is { } parentId ? await repo.GetFinancialMovementByIdAsync(parentId, cmd.CancellationToken) : null;
+        var children = await repo.GetChildMovementsAsync(movement.Id, cmd.CancellationToken);
+        var (result, restoredChildren) = _account!.RestoreFinancialMovementWithChildren(movement, cmd.CurrentUser.UserId, now, parent, children);
 
         if (result.IsSuccess)
         {
-            await repo.UpsertFinancialMovement(movement, cmd.CancellationToken);
-            repo.AddMovementEvent(FinancialMovementEvent.New(movement, MovementEventAction.Restored, cmd.CurrentUser.UserId,
-                cmd.Mobile ? MovementEventOrigin.Mobile : MovementEventOrigin.Web, now));
+            foreach (var restored in restoredChildren.Prepend(movement))
+            {
+                await repo.UpsertFinancialMovement(restored, cmd.CancellationToken);
+                repo.AddMovementEvent(FinancialMovementEvent.New(restored, MovementEventAction.Restored, cmd.CurrentUser.UserId,
+                    cmd.Mobile ? MovementEventOrigin.Mobile : MovementEventOrigin.Web, now));
+            }
+
             await repo.PersistAsync(_account, cmd.CancellationToken);
         }
 
@@ -297,7 +326,11 @@ public partial class AccountActor
             PaymentMethodId.Load(state.PaymentMethodId),
             state.InvoiceYear is { } y && state.InvoiceMonth is { } m ? new InvoicePeriod.Invoice(y, m) : null,
             state.InvoiceCardId is { } card ? PaymentMethodId.Load(card) : null,
-            movement.Installment, movement.RecurrenceId);
+            movement.Installment, movement.RecurrenceId)
+        {
+            Type = movement.IsTransfer ? movement.Type : null,
+            TransferKind = movement.TransferKind,
+        };
 
         var (resolved, details) = Resolve(data);
         if (details == null)

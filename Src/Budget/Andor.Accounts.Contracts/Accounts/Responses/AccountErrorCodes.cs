@@ -59,6 +59,13 @@ internal sealed record AccountErrorCodes : ApplicationErrorCode
     public static readonly AccountErrorCodes AiUnreadable = new(16_071);
     public static readonly AccountErrorCodes AiDraftNotFound = new(16_072);
     public static readonly AccountErrorCodes RecurrenceNotFound = new(16_073);
+    public static readonly AccountErrorCodes TransferCardRequired = new(16_074);
+    public static readonly AccountErrorCodes TransferShape = new(16_075);
+    public static readonly AccountErrorCodes TransferDateInFuture = new(16_076);
+    public static readonly AccountErrorCodes TransferTypeImmutable = new(16_077);
+    public static readonly AccountErrorCodes TransferFeeInvalid = new(16_078);
+    public static readonly AccountErrorCodes TransferFeeSubCategoryUnavailable = new(16_079);
+    public static readonly AccountErrorCodes TransferParentInvalid = new(16_107);
     public static readonly AccountErrorCodes ImportFileInvalid = new(16_080);
     public static readonly AccountErrorCodes ImportFileTooLarge = new(16_081);
     public static readonly AccountErrorCodes ImportTooManyRows = new(16_082);
@@ -156,6 +163,13 @@ public record AccountErrors
     public static ErrorModel ImportRowsInvalid(int count) => new(AccountErrorCodes.ImportRowsInvalid, $"{count} row(s) are invalid; nothing was imported.");
     public static ErrorModel ImportIdempotencyKeyRequired() => new(AccountErrorCodes.ImportIdempotencyKeyRequired, "The Idempotency-Key header is required.");
     public static ErrorModel RecurrenceNotFound() => new(AccountErrorCodes.RecurrenceNotFound, "Recurring movement not found.");
+    public static ErrorModel TransferCardRequired() => new(AccountErrorCodes.TransferCardRequired, "A card cash advance needs an active credit card.");
+    public static ErrorModel TransferShape() => new(AccountErrorCodes.TransferShape, "A transfer needs its kind, and has no category, lines, installments or recurrence.");
+    public static ErrorModel TransferDateInFuture() => new(AccountErrorCodes.TransferDateInFuture, "A transfer cannot be dated after today.");
+    public static ErrorModel TransferTypeImmutable() => new(AccountErrorCodes.TransferTypeImmutable, "The type of a movement does not change; delete it and add it again.");
+    public static ErrorModel TransferFeeInvalid() => new(AccountErrorCodes.TransferFeeInvalid, "The fee is only for a card cash advance, with a value greater than zero.");
+    public static ErrorModel TransferFeeSubCategoryUnavailable() => new(AccountErrorCodes.TransferFeeSubCategoryUnavailable, "The account has no bank fees subcategory for the fee.");
+    public static ErrorModel TransferParentInvalid() => new(AccountErrorCodes.TransferParentInvalid, "The fee must belong to a card cash advance without a fee.");
     public static ErrorModel HistoryLocked() => new(AccountErrorCodes.HistoryLocked, "This period is out of the plan's history.");
     public static ErrorModel ExportThrottled() => new(AccountErrorCodes.ExportThrottled, "One export per account every 10 minutes.");
     public static ErrorModel UpgradeRequestBySelf() => new(AccountErrorCodes.UpgradeRequestBySelf, "The billing owner cannot ask themselves.");
