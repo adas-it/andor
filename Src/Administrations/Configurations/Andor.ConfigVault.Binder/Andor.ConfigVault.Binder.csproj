@@ -8,4 +8,7 @@
     <ProjectReference Include="..\Andor.ConfigVault.Infrastructure\Andor.ConfigVault.Infrastructure.csproj" />
     <ProjectReference Include="..\Andor.ConfigVault.RestApi\Andor.ConfigVault.RestApi.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Andor.ConfigVault.Tests" />
+  </ItemGroup>
 </Project>
