@@ -29,6 +29,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Andor.Accounts.Benchmarks;
 using Andor.Accounts.Contracts.Dashboard;
 using Andor.Accounts.Infrastructure.Context;
@@ -194,7 +195,8 @@ static async Task CaptureAsync(BenchOptions options)
     {
         using var response = await client.GetAsync(
             $"v1/account/{seed!.AccountId}/dashboard?year={month.Year}&month={month.Month}&upcomingDays={upcomingDays}");
-        var body = await response.Content.ReadAsStringAsync();
+        // the envelope's trace id differs on every request: blanked so that two captures compare byte by byte
+        var body = TraceId().Replace(await response.Content.ReadAsStringAsync(), "\"traceId\":\"\"");
         var name = string.Create(CultureInfo.InvariantCulture, $"{month:yyyy-MM}-upcoming{upcomingDays:00}.json");
         await File.WriteAllTextAsync(Path.Combine(directory, name), $"{(int)response.StatusCode}\n{body}");
     }
@@ -340,6 +342,8 @@ static async Task DropSqlCachesAsync()
     command.CommandText = "CHECKPOINT; DBCC DROPCLEANBUFFERS WITH NO_INFOMSGS; DBCC FREEPROCCACHE WITH NO_INFOMSGS;";
     _ = await command.ExecuteNonQueryAsync();
 }
+
+static Regex TraceId() => new("\"traceId\":\"[^\"]*\"", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(5));
 
 static string Counts(DashboardOutput d)
     => string.Create(CultureInfo.InvariantCulture,
