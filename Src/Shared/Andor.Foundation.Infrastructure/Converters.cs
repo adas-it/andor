@@ -6,14 +6,22 @@ namespace Andor.Foundation.Infrastructure;
 public static class Converters
 {
     public static ValueConverter<Name, string> GetNameConverter()
-        => new(id => id.Value, value => string.IsNullOrEmpty(value) ? Name.Empty : new Name(value));
+        => new(id => id.Value ?? string.Empty, value => string.IsNullOrEmpty(value) ? Name.Empty : new Name(value));
 
     public static ValueConverter<Description, string> GetDescriptionConverter()
-        => new(id => id.Value, value => string.IsNullOrEmpty(value) ? Description.Empty : new Description(value));
+        => new(id => id.Value ?? string.Empty, value => string.IsNullOrEmpty(value) ? Description.Empty : new Description(value));
 
     public static ValueConverter<Value, string> GetValueConverter()
-        => new(id => id.Value, value => string.IsNullOrEmpty(value) ? Value.Empty : new Value(value));
+        => new(id => id.Value ?? string.Empty, value => string.IsNullOrEmpty(value) ? Value.Empty : new Value(value));
 
     public static ValueConverter<Email, string> GetEmailConverter()
         => new(id => id.Value, value => string.IsNullOrEmpty(value) ? Email.Empty : new Email(value));
+
+    /// <summary>Same conversion for a property declared nullable (a null model value never reaches the converter).</summary>
+    public static ValueConverter<Description?, string> GetNullableDescriptionConverter()
+        => new(id => id == null ? string.Empty : id.Value ?? string.Empty, value => string.IsNullOrEmpty(value) ? Description.Empty : new Description(value));
+
+    /// <summary>Same conversion for a property declared nullable (a null model value never reaches the converter).</summary>
+    public static ValueConverter<Email?, string> GetNullableEmailConverter()
+        => new(id => id == null ? string.Empty : id.Value, value => string.IsNullOrEmpty(value) ? Email.Empty : new Email(value));
 }

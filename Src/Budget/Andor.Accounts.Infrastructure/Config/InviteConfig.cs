@@ -29,7 +29,7 @@ public class InviteConfig : IEntityTypeConfiguration<Invite>
                 value => value == null ? (UserId?)null : UserId.Load(value.Value));
 
         _ = entity.Property(k => k.Email)
-            .HasConversion(Converters.GetEmailConverter())
+            .HasConversion(Converters.GetNullableEmailConverter())
             .HasMaxLength(Email.MaxLength);
 
         _ = entity.Property(k => k.Permission)

@@ -13,6 +13,10 @@ internal static class NotificationConverters
     public static readonly ValueConverter<NotificationChannel, int> Channel =
         new(c => c.Key, v => NotificationChannel.FromKey(v) ?? NotificationChannel.Undefined);
 
+    /// <summary>Same conversion for a property declared nullable (a null model value never reaches the converter).</summary>
+    public static readonly ValueConverter<NotificationChannel?, int> NullableChannel =
+        new(c => c == null ? 0 : c.Key, v => NotificationChannel.FromKey(v) ?? NotificationChannel.Undefined);
+
     public static readonly ValueConverter<NotificationTemplateId, Guid> TemplateId = new(id => id.Value, v => v);
 
     public static readonly ValueConverter<RecipientId, Guid> RecipientId = new(id => id.Value, v => v);
@@ -106,7 +110,7 @@ public class TemplateSelectionRuleConfig : IEntityTypeConfiguration<TemplateSele
         _ = entity.Property(x => x.Name).HasMaxLength(TemplateSelectionRule.NameMaxLength);
         _ = entity.Property(x => x.Variant).HasMaxLength(NotificationTemplate.VariantMaxLength);
         _ = entity.Property(x => x.Channel)
-            .HasConversion(NotificationConverters.Channel)
+            .HasConversion(NotificationConverters.NullableChannel)
             .IsRequired(false);
 
         _ = entity.Property(x => x.CreatedAt);
