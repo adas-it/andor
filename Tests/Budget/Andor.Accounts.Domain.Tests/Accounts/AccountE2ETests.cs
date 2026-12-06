@@ -76,9 +76,9 @@ public class AccountE2ETests
         Assert.Equal(ownerUserId, movementEvent.UserId);
 
         // Final Validation
-        Assert.Equal(1, account.Categories.Count);
-        Assert.Equal(1, account.SubCategories.Count);
-        Assert.Equal(1, account.PaymentMethods.Count);
+        Assert.Single(account.Categories);
+        Assert.Single(account.SubCategories);
+        Assert.Single(account.PaymentMethods);
         Assert.Equal(templateCategory.Id, account.SubCategories.First().SubCategory.CategoryId);
     }
 
@@ -142,9 +142,9 @@ public class AccountE2ETests
         Assert.Equal(ownerUserId, movementEvent.UserId);
 
         // Final Validation
-        Assert.Equal(1, account.Categories.Count);
-        Assert.Equal(1, account.SubCategories.Count);
-        Assert.Equal(1, account.PaymentMethods.Count);
+        Assert.Single(account.Categories);
+        Assert.Single(account.SubCategories);
+        Assert.Single(account.PaymentMethods);
         Assert.False(account.Categories.First().Category.IsTemplate);
         Assert.False(account.SubCategories.First().SubCategory.IsTemplate);
         Assert.False(account.PaymentMethods.First().PaymentMethod.IsTemplate);
