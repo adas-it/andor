@@ -39,11 +39,11 @@ public abstract class SharedUiTestContext : BunitContext
         // Both pages and the language menu restore the stored language when they first render.
         LanguageJs = JSInterop.SetupModule(LanguageModule);
         LanguageJs.Setup<string>("restoreLanguage").SetResult("en");
-        LanguageJs.SetupVoid("focusSignInError");
-        LanguageJs.SetupVoid("resetDocumentLanguage");
-        LanguageJs.SetupVoid("saveLanguage");
+        LanguageJs.SetupVoid("focusSignInError").SetVoidResult();
+        LanguageJs.SetupVoid("resetDocumentLanguage").SetVoidResult();
+        LanguageJs.SetupVoid("saveLanguage").SetVoidResult();
         MfaJs = JSInterop.SetupModule(MfaCodeModule);
-        MfaJs.SetupVoid("initialize");
+        MfaJs.SetupVoid("initialize").SetVoidResult();
         JSInterop.Mode = JSRuntimeMode.Loose;
         // The Blueprint components used by the pages (dialog, dropdown) need their own services.
         Services.AddBlazorBlueprintComponents();
