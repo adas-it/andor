@@ -76,6 +76,7 @@ internal sealed class FakeRepository : IVaultRepository
     public List<VaultAuditEvent> DirectAudits { get; } = [];
     public Guid Revision { get; set; } = Guid.Empty;
     public int Saves { get; private set; }
+    public bool SaveSucceeds { get; set; } = true;
 
     public Task<VaultSecret?> FindSecretAsync(string name, CancellationToken cancellationToken)
         => Task.FromResult(Secrets.Find(s => s.Name == name));
@@ -117,7 +118,7 @@ internal sealed class FakeRepository : IVaultRepository
     public Task<bool> SaveAsync(CancellationToken cancellationToken)
     {
         Saves++;
-        return Task.FromResult(true);
+        return Task.FromResult(SaveSucceeds);
     }
 
     public Task<T> InTransactionAsync<T>(Func<Task<T>> work, Func<T, bool> succeeded, CancellationToken cancellationToken) => work();
