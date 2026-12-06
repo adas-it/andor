@@ -162,7 +162,12 @@ else if (_catalog is not null)
                             </th>
                             @foreach (var plan in _drafts)
                             {
-                                var value = plan.Limits.TryGetValue(limit.Key, out var found) ? found : (plan.Limits[limit.Key] = new LimitDraft());
+                                if (!plan.Limits.TryGetValue(limit.Key, out var value))
+                                {
+                                    value = new LimitDraft();
+                                    plan.Limits[limit.Key] = value;
+                                }
+
                                 <td class="px-4 py-3">
                                     <input type="number" min="0" step="1" aria-label="@($"{limit.Key} · {plan.Code}")"
                                            @bind="value.Value" disabled="@value.Unlimited" class="@InputClass" />
