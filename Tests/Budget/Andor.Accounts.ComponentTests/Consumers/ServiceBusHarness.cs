@@ -20,13 +20,26 @@ internal sealed class ServiceBusHarness
         _client.Setup(c => c.CreateProcessor(It.IsAny<string>())).Returns(Processor.Object);
         _client.Setup(c => c.CreateProcessor(It.IsAny<string>(), It.IsAny<ServiceBusProcessorOptions>()))
             .Returns(Processor.Object);
+
+        Processor.Setup(p => p.StartProcessingAsync(It.IsAny<CancellationToken>()))
+            .Callback(() => _processingStarted.TrySetResult())
+            .Returns(Task.CompletedTask);
     }
+
+    private readonly TaskCompletionSource _processingStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public Mock<ServiceBusProcessor> Processor { get; } = new();
 
     public Mock<ServiceBusReceiver> Receiver { get; } = new();
 
     public ServiceBusClient Client => _client.Object;
+
+    /// <summary>
+    /// Waits until the consumer has started its processor. BackgroundService.StartAsync returns before ExecuteAsync runs,
+    /// so a stop right after the start could cancel the consumer before it ever reaches the processor.
+    /// </summary>
+    public Task WaitForProcessingStartAsync(CancellationToken cancellationToken)
+        => _processingStarted.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
 
     public static BinaryData Json(object body) => BinaryData.FromObjectAsJson(body);
 
