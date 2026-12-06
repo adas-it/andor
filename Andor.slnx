@@ -145,6 +145,7 @@
     <Project Path="Tests/Administrations/Identity/Andor.Identity.Tests/Andor.Identity.Tests.csproj" />
   </Folder>
   <Folder Name="/Tests/Budget/">
+    <Project Path="Tests/Budget/Andor.Accounts.Benchmarks/Andor.Accounts.Benchmarks.csproj" />
     <Project Path="Tests/Budget/Andor.Accounts.ComponentTests/Andor.Accounts.ComponentTests.csproj" />
     <Project Path="Tests/Budget/Andor.Accounts.Domain.Tests/Andor.Accounts.Domain.Tests.csproj" Id="54dfbead-03d8-4023-a4bc-7638db359c6a" />
     <Project Path="Tests/Budget/Andor.Accounts.Infrastructure.Tests/Andor.Accounts.Infrastructure.Tests.csproj" />
