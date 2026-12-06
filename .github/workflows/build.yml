@@ -109,16 +109,23 @@ jobs:
             dotnet restore "$proj"
           done <<< "${{ matrix.projectTestNames }}"
 
+      # Each module's Sonar project measures only its own code: the shared code (Src/Shared) is excluded from the
+      # modules (ci-matrix "sonarExclusions") and measured once, by the "shared" entry with the Tests/Common projects.
+      # Coverage leaves out EF migrations (generated schema code) and the JS/PowerShell files, which are not .NET code.
       - name: Begin SonarCloud analysis
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          MODULE_EXCLUSIONS: ${{ matrix.sonarExclusions }}
         run: |
+          EXCLUSIONS="docs/**,.github/**"
+          if [ -n "$MODULE_EXCLUSIONS" ]; then EXCLUSIONS="$EXCLUSIONS,$MODULE_EXCLUSIONS"; fi
           dotnet-sonarscanner begin \
             /k:"${{ matrix.sonarProjectKey }}" \
             /o:"adas-it" \
             /d:sonar.token="${{ secrets.SONAR_TOKEN }}" \
             /d:sonar.host.url="https://sonarcloud.io" \
-            /d:sonar.exclusions="docs/**,.github/**" \
+            /d:sonar.exclusions="$EXCLUSIONS" \
+            /d:sonar.coverage.exclusions="**/Migrations/**,**/wwwroot/**/*.js,build/**,**/*.ps1" \
             /d:sonar.cs.vscoveragexml.reportsPaths=${{ matrix.coverageFile }} \
             /d:sonar.qualitygate.wait=${{ github.event_name == 'pull_request' }} \
             /d:sonar.qualitygate.timeout=300

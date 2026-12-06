@@ -1,0 +1,23 @@
+{
+  "solution": {
+    "path": "Andor.slnx",
+    "projects": [
+      "Src\\Shared\\Andor.Authentication.Jwt\\Andor.Authentication.Jwt.csproj",
+      "Src\\Shared\\Andor.Documentation.Swagger\\Andor.Documentation.Swagger.csproj",
+      "Src\\Shared\\Andor.Foundation.Api\\Andor.Foundation.Api.csproj",
+      "Src\\Shared\\Andor.Foundation.Application\\Andor.Foundation.Application.csproj",
+      "Src\\Shared\\Andor.Foundation.Binder\\Andor.Foundation.Binder.csproj",
+      "Src\\Shared\\Andor.Foundation.Contracts\\Andor.Foundation.Contracts.csproj",
+      "Src\\Shared\\Andor.Foundation.Domain\\Andor.Foundation.Domain.csproj",
+      "Src\\Shared\\Andor.Foundation.Infrastructure\\Andor.Foundation.Infrastructure.csproj",
+      "Src\\Shared\\Andor.Foundation.ServerServices\\Andor.Foundation.ServerServices.csproj",
+      "Src\\Shared\\Andor.Shared.Lookups\\Andor.Shared.Lookups.csproj",
+      "Src\\Shared\\AuthorizationDomain\\Andor.Authorizations.Application\\Andor.Authorizations.Application.csproj",
+      "Src\\Shared\\AuthorizationDomain\\Andor.Authorizations.Domain\\Andor.Authorizations.Domain.csproj",
+      "Tests\\Common\\Andor.Foundation.Api.Tests\\Andor.Foundation.Api.Tests.csproj",
+      "Tests\\Common\\Andor.Foundation.Domain.Tests\\Andor.Foundation.Domain.Tests.csproj",
+      "Tests\\Common\\Andor.Foundation.Infrastructure.Tests\\Andor.Foundation.Infrastructure.Tests.csproj",
+      "Tests\\Common\\Andor.Shared.Lookups.Tests\\Andor.Shared.Lookups.Tests.csproj"
+    ]
+  }
+}
