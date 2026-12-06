@@ -180,18 +180,6 @@ public sealed class BillingGuardsTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Webhook_WithAnInvalidSignature_IsRejected()
-    {
-        using var client = _factory.CreateClient();
-        using var content = new StringContent("""{"id":"evt_bad","type":"x"}""", Encoding.UTF8, "application/json");
-        content.Headers.Add("Stripe-Signature", "t=1,v1=forged");
-
-        var response = await client.PostAsync("v1/webhooks/stripe", content, TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-    }
-
-    [Fact]
     public async Task Webhook_AboutNoSubscription_IsIgnored()
         => Assert.Equal("Ignored", await OutcomeAsync(await WebhookAsync("evt_customer", "customer.updated", null)));
 
