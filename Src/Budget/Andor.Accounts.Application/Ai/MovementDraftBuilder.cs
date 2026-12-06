@@ -27,7 +27,7 @@ public static class MovementDraftBuilder
         public const string NoWithheldMethod = "no_withheld_method";
     }
 
-    public sealed record Result(MovementDraftOutput Draft, IReadOnlyList<string> Warnings)
+    public sealed record Result(MovementDraftOutput Draft, IReadOnlyList<string> WarningCodes)
     {
         /// <summary>Neither value nor date: "Não encontrei valor nem data neste arquivo".</summary>
         public bool IsUnreadable => Draft.Value is null && Draft.Date is null;

@@ -75,15 +75,15 @@ public sealed class PayslipDraftTests : IAsyncLifetime
         draft.NetValue.Should().Be(2611.14m);
         draft.WithholdingPaymentMethod!.Name.Should().Be("Retido na fonte");
         draft.AiFields.Should().Contain("withholdings");
-        result.Warnings.Should().BeEmpty();
+        result.WarningCodes.Should().BeEmpty();
     }
 
     [Fact]
     public void Builder_WarnsWhenTotalsDoNotMatch_OrThereIsNoWithheldMethod()
     {
-        MovementDraftBuilder.Build(Payslip(net: 2600), Context()).Warnings.Should().Contain(MovementDraftBuilder.Warnings.PayslipTotalsMismatch);
+        MovementDraftBuilder.Build(Payslip(net: 2600), Context()).WarningCodes.Should().Contain(MovementDraftBuilder.Warnings.PayslipTotalsMismatch);
         var noMethod = MovementDraftBuilder.Build(Payslip(), Context(withWithheldMethod: false));
-        noMethod.Warnings.Should().Contain(MovementDraftBuilder.Warnings.NoWithheldMethod);
+        noMethod.WarningCodes.Should().Contain(MovementDraftBuilder.Warnings.NoWithheldMethod);
         noMethod.Draft.WithholdingPaymentMethod.Should().BeNull();
     }
 

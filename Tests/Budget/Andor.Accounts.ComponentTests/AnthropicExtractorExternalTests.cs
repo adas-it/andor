@@ -145,7 +145,7 @@ public sealed class AnthropicExtractorExternalTests(Xunit.ITestOutputHelper outp
         output.WriteLine($"documentType={draft.DocumentType} kind={draft.Kind} name={draft.Name} value={draft.Value} {draft.Currency} " +
                          $"date={draft.Date:yyyy-MM-dd} status={draft.Status} subCategory={draft.SubCategory?.Name} " +
                          $"payment={draft.PaymentMethod?.Name} repeat={draft.RepeatMonthly}");
-        output.WriteLine($"aiFields: {string.Join(", ", draft.AiFields)} · warnings: {string.Join(", ", built.Warnings)}");
+        output.WriteLine($"aiFields: {string.Join(", ", draft.AiFields)} · warnings: {string.Join(", ", built.WarningCodes)}");
         foreach (var line in draft.Lines ?? [])
         {
             output.WriteLine($"  + {line.Label}: {line.Value} ({line.SubCategory?.Name ?? "sem subcategoria"})");
@@ -166,7 +166,7 @@ public sealed class AnthropicExtractorExternalTests(Xunit.ITestOutputHelper outp
         draft.Withholdings.Should().NotBeNullOrEmpty("a payslip has deductions (tax, social security…)");
         draft.NetValue.Should().BeGreaterThan(0);
         (draft.Value - draft.Withholdings!.Sum(w => w.Value)).Should().Be(draft.NetValue, "gross − deductions = net");
-        built.Warnings.Should().NotContain(MovementDraftBuilder.Warnings.PayslipTotalsMismatch);
+        built.WarningCodes.Should().NotContain(MovementDraftBuilder.Warnings.PayslipTotalsMismatch);
     }
 
     private static readonly Guid DebitCardId = Guid.NewGuid(), DirectDebitId = Guid.NewGuid(), TransferId = Guid.NewGuid();

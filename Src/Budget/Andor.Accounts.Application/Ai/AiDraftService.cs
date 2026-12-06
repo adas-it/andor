@@ -207,13 +207,13 @@ public partial class AiDraftService(
 
         drafts.Add(AiDraft.New(draftId, accountId.Value, account.BillingOwnerUserId, hash, file.FileName, file.ContentType,
             file.Content.Length, blobName, built.Draft.DocumentType, JsonSerializer.Serialize(built.Draft, Json),
-            JsonSerializer.Serialize(built.Warnings, Json), user.UserId, now));
+            JsonSerializer.Serialize(built.WarningCodes, Json), user.UserId, now));
         await drafts.RecordUsageAsync(accountId.Value, account.BillingOwnerUserId, MonthOf(now), extraction.Model, extraction.InputTokens,
             extraction.OutputTokens, user.UserId, Domain.Ai.AiUsageKinds.DocumentRead, cancellationToken);
         await drafts.SaveChangesAsync(cancellationToken);
 
         return ApplicationResult<AiDraftOutput?>.Success().SetData(new AiDraftOutput(draftId.ToString(), Path.GetFileName(file.FileName),
-            file.Content.Length, built.Draft, built.Warnings, new AiUsageOutput(used + 1, limit), false));
+            file.Content.Length, built.Draft, built.WarningCodes, new AiUsageOutput(used + 1, limit), false));
     }
 
     public async Task<ApplicationResult<StatementReading?>> ReadStatementAsync(AccountId accountId, DocumentFile file, ApplicationUser user,
