@@ -51,6 +51,7 @@ public sealed class UserCreatedConsumer : BackgroundService
         }
         catch (OperationCanceledException)
         {
+            // Expected on shutdown: the delay only keeps the service alive until the host cancels it.
         }
         finally
         {
