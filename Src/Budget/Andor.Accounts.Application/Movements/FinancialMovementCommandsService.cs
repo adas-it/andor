@@ -43,7 +43,7 @@ public class FinancialMovementCommandsService(
     private async Task<ApplicationResult<FinancialMovementOutput?>?> LockedAsync(AccountId accountId, DateTime? newDate,
         Domain.FinancialMovements.ValueObjects.FinancialMovementId? existing, CancellationToken cancellationToken)
     {
-        var account = await accounts.GetByIdAsync(accountId, cancellationToken);
+        var account = await accounts.GetPartialAsync(accountId, AccountParts.None, cancellationToken);
         if (account is null)
         {
             return null;
@@ -94,7 +94,7 @@ public class FinancialMovementCommandsService(
             return response;
         }
 
-        var account = await accounts.GetByIdAsync(command.Id, command.CancellationToken);
+        var account = await accounts.GetPartialAsync(command.Id, AccountParts.Classification, command.CancellationToken);
         var files = await attachments.ListAsync([movement.Id.Value], command.CancellationToken);
         var output = (await builder.BuildAsync(account!, [movement], files, command.CancellationToken))[0];
         return response.SetData(output);

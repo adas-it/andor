@@ -55,7 +55,7 @@ public sealed class DashboardService(
     public async Task<ApplicationResult<DashboardOutput?>> GetAsync(AccountId accountId, int year, int month, int upcomingDays,
         CancellationToken cancellationToken)
     {
-        var account = await accounts.GetByIdAsync(accountId, cancellationToken);
+        var account = await accounts.GetPartialAsync(accountId, AccountParts.Classification, cancellationToken);
         if (account is null)
         {
             return ApplicationResult<DashboardOutput?>.Failure([AccountErrors.AccountNotFound()]);
@@ -348,7 +348,7 @@ public sealed class DashboardService(
             return ApplicationResult<object?>.Failure([AccountErrors.InvalidStatementAmount()]);
         }
 
-        var account = await accounts.GetByIdAsync(accountId, cancellationToken);
+        var account = await accounts.GetPartialAsync(accountId, AccountParts.PaymentMethods, cancellationToken);
         if (account is null)
         {
             return ApplicationResult<object?>.Failure([AccountErrors.AccountNotFound()]);

@@ -55,7 +55,8 @@ public class AnnualBudgetService(
 
     public async Task<ApplicationResult<AnnualBudgetOutput?>> GetAsync(AccountId accountId, int year, CancellationToken cancellationToken)
     {
-        var account = await accounts.GetByIdAsync(accountId, cancellationToken);
+        var account = await accounts.GetPartialAsync(accountId, AccountParts.Currency | AccountParts.SubCategories,
+            cancellationToken);
         if (account == null)
         {
             return ApplicationResult<AnnualBudgetOutput?>.Failure([AccountErrors.AccountNotFound()]);
@@ -86,7 +87,7 @@ public class AnnualBudgetService(
             .ToList();
 
         // locked months (spec avisos-limite §1d) went out as 0: keep what is stored for them, never the zeros sent back
-        var owner = await accounts.GetByIdAsync(accountId, cancellationToken);
+        var owner = await accounts.GetPartialAsync(accountId, AccountParts.None, cancellationToken);
         var locked = owner is null ? [] : (await history.ForBillingOwnerAsync(owner.BillingOwnerUserId, cancellationToken)).LockedMonths(year);
         if (locked.Count > 0)
         {
@@ -121,7 +122,7 @@ public class AnnualBudgetService(
             return response;
         }
 
-        var account = await accounts.GetByIdAsync(accountId, cancellationToken);
+        var account = await accounts.GetPartialAsync(accountId, AccountParts.Currency | AccountParts.SubCategories, cancellationToken);
         return response.SetData(await ToOutputAsync(account!, year, budget, cancellationToken));
     }
 

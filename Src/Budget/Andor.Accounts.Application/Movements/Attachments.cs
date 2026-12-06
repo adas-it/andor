@@ -93,7 +93,7 @@ public class MovementAttachmentsService(
             return Fail(Contracts.Accounts.Responses.AccountErrors.AttachmentInvalid());
         }
 
-        var account = await accounts.GetByIdAsync(accountId, cancellationToken);
+        var account = await accounts.GetPartialAsync(accountId, Interfaces.AccountParts.None, cancellationToken);
         if (account is null)
         {
             return Fail(Contracts.Accounts.Responses.AccountErrors.AccountNotFound());
