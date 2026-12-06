@@ -12,7 +12,7 @@ public class AccountMembersAndInvitesRulesTests
     [Fact]
     public async Task LinkingAnExistingMember_Fails()
     {
-        var (account, _, memberId) = await AccountFixture.CreateAccountWithAdditionalMemberAsync(PermissionType.Editor);
+        var (account, _, memberId) = await AccountFixture.CreateAccountWithAdditionalMemberAsync(PermissionType.Editor, cancellationToken: TestContext.Current.CancellationToken);
         var ownerId = account.Members.First(m => m.PermissionType == PermissionType.Owner).UserId;
 
         var result = account.LinkMember(new User { Id = memberId }, PermissionType.Viewer, ownerId);
@@ -24,7 +24,7 @@ public class AccountMembersAndInvitesRulesTests
     [Fact]
     public async Task RemovingSomeoneWhoIsNotAMember_Fails()
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync();
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(cancellationToken: TestContext.Current.CancellationToken);
         var ownerId = account!.Members.First().UserId;
 
         var result = account.RemoveMember(new User { Id = Guid.NewGuid() }, ownerId);
@@ -36,7 +36,7 @@ public class AccountMembersAndInvitesRulesTests
     [Fact]
     public async Task InvitingNobody_Fails()
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync();
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(cancellationToken: TestContext.Current.CancellationToken);
         var ownerId = account!.Members.First().UserId;
 
         var result = account.InviteMemberByUser(default, PermissionType.Viewer, ownerId);
@@ -48,7 +48,7 @@ public class AccountMembersAndInvitesRulesTests
     [Fact]
     public async Task InvitingAUserWhoIsAlreadyAMember_Fails()
     {
-        var (account, ownerId, memberId) = await AccountFixture.CreateAccountWithAdditionalMemberAsync(PermissionType.Editor);
+        var (account, ownerId, memberId) = await AccountFixture.CreateAccountWithAdditionalMemberAsync(PermissionType.Editor, cancellationToken: TestContext.Current.CancellationToken);
 
         var result = account.InviteMemberByUser(UserId.Load(memberId), PermissionType.Viewer, ownerId);
 
@@ -59,7 +59,7 @@ public class AccountMembersAndInvitesRulesTests
     [Fact]
     public async Task InvitingAUserTwiceWhileTheFirstInviteIsPending_Fails()
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync();
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(cancellationToken: TestContext.Current.CancellationToken);
         var ownerId = account!.Members.First().UserId;
         var invited = UserId.New();
         Assert.True(account.InviteMemberByUser(invited, PermissionType.Viewer, ownerId).IsSuccess);
@@ -73,7 +73,7 @@ public class AccountMembersAndInvitesRulesTests
     [Fact]
     public async Task InvitingAnEmailTwiceWhileTheFirstInviteIsPending_Fails_IgnoringCase()
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync();
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(cancellationToken: TestContext.Current.CancellationToken);
         var ownerId = account!.Members.First().UserId;
         Assert.True(account.InviteMemberByEmail(new Email("Guest@Example.com"), PermissionType.Viewer, ownerId).IsSuccess);
 
@@ -86,7 +86,7 @@ public class AccountMembersAndInvitesRulesTests
     [Fact]
     public async Task LinkingAnEmailThatWasNeverInvited_Fails()
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync();
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(cancellationToken: TestContext.Current.CancellationToken);
         var ownerId = account!.Members.First().UserId;
 
         var result = account.LinkUserToInvite(new Email("nobody@example.com"), UserId.New(), ownerId);
@@ -97,7 +97,7 @@ public class AccountMembersAndInvitesRulesTests
     [Fact]
     public async Task RespondingToAnUnknownInvite_Fails()
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync();
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var accept = account!.RespondInvite(InviteId.New(), Guid.NewGuid());
         var reject = account.RejectInvite(InviteId.New(), Guid.NewGuid());
@@ -110,7 +110,7 @@ public class AccountMembersAndInvitesRulesTests
     [Fact]
     public async Task AnInviteCannotBeAnsweredByAnotherUser()
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync();
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(cancellationToken: TestContext.Current.CancellationToken);
         var ownerId = account!.Members.First().UserId;
         var invited = UserId.New();
         _ = account.InviteMemberByUser(invited, PermissionType.Editor, ownerId);
@@ -129,7 +129,7 @@ public class AccountMembersAndInvitesRulesTests
     [Fact]
     public async Task RejectingAnInvite_ClosesItWithoutAddingAMember()
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync();
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(cancellationToken: TestContext.Current.CancellationToken);
         var ownerId = account!.Members.First().UserId;
         var invited = UserId.New();
         _ = account.InviteMemberByUser(invited, PermissionType.Editor, ownerId);
