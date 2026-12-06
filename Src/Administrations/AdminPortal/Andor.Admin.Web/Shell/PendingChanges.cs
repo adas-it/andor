@@ -45,12 +45,8 @@ public sealed class InMemoryPendingChanges : IPendingChanges
         return Task.CompletedTask;
     }
 
-    public Task SaveAsync(CancellationToken cancellationToken = default)
-    {
-        PendingCount = 0;
-        Set(ChangeState.NoChanges);
-        return Task.CompletedTask;
-    }
+    // Saving has no backing store yet: it clears the pending state exactly as undoing does.
+    public Task SaveAsync(CancellationToken cancellationToken = default) => UndoAsync(cancellationToken);
 
     private void Set(ChangeState state)
     {
