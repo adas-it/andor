@@ -23,7 +23,7 @@ public sealed record SignupVerifiedDomainEvent : DomainEvent
             EventName = nameof(SignupVerifiedDomainEvent),
             Id = request.Id.Value,
             UserId = userId,
-            Name = request.Name,
+            Name = request.Name.Value ?? string.Empty,
             Email = request.Email,
             PasswordSetupTicketHash = passwordSetupTicketHash,
             PasswordSetupTicketExpiresAt = passwordSetupTicketExpiresAt,
