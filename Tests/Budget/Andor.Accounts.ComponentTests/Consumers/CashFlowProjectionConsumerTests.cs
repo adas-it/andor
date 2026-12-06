@@ -222,6 +222,7 @@ public sealed class CashFlowProjectionConsumerTests : IAsyncLifetime
         var consumer = NewConsumer();
 
         await consumer.StartAsync(TestContext.Current.CancellationToken);
+        await _bus.WaitForProcessingStartAsync(TestContext.Current.CancellationToken);
         await consumer.StopAsync(TestContext.Current.CancellationToken);
 
         _bus.Processor.Verify(p => p.StartProcessingAsync(It.IsAny<CancellationToken>()), Times.Once());
