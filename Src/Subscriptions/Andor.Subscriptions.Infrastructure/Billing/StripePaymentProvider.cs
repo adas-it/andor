@@ -229,9 +229,15 @@ public sealed class StripePaymentProvider(IOptions<StripeOptions> options) : IPa
         }
 
         var card = subscription.DefaultPaymentMethod?.Card;
-        ProviderPaymentMethod? paymentMethod = card is null
-            ? subscription.DefaultPaymentMethod is { } other ? new ProviderPaymentMethod(other.Type, "") : null
-            : new ProviderPaymentMethod(card.Brand, card.Last4);
+        ProviderPaymentMethod? paymentMethod;
+        if (card is null)
+        {
+            paymentMethod = subscription.DefaultPaymentMethod is { } other ? new ProviderPaymentMethod(other.Type, "") : null;
+        }
+        else
+        {
+            paymentMethod = new ProviderPaymentMethod(card.Brand, card.Last4);
+        }
 
         // A pending downgrade is the price of the schedule phase that starts after the current one.
         string? scheduledPrice = null;

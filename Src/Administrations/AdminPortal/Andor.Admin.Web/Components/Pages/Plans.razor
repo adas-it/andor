@@ -298,9 +298,15 @@ else if (_catalog is not null)
             var result = await (await ModuleAsync()).InvokeAsync<BrowserResponse<PlanCatalogView>>("sendJson", "api/plans", "PUT", body);
             if (!result.Ok || result.Data is null)
             {
-                _error = result.Errors?.Contains(SubscriptionsFormat.VersionConflict) == true
-                    ? T["Plans.Conflict"].Value
-                    : result.Status is 401 or 403 ? ErrorFor(result.Status) : T["Plans.SaveFailed"].Value;
+                if (result.Errors?.Contains(SubscriptionsFormat.VersionConflict) == true)
+                {
+                    _error = T["Plans.Conflict"].Value;
+                }
+                else
+                {
+                    _error = result.Status is 401 or 403 ? ErrorFor(result.Status) : T["Plans.SaveFailed"].Value;
+                }
+
                 _details = result.Messages?.Distinct().ToList() ?? [];
                 return;
             }

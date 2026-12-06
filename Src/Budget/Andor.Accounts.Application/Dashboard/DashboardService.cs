@@ -158,7 +158,15 @@ public sealed class DashboardService(
         List<FinancialMovement> Purchases,
         bool Shown)
     {
-        public string Status(DateOnly today) => Paid ? "paid" : Closing < today ? "closed_unpaid" : "accumulating";
+        public string Status(DateOnly today)
+        {
+            if (Paid)
+            {
+                return "paid";
+            }
+
+            return Closing < today ? "closed_unpaid" : "accumulating";
+        }
     }
 
     /// <summary>
@@ -238,9 +246,19 @@ public sealed class DashboardService(
     // ==============================|| WEEKLY / CATEGORIES ||============================== //
 
     private static IEnumerable<(Domain.SubCategories.SubCategory Sub, decimal Value)> Parts(FinancialMovement m)
-        => m.IsSplit
-            ? m.Lines.Where(l => l.SubCategory is not null).Select(l => (l.SubCategory, l.Value))
-            : m.SubCategory is null ? [] : [(m.SubCategory, m.Value)];
+    {
+        if (m.IsSplit)
+        {
+            return m.Lines.Where(l => l.SubCategory is not null).Select(l => (l.SubCategory, l.Value));
+        }
+
+        if (m.SubCategory is null)
+        {
+            return [];
+        }
+
+        return [(m.SubCategory, m.Value)];
+    }
 
     private static DashboardWeeklyOutput Weekly(List<FinancialMovement> inMonth, int year, int month)
     {

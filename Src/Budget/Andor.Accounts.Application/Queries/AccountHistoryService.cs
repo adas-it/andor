@@ -111,10 +111,11 @@ public sealed class AccountHistoryService(
             ? new HistoryActorOutput(user.ToString(), names.GetValueOrDefault(user)?.Name ?? MemberProfile.Unknown,
                 names.GetValueOrDefault(user)?.Initials ?? "M")
             : null;
+        string? TargetName(AccountEvent e) => e.RefType == "user" && e.RefId is { } target ? names.GetValueOrDefault(target)?.Name : null;
         var currency = await queries.CurrencyAsync(accountId, cancellationToken);
 
         var items = page.Select(x => x.Account is { } e
-                ? FromAccount(e, Actor(e.ActorUserId), e.RefType == "user" && e.RefId is { } target ? names.GetValueOrDefault(target)?.Name : null, lang)
+                ? FromAccount(e, Actor(e.ActorUserId), TargetName(e), lang)
                 : FromMovement(x.Movement!, Actor(x.Movement!.Event.ActorUserId), canRestore, now, currency, lang))
             .ToList();
 
@@ -197,7 +198,12 @@ public static class HistoryTexts
     public static string Language(string? acceptLanguage)
     {
         var tag = (acceptLanguage ?? string.Empty).Split(',')[0].Trim().ToLowerInvariant();
-        return tag.StartsWith("en", StringComparison.Ordinal) ? "en" : tag.StartsWith("es", StringComparison.Ordinal) ? "es" : "pt";
+        if (tag.StartsWith("en", StringComparison.Ordinal))
+        {
+            return "en";
+        }
+
+        return tag.StartsWith("es", StringComparison.Ordinal) ? "es" : "pt";
     }
 
     private static string Pick(string lang, string pt, string en, string es) => lang switch

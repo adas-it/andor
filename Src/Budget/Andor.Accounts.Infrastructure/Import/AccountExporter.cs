@@ -55,9 +55,10 @@ public sealed class AccountExporter(AccountsContext context) : IAccountExporter
             var type = texts.Types[m.Type == MovementType.MoneyDeposit ? "income" : "expense"];
             var status = texts.Statuses[m.Status == MovementStatus.Accomplished ? "realized" : "planned"];
             var payment = m.PaymentMethod?.Name?.Value ?? string.Empty;
+            var invoiceNote = m.IsInvoicePayment ? "Pagamento de fatura" : string.Empty;
             var parts = m.IsSplit
                 ? m.Lines.OrderBy(l => l.Order).Select(l => (l.SubCategory, l.Value, l.Description, Note: "Dividido")).ToList()
-                : [(m.SubCategory!, m.Value, (string?)null, Note: m.IsInvoicePayment ? "Pagamento de fatura" : string.Empty)];
+                : [(m.SubCategory!, m.Value, (string?)null, Note: invoiceNote)];
             foreach (var part in parts)
             {
                 sheet.Cell(row, 1).Value = m.Date.Date;

@@ -425,9 +425,17 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
             // of this same join row into this context — e.g. via FinancialMovement.Account,
             // Include-loaded moments earlier in the same operation — which would otherwise throw
             // "already tracked" here exactly as it does for the FK-navigation entities above.
-            TrackOrMergeState(child, existingKeys.Contains(keySelector(child))
-                ? (isModified?.Invoke(child) == true ? EntityState.Modified : existingState)
-                : EntityState.Added);
+            EntityState state;
+            if (existingKeys.Contains(keySelector(child)))
+            {
+                state = isModified?.Invoke(child) == true ? EntityState.Modified : existingState;
+            }
+            else
+            {
+                state = EntityState.Added;
+            }
+
+            TrackOrMergeState(child, state);
         }
     }
 }

@@ -989,7 +989,14 @@
     }
 
     private string AriaSort(string column)
-        => _sortBy != column ? "none" : _descending ? "descending" : "ascending";
+    {
+        if (_sortBy != column)
+        {
+            return "none";
+        }
+
+        return _descending ? "descending" : "ascending";
+    }
 
     private RenderFragment SortIcon(string column) => builder =>
     {

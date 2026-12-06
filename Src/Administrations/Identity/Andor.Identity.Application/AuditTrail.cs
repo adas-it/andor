@@ -115,9 +115,8 @@ public sealed class AuditTrail(IIdentityDbContext db, TimeProvider timeProvider,
     {
         ArgumentNullException.ThrowIfNull(result);
 
-        var outcome = result.Succeeded
-            ? AuditOutcomes.Success
-            : result.Outcome == AccountOutcome.Forbidden ? AuditOutcomes.Denied : AuditOutcomes.Failure;
+        var failureOutcome = result.Outcome == AccountOutcome.Forbidden ? AuditOutcomes.Denied : AuditOutcomes.Failure;
+        var outcome = result.Succeeded ? AuditOutcomes.Success : failureOutcome;
         if (!result.Succeeded && result.Errors.Count > 0)
         {
             var codes = string.Join(",", result.Errors);

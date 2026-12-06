@@ -139,14 +139,16 @@ public sealed class UsageService(
         };
 
         var ownerProfile = names.GetValueOrDefault(owner);
+        DateTime? trialEnd = subscription is not null
+            && string.Equals(subscription.Status, "trialing", StringComparison.OrdinalIgnoreCase)
+            ? subscription.CurrentPeriodEnd
+            : null;
         var output = new AccountUsageOutput(
             new UsageBillingOwnerOutput(owner.ToString(), ownerProfile?.Name ?? MemberProfile.Unknown, owner == me),
             new UsagePlanOutput(effective.PlanCode, plan.Name ?? effective.PlanName, plan.IsDefault),
             subscription is null
                 ? null
-                : new UsageSubscriptionOutput(subscription.Status,
-                    string.Equals(subscription.Status, "trialing", StringComparison.OrdinalIgnoreCase) ? subscription.CurrentPeriodEnd : null,
-                    subscription.CurrentPeriodEnd),
+                : new UsageSubscriptionOutput(subscription.Status, trialEnd, subscription.CurrentPeriodEnd),
             ai, storage, history, limits);
         return ApplicationResult<AccountUsageOutput?>.Success(Data: output);
     }

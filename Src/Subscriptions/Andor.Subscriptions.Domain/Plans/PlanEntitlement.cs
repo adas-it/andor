@@ -20,9 +20,15 @@ public sealed record EntitlementSetting(EntitlementKind Kind, bool Enabled = fal
         : new EntitlementSetting(EntitlementKind.Limit, Limit: Limit, Unlimited: Unlimited);
 
     /// <summary>The value that applies to accounts on the plan.</summary>
-    public EntitlementValue ToValue() => Kind == EntitlementKind.Feature
-        ? new FeatureValue(Enabled)
-        : Unlimited ? LimitValue.Unlimited : new LimitValue(Limit ?? 0);
+    public EntitlementValue ToValue()
+    {
+        if (Kind == EntitlementKind.Feature)
+        {
+            return new FeatureValue(Enabled);
+        }
+
+        return Unlimited ? LimitValue.Unlimited : new LimitValue(Limit ?? 0);
+    }
 
     /// <summary>Why this setting is not acceptable for <paramref name="key"/>; null when it is valid.</summary>
     public string? Problem(string key)
@@ -54,9 +60,15 @@ public sealed record EntitlementSetting(EntitlementKind Kind, bool Enabled = fal
         return null;
     }
 
-    public string Describe() => Kind == EntitlementKind.Feature
-        ? (Enabled ? "on" : "off")
-        : Unlimited ? "unlimited" : Limit!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    public string Describe()
+    {
+        if (Kind == EntitlementKind.Feature)
+        {
+            return Enabled ? "on" : "off";
+        }
+
+        return Unlimited ? "unlimited" : Limit!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
 }
 
 /// <summary>Stored entitlement of a plan.</summary>

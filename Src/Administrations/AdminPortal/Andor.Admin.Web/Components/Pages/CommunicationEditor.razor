@@ -600,8 +600,14 @@ else
     }
 
     private string Describe(string[]? messages, int status, string fallback)
-        => status is 401 or 403 ? T["Clients.AccessDenied"].Value
-            : messages is { Length: > 0 } ? messages[0] : fallback;
+    {
+        if (status is 401 or 403)
+        {
+            return T["Clients.AccessDenied"].Value;
+        }
+
+        return messages is { Length: > 0 } ? messages[0] : fallback;
+    }
 
     private string ChannelLabel(string channel) => channel switch
     {

@@ -65,9 +65,15 @@ public sealed record PlanUpdate(
 {
     /// <summary>The Stripe price the current price will have after the update.</summary>
     public string? TargetProviderPriceId(PlanPrice current)
-        => ProviderPriceId is null
-            ? (MonthlyPriceMinor == current.AmountMinor ? current.ProviderPriceId : null)
-            : (ProviderPriceId.Trim().Length == 0 ? null : ProviderPriceId.Trim());
+    {
+        if (ProviderPriceId is null)
+        {
+            return MonthlyPriceMinor == current.AmountMinor ? current.ProviderPriceId : null;
+        }
+
+        var trimmed = ProviderPriceId.Trim();
+        return trimmed.Length == 0 ? null : trimmed;
+    }
 }
 
 /// <summary>A commercial plan (Free, Pro, Plus, ...). Lives inside <see cref="PlanCatalog"/>.</summary>

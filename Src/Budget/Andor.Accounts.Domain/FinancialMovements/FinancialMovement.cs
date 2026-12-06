@@ -311,9 +311,14 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
         }
 
         // A card purchase is realized once its date arrives; only recurrences/imports create future ones.
-        Status = IsCreditPurchase
-            ? (DateOnly.FromDateTime(details.Date) <= DateOnly.FromDateTime(utcNow) ? MovementStatus.Accomplished : MovementStatus.Expected)
-            : details.Status ?? MovementStatus.Expected;
+        if (IsCreditPurchase)
+        {
+            Status = DateOnly.FromDateTime(details.Date) <= DateOnly.FromDateTime(utcNow) ? MovementStatus.Accomplished : MovementStatus.Expected;
+        }
+        else
+        {
+            Status = details.Status ?? MovementStatus.Expected;
+        }
 
         if (IsInvoicePayment && details.InvoiceCard is { Kind: not PaymentMethodKind.Credit })
         {
