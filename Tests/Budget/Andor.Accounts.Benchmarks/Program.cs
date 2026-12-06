@@ -299,6 +299,8 @@ static async Task MeasureAsync(BenchOptions options)
         }
     }
 
+    await MeasureAccountListAsync(client, options);
+
     var experiments = await Experiments.RunAsync(accountId, options.Warmup, options.Iterations);
 
     // bytes SQL Server sent for one current-month request: each statement's re-run bytes times how often the request runs it
@@ -315,6 +317,35 @@ static async Task MeasureAsync(BenchOptions options)
         $"{a.GetAsyncExclusive.Median:0.0} | {a.DbTotal.Median:0} / {a.DbTotal.P95:0} | {a.QueriesPerRequest:0} | {a.RowsPerRequest:0} | {sqlBytes / 1048576.0:0.0} | {a.Bytes:N0} | " +
         $"{b.Http.Median:0} / {b.Http.P95:0} |"));
     Console.WriteLine($"Results: {Path.Combine(options.Out, $"results-{options.Size}.md")}");
+}
+
+// GET v1/account (the list every screen loads first): time, database commands and rows of one request, warm.
+static async Task MeasureAccountListAsync(HttpClient client, BenchOptions options)
+{
+    for (var i = 0; i < options.Warmup; i++)
+    {
+        _ = await client.GetStringAsync("v1/account");
+    }
+
+    var times = new List<double>();
+    RequestRecording? last = null;
+    for (var i = 0; i < options.Iterations; i++)
+    {
+        var recording = new RequestRecording();
+        Recorder.Current = recording;
+        var start = Stopwatch.GetTimestamp();
+        _ = await client.GetStringAsync("v1/account");
+        times.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+        Recorder.Current = null;
+        last = recording;
+    }
+
+    // the name filter has to translate to SQL (it did not run in the InMemory component tests)
+    using var search = await client.GetAsync("v1/account?search=a");
+
+    var stat = Stat.Of(times);
+    await File.WriteAllTextAsync(Path.Combine(options.Out, $"account-list-{options.Size}.txt"), string.Create(CultureInfo.InvariantCulture,
+        $"account list {options.Size}: median {stat.Median:0.0} ms, p95 {stat.P95:0.0} ms, {last!.Queries.Count} queries, {last.Queries.Sum(q => q.Rows)} rows; search status {(int)search.StatusCode}"));
 }
 
 static async Task<Iteration> RequestAsync(HttpClient client, Guid accountId, int year, int month)
