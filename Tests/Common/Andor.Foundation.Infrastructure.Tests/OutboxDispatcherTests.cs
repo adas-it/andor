@@ -18,13 +18,21 @@ public class OutboxDispatcherTests
         : PrincipalContext(new DbContextOptionsBuilder<OutboxContext>().UseInMemoryDatabase(database, Root).Options)
     {
         protected override string OutboxSchema => "Test";
+
+        public bool Disposed { get; private set; }
+
+        public override ValueTask DisposeAsync()
+        {
+            Disposed = true;
+            return base.DisposeAsync();
+        }
     }
 
     private sealed class Rig : IAsyncDisposable
     {
         private readonly ServiceProvider _services;
 
-        public string Database { get; } = Guid.NewGuid().ToString();
+        public string Database { get; private set; } = Guid.NewGuid().ToString();
         public Mock<IMessageSenderInterface> Sender { get; } = new();
         public CapturingLogger<OutboxDispatcher> Logger { get; } = new();
         public OutboxDispatcher Dispatcher { get; }
@@ -43,6 +51,8 @@ public class OutboxDispatcherTests
                 .BuildServiceProvider();
             Dispatcher = new OutboxDispatcher(_services.GetRequiredService<IServiceScopeFactory>(), Logger);
         }
+
+        public void UseDatabase(string database) => Database = database;
 
         public async Task SeedAsync(params OutboxMessage[] messages)
         {
@@ -192,6 +202,21 @@ public class OutboxDispatcherTests
         rig.Sender.Verify(s => s.PubSubSendAsync(It.IsAny<object>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
         var stored = await rig.ReadAsync();
         stored.Single(m => m.Attempts == 10).ProcessedOn.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task NothingPending_PublishesNothing()
+    {
+        var database = Guid.NewGuid().ToString();
+        var polled = new OutboxContext(database);
+        await using var rig = new Rig(() => [polled]);
+        rig.UseDatabase(database);
+        await rig.SeedAsync(Pending(processedOn: new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero)));
+
+        await rig.RunUntilAsync(_ => Task.FromResult(polled.Disposed));
+
+        rig.Sender.VerifyNoOtherCalls();
+        (await rig.ReadAsync()).Single().Attempts.Should().Be(0);
     }
 
     [Fact]
