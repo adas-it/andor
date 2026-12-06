@@ -129,9 +129,7 @@ public static class Extension
         where TDbSet : DbSet<TEntity>
         where TEntity : class
     {
-        IQueryable<TEntity> query;
-
-        query = loggedUserFilter is not null ? dbSet.AsNoTracking().Where(loggedUserFilter) : dbSet.AsNoTracking();
+        IQueryable<TEntity> query = loggedUserFilter is not null ? dbSet.AsNoTracking().Where(loggedUserFilter) : dbSet.AsNoTracking();
 
         if (where != null && where.Count != 0)
         {
