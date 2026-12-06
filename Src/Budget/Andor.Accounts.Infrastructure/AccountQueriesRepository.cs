@@ -24,6 +24,17 @@ public class AccountQueriesRepository : QueryHelper<Account, AccountId>, IAccoun
         loggedUserFilter = x => x.Members.Any(z => z.UserId == _currentUserService.GetCurrentUser().UserId);
     }
 
+    /// <summary>
+    /// The account with its auto-included collections, one query per collection. Joined in a single query they multiply
+    /// every category by every sub-category, payment method and member (thousands of rows for one account), as in
+    /// <see cref="CommandsAccountRepository"/>.
+    /// </summary>
+    public override async Task<Account?> GetByIdAsync(AccountId id, CancellationToken cancellationToken)
+        => await DbSet
+            .AsNoTracking()
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
     public Task<SearchOutput<Account>> SearchAsync(SearchInput input, CancellationToken cancellationToken)
     {
         Expression<Func<Account, bool>> where = x => true;
