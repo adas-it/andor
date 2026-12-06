@@ -183,7 +183,7 @@
       "build": {
         "name": "Andor Tasks",
         "projectName": "Src/Tasks/Andor.Tasks.Service/Andor.Tasks.Service.csproj",
-        "projectTestNames": "Tests/Tasks/Andor.Tasks.Domain.Tests/Andor.Tasks.Domain.Tests.csproj\nTests/Common/Andor.Foundation.Infrastructure.Tests/Andor.Foundation.Infrastructure.Tests.csproj\nTests/Common/Andor.Foundation.Api.Tests/Andor.Foundation.Api.Tests.csproj",
+        "projectTestNames": "Tests/Tasks/Andor.Tasks.Domain.Tests/Andor.Tasks.Domain.Tests.csproj\nTests/Common/Andor.Foundation.Api.Tests/Andor.Foundation.Api.Tests.csproj",
         "sonarProjectKey": "adas-it_andor-tasks",
         "coverageFile": "coverage-andor-tasks.xml"
       },

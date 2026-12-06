@@ -11,16 +11,16 @@ public class AuthorizeCheckOperationFilterTests
 {
     private sealed class ProtectedController
     {
-        public void Secured() { }
+        public static void Secured() { }
 
         [AllowAnonymous]
-        public void OpenMethod() { }
+        public static void OpenMethod() { }
     }
 
     [AllowAnonymous]
     private sealed class OpenController
     {
-        public void Anything() { }
+        public static void Anything() { }
     }
 
     private static OperationFilterContext ContextFor(Type controller, string method)
