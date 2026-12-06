@@ -1,8 +1,10 @@
 using Andor.Accounts.Domain.Accounts.ValueObjects;
 using Andor.Accounts.Domain.Categories;
+using Andor.Accounts.Domain.MovementTypes;
 using Andor.Accounts.Domain.SubCategories;
 using Andor.Accounts.Domain.SubCategories.ValueObjects;
 using Andor.Accounts.Domain.Tests.Categories;
+using Andor.Foundation.Domain;
 using Andor.Foundation.Domain.ValuesObjects;
 using Andor.TestsUtil;
 
@@ -183,7 +185,7 @@ public class SubCategoryUnitTests
     }
 
     [Theory]
-    [InlineData(0)] // Undefined
+    // Undefined (0) is not a valid category type: Category.New rejects it (MovementTypeCannotBeUndefined).
     [InlineData(1)] // MoneyDeposit
     [InlineData(2)] // MoneySpending
     public void Type_ShouldMatchCategoryType_ForDifferentMovementTypes(int movementTypeKey)
@@ -191,7 +193,7 @@ public class SubCategoryUnitTests
         // Arrange
         var name = GeneralFixture.GetValidName();
         var description = GeneralFixture.GetValidDescription();
-        var category = CategoryFixture.GetTemplateCategory();
+        var category = CategoryFixture.GetTemplateCategory(type: Enumeration<int>.GetByKey<MovementType>(movementTypeKey));
 
         // Nota: Este teste documenta que o Type sempre vem da Category
 
