@@ -73,7 +73,7 @@ public class MovementImportService(
 
     private async Task<Entitlements.HistoryWindow> WindowAsync(AccountId accountId, CancellationToken cancellationToken)
     {
-        var account = await accounts.GetByIdAsync(accountId, cancellationToken);
+        var account = await accounts.GetPartialAsync(accountId, Interfaces.AccountParts.None, cancellationToken);
         return account is null
             ? Entitlements.HistoryWindow.Unlimited
             : await historyWindow.ForBillingOwnerAsync(account.BillingOwnerUserId, cancellationToken);
@@ -126,7 +126,7 @@ public class MovementImportService(
 
     private async Task<ImportContext?> ContextAsync(AccountId accountId, CancellationToken cancellationToken)
     {
-        var account = await accounts.GetByIdAsync(accountId, cancellationToken);
+        var account = await accounts.GetPartialAsync(accountId, Interfaces.AccountParts.Currency, cancellationToken);
         if (account is null)
         {
             return null;

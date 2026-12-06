@@ -45,7 +45,7 @@ public sealed class BudgetVsActualService(
 {
     public async Task<ApplicationResult<BudgetVsActualOutput?>> GetAsync(AccountId accountId, int year, CancellationToken cancellationToken)
     {
-        var account = await accounts.GetByIdAsync(accountId, cancellationToken);
+        var account = await accounts.GetPartialAsync(accountId, AccountParts.Currency | AccountParts.Categories | AccountParts.SubCategories, cancellationToken);
         if (account is null)
         {
             return ApplicationResult<BudgetVsActualOutput?>.Failure([AccountErrors.AccountNotFound()]);

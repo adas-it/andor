@@ -29,7 +29,7 @@ public sealed class MovementLookupService(
     public async Task<ApplicationResult<List<FinancialMovementOutput>?>> SummariesAsync(AccountId accountId, IReadOnlyCollection<Guid> ids,
         CancellationToken cancellationToken)
     {
-        var account = await accounts.GetByIdAsync(accountId, cancellationToken);
+        var account = await accounts.GetPartialAsync(accountId, AccountParts.Classification, cancellationToken);
         if (account is null)
         {
             return ApplicationResult<List<FinancialMovementOutput>?>.Failure([AccountErrors.AccountNotFound()]);
@@ -51,7 +51,7 @@ public sealed class MovementLookupService(
     public async Task<ApplicationResult<List<FinancialMovementOutput>?>> PickerAsync(AccountId accountId, string? q, int days,
         CancellationToken cancellationToken)
     {
-        var account = await accounts.GetByIdAsync(accountId, cancellationToken);
+        var account = await accounts.GetPartialAsync(accountId, AccountParts.Classification, cancellationToken);
         if (account is null)
         {
             return ApplicationResult<List<FinancialMovementOutput>?>.Failure([AccountErrors.AccountNotFound()]);

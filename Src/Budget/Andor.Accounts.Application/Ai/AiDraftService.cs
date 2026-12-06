@@ -120,7 +120,7 @@ public partial class AiDraftService(
 
     public async Task<ApplicationResult<AiStatusOutput?>> StatusAsync(AccountId accountId, CancellationToken cancellationToken)
     {
-        var account = await accounts.GetByIdAsync(accountId, cancellationToken);
+        var account = await accounts.GetPartialAsync(accountId, Interfaces.AccountParts.None, cancellationToken);
         if (account is null)
         {
             return Fail<AiStatusOutput>(AccountErrors.AccountNotFound());
@@ -156,7 +156,7 @@ public partial class AiDraftService(
             return Fail<AiDraftOutput>(AccountErrors.AiNotConfigured());
         }
 
-        var account = await accounts.GetByIdAsync(accountId, cancellationToken);
+        var account = await accounts.GetPartialAsync(accountId, Interfaces.AccountParts.None, cancellationToken);
         if (account is null)
         {
             return Fail<AiDraftOutput>(AccountErrors.AccountNotFound());
@@ -235,7 +235,7 @@ public partial class AiDraftService(
             return Fail<StatementReading>(AccountErrors.AiNotConfigured());
         }
 
-        var account = await accounts.GetByIdAsync(accountId, cancellationToken);
+        var account = await accounts.GetPartialAsync(accountId, Interfaces.AccountParts.Currency, cancellationToken);
         if (account is null)
         {
             return Fail<StatementReading>(AccountErrors.AccountNotFound());
@@ -306,7 +306,7 @@ public partial class AiDraftService(
         }
 
         // the movement never fails because of an accessory limit: no room for the file → saved without it
-        var account = await accounts.GetByIdAsync(command.Id, command.CancellationToken);
+        var account = await accounts.GetPartialAsync(command.Id, Interfaces.AccountParts.None, command.CancellationToken);
         var storageLimit = account is null
             ? null
             : (await entitlements.GetForBillingOwnerAsync(account.BillingOwnerUserId, command.CancellationToken))

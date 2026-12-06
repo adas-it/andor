@@ -50,9 +50,10 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
     {
         var UserId = _currentUser.GetCurrentUser().UserId;
 
-        var result = await _accountQueriesRepository.GetByIdAsync(id, cancellationToken);
+        var result = await _accountQueriesRepository.GetPartialForMemberAsync(id, UserId,
+            AccountParts.Currency | AccountParts.Members | AccountParts.Invites, cancellationToken);
 
-        if (result is null || !result.Members.Any(x => x.UserId == UserId))
+        if (result is null)
         {
             return ApplicationResult<AccountOutput?>.Failure();
         }
@@ -72,9 +73,9 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
     {
         var userId = _currentUser.GetCurrentUser().UserId;
 
-        var result = await _accountQueriesRepository.GetByIdAsync(id, cancellationToken);
+        var result = await _accountQueriesRepository.GetPartialForMemberAsync(id, userId, AccountParts.Invites, cancellationToken);
 
-        if (result is null || !result.Members.Any(x => x.UserId == userId))
+        if (result is null)
         {
             return ApplicationResult<ListInviteOutput>.Failure();
         }
@@ -94,10 +95,13 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
             result.Items.Where(x => x.Members.Any(m => m.UserId == UserId)).Select(x => x.ToAccountOutput(UserId)!).ToList());
         await NameMembersAsync(resultAccount.Items, cancellationToken);
 
+        var ranges = await _accountQueriesRepository.GetMovementDateRangesAsync(
+            [.. resultAccount.Items.Select(x => AccountId.Load(x.Id))], cancellationToken);
         foreach (var item in resultAccount.Items)
         {
-            item.LastMovement = await _commandsCashFlowRepository.GetLatestPeriodDateAsync(AccountId.Load(item.Id), cancellationToken);
-            item.FirstMovement = await _commandsCashFlowRepository.GetFirstMovementDateAsync(AccountId.Load(item.Id), cancellationToken);
+            var range = ranges.GetValueOrDefault(AccountId.Load(item.Id));
+            item.LastMovement = range?.Last;
+            item.FirstMovement = range?.First;
         }
 
         return ApplicationResult<ListAccountOutput>.Success(Data: resultAccount);
@@ -107,9 +111,7 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
     {
         var userId = _currentUser.GetCurrentUser().UserId;
 
-        var result = await _accountQueriesRepository.GetByIdAsync(accountId, cancellationToken);
-
-        if (result is null || !result.Members.Any(x => x.UserId == userId))
+        if (!await _accountQueriesRepository.IsMemberOfAccountAsync(accountId, userId, cancellationToken))
         {
             return ApplicationResult<CashFlowOutput>.Failure();
         }
@@ -181,9 +183,7 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
     {
         var userId = _currentUser.GetCurrentUser().UserId;
 
-        var result = await _accountQueriesRepository.GetByIdAsync(accountId, cancellationToken);
-
-        if (result is null || !result.Members.Any(x => x.UserId == userId))
+        if (!await _accountQueriesRepository.IsMemberOfAccountAsync(accountId, userId, cancellationToken))
         {
             return ApplicationResult<List<FinancialSummariesOutput>>.Failure();
         }
@@ -232,9 +232,7 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
     {
         var userId = _currentUser.GetCurrentUser().UserId;
 
-        var result = await _accountQueriesRepository.GetByIdAsync(accountId, cancellationToken);
-
-        if (result is null || !result.Members.Any(x => x.UserId == userId))
+        if (!await _accountQueriesRepository.IsMemberOfAccountAsync(accountId, userId, cancellationToken))
         {
             return ApplicationResult<List<CategorySummariesOutput>>.Failure();
         }
