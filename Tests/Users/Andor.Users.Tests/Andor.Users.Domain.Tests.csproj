@@ -3,6 +3,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\Src\Users\Users\Andor.Users.Domain.csproj" />
+    <ProjectReference Include="..\..\..\Src\Users\Andor.Users.Application\Andor.Users.Application.csproj" />
   </ItemGroup>
 
 </Project>
