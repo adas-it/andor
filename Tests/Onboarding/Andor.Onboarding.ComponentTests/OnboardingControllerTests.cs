@@ -139,6 +139,71 @@ public sealed class OnboardingControllerTests : IClassFixture<OnboardingApiFacto
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
+    [Fact]
+    public async Task StartAsync_ForAPendingEmail_RestartsItWithAFreshCode()
+    {
+        using var client = _factory.CreateClient();
+        var email = $"hedy-{Guid.NewGuid():N}@example.com";
+        await client.PostAsJsonAsync("v1/Onboarding/start",
+            new StartSignupInput("Hedy Lamarr", email, "en"), ComponentTestJson.Options, TestContext.Current.CancellationToken);
+
+        var restart = await client.PostAsJsonAsync("v1/Onboarding/start",
+            new StartSignupInput("Hedy K. Lamarr", email, "br"), ComponentTestJson.Options, TestContext.Current.CancellationToken);
+
+        restart.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        using var scope = _factory.Services.CreateScope();
+        var repository = scope.ServiceProvider.GetRequiredService<ICommandsSignupRequestRepository>();
+        var stored = await repository.GetByEmailAsync(email, TestContext.Current.CancellationToken);
+        stored!.PreferredLanguage.Should().Be("br");
+        stored.Name.Value.Should().Be("Hedy K. Lamarr");
+    }
+
+    [Fact]
+    public async Task StartAsync_ForAVerifiedEmail_StartsANewSignup()
+    {
+        using var client = _factory.CreateClient();
+        var email = $"radia-{Guid.NewGuid():N}@example.com";
+        await client.PostAsJsonAsync("v1/Onboarding/start",
+            new StartSignupInput("Radia Perlman", email, "en"), ComponentTestJson.Options, TestContext.Current.CancellationToken);
+        var code = await GetVerificationCodeAsync(email);
+        (await client.PostAsJsonAsync("v1/Onboarding/verify",
+            new VerifySignupInput(email, code, "en", new OptIn(true, true, true)),
+            ComponentTestJson.Options, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+
+        var again = await client.PostAsJsonAsync("v1/Onboarding/start",
+            new StartSignupInput("Radia Perlman", email, "en"), ComponentTestJson.Options, TestContext.Current.CancellationToken);
+
+        again.StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task VerifyAsync_ForAnAlreadyVerifiedSignup_ReturnsBadRequest()
+    {
+        using var client = _factory.CreateClient();
+        var email = $"anita-{Guid.NewGuid():N}@example.com";
+        await client.PostAsJsonAsync("v1/Onboarding/start",
+            new StartSignupInput("Anita Borg", email, "en"), ComponentTestJson.Options, TestContext.Current.CancellationToken);
+        var code = await GetVerificationCodeAsync(email);
+        var input = new VerifySignupInput(email, code, "en", new OptIn(true, true, true));
+        (await client.PostAsJsonAsync("v1/Onboarding/verify", input, ComponentTestJson.Options, TestContext.Current.CancellationToken))
+            .EnsureSuccessStatusCode();
+
+        var second = await client.PostAsJsonAsync("v1/Onboarding/verify", input, ComponentTestJson.Options, TestContext.Current.CancellationToken);
+
+        second.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task GetCurrenciesAsync_ListsTheSupportedCurrencies()
+    {
+        using var client = _factory.CreateClient();
+
+        var response = await client.GetAsync("v1/Onboarding/currency", TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Contain("BRL");
+    }
+
     private async Task<string> GetVerificationCodeAsync(string email)
     {
         using var scope = _factory.Services.CreateScope();
