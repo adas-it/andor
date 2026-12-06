@@ -1,8 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
+    <!-- The service is built against the root pin (Swashbuckle); the Tests central file has none and would resolve 2.13.0. -->
+    <PackageReference Include="Microsoft.OpenApi" VersionOverride="2.13.1" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\..\Common\Andor.ComponentTests.Common\Andor.ComponentTests.Common.csproj" />
     <ProjectReference Include="..\..\..\..\Src\Administrations\Identity\Andor.Identity.Infrastructure\Andor.Identity.Infrastructure.csproj" />
     <ProjectReference Include="..\..\..\..\Src\Administrations\Identity\Andor.Identity.Service\Andor.Identity.Service.csproj" />
   </ItemGroup>
