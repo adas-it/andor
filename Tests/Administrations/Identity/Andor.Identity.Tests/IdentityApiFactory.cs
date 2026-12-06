@@ -2,6 +2,7 @@ using Andor.ComponentTests.Common;
 using Andor.Identity.Application;
 using Andor.Identity.Infrastructure;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -40,8 +41,14 @@ public sealed class IdentityApiFactory : ComponentTestWebApplicationFactory<Prog
 
     public const string KenobiRedirectUri = "https://kenobi.example.test/callback";
 
+    /// <summary>Stands in for every external identity provider: the connection test and the OpenID Connect back channel go through it.</summary>
+    public FakeIdentityProvider Idp { get; } = new();
+
     protected override void ConfigureAdditionalTestServices(IServiceCollection services)
     {
+        services.AddHttpClient(ExternalProviderDiagnostics.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => Idp);
+        services.ConfigureAll<OpenIdConnectOptions>(options => options.BackchannelHttpHandler = Idp);
+
         services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
         services.RemoveAll<DbContextOptions<AppDbContext>>();
         services.RemoveAll<DbContextOptions>();
@@ -148,5 +155,20 @@ internal sealed class NoMigratorOptionsExtension : IDbContextOptionsExtension
         public override void PopulateDebugInfo(IDictionary<string, string> debugInfo)
         {
         }
+    }
+}
+
+/// <summary>An HTTP handler that answers from a delegate; any request nobody expected fails the test instead of reaching the network.</summary>
+public sealed class FakeIdentityProvider : HttpMessageHandler
+{
+    public Func<HttpRequestMessage, HttpResponseMessage> Respond { get; set; } = request
+        => throw new InvalidOperationException($"Unexpected request to {request.RequestUri}.");
+
+    public List<Uri> Requests { get; } = [];
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        Requests.Add(request.RequestUri!);
+        return Task.FromResult(Respond(request));
     }
 }

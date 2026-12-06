@@ -46,6 +46,8 @@ public static class IdentityHostExtensions
     public static async Task<DefaultResponse<T>> ReadEnvelopeAsync<T>(this HttpResponseMessage response)
         => (await response.Content.ReadFromJsonAsync<DefaultResponse<T>>(Json, TestContext.Current.CancellationToken))!;
 
+    public static DefaultResponse<T> ParseEnvelope<T>(string json) => JsonSerializer.Deserialize<DefaultResponse<T>>(json, Json)!;
+
     public static async Task<string[]> ErrorCodesAsync(this HttpResponseMessage response)
         => (await response.ReadEnvelopeAsync<object>()).Errors.Select(error => error.Code).ToArray();
 
