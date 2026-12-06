@@ -95,7 +95,7 @@ public sealed class StripePaymentProvider(IOptions<StripeOptions> options) : IPa
     {
         var metadata = Metadata(request.UserId, request.PlanCode);
 
-        var options = new SessionCreateOptions
+        var sessionOptions = new SessionCreateOptions
         {
             Mode = "subscription",
             Customer = request.CustomerId,
@@ -106,7 +106,7 @@ public sealed class StripePaymentProvider(IOptions<StripeOptions> options) : IPa
             SuccessUrl = _options.SuccessUrl,
             CancelUrl = _options.CancelUrl,
         };
-        var session = await new SessionService(Client).CreateAsync(WithManagedPayments(options), cancellationToken: cancellationToken);
+        var session = await new SessionService(Client).CreateAsync(WithManagedPayments(sessionOptions), cancellationToken: cancellationToken);
         return session.Url;
     }
 
@@ -115,7 +115,7 @@ public sealed class StripePaymentProvider(IOptions<StripeOptions> options) : IPa
         var metadata = Metadata(request.UserId, request.PlanCode);
         metadata[SubscriptionIdMetadata] = request.SubscriptionId;
 
-        var options = new SessionCreateOptions
+        var sessionOptions = new SessionCreateOptions
         {
             Mode = "setup",
             Customer = request.CustomerId,
@@ -127,7 +127,7 @@ public sealed class StripePaymentProvider(IOptions<StripeOptions> options) : IPa
             SuccessUrl = _options.SuccessUrl,
             CancelUrl = _options.CancelUrl,
         };
-        var session = await new SessionService(Client).CreateAsync(WithManagedPayments(options), cancellationToken: cancellationToken);
+        var session = await new SessionService(Client).CreateAsync(WithManagedPayments(sessionOptions), cancellationToken: cancellationToken);
         return session.Url;
     }
 
@@ -380,9 +380,9 @@ public sealed class StripePaymentProvider(IOptions<StripeOptions> options) : IPa
     public Task ResumeCollectionAsync(string subscriptionId, CancellationToken cancellationToken)
     {
         // An empty value unsets pause_collection.
-        var options = new SubscriptionUpdateOptions();
-        options.AddExtraParam("pause_collection", "");
-        return new SubscriptionService(Client).UpdateAsync(subscriptionId, options, cancellationToken: cancellationToken);
+        var updateOptions = new SubscriptionUpdateOptions();
+        updateOptions.AddExtraParam("pause_collection", "");
+        return new SubscriptionService(Client).UpdateAsync(subscriptionId, updateOptions, cancellationToken: cancellationToken);
     }
 
     /// <summary>Stripe statuses: only active, trialing and past_due keep the plan (see BillingRules).</summary>
