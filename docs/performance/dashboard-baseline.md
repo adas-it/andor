@@ -363,3 +363,72 @@ The payload is not a cause: 28–137 KB. Most of the 137 KB at 600 per month is 
 4. **F4 — Precomputed monthly summary: not needed now.** With the F3.2 index, the whole-history balance (Q10) and the yearly actuals (Q13/Q14) are range seeks over the account's rows. Revisit only if, after F3, Q10 + Q13 + Q14 measure over about 50 ms for real accounts with several years of history.
 5. **F5 — Cache: optional, low value after F3.** The data that is expensive today (the aggregate) becomes about 2 ms. Caching the dashboard response would add invalidation work on every movement change, and the `AccountHub` real-time events already drive refetches.
    - The only cheap win is to resolve access once per request instead of twice (Q01/Q11), which saves under 1 ms locally.
+
+## 10. After F3.2 — indexes and narrow movement reads
+
+Measured with the same benchmark on the same data: each size was restored from the backup taken by the "before" run (origin/main with F3.1), then migrated, on the same UTC day. Sizes 600, 200r and 50, 24 months of history.
+
+### What changed
+
+- **Migration `DashboardMovementIndexes`.** It rebuilds four existing indexes with INCLUDE columns and adds one new index:
+  - `FinancialMovement (AccountId, Date)`;
+  - `(AccountId, PaymentMethodId, InvoiceYear, InvoiceMonth)`;
+  - `(AccountId, InvoiceCardId, InvoiceYear, InvoiceMonth)`;
+  - `FinancialMovementLine (FinancialMovementId)`;
+  - new: `(AccountId, CreatedAt DESC) WHERE IsDeleted = 0`.
+
+  It adds no column and no computed column.
+- **`BetweenAsync`.** It reads only the selected month and the upcoming window, instead of one span covering both. It reads a flat projection (`DashboardMovement`):
+  - the movements come from a single join-free index range;
+  - payment methods, subcategories with their category, and split lines are then read by key.
+
+  The soft-delete behavior of the old joins is kept.
+- **Invoice reads.** A range on `InvoiceYear` is added next to the exact month-index filter, so the reads seek. Payments return only the paid (card, year, month) of the listed cards.
+- **Budget split lines.** These are read only for movements without a subcategory, which is a domain invariant.
+
+### Headline (ms, median / p95, warm)
+
+| Size | Current month HTTP before → after | DB total before → after | Rows read | SQL MiB | Month 12 months ago HTTP before → after |
+|---|---|---|---|---|---|
+| 600 | 230 / 317 → **63 / 80** | 307 / 425 → 58 / 78 | 4,074 → 2,782 | 1.1 → 0.2 | 373 / 567 → **83 / 103** |
+| 200r | 90 / 114 → **38 / 47** | 120 / 158 → 41 / 56 | 2,062 → 1,745 | 0.4 → 0.1 | 196 / 252 → **44 / 51** |
+| 50 | 42 / 58 → **28 / 40** | 57 / 86 → 34 / 48 | 705 → 664 | 0.1 → 0.1 | 66 / 78 → **31 / 37** |
+
+The response bodies are byte-identical before and after. For each size, 15 requests were compared after blanking `traceId`:
+
+- months 0, −1, −2, −11, −12, −13, −23, −24, +1, +2 and +3;
+- January and December across three years;
+- `upcomingDays` 7 and 30.
+
+### Movement stages at 600 per month (inclusive, ms, median / p95)
+
+| Stage | Current before | Current after | Past before | Past after |
+|---|---|---|---|---|
+| `BetweenAsync` | 102 / 135 | 9.3 / 15.4 | 202 / 317 | 11.8 / 23.4 |
+| `InvoicePurchasesAsync` | 50.1 / 75.3 | 10.6 / 13.0 | 96.7 / 141 | 30.8 / 37.9 |
+| Invoice payments (`PaidInvoicesAsync`) | 2.7 / 5.7 | 1.2 / 1.9 | 2.7 / 10.4 | 1.3 / 2.0 |
+| `BalanceBeforeAsync` (×2) | 14.2 / 23.5 | 10.1 / 13.3 | 9.6 / 20.6 | 8.0 / 13.0 |
+| `ByMonthAsync` | 15.1 / 31.0 | 10.3 / 14.5 | — | 10.0 / 15.0 |
+| `RecentAsync` | 26.8 / 59.1 | 1.9 / 3.1 | 21.1 / 38.9 | 1.9 / 2.6 |
+
+### Plans
+
+Measured on the current month at 600 per month.
+
+- **Between.** The read seeks `(AccountId, Date)`: 584 rows and 15 logical reads. Before, it was a clustered scan reading 849 pages.
+- **Purchases.** Three seeks on the payment-method index return 875 rows.
+- **Payments.** These seek the `InvoiceCardId` index.
+- **Recent.** This seeks the new `CreatedAt` index: 5 rows, then 5 key lookups.
+- **Balance.** `BalanceBeforeAsync` seeks `(AccountId, Date)` and reads the whole history before the month (13,425 rows). That is inherent to a running balance. F4 would remove it if it ever matters.
+- **Split lines in a small table.** The split-line reads (`BetweenAsync` and the budget split aggregation) scan the 14-page lines index, because in this one-account database a scan is cheaper than the seeks. With many accounts the same plan is costed against a much larger table, and the index allows a seek per movement.
+
+### Not done, and why
+
+- **No persisted computed `InvoiceIndex`.**
+  - The component tests run on EF InMemory, which cannot evaluate a persisted computed column.
+  - The column would change every movement write.
+  - Adding it would rewrite the table.
+
+  The year range plus the existing (year, month) keys already seek.
+- **No `(AccountId, Status, Date)` index.** The missing-index suggestions put `Status` or `PaymentMethodId` first. With the wide `(AccountId, Date)` index they would only duplicate it.
+- **The month blocks are still aggregated in memory, not in SQL.** These are weekly flow, categories and upcoming. Their tie order and decimal formatting are part of the byte-identical response. The reads that feed them are now a few ms.
