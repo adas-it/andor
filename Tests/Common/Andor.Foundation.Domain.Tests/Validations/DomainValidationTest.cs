@@ -11,7 +11,7 @@ public class DomainValidationTest
     {
         DateTimeOffset value = DateTimeOffset.UtcNow;
 
-        Notification act = value!.NotNull();
+        Notification? act = value!.NotNull();
 
         _ = act.Should().BeNull();
     }
@@ -22,7 +22,7 @@ public class DomainValidationTest
     {
         DateTimeOffset? value = null;
 
-        Notification act = value!.NotNull();
+        Notification? act = value!.NotNull();
 
         string fieldName = nameof(value);
 
@@ -37,7 +37,7 @@ public class DomainValidationTest
     {
         var value = Guid.NewGuid();
 
-        Notification act = value!.NotNull();
+        Notification? act = value!.NotNull();
 
         _ = act.Should().BeNull();
     }
@@ -48,7 +48,7 @@ public class DomainValidationTest
     {
         var value = new Guid();
 
-        Notification act = value!.NotNull();
+        Notification? act = value!.NotNull();
 
         string fieldName = nameof(value);
 
@@ -63,7 +63,7 @@ public class DomainValidationTest
     {
         var value = new DateTime();
 
-        Notification act = value!.NotDefaultDateTime();
+        Notification? act = value!.NotDefaultDateTime();
 
         string fieldName = nameof(value);
 
@@ -78,7 +78,7 @@ public class DomainValidationTest
     {
         DateTime value = DateTime.UtcNow;
 
-        Notification act = value.NotDefaultDateTime();
+        Notification? act = value.NotDefaultDateTime();
 
         _ = act.Should().BeNull();
     }
@@ -89,7 +89,7 @@ public class DomainValidationTest
     {
         DateTime? value = null!;
 
-        Notification act = value.NotDefaultDateTime();
+        Notification? act = value.NotDefaultDateTime();
 
         _ = act.Should().BeNull();
     }
@@ -102,7 +102,7 @@ public class DomainValidationTest
         string value = "Hello";
 
         //Act
-        Notification act = value.NotNullOrEmptyOrWhiteSpace();
+        Notification? act = value.NotNullOrEmptyOrWhiteSpace();
 
         //Assert
         _ = act.Should().BeNull();
@@ -116,7 +116,7 @@ public class DomainValidationTest
         string value = "";
 
         //Act
-        Notification act = value.NotNullOrEmptyOrWhiteSpace();
+        Notification? act = value.NotNullOrEmptyOrWhiteSpace();
 
         //Assert
         string fieldName = nameof(value);
@@ -134,7 +134,7 @@ public class DomainValidationTest
         string value = "  ";
 
         //Act
-        Notification act = value.NotNullOrEmptyOrWhiteSpace();
+        Notification? act = value.NotNullOrEmptyOrWhiteSpace();
 
         //Assert
         string fieldName = nameof(value);
@@ -152,7 +152,7 @@ public class DomainValidationTest
         string value = null!;
 
         //Act
-        Notification act = value.NotNullOrEmptyOrWhiteSpace();
+        Notification? act = value.NotNullOrEmptyOrWhiteSpace();
 
         //Assert
         string fieldName = nameof(value);
@@ -173,7 +173,7 @@ public class DomainValidationTest
         string value = "".PadLeft(minLength - 1);
 
         //Act
-        Notification act = value.BetweenLength(minLength, maxLength);
+        Notification? act = value.BetweenLength(minLength, maxLength);
 
         //Assert
         string fieldName = nameof(value);
@@ -193,7 +193,7 @@ public class DomainValidationTest
         string value = "".PadLeft(maxLength + 1);
 
         //Act
-        Notification act = value.BetweenLength(minLength, maxLength);
+        Notification? act = value.BetweenLength(minLength, maxLength);
 
         //Assert
         string fieldName = nameof(value);
@@ -213,7 +213,7 @@ public class DomainValidationTest
         string value = "".PadLeft(minLength);
 
         //Act
-        Notification act = value.BetweenLength(minLength, maxLength);
+        Notification? act = value.BetweenLength(minLength, maxLength);
 
         //Assert
         _ = act.Should().BeNull();
@@ -229,7 +229,7 @@ public class DomainValidationTest
         string value = "".PadLeft(maxLength);
 
         //Act
-        Notification act = value.BetweenLength(minLength, maxLength);
+        Notification? act = value.BetweenLength(minLength, maxLength);
 
         //Assert
         _ = act.Should().BeNull();
@@ -245,7 +245,7 @@ public class DomainValidationTest
         string value = "".PadLeft(maxLength - 2);
 
         //Act
-        Notification act = value.BetweenLength(minLength, maxLength);
+        Notification? act = value.BetweenLength(minLength, maxLength);
 
         //Assert
         _ = act.Should().BeNull();
@@ -261,7 +261,7 @@ public class DomainValidationTest
         string value = null!;
 
         //Act
-        Notification act = value.BetweenLength(minLength, maxLength);
+        Notification? act = value.BetweenLength(minLength, maxLength);
 
         //Assert
         _ = act.Should().BeNull();
