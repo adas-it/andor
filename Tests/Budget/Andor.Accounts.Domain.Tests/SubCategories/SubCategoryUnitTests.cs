@@ -234,8 +234,7 @@ public class SubCategoryUnitTests
         var (_, subCategory) = SubCategory.New(name, description, category, null);
 
         // Assert
-        Assert.NotNull(subCategory!.CategoryId);
-        Assert.NotEqual(Guid.Empty, subCategory.CategoryId.Value);
+        Assert.NotEqual(Guid.Empty, subCategory!.CategoryId.Value);
     }
 
     #endregion
