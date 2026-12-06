@@ -61,7 +61,7 @@ public class NotificationTypeConfig : IEntityTypeConfiguration<NotificationType>
             .HasForeignKey(x => x.NotificationTypeId)
             .OnDelete(DeleteBehavior.ClientCascade);
 
-                _ = entity.Ignore(x => x.Events);
+        _ = entity.Ignore(x => x.Events);
     }
 }
 
