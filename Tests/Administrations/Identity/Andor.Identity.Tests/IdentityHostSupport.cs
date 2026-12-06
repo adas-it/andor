@@ -1,4 +1,8 @@
 using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Andor.ComponentTests.Common;
+using Andor.Identity.Contracts;
 using System.Text.RegularExpressions;
 using Andor.Identity.Application;
 using Andor.Identity.Domain;
@@ -37,6 +41,23 @@ public sealed partial class BrowserSession(HttpClient client)
 
 public static class IdentityHostExtensions
 {
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public static async Task<DefaultResponse<T>> ReadEnvelopeAsync<T>(this HttpResponseMessage response)
+        => (await response.Content.ReadFromJsonAsync<DefaultResponse<T>>(Json, TestContext.Current.CancellationToken))!;
+
+    public static async Task<string[]> ErrorCodesAsync(this HttpResponseMessage response)
+        => (await response.ReadEnvelopeAsync<object>()).Errors.Select(error => error.Code).ToArray();
+
+    public static HttpClient AdminAs(this IdentityApiFactory factory, ApplicationUser admin)
+        => factory.CreateAdminClient(new TestUser(admin.Id, IdentityGroups.Admin));
+
+    public static Task<HttpResponseMessage> PostJsonAsync<T>(this HttpClient client, string url, T body)
+        => client.PostAsJsonAsync(url, body, Json, TestContext.Current.CancellationToken);
+
+    public static Task<HttpResponseMessage> PutJsonAsync<T>(this HttpClient client, string url, T body)
+        => client.PutAsJsonAsync(url, body, Json, TestContext.Current.CancellationToken);
+
     /// <summary>Runs <paramref name="action"/> in a scope of the hosted service, against its database.</summary>
     public static async Task<T> InScopeAsync<T>(this IdentityApiFactory factory, Func<IServiceProvider, Task<T>> action)
     {

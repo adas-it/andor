@@ -31,7 +31,14 @@ public sealed class IdentityApiFactory : ComponentTestWebApplicationFactory<Prog
     public ManualTimeProvider Clock { get; } = new(new DateTimeOffset(2099, 1, 15, 12, 0, 0, TimeSpan.Zero));
 
     /// <summary>Extra configuration for one test class; applied on top of the defaults.</summary>
-    public Dictionary<string, string?> Settings { get; } = new();
+    /// <remarks>Test support is on (like a local run) so the per-IP limit of the first-password endpoint does not depend on how many tests ran before.</remarks>
+    public Dictionary<string, string?> Settings { get; } = new()
+    {
+        ["TestSupport:Enabled"] = "true",
+        ["OpenIddictClients:Kenobi:RedirectUris:0"] = KenobiRedirectUri,
+    };
+
+    public const string KenobiRedirectUri = "https://kenobi.example.test/callback";
 
     protected override void ConfigureAdditionalTestServices(IServiceCollection services)
     {
@@ -84,10 +91,11 @@ public sealed class IdentityApiFactory : ComponentTestWebApplicationFactory<Prog
             HandleCookies = true,
         });
 
-    public HttpClient CreateAdminClient()
+    /// <summary>An administration-portal client carrying the admin scope; <paramref name="caller"/> defaults to an Admin-group token that has no account row.</summary>
+    public HttpClient CreateAdminClient(TestUser? caller = null)
     {
         var client = CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
-        client.SetTestUser(Administrator);
+        client.SetTestUser(caller ?? Administrator);
         client.SetTestScopes(Andor.Identity.RestApi.Controllers.AdministrationApi.Scope);
         return client;
     }
