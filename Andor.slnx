@@ -180,6 +180,7 @@
     <Project Path="Tests/Subscriptions/Andor.Subscriptions.Domain.Tests/Andor.Subscriptions.Domain.Tests.csproj" />
   </Folder>
   <Folder Name="/Tests/Tasks/">
+    <Project Path="Tests/Tasks/Andor.Tasks.ComponentTests/Andor.Tasks.ComponentTests.csproj" />
     <Project Path="Tests/Tasks/Andor.Tasks.Domain.Tests/Andor.Tasks.Domain.Tests.csproj" Id="38113ae1-c61f-4df4-a17e-450e66210319" />
   </Folder>
   <Folder Name="/Tests/Users/">
