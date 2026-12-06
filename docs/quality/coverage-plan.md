@@ -9,7 +9,7 @@ Goal: 90% line coverage of the whole backend without counting a file twice, plus
 | Counted by | Files | Lines to cover | Why |
 |---|---|---|---|
 | all 11 projects | AdminPortal `wwwroot/js/*.js` (11 files) and `build/New-ConfigVaultEncryptionCertificate.ps1` | 319 | the scanner analyzes the whole repository for JavaScript and PowerShell |
-| communications, onboarding, goals (and accounts) | `Src/Budget/Andor.Accounts.Domain` | 1,603 | these modules reference the Accounts domain, so it is built and analyzed with them, but their tests never run it |
+| communications, onboarding, goals (and accounts) | `Src/Budget/Andor.Accounts.Domain` | 1,603 | the shared test library `Andor.TestsUtil` referenced the Accounts domain, so every module whose tests use it built and analyzed that code without running it. Fixed in #29: `Andor.TestsUtil` now references `Andor.Foundation.Domain`, the only part it uses |
 | 8 to 9 projects | `Src/Administrations/Configurations` (vault client), `Src/Administrations/Aspire` (service defaults) | 30 to 70 per project | every service references them |
 | users-identity | AdminPortal `.razor` (SharedUi) | 308 | Identity references the shared sign-in UI |
 
@@ -65,7 +65,7 @@ Even at 100% of its own code a project stays far from 90% while it counts code i
 | goals | 24 / 24 | 0% | 743 at 1% | 1,638 at 0% | 319 | 0.3% |
 | tasks | 11 / 11 | 0% | 89 at 8% | 0 | 319 | 1.7% |
 
-Getting each of the 11 projects to 90% as they are scoped today would mean about 16,700 more lines. Most of that is the same `Src/Shared` and Accounts code covered again by every module's tests (for example, goals would need tests running the whole Accounts domain).
+After the `Andor.TestsUtil` fix, communications, onboarding and goals no longer count the Accounts domain. The table above is the state before it. Getting each of the 11 projects to 90% as they were scoped would mean about 16,700 more lines. Most of that is the same `Src/Shared` and Accounts code covered again by every module's tests (for example, goals would need tests running the whole Accounts domain).
 
 Options for the owner, in the order recommended:
 1. **Scope each Sonar project to its module** (`sonar.inclusions` / `sonar.coverage.exclusions` per entry of `ci-matrix.json`), with `Src/Shared` measured once: in the accounts project, which already runs the shared test projects. Per-project numbers then match the "own coverage" column. The total does not change.

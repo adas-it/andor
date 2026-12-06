@@ -4,6 +4,6 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\..\Src\Budget\Andor.Accounts.Domain\Andor.Accounts.Domain.csproj" />
+    <ProjectReference Include="..\..\..\Src\Shared\Andor.Foundation.Domain\Andor.Foundation.Domain.csproj" />
   </ItemGroup>
 </Project>
