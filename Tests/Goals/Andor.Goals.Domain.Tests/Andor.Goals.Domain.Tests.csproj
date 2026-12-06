@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="..\..\..\Src\Goals\Andor.Goals.Binder\Andor.Goals.Binder.csproj" />
     <ProjectReference Include="..\..\..\Src\Goals\Andor.Goals.Domain\Andor.Goals.Domain.csproj" />
+    <ProjectReference Include="..\..\..\Src\Goals\Andor.Goals.RestApi\Andor.Goals.RestApi.csproj" />
     <ProjectReference Include="..\..\Common\Andor.TestsUtil\Andor.TestsUtil.csproj" />
   </ItemGroup>
 </Project>

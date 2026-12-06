@@ -164,6 +164,7 @@
     <Project Path="Tests/Communications/Andor.Communications.Infrastructure.Tests/Andor.Communications.Infrastructure.Tests.csproj" />
   </Folder>
   <Folder Name="/Tests/Goals/">
+    <Project Path="Tests/Goals/Andor.Goals.ComponentTests/Andor.Goals.ComponentTests.csproj" />
     <Project Path="Tests/Goals/Andor.Goals.Domain.Tests/Andor.Goals.Domain.Tests.csproj" />
   </Folder>
   <Folder Name="/Tests/Onboarding/">

@@ -163,7 +163,7 @@
       "build": {
         "name": "Andor Goals",
         "projectName": "Src/Goals/Andor.Goals.Service/Andor.Goals.Service.csproj",
-        "projectTestNames": "Tests/Goals/Andor.Goals.Domain.Tests/Andor.Goals.Domain.Tests.csproj\nTests/Common/Andor.Foundation.Infrastructure.Tests/Andor.Foundation.Infrastructure.Tests.csproj\nTests/Common/Andor.Foundation.Api.Tests/Andor.Foundation.Api.Tests.csproj",
+        "projectTestNames": "Tests/Goals/Andor.Goals.Domain.Tests/Andor.Goals.Domain.Tests.csproj\nTests/Goals/Andor.Goals.ComponentTests/Andor.Goals.ComponentTests.csproj\nTests/Common/Andor.Foundation.Infrastructure.Tests/Andor.Foundation.Infrastructure.Tests.csproj\nTests/Common/Andor.Foundation.Api.Tests/Andor.Foundation.Api.Tests.csproj",
         "sonarProjectKey": "adas-it_andor-goals",
         "coverageFile": "coverage-andor-goals.xml"
       },
