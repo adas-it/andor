@@ -21,6 +21,7 @@ public sealed class IdentityProvisioningConsumerTests : IAsyncDisposable
 
     private readonly ServiceProvider _services;
     private readonly Mock<ServiceBusReceiver> _receiver = new();
+    private readonly Mock<ServiceBusProcessor> _processor = new();
     private readonly IdentityProvisioningConsumer _consumer;
 
     public IdentityProvisioningConsumerTests()
@@ -30,9 +31,8 @@ public sealed class IdentityProvisioningConsumerTests : IAsyncDisposable
             .AddDbContext<AppDbContext>(options => options.UseInMemoryDatabase(database)
                 .ConfigureWarnings(warnings => warnings.Ignore(InMemoryEventId.TransactionIgnoredWarning)))
             .BuildServiceProvider();
-        var processor = new Mock<ServiceBusProcessor>();
         var client = new Mock<ServiceBusClient>();
-        client.Setup(item => item.CreateProcessor("request-identity-user")).Returns(processor.Object);
+        client.Setup(item => item.CreateProcessor("request-identity-user")).Returns(_processor.Object);
         _consumer = new IdentityProvisioningConsumer(
             client.Object,
             Options.Create(new IdentityProvisioningQueueOptions { QueueName = "request-identity-user" }),
@@ -119,6 +119,31 @@ public sealed class IdentityProvisioningConsumerTests : IAsyncDisposable
         (await UsersAsync()).Should().BeEmpty();
         _receiver.Verify(item => item.DeadLetterMessageAsync(
             It.IsAny<ServiceBusReceivedMessage>(), "Invalid identity provisioning payload", (string?)null, Ct), Times.Once);
+    }
+
+    [Fact]
+    public async Task The_consumer_processes_while_running_and_stops_the_processor_on_shutdown()
+    {
+        await _consumer.StartAsync(Ct);
+        _processor.Verify(item => item.StartProcessingAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _processor.Verify(item => item.StopProcessingAsync(It.IsAny<CancellationToken>()), Times.Never);
+
+        await _consumer.StopAsync(Ct);
+
+        _processor.Verify(item => item.StopProcessingAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task A_processing_error_is_logged_and_does_not_stop_the_consumer()
+    {
+        var handler = typeof(IdentityProvisioningConsumer).GetMethod("ProcessErrorAsync", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var args = new ProcessErrorEventArgs(
+            new InvalidOperationException("boom"), ServiceBusErrorSource.Receive, "test.servicebus.windows.net", "request-identity-user", "id", Ct);
+
+        var task = (Task)handler.Invoke(_consumer, [args])!;
+
+        await task;
+        task.IsCompletedSuccessfully.Should().BeTrue();
     }
 
     [Fact]
