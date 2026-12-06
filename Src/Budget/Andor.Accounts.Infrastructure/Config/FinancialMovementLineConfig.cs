@@ -30,5 +30,8 @@ public class FinancialMovementLineConfig : IEntityTypeConfiguration<FinancialMov
         _ = entity.Property(x => x.Value).HasPrecision(18, 2);
 
         _ = entity.Property(x => x.Description).HasMaxLength(250);
+
+        // The lines of the movements read by the dashboard and the budget actuals: subcategory and value without a key lookup.
+        _ = entity.HasIndex(x => x.FinancialMovementId).IncludeProperties(x => new { x.SubCategoryId, x.Value });
     }
 }

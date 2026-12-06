@@ -66,11 +66,27 @@ public class FinancialMovementConfig : IEntityTypeConfiguration<FinancialMovemen
 
         _ = entity.Property(k => k.OriginDetail).HasMaxLength(260);
 
-        _ = entity.HasIndex(x => new { x.AccountId, x.Date });
+        // The dashboard reads (DashboardQueries, BudgetActualsQueries) seek on these and read no other column, so the
+        // columns they use are included (no key lookup, no scan of the other accounts' movements).
+        // By date: the movements of a month and of the upcoming window, the balance before a date, the actuals of a year.
+        _ = entity.HasIndex(x => new { x.AccountId, x.Date })
+            .IncludeProperties(x => new
+            {
+                x.Name, x.Value, x.Type, x.Status, x.PaymentMethodId, x.SubCategoryId, x.InvoiceYear, x.InvoiceMonth, x.IsDeleted,
+            });
 
-        _ = entity.HasIndex(x => new { x.AccountId, x.InvoiceCardId, x.InvoiceYear, x.InvoiceMonth });
+        // Invoice payments of the cards' invoices (a range on InvoiceYear).
+        _ = entity.HasIndex(x => new { x.AccountId, x.InvoiceCardId, x.InvoiceYear, x.InvoiceMonth })
+            .IncludeProperties(x => new { x.Status, x.PaymentMethodId, x.IsDeleted });
 
-        _ = entity.HasIndex(x => new { x.AccountId, x.PaymentMethodId, x.InvoiceYear, x.InvoiceMonth });
+        // Card purchases of the cards' invoices (a range on InvoiceYear).
+        _ = entity.HasIndex(x => new { x.AccountId, x.PaymentMethodId, x.InvoiceYear, x.InvoiceMonth })
+            .IncludeProperties(x => new { x.Date, x.Name, x.Value, x.Type, x.Status, x.SubCategoryId, x.IsDeleted });
+
+        // The latest movements of an account (dashboard "recent"): the first rows of this index.
+        _ = entity.HasIndex(x => new { x.AccountId, x.CreatedAt }, "IX_FinancialMovement_AccountId_CreatedAt")
+            .IsDescending(false, true)
+            .HasFilter("[IsDeleted] = CAST(0 AS bit)");
 
         _ = entity.Property(k => k.PaymentMethodId)
             .HasConversion(id => id.Value, value => PaymentMethodId.Load(value));
