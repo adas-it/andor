@@ -27,7 +27,7 @@ public sealed class BillingInvoicesTests : IAsyncLifetime
     {
         using var user = _factory.CreateAuthenticatedClient(SubscriptionsApiFactory.EndUser);
 
-        Assert.Empty(await ReadAsync(await user.GetAsync("v1/me/billing/invoices")));
+        Assert.Empty(await ReadAsync(await user.GetAsync("v1/me/billing/invoices", TestContext.Current.CancellationToken)));
         Assert.Equal(0, _factory.Payments.InvoiceListCalls);
     }
 
@@ -47,8 +47,8 @@ public sealed class BillingInvoicesTests : IAsyncLifetime
         ];
         using var user = _factory.CreateAuthenticatedClient(SubscriptionsApiFactory.EndUser);
 
-        var first = await ReadAsync(await user.GetAsync("v1/me/billing/invoices?take=12"));
-        _ = await ReadAsync(await user.GetAsync("v1/me/billing/invoices?take=12"));
+        var first = await ReadAsync(await user.GetAsync("v1/me/billing/invoices?take=12", TestContext.Current.CancellationToken));
+        _ = await ReadAsync(await user.GetAsync("v1/me/billing/invoices?take=12", TestContext.Current.CancellationToken));
 
         Assert.Equal(["in_2", "in_1"], first.Select(i => i.Id));
         Assert.Equal("https://stripe.test/in_2.pdf", first[0].PdfUrl);
@@ -67,6 +67,6 @@ public sealed class BillingInvoicesTests : IAsyncLifetime
         _factory.Payments.Invoices["cus_owner"] = [new ProviderInvoiceItem("in_x", DateTime.UtcNow, "Pro", 19.90m, "EUR", "paid", null)];
         using var member = _factory.CreateAuthenticatedClient(new TestUser(Guid.NewGuid(), "Users"));
 
-        Assert.Empty(await ReadAsync(await member.GetAsync("v1/me/billing/invoices")));
+        Assert.Empty(await ReadAsync(await member.GetAsync("v1/me/billing/invoices", TestContext.Current.CancellationToken)));
     }
 }

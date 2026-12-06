@@ -39,18 +39,6 @@ public static class Mapping
             features, limits, runningSubscriptions, plan.CurrentPrice.ProviderPriceId, plan.IsPurchasable);
     }
 
-    /// <summary>Effective values of every catalog key; a key missing from the plan is off / zero (fails closed).</summary>
-    public static PublicPlanOutput ToPublicOutput(this Plan plan)
-    {
-        var effective = plan.EffectiveEntitlements();
-        return new PublicPlanOutput(plan.Code, plan.Name, plan.IsDefault, plan.IsPurchasable,
-            new PriceOutput(plan.CurrentPrice.AmountMinor / 100m, plan.CurrentPrice.Currency, plan.CurrentPrice.Interval),
-            effective.Where(e => e.Value is FeatureValue)
-                .ToDictionary(e => e.Key, e => ((FeatureValue)e.Value).Enabled, StringComparer.Ordinal),
-            effective.Where(e => e.Value is LimitValue)
-                .ToDictionary(e => e.Key, e => ((LimitValue)e.Value).Max, StringComparer.Ordinal));
-    }
-
     public static PlanChangeOutput ToOutput(this PlanChangeLogEntry entry)
         => new(entry.Version, entry.ChangedAt, entry.ActorId, entry.ActorName,
             entry.Summary.Split('\n', StringSplitOptions.RemoveEmptyEntries));
@@ -70,6 +58,18 @@ public static class Mapping
             effective.Entitlements.Where(e => e.Value is LimitValue)
                 .ToDictionary(e => e.Key, e => ((LimitValue)e.Value).Max, StringComparer.Ordinal));
 
+    /// <summary>Effective values of every catalog key; a key missing from the plan is off / zero (fails closed).</summary>
+    public static PublicPlanOutput ToPublicOutput(this Plan plan)
+    {
+        var effective = plan.EffectiveEntitlements();
+        return new PublicPlanOutput(plan.Code, plan.Name, plan.IsDefault, plan.IsPurchasable,
+            new PriceOutput(plan.CurrentPrice.AmountMinor / 100m, plan.CurrentPrice.Currency, plan.CurrentPrice.Interval),
+            effective.Where(e => e.Value is FeatureValue)
+                .ToDictionary(e => e.Key, e => ((FeatureValue)e.Value).Enabled, StringComparer.Ordinal),
+            effective.Where(e => e.Value is LimitValue)
+                .ToDictionary(e => e.Key, e => ((LimitValue)e.Value).Max, StringComparer.Ordinal));
+    }
+
     private static string Lower<T>(T value) where T : Enum
-        => System.Text.RegularExpressions.Regex.Replace(value.ToString(), "(?<!^)([A-Z])", "_$1").ToLowerInvariant();
+        => System.Text.RegularExpressions.Regex.Replace(value.ToString(), "(?<!^)([A-Z])", "_$1", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1)).ToLowerInvariant();
 }

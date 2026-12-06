@@ -74,7 +74,7 @@ public sealed class UsageTests : IAsyncLifetime
         await SeedAiAsync(accountId, ownerUser.Id, memberUser.Id, AiUsageKinds.StatementRead, 2);
         await SeedAiAsync(otherAccount, ownerUser.Id, ownerUser.Id, AiUsageKinds.DocumentRead, 3);
 
-        var usage = await ReadAsync<AccountUsageOutput>(await member.GetAsync($"v1/account/{accountId}/usage"));
+        var usage = await ReadAsync<AccountUsageOutput>(await member.GetAsync($"v1/account/{accountId}/usage", TestContext.Current.CancellationToken));
 
         usage.BillingOwner.UserId.Should().Be(ownerUser.Id.ToString());
         usage.BillingOwner.IsMe.Should().BeFalse();
@@ -98,17 +98,17 @@ public sealed class UsageTests : IAsyncLifetime
         var second = await CreateSecondBudgetAsync(owner);
         var here = await MovementAsync(owner, accountId, DateTime.UtcNow);
         var there = await MovementAsync(owner, second, DateTime.UtcNow);
-        (await owner.PostAsync($"v1/account/{accountId}/financial-movement/{here.Id}/attachments", File("invoice", 600_000))).EnsureSuccessStatusCode();
-        (await owner.PostAsync($"v1/account/{accountId}/financial-movement/{here.Id}/attachments", File("other", 100_000))).EnsureSuccessStatusCode();
-        (await owner.PostAsync($"v1/account/{second}/financial-movement/{there.Id}/attachments", File("invoice", 400_000))).EnsureSuccessStatusCode();
+        (await owner.PostAsync($"v1/account/{accountId}/financial-movement/{here.Id}/attachments", File("invoice", 600_000), TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+        (await owner.PostAsync($"v1/account/{accountId}/financial-movement/{here.Id}/attachments", File("other", 100_000), TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+        (await owner.PostAsync($"v1/account/{second}/financial-movement/{there.Id}/attachments", File("invoice", 400_000), TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
 
-        var usage = await ReadAsync<AccountUsageOutput>(await owner.GetAsync($"v1/account/{accountId}/usage"));
+        var usage = await ReadAsync<AccountUsageOutput>(await owner.GetAsync($"v1/account/{accountId}/usage", TestContext.Current.CancellationToken));
 
         usage.Storage.UsedMb.Should().Be(Math.Round(1_100_000m / (1024 * 1024), 1));
         usage.Storage.LimitMb.Should().Be(50);
         usage.Storage.ByKind.Select(k => k.Kind).Should().BeEquivalentTo("invoice", "other");
 
-        var largest = await ReadAsync<List<LargestAttachmentOutput>>(await owner.GetAsync($"v1/account/{accountId}/attachments/largest?take=20"));
+        var largest = await ReadAsync<List<LargestAttachmentOutput>>(await owner.GetAsync($"v1/account/{accountId}/attachments/largest?take=20", TestContext.Current.CancellationToken));
         largest.Select(f => f.SizeBytes).Should().Equal(600_000, 100_000);
         largest[0].MovementName.Should().Be("CONTINENTE");
     }
@@ -122,7 +122,7 @@ public sealed class UsageTests : IAsyncLifetime
         _ = await MovementAsync(owner, accountId, DateTime.UtcNow.AddMonths(-15));
         await _factory.PublishPlansAsync(3, FreePlan);
 
-        var usage = await ReadAsync<AccountUsageOutput>(await owner.GetAsync($"v1/account/{accountId}/usage"));
+        var usage = await ReadAsync<AccountUsageOutput>(await owner.GetAsync($"v1/account/{accountId}/usage", TestContext.Current.CancellationToken));
 
         var first = DateTime.UtcNow.AddMonths(-11);
         usage.History.LimitMonths.Should().Be(12);
@@ -136,7 +136,7 @@ public sealed class UsageTests : IAsyncLifetime
         var (accountId, _, _) = await Api.CreateBudgetAsync();
         var (_, outsider, _) = await Api.CreateBudgetAsync();
 
-        (await outsider.GetAsync($"v1/account/{accountId}/usage")).StatusCode.Should().BeOneOf(HttpStatusCode.Forbidden, HttpStatusCode.NotFound);
+        (await outsider.GetAsync($"v1/account/{accountId}/usage", TestContext.Current.CancellationToken)).StatusCode.Should().BeOneOf(HttpStatusCode.Forbidden, HttpStatusCode.NotFound);
     }
 
     private static async Task<Guid> CreateSecondBudgetAsync(HttpClient owner)

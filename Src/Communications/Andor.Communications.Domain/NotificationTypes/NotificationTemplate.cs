@@ -20,7 +20,7 @@ public class NotificationTemplate : Entity<NotificationTemplateId>
     public const int PreviewTextMaxLength = 300;
 
     public NotificationTypeId NotificationTypeId { get; private set; }
-    public NotificationType? NotificationType { get; private set; }
+    public NotificationType? NotificationType { get; }
     public NotificationChannel Channel { get; private set; }
     public string Variant { get; private set; }
     public string ContentLanguage { get; private set; }

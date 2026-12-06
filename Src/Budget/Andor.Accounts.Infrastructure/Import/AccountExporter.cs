@@ -25,7 +25,7 @@ public sealed class AccountExporter(AccountsContext context) : IAccountExporter
         var account = await context.Set<Account>().AsNoTracking()
             .Include(a => a.Currency)
             .Include(a => a.Categories).ThenInclude(c => c.Category)
-            .Include(a => a.SubCategories).ThenInclude(s => s.SubCategory).ThenInclude(s => s.Category)
+            .Include($"{nameof(Account.SubCategories)}.{nameof(AccountSubCategory.SubCategory)}.{nameof(Domain.SubCategories.SubCategory.Category)}")
             .AsSplitQuery()
             .FirstAsync(a => a.Id == id, cancellationToken);
         var movements = await context.Set<FinancialMovement>().AsNoTracking()
@@ -55,9 +55,10 @@ public sealed class AccountExporter(AccountsContext context) : IAccountExporter
             var type = texts.Types[m.Type == MovementType.MoneyDeposit ? "income" : "expense"];
             var status = texts.Statuses[m.Status == MovementStatus.Accomplished ? "realized" : "planned"];
             var payment = m.PaymentMethod?.Name?.Value ?? string.Empty;
+            var invoiceNote = m.IsInvoicePayment ? "Pagamento de fatura" : string.Empty;
             var parts = m.IsSplit
                 ? m.Lines.OrderBy(l => l.Order).Select(l => (l.SubCategory, l.Value, l.Description, Note: "Dividido")).ToList()
-                : [(m.SubCategory!, m.Value, (string?)null, Note: m.IsInvoicePayment ? "Pagamento de fatura" : string.Empty)];
+                : [(m.SubCategory!, m.Value, (string?)null, Note: invoiceNote)];
             foreach (var part in parts)
             {
                 sheet.Cell(row, 1).Value = m.Date.Date;
@@ -82,11 +83,11 @@ public sealed class AccountExporter(AccountsContext context) : IAccountExporter
         categories.Cell(1, 2).Value = "Subcategoria";
         categories.Cell(1, 3).Value = "Tipo";
         var r = 2;
-        foreach (var link in account.SubCategories.Where(s => s.SubCategory is { IsDeleted: false }).OrderBy(s => s.SubCategory.Category?.Name?.Value))
+        foreach (var link in account.SubCategories.Where(s => s.SubCategory is { IsDeleted: false }).OrderBy(s => s.RequiredSubCategory.Category?.Name?.Value))
         {
-            categories.Cell(r, 1).Value = link.SubCategory.Category?.Name?.Value ?? string.Empty;
+            categories.Cell(r, 1).Value = link.RequiredSubCategory.Category?.Name?.Value ?? string.Empty;
             categories.Cell(r, 2).Value = link.EffectiveName;
-            categories.Cell(r, 3).Value = texts.Types[link.SubCategory.Category?.Type == MovementType.MoneyDeposit ? "income" : "expense"];
+            categories.Cell(r, 3).Value = texts.Types[link.RequiredSubCategory.Category?.Type == MovementType.MoneyDeposit ? "income" : "expense"];
             r++;
         }
 

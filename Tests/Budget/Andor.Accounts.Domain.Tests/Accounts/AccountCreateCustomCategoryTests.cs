@@ -39,8 +39,10 @@ public class AccountCreateCustomCategoryTests
         // Assert
         Assert.True(result.IsSuccess);
         _ = Assert.Single(account.Categories);
-        Assert.False(account.Categories.First().Category.IsTemplate);
-        Assert.Equal(account.Id, account.Categories.First().Category.Owner);
+        var category = account.Categories.First().Category;
+        Assert.NotNull(category);
+        Assert.False(category.IsTemplate);
+        Assert.Equal(account.Id, category.Owner);
     }
 
     [Fact]

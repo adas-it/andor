@@ -1,7 +1,6 @@
 using System.Reflection;
 using Andor.Accounts.Domain.Accounts;
 using Andor.Accounts.Domain.Currencies;
-using Andor.Foundation.Application;
 using Andor.Foundation.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
@@ -21,9 +20,8 @@ public class AccountsContextFactory : IDesignTimeDbContextFactory<AccountsContex
 public class AccountsContext : PrincipalContext
 {
     public AccountsContext(
-        DbContextOptions<AccountsContext> options,
-        IMessageSenderInterface? messageSenderInterface = null)
-        : base(options, messageSenderInterface)
+        DbContextOptions<AccountsContext> options)
+        : base(options)
     {
     }
 

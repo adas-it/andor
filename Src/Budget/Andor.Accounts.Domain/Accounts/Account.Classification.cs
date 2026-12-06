@@ -180,7 +180,7 @@ public partial class Account
         _modifiedCategories.Add(id.Value);
         foreach (var sub in _subCategories.Where(x => x.SubCategory is { IsDeleted: false } s && s.CategoryId == id))
         {
-            _ = sub.SubCategory.SoftDelete();
+            _ = sub.RequiredSubCategory.SoftDelete();
             _modifiedSubCategories.Add(sub.SubCategoryId.Value);
         }
 
@@ -207,7 +207,7 @@ public partial class Account
             return Validate();
         }
 
-        var sub = link.SubCategory;
+        var sub = link.RequiredSubCategory;
         var nameBefore = link.EffectiveName;
         var moving = sub.CategoryId != categoryId;
 
@@ -216,7 +216,7 @@ public partial class Account
             AddNotification(nameof(categoryId), AccountErrorMessages.TemplateCannotMove, AccountErrorCode.TemplateCannotBeDeleted);
         }
 
-        if (moving && target.Category!.Type != sub.Category.Type)
+        if (moving && target.Category!.Type != sub.Type)
         {
             AddNotification(nameof(categoryId), AccountErrorMessages.SubCategoryTypeMismatch, AccountErrorCode.SubCategoryTypeMismatch);
         }
@@ -236,7 +236,7 @@ public partial class Account
         {
             var pm = ActivePaymentMethodLink(pmId);
             var unchanged = link.EffectiveDefaultPaymentMethodId == pmId;
-            if (pm is null || (!pm.IsActive && !unchanged) || pm.PaymentMethod.IsLocked)
+            if (pm is null || (!pm.IsActive && !unchanged) || pm.RequiredPaymentMethod.IsLocked)
             {
                 AddNotification(nameof(defaultPaymentMethodId), AccountErrorMessages.SubCategoryPaymentMethodNotInAccount,
                     AccountErrorCode.SubCategoryPaymentMethodNotInAccount);
@@ -282,7 +282,7 @@ public partial class Account
             return Validate();
         }
 
-        if (link.SubCategory.IsTemplate)
+        if (link.RequiredSubCategory.IsTemplate)
         {
             AddNotification(nameof(SubCategory), AccountErrorMessages.TemplateCannotBeDeleted, AccountErrorCode.TemplateCannotBeDeleted);
         }
@@ -299,7 +299,7 @@ public partial class Account
             return result;
         }
 
-        _ = link.SubCategory.SoftDelete();
+        _ = link.RequiredSubCategory.SoftDelete();
         _modifiedSubCategories.Add(id.Value);
         Changed(nameof(SubCategory), id.Value, "deleted", userId);
         return result;
@@ -361,7 +361,7 @@ public partial class Account
         }
 
         var nameBefore = link.EffectiveName;
-        if (link.PaymentMethod.IsLocked)
+        if (link.RequiredPaymentMethod.IsLocked)
         {
             AddNotification(nameof(PaymentMethod), AccountErrorMessages.PaymentMethodLocked, AccountErrorCode.PaymentMethodLocked);
         }
@@ -371,7 +371,7 @@ public partial class Account
             AddNotification(nameof(Name), AccountErrorMessages.PaymentMethodNameAlreadyExists, AccountErrorCode.PaymentMethodNameAlreadyExists);
         }
 
-        if (!link.PaymentMethod.IsTemplate)
+        if (!link.RequiredPaymentMethod.IsTemplate)
         {
             ValidateHolder(card?.HolderUserId);
         }
@@ -382,7 +382,7 @@ public partial class Account
             return result;
         }
 
-        var pm = link.PaymentMethod;
+        var pm = link.RequiredPaymentMethod;
         if (pm.IsTemplate)
         {
             link.DisplayName = string.Equals(name!.Value, pm.Name.Value, StringComparison.Ordinal) ? null : name.Value;
@@ -412,7 +412,7 @@ public partial class Account
             return Validate();
         }
 
-        if (link.PaymentMethod.IsLocked)
+        if (link.RequiredPaymentMethod.IsLocked)
         {
             AddNotification(nameof(PaymentMethod), AccountErrorMessages.PaymentMethodLocked, AccountErrorCode.PaymentMethodLocked);
         }
@@ -443,11 +443,11 @@ public partial class Account
             return Validate();
         }
 
-        if (link.PaymentMethod.IsLocked)
+        if (link.RequiredPaymentMethod.IsLocked)
         {
             AddNotification(nameof(PaymentMethod), AccountErrorMessages.PaymentMethodLocked, AccountErrorCode.PaymentMethodLocked);
         }
-        else if (link.PaymentMethod.IsTemplate)
+        else if (link.RequiredPaymentMethod.IsTemplate)
         {
             AddNotification(nameof(PaymentMethod), AccountErrorMessages.TemplateCannotBeDeleted, AccountErrorCode.TemplateCannotBeDeleted);
         }
@@ -464,21 +464,21 @@ public partial class Account
             return result;
         }
 
-        _ = link.PaymentMethod.SoftDelete();
+        _ = link.RequiredPaymentMethod.SoftDelete();
         _modifiedPaymentMethods.Add(id.Value);
 
         foreach (var sub in _subCategories.Where(x => x.SubCategory is { IsDeleted: false }))
         {
             var touched = false;
-            if (!sub.SubCategory.IsTemplate && sub.SubCategory.DefaultPaymentMethodId == id)
+            if (!sub.RequiredSubCategory.IsTemplate && sub.RequiredSubCategory.DefaultPaymentMethodId == id)
             {
-                sub.SubCategory.ClearDefaultPaymentMethod(id);
+                sub.RequiredSubCategory.ClearDefaultPaymentMethod(id);
                 touched = true;
             }
 
             if (sub.HasDefaultPaymentMethodOverride && sub.DefaultPaymentMethodId == id)
             {
-                sub.HasDefaultPaymentMethodOverride = sub.SubCategory.DefaultPaymentMethodId != null;
+                sub.HasDefaultPaymentMethodOverride = sub.RequiredSubCategory.DefaultPaymentMethodId != null;
                 sub.DefaultPaymentMethodId = null;
                 touched = true;
             }

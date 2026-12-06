@@ -622,7 +622,7 @@
                             }
                         </ul>
 
-                        @if (AvailableGroups.Count == 0)
+                        @if (AvailableGroups().Count == 0)
                         {
                             <p class="text-sm text-muted-foreground">@T["GroupsNoneAvailable"]</p>
                         }
@@ -633,7 +633,7 @@
                                     <label for="user-groups-add" class="text-sm font-medium">@T["GroupsAdd"]</label>
                                     <select id="user-groups-add" @bind="_groupToAdd" class="@SelectClass w-full">
                                         <option value="">@T["SelectUserGroup"]</option>
-                                        @foreach (var group in AvailableGroups)
+                                        @foreach (var group in AvailableGroups())
                                         {
                                             <option value="@group.Name">@group.Name@(group.IsAdministrator ? $" ({T["GroupsAdministratorTag"]})" : "")</option>
                                         }
@@ -989,7 +989,14 @@
     }
 
     private string AriaSort(string column)
-        => _sortBy != column ? "none" : _descending ? "descending" : "ascending";
+    {
+        if (_sortBy != column)
+        {
+            return "none";
+        }
+
+        return _descending ? "descending" : "ascending";
+    }
 
     private RenderFragment SortIcon(string column) => builder =>
     {
@@ -1498,7 +1505,7 @@
     private string _groupToAdd = string.Empty;
     private string? _confirmRemoveGroup;
 
-    private IReadOnlyList<GroupResponse> AvailableGroups => _memberships is null
+    private IReadOnlyList<GroupResponse> AvailableGroups() => _memberships is null
         ? []
         : _allGroups.Where(group => !_memberships.Any(
                 membership => string.Equals(membership.Group, group.Name, StringComparison.OrdinalIgnoreCase)))

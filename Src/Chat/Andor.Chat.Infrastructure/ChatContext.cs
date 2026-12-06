@@ -1,5 +1,4 @@
 using Andor.Chat.Domain;
-using Andor.Foundation.Application;
 using Andor.Foundation.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
@@ -17,8 +16,8 @@ public class ChatContextFactory : IDesignTimeDbContextFactory<ChatContext>
 }
 
 /// <summary>Own schema "Chat" (ADR-0005). Only ids of Accounts' data are stored, never names or amounts.</summary>
-public class ChatContext(DbContextOptions<ChatContext> options, IMessageSenderInterface? messageSender = null)
-    : PrincipalContext(options, messageSender)
+public class ChatContext(DbContextOptions<ChatContext> options)
+    : PrincipalContext(options)
 {
     public const string Schema = "Chat";
 

@@ -388,16 +388,13 @@ namespace Andor.Accounts.Application.Import
                 return byName;
             }
 
-            foreach (var prefix in vocabulary.CreditLabelPrefixes)
+            foreach (var prefix in vocabulary.CreditLabelPrefixes.Where(p => folded.StartsWith(p, StringComparison.Ordinal)))
             {
-                if (folded.StartsWith(prefix, StringComparison.Ordinal))
+                var cardName = folded[prefix.Length..].Trim();
+                var card = list.FirstOrDefault(m => m.Kind == (int)PaymentMethodKind.Credit && vocabulary.Matches(m.Name, cardName));
+                if (card is not null)
                 {
-                    var cardName = folded[prefix.Length..].Trim();
-                    var card = list.FirstOrDefault(m => m.Kind == (int)PaymentMethodKind.Credit && vocabulary.Matches(m.Name, cardName));
-                    if (card is not null)
-                    {
-                        return card;
-                    }
+                    return card;
                 }
             }
 

@@ -73,10 +73,14 @@ public static class GlobalQueryExtensions
     {
         var method = typeof(GlobalQueryExtensions)
             .GetMethod(nameof(GetSoftDeleteFilter), BindingFlags.NonPublic | BindingFlags.Static)
-            .MakeGenericMethod(entityType.ClrType);
-        var filter = method.Invoke(null, []);
-        entityType.SetQueryFilter((LambdaExpression)filter);
-        entityType.AddIndex(entityType.FindProperty(nameof(ISoftDeletableEntity.IsDeleted)));
+            ?.MakeGenericMethod(entityType.ClrType)
+            ?? throw new InvalidOperationException($"{nameof(GetSoftDeleteFilter)} was not found.");
+        var filter = (LambdaExpression?)method.Invoke(null, [])
+            ?? throw new InvalidOperationException($"{nameof(GetSoftDeleteFilter)} returned no filter.");
+        entityType.SetQueryFilter(filter);
+        var isDeleted = entityType.FindProperty(nameof(ISoftDeletableEntity.IsDeleted))
+            ?? throw new InvalidOperationException($"{entityType.ClrType.Name} has no {nameof(ISoftDeletableEntity.IsDeleted)} property.");
+        entityType.AddIndex(isDeleted);
     }
 
     private static LambdaExpression GetSoftDeleteFilter<TEntity>()

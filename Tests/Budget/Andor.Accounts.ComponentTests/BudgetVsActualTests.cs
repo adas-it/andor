@@ -93,18 +93,18 @@ public sealed class BudgetVsActualTests : IAsyncLifetime
             {
                 Date = On(LastYear, 3), Name = "PINGO DOCE", Value = 50, PaymentMethodId = Guid.Parse(b.Debit), StatusId = 1,
                 Lines = [new MovementLineInput(Guid.Parse(b.Market), 30), new MovementLineInput(Guid.Parse(b.Restaurant), 20)],
-            }, ComponentTestJson.Options));
+            }, ComponentTestJson.Options, TestContext.Current.CancellationToken));
         _ = await AddAsync(b, "LIDL", b.Market, 40, On(LastYear, 3, 25), b.Card); // card: counts in March (purchase date)
         _ = await AddAsync(b, "FUTURO", b.Market, 999, On(LastYear, 3), status: 2); // planned
         var deleted = await AddAsync(b, "APAGADO", b.Market, 777, On(LastYear, 3));
-        (await b.Owner.DeleteAsync($"v1/account/{b.AccountId}/financial-movement/{deleted.Id}")).EnsureSuccessStatusCode();
+        (await b.Owner.DeleteAsync($"v1/account/{b.AccountId}/financial-movement/{deleted.Id}", TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
 
         var invoicePayment = await SeedInvoicePaymentAsync(b);
         (await b.Owner.PostAsJsonAsync($"v1/account/{b.AccountId}/financial-movement", new RegisterFinancialMovementInput
         {
             Date = On(LastYear, 3), Name = "PAGAMENTO FATURA", Value = 40, PaymentMethodId = invoicePayment, StatusId = 1,
             InvoiceCardId = Guid.Parse(b.Card), Invoice = new MovementInvoiceInput(LastYear, 4),
-        }, ComponentTestJson.Options)).EnsureSuccessStatusCode();
+        }, ComponentTestJson.Options, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
 
         var output = await GetAsync(b.Owner, b.AccountId, LastYear);
 
@@ -184,8 +184,8 @@ public sealed class BudgetVsActualTests : IAsyncLifetime
         var (viewer, _) = await Api.AddMemberAsync(b.Owner, b.AccountId, PermissionType.Viewer);
         var (_, outsider, _) = await Api.CreateBudgetAsync();
 
-        (await viewer.GetAsync($"v1/account/{b.AccountId}/budget/{LastYear}/vs-actual")).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await outsider.GetAsync($"v1/account/{b.AccountId}/budget/{LastYear}/vs-actual")).StatusCode
+        (await viewer.GetAsync($"v1/account/{b.AccountId}/budget/{LastYear}/vs-actual", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await outsider.GetAsync($"v1/account/{b.AccountId}/budget/{LastYear}/vs-actual", TestContext.Current.CancellationToken)).StatusCode
             .Should().BeOneOf(HttpStatusCode.Forbidden, HttpStatusCode.NotFound);
     }
 

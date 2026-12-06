@@ -33,11 +33,11 @@ public sealed class InvitesControllerTests : IClassFixture<AccountsApiFactory>
         using var client = ownerClient;
 
         var input = new InviteInput("newuser@example.com", null, PermissionType.Editor.Key);
-        var response = await client.PostAsJsonAsync($"v1/account/{accountId}/invites", input, ComponentTestJson.Options);
+        var response = await client.PostAsJsonAsync($"v1/account/{accountId}/invites", input, ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         _ = response.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var body = await response.Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options);
+        var body = await response.Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options, TestContext.Current.CancellationToken);
         _ = body!.Errors.Should().BeEmpty();
     }
 
@@ -49,7 +49,7 @@ public sealed class InvitesControllerTests : IClassFixture<AccountsApiFactory>
 
         using var outsider = _factory.CreateAuthenticatedClient(new TestUser(Guid.NewGuid(), "Group"));
         var input = new InviteInput("newuser@example.com", null, PermissionType.Editor.Key);
-        var response = await outsider.PostAsJsonAsync($"v1/account/{accountId}/invites", input, ComponentTestJson.Options);
+        var response = await outsider.PostAsJsonAsync($"v1/account/{accountId}/invites", input, ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         _ = response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
@@ -62,19 +62,19 @@ public sealed class InvitesControllerTests : IClassFixture<AccountsApiFactory>
         var invitee = new TestUser(Guid.NewGuid(), "Group");
 
         var inviteInput = new InviteInput(null, invitee.Id, PermissionType.Editor.Key);
-        var inviteResponse = await owner.PostAsJsonAsync($"v1/account/{accountId}/invites", inviteInput, ComponentTestJson.Options);
+        var inviteResponse = await owner.PostAsJsonAsync($"v1/account/{accountId}/invites", inviteInput, ComponentTestJson.Options, TestContext.Current.CancellationToken);
         _ = inviteResponse.StatusCode.Should().Be(HttpStatusCode.OK);
 
         var inviteId = await GetSingleInviteIdAsync(owner, accountId);
 
         using var inviteeClient = _factory.CreateAuthenticatedClient(invitee);
         var answerResponse = await inviteeClient.PostAsJsonAsync(
-            $"v1/account/{accountId}/invites/{inviteId}/answer", new AnswerInviteInput(true), ComponentTestJson.Options);
+            $"v1/account/{accountId}/invites/{inviteId}/answer", new AnswerInviteInput(true), ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         _ = answerResponse.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var accountResponse = await owner.GetAsync($"v1/Account/{accountId}");
-        var accountBody = await accountResponse.Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options);
+        var accountResponse = await owner.GetAsync($"v1/Account/{accountId}", TestContext.Current.CancellationToken);
+        var accountBody = await accountResponse.Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         _ = accountBody!.Data!.Participants.Should().Contain(p => p.Id == invitee.Id.ToString());
     }
@@ -87,19 +87,19 @@ public sealed class InvitesControllerTests : IClassFixture<AccountsApiFactory>
         var invitee = new TestUser(Guid.NewGuid(), "Group");
 
         var inviteInput = new InviteInput(null, invitee.Id, PermissionType.Editor.Key);
-        await owner.PostAsJsonAsync($"v1/account/{accountId}/invites", inviteInput, ComponentTestJson.Options);
+        await owner.PostAsJsonAsync($"v1/account/{accountId}/invites", inviteInput, ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         var inviteId = await GetSingleInviteIdAsync(owner, accountId);
 
         using var inviteeClient = _factory.CreateAuthenticatedClient(invitee);
         var answerResponse = await inviteeClient.PostAsJsonAsync(
-            $"v1/account/{accountId}/invites/{inviteId}/answer", new AnswerInviteInput(false), ComponentTestJson.Options);
+            $"v1/account/{accountId}/invites/{inviteId}/answer", new AnswerInviteInput(false), ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         // Declining answers without the account's data: the caller is not a member.
         _ = answerResponse.StatusCode.Should().Be(HttpStatusCode.NoContent);
 
-        var accountResponse = await owner.GetAsync($"v1/Account/{accountId}");
-        var accountBody = await accountResponse.Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options);
+        var accountResponse = await owner.GetAsync($"v1/Account/{accountId}", TestContext.Current.CancellationToken);
+        var accountBody = await accountResponse.Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         _ = accountBody!.Data!.Participants.Should().NotContain(p => p.Id == invitee.Id.ToString());
     }
@@ -111,12 +111,12 @@ public sealed class InvitesControllerTests : IClassFixture<AccountsApiFactory>
         using var client = ownerClient;
 
         var input = new InviteInput("newuser@example.com", null, PermissionType.Viewer.Key);
-        await client.PostAsJsonAsync($"v1/account/{accountId}/invites", input, ComponentTestJson.Options);
+        await client.PostAsJsonAsync($"v1/account/{accountId}/invites", input, ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
-        var response = await client.GetAsync($"v1/account/{accountId}/invites");
+        var response = await client.GetAsync($"v1/account/{accountId}/invites", TestContext.Current.CancellationToken);
         _ = response.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var body = await response.Content.ReadFromJsonAsync<DefaultResponse<ListInviteOutput>>(ComponentTestJson.Options);
+        var body = await response.Content.ReadFromJsonAsync<DefaultResponse<ListInviteOutput>>(ComponentTestJson.Options, TestContext.Current.CancellationToken);
         _ = body!.Data!.Items.Should().ContainSingle(i => i.Email == "newuser@example.com" && i.IsActive);
     }
 
@@ -129,28 +129,28 @@ public sealed class InvitesControllerTests : IClassFixture<AccountsApiFactory>
         var email = $"invitee-{invitee.Id:N}@example.com";
 
         var inviteResponse = await owner.PostAsJsonAsync($"v1/account/{accountId}/invites",
-            new InviteInput(email, null, PermissionType.Editor.Key), ComponentTestJson.Options);
+            new InviteInput(email, null, PermissionType.Editor.Key), ComponentTestJson.Options, TestContext.Current.CancellationToken);
         _ = inviteResponse.StatusCode.Should().Be(HttpStatusCode.OK);
 
         using var inviteeClient = _factory.CreateAuthenticatedClient(invitee);
         inviteeClient.SetTestEmail(email.ToUpperInvariant());
 
-        var mineResponse = await inviteeClient.GetAsync("v1/invites/mine");
+        var mineResponse = await inviteeClient.GetAsync("v1/invites/mine", TestContext.Current.CancellationToken);
         _ = mineResponse.StatusCode.Should().Be(HttpStatusCode.OK);
-        var mine = await mineResponse.Content.ReadFromJsonAsync<DefaultResponse<List<MyInviteOutput>>>(ComponentTestJson.Options);
+        var mine = await mineResponse.Content.ReadFromJsonAsync<DefaultResponse<List<MyInviteOutput>>>(ComponentTestJson.Options, TestContext.Current.CancellationToken);
         var invite = mine!.Data!.Should().ContainSingle(i => i.AccountId == accountId).Subject;
         _ = invite.PermissionKey.Should().Be(PermissionType.Editor.Key);
 
         var answerResponse = await inviteeClient.PostAsJsonAsync(
-            $"v1/account/{accountId}/invites/{invite.Id}/answer", new AnswerInviteInput(true), ComponentTestJson.Options);
+            $"v1/account/{accountId}/invites/{invite.Id}/answer", new AnswerInviteInput(true), ComponentTestJson.Options, TestContext.Current.CancellationToken);
         _ = answerResponse.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var accountResponse = await owner.GetAsync($"v1/Account/{accountId}");
-        var accountBody = await accountResponse.Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options);
+        var accountResponse = await owner.GetAsync($"v1/Account/{accountId}", TestContext.Current.CancellationToken);
+        var accountBody = await accountResponse.Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options, TestContext.Current.CancellationToken);
         _ = accountBody!.Data!.Participants.Should().Contain(p => p.Id == invitee.Id.ToString());
 
-        var afterResponse = await inviteeClient.GetAsync("v1/invites/mine");
-        var after = await afterResponse.Content.ReadFromJsonAsync<DefaultResponse<List<MyInviteOutput>>>(ComponentTestJson.Options);
+        var afterResponse = await inviteeClient.GetAsync("v1/invites/mine", TestContext.Current.CancellationToken);
+        var after = await afterResponse.Content.ReadFromJsonAsync<DefaultResponse<List<MyInviteOutput>>>(ComponentTestJson.Options, TestContext.Current.CancellationToken);
         _ = after!.Data!.Should().NotContain(i => i.AccountId == accountId);
     }
 
@@ -163,13 +163,13 @@ public sealed class InvitesControllerTests : IClassFixture<AccountsApiFactory>
         owner.SetTestEmail(ownEmail);
 
         var response = await owner.PostAsJsonAsync($"v1/account/{accountId}/invites",
-            new InviteInput(ownEmail.ToUpperInvariant(), null, PermissionType.Editor.Key), ComponentTestJson.Options);
+            new InviteInput(ownEmail.ToUpperInvariant(), null, PermissionType.Editor.Key), ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         _ = response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        _ = (await response.Content.ReadAsStringAsync()).Should().Contain("16105");
+        _ = (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Contain("16105");
 
-        var list = await owner.GetAsync($"v1/account/{accountId}/invites");
-        var invites = await list.Content.ReadFromJsonAsync<DefaultResponse<ListInviteOutput>>(ComponentTestJson.Options);
+        var list = await owner.GetAsync($"v1/account/{accountId}/invites", TestContext.Current.CancellationToken);
+        var invites = await list.Content.ReadFromJsonAsync<DefaultResponse<ListInviteOutput>>(ComponentTestJson.Options, TestContext.Current.CancellationToken);
         _ = invites!.Data!.Items.Should().BeEmpty();
     }
 
@@ -181,22 +181,22 @@ public sealed class InvitesControllerTests : IClassFixture<AccountsApiFactory>
         var stranger = new TestUser(Guid.NewGuid(), "Group");
 
         await owner.PostAsJsonAsync($"v1/account/{accountId}/invites",
-            new InviteInput($"someone-{Guid.NewGuid():N}@example.com", null, PermissionType.Viewer.Key), ComponentTestJson.Options);
+            new InviteInput($"someone-{Guid.NewGuid():N}@example.com", null, PermissionType.Viewer.Key), ComponentTestJson.Options, TestContext.Current.CancellationToken);
         var inviteId = await GetSingleInviteIdAsync(owner, accountId);
 
         using var strangerClient = _factory.CreateAuthenticatedClient(stranger);
         strangerClient.SetTestEmail($"stranger-{stranger.Id:N}@example.com");
 
-        var mineResponse = await strangerClient.GetAsync("v1/invites/mine");
-        var mine = await mineResponse.Content.ReadFromJsonAsync<DefaultResponse<List<MyInviteOutput>>>(ComponentTestJson.Options);
+        var mineResponse = await strangerClient.GetAsync("v1/invites/mine", TestContext.Current.CancellationToken);
+        var mine = await mineResponse.Content.ReadFromJsonAsync<DefaultResponse<List<MyInviteOutput>>>(ComponentTestJson.Options, TestContext.Current.CancellationToken);
         _ = mine!.Data!.Should().NotContain(i => i.AccountId == accountId);
 
         var answerResponse = await strangerClient.PostAsJsonAsync(
-            $"v1/account/{accountId}/invites/{inviteId}/answer", new AnswerInviteInput(true), ComponentTestJson.Options);
+            $"v1/account/{accountId}/invites/{inviteId}/answer", new AnswerInviteInput(true), ComponentTestJson.Options, TestContext.Current.CancellationToken);
         _ = answerResponse.StatusCode.Should().NotBe(HttpStatusCode.OK);
 
-        var accountResponse = await owner.GetAsync($"v1/Account/{accountId}");
-        var accountBody = await accountResponse.Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options);
+        var accountResponse = await owner.GetAsync($"v1/Account/{accountId}", TestContext.Current.CancellationToken);
+        var accountBody = await accountResponse.Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options, TestContext.Current.CancellationToken);
         _ = accountBody!.Data!.Participants.Should().NotContain(p => p.Id == stranger.Id.ToString());
     }
 

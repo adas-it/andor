@@ -165,7 +165,7 @@ public sealed class NotificationsControllerTests : IClassFixture<CommunicationsA
         retried.Deliveries.Single(d => d.Channel == "in_app").Attempts.Should().Be(1);
 
         // Retrying a fully delivered notification is a no-op for every channel.
-        await client.PostAsync($"v1/notifications/{accepted.NotificationId}/retry", null);
+        await client.PostAsync($"v1/notifications/{accepted.NotificationId}/retry", null, TestContext.Current.CancellationToken);
 
         _factory.Smtp.SentTo(email).Should().ContainSingle();
         (await InboxAsync(recipientId)).Should().ContainSingle();
@@ -228,7 +228,7 @@ public sealed class NotificationsControllerTests : IClassFixture<CommunicationsA
         var type = await CreateTypeAsync(client, "email");
 
         var response = await client.PostAsJsonAsync("v1/notification-types",
-            new CreateNotificationTypeInput(type.Key, "Again", 1, ["email"]), ComponentTestJson.Options);
+            new CreateNotificationTypeInput(type.Key, "Again", 1, ["email"]), ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
@@ -241,7 +241,7 @@ public sealed class NotificationsControllerTests : IClassFixture<CommunicationsA
 
         var response = await client.PostAsJsonAsync("v1/notifications",
             new RequestNotificationInput(Type: "welcome", RecipientEmail: NewEmail(), ContentLanguage: "en"),
-            ComponentTestJson.Options);
+            ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
@@ -262,7 +262,7 @@ public sealed class NotificationsControllerTests : IClassFixture<CommunicationsA
         using (var scope = _factory.Services.CreateScope())
         {
             var context = scope.ServiceProvider.GetRequiredService<CommunicationContext>();
-            (await context.Set<OutboxMessage>().AsNoTracking().CountAsync(m => m.Content.Contains(notificationId)))
+            (await context.Set<OutboxMessage>().AsNoTracking().CountAsync(m => m.Content.Contains(notificationId), TestContext.Current.CancellationToken))
                 .Should().Be(1);
         }
 

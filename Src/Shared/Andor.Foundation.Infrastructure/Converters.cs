@@ -5,15 +5,23 @@ namespace Andor.Foundation.Infrastructure;
 
 public static class Converters
 {
-    public static ValueConverter<Name, string> GetNameConverter()
+    public static ValueConverter<Name, string?> GetNameConverter()
         => new(id => id.Value, value => string.IsNullOrEmpty(value) ? Name.Empty : new Name(value));
 
-    public static ValueConverter<Description, string> GetDescriptionConverter()
+    public static ValueConverter<Description, string?> GetDescriptionConverter()
         => new(id => id.Value, value => string.IsNullOrEmpty(value) ? Description.Empty : new Description(value));
 
-    public static ValueConverter<Value, string> GetValueConverter()
+    public static ValueConverter<Value, string?> GetValueConverter()
         => new(id => id.Value, value => string.IsNullOrEmpty(value) ? Value.Empty : new Value(value));
 
     public static ValueConverter<Email, string> GetEmailConverter()
         => new(id => id.Value, value => string.IsNullOrEmpty(value) ? Email.Empty : new Email(value));
+
+    /// <summary>Same conversion for a property declared nullable (EF does not pass null model values to converters).</summary>
+    public static ValueConverter<Description?, string?> GetNullableDescriptionConverter()
+        => new(id => id == null ? null : id.Value, value => string.IsNullOrEmpty(value) ? Description.Empty : new Description(value));
+
+    /// <summary>Same conversion for a property declared nullable (EF does not pass null model values to converters).</summary>
+    public static ValueConverter<Email?, string?> GetNullableEmailConverter()
+        => new(id => id == null ? null : id.Value, value => string.IsNullOrEmpty(value) ? Email.Empty : new Email(value));
 }

@@ -33,7 +33,7 @@ public sealed class OnboardingControllerTests : IClassFixture<OnboardingApiFacto
         using var client = _factory.CreateClient();
 
         var input = new StartSignupInput("Ada Lovelace", $"ada-{Guid.NewGuid():N}@example.com", "en");
-        var response = await client.PostAsJsonAsync("v1/Onboarding/start", input, ComponentTestJson.Options);
+        var response = await client.PostAsJsonAsync("v1/Onboarding/start", input, ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
     }
@@ -45,17 +45,17 @@ public sealed class OnboardingControllerTests : IClassFixture<OnboardingApiFacto
         var email = $"grace-{Guid.NewGuid():N}@example.com";
 
         var startResponse = await client.PostAsJsonAsync("v1/Onboarding/start",
-            new StartSignupInput("Grace Hopper", email, "en"), ComponentTestJson.Options);
+            new StartSignupInput("Grace Hopper", email, "en"), ComponentTestJson.Options, TestContext.Current.CancellationToken);
         startResponse.StatusCode.Should().Be(HttpStatusCode.NoContent);
 
         var code = await GetVerificationCodeAsync(email);
 
         var response = await client.PostAsJsonAsync("v1/Onboarding/verify",
             new VerifySignupInput(email, code, "en", new OptIn(true, true, true)),
-            ComponentTestJson.Options);
+            ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var body = await response.Content.ReadFromJsonAsync<DefaultResponse<VerifySignupOutput>>(ComponentTestJson.Options);
+        var body = await response.Content.ReadFromJsonAsync<DefaultResponse<VerifySignupOutput>>(ComponentTestJson.Options, TestContext.Current.CancellationToken);
         var output = body!.Data!;
         output.UserId.Should().NotBeEmpty();
         output.PasswordSetupTicket.Should().MatchRegex("^[A-Za-z0-9_-]{43}$");
@@ -69,18 +69,18 @@ public sealed class OnboardingControllerTests : IClassFixture<OnboardingApiFacto
         using var client = _factory.CreateClient();
         var email = $"mary-{Guid.NewGuid():N}@example.com";
         await client.PostAsJsonAsync("v1/Onboarding/start",
-            new StartSignupInput("Mary Jackson", email, "en"), ComponentTestJson.Options);
+            new StartSignupInput("Mary Jackson", email, "en"), ComponentTestJson.Options, TestContext.Current.CancellationToken);
         var code = await GetVerificationCodeAsync(email);
 
         var response = await client.PostAsJsonAsync("v1/Onboarding/verify",
-            new VerifySignupInput(email, code, "en", new OptIn(true, true, true)), ComponentTestJson.Options);
-        var output = (await response.Content.ReadFromJsonAsync<DefaultResponse<VerifySignupOutput>>(ComponentTestJson.Options))!.Data!;
+            new VerifySignupInput(email, code, "en", new OptIn(true, true, true)), ComponentTestJson.Options, TestContext.Current.CancellationToken);
+        var output = (await response.Content.ReadFromJsonAsync<DefaultResponse<VerifySignupOutput>>(ComponentTestJson.Options, TestContext.Current.CancellationToken))!.Data!;
 
         using var scope = _factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<OnboardingContext>();
         var outbox = await context.Set<OutboxMessage>().AsNoTracking()
             .Where(message => message.Content.Contains(output.UserId.ToString()))
-            .ToListAsync();
+            .ToListAsync(TestContext.Current.CancellationToken);
         var expectedHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(output.PasswordSetupTicket)));
 
         outbox.Should().ContainSingle();
@@ -95,7 +95,7 @@ public sealed class OnboardingControllerTests : IClassFixture<OnboardingApiFacto
         using var client = _factory.CreateClient();
         var email = $"dorothy-{Guid.NewGuid():N}@example.com";
         await client.PostAsJsonAsync("v1/Onboarding/start",
-            new StartSignupInput("Dorothy Vaughan", email, "en"), ComponentTestJson.Options);
+            new StartSignupInput("Dorothy Vaughan", email, "en"), ComponentTestJson.Options, TestContext.Current.CancellationToken);
         var code = await GetVerificationCodeAsync(email);
 
         var response = await client.PostAsJsonAsync("v1/Onboarding/verify", new
@@ -105,7 +105,7 @@ public sealed class OnboardingControllerTests : IClassFixture<OnboardingApiFacto
             password = "S3curePassword!",
             preferredLanguage = "en",
             optIn = new { marketing = true, termsAndConditions = true, privacyPolicy = true },
-        });
+        }, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
@@ -117,11 +117,11 @@ public sealed class OnboardingControllerTests : IClassFixture<OnboardingApiFacto
         var email = $"katherine-{Guid.NewGuid():N}@example.com";
 
         await client.PostAsJsonAsync("v1/Onboarding/start",
-            new StartSignupInput("Katherine Johnson", email, "en"), ComponentTestJson.Options);
+            new StartSignupInput("Katherine Johnson", email, "en"), ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         var response = await client.PostAsJsonAsync("v1/Onboarding/verify",
             new VerifySignupInput(email, "0000000000", "en", new OptIn(true, true, true)),
-            ComponentTestJson.Options);
+            ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
@@ -134,7 +134,7 @@ public sealed class OnboardingControllerTests : IClassFixture<OnboardingApiFacto
         var response = await client.PostAsJsonAsync("v1/Onboarding/verify",
             new VerifySignupInput($"missing-{Guid.NewGuid():N}@example.com", "0000000000",
                 "en", new OptIn(true, true, true)),
-            ComponentTestJson.Options);
+            ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }

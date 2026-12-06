@@ -368,5 +368,13 @@ public sealed class ExternalSignInService(IIdentityDbContext db, TimeProvider ti
             JsonSerializer.Serialize(new[] { provider, issuer, subject }))));
 
     private static string? Truncate(string? value, int length)
-        => string.IsNullOrWhiteSpace(value) ? null : value.Trim() is var trimmed && trimmed.Length > length ? trimmed[..length] : value.Trim();
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var trimmed = value.Trim();
+        return trimmed.Length > length ? trimmed[..length] : trimmed;
+    }
 }

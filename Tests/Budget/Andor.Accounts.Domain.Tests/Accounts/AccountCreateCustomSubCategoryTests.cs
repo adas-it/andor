@@ -18,8 +18,10 @@ public class AccountCreateCustomSubCategoryTests
         var ownerId = account!.Members.First().UserId;
         _ = account.CreateCustomCategory("Food", "Food", MovementType.MoneySpending, ownerId);
         _ = account.CreateCustomCategory("Home", "Home", MovementType.MoneySpending, ownerId);
-        var food = account.Categories.Single(x => x.Category.Name == "Food").Category;
-        var home = account.Categories.Single(x => x.Category.Name == "Home").Category;
+        var food = account.Categories.Single(x => x.Category?.Name == "Food").Category;
+        var home = account.Categories.Single(x => x.Category?.Name == "Home").Category;
+        Assert.NotNull(food);
+        Assert.NotNull(home);
         return (account, ownerId, food, home);
     }
 
@@ -79,7 +81,7 @@ public class AccountCreateCustomSubCategoryTests
     {
         var (account, ownerId, food, _) = await AccountWithCategoriesAsync();
         _ = account.CreateCustomSubCategory("Bakery", Description.Empty, food, null, ownerId);
-        _ = account.SubCategories.Single().SubCategory.SoftDelete();
+        _ = account.SubCategories.Single().RequiredSubCategory.SoftDelete();
 
         var result = account.CreateCustomSubCategory("Bakery", Description.Empty, food, null, ownerId);
 

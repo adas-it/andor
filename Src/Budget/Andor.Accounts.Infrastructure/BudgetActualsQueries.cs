@@ -20,7 +20,7 @@ public sealed class BudgetActualsQueries(AccountsContext context) : IBudgetActua
 
         var movements = context.Set<FinancialMovement>().AsNoTracking()
             .Where(x => x.AccountId == account && !x.IsDeleted && x.Date >= start && x.Date < end)
-            .Where(x => x.Status == realized && x.PaymentMethod.Kind != PaymentMethodKind.InvoicePayment);
+            .Where(x => x.Status == realized && x.PaymentMethod != null && x.PaymentMethod.Kind != PaymentMethodKind.InvoicePayment);
 
         var simple = await movements
             .Where(x => x.SubCategoryId != null)
@@ -34,7 +34,7 @@ public sealed class BudgetActualsQueries(AccountsContext context) : IBudgetActua
             .Select(g => new { g.Key.SubCategoryId, g.Key.Month, Amount = g.Sum(x => x.Value) })
             .ToListAsync(cancellationToken);
 
-        return simple.Select(x => new ActualAmount(x.SubCategoryId.Value, x.Month, x.Amount))
+        return simple.Select(x => new ActualAmount(x.SubCategoryId.GetValueOrDefault().Value, x.Month, x.Amount))
             .Concat(split.Select(x => new ActualAmount(x.SubCategoryId.Value, x.Month, x.Amount)))
             .GroupBy(x => (x.SubCategoryId, x.Month))
             .Select(g => new ActualAmount(g.Key.SubCategoryId, g.Key.Month, g.Sum(x => x.Amount)))

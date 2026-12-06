@@ -1,5 +1,4 @@
 using System.Reflection;
-using Andor.Foundation.Application;
 using Andor.Foundation.Infrastructure;
 using Andor.Subscriptions.Domain.Plans;
 using Andor.Subscriptions.Domain.Subscriptions;
@@ -19,8 +18,8 @@ public class SubscriptionsContextFactory : IDesignTimeDbContextFactory<Subscript
     }
 }
 
-public class SubscriptionsContext(DbContextOptions<SubscriptionsContext> options, IMessageSenderInterface? messageSender = null)
-    : PrincipalContext(options, messageSender)
+public class SubscriptionsContext(DbContextOptions<SubscriptionsContext> options)
+    : PrincipalContext(options)
 {
     public const string Schema = "Subscriptions";
 

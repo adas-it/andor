@@ -2,7 +2,7 @@ namespace Andor.Accounts.Contracts.PaymentMethods;
 
 public record CreatePaymentMethodInput
 {
-    public string Name { get; set; }
+    public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
 
     /// <summary><c>PaymentMethodKind</c>: 1 Cash, 2 Debit, 3 Credit, 4 Pix, 5 Transfer, 6 AutomaticDebit, 7 Boleto, 8 WithheldAtSource.</summary>
@@ -29,7 +29,7 @@ public record CreatePaymentMethodInput
 /// <summary>Same fields as the creation, without the kind (it never changes). A template only takes the name.</summary>
 public record UpdatePaymentMethodInput
 {
-    public string Name { get; set; }
+    public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
     public int? ClosingDay { get; set; }
     public int? DueDay { get; set; }

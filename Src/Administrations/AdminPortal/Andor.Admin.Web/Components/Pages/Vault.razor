@@ -579,9 +579,14 @@ else if (_view is not null)
     };
 
     private string TokenStatus(VaultCredentialResponse token)
-        => token.RevokedAt is not null ? T["Vault.StatusRevoked"].Value
-            : token.ExpiresAt <= DateTime.UtcNow ? T["Vault.StatusExpired"].Value
-            : T["Vault.StatusActive"].Value;
+    {
+        if (token.RevokedAt is not null)
+        {
+            return T["Vault.StatusRevoked"].Value;
+        }
+
+        return token.ExpiresAt <= DateTime.UtcNow ? T["Vault.StatusExpired"].Value : T["Vault.StatusActive"].Value;
+    }
 
     private string FormatWhen(DateTime? value)
         => value is null ? T["Never"].Value : DateTime.SpecifyKind(value.Value, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm");

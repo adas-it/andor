@@ -20,7 +20,7 @@ public class AccountSoftDeleteTests
     public async Task SoftDelete_WithOwnerPermission_ShouldMarkAccountAsDeleted()
     {
         // Arrange
-        var (_, account) = await AccountFixture.CreateValidAccountAsync(_validatorMock);
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(_validatorMock, cancellationToken: TestContext.Current.CancellationToken);
         var ownerId = account!.Members.First(m => m.PermissionType == PermissionType.Owner).UserId;
 
         // Act
@@ -38,7 +38,7 @@ public class AccountSoftDeleteTests
         var secondOwnerId = Guid.NewGuid();
         var (account, firstOwnerId) = await AccountFixture.CreateAccountWithMembersAsync(
             _validatorMock,
-            [(secondOwnerId, PermissionType.Owner)]);
+            [(secondOwnerId, PermissionType.Owner)], TestContext.Current.CancellationToken);
 
         // Act - Second owner deletes
         var result = account.SoftDelete(secondOwnerId);
@@ -58,7 +58,7 @@ public class AccountSoftDeleteTests
         // Arrange
         var (account, _, editorUserId) = await AccountFixture.CreateAccountWithAdditionalMemberAsync(
             PermissionType.Editor,
-            _validatorMock);
+            _validatorMock, TestContext.Current.CancellationToken);
 
         // Act
         var result = account.SoftDelete(editorUserId);
@@ -75,7 +75,7 @@ public class AccountSoftDeleteTests
         // Arrange
         var (account, _, viewerUserId) = await AccountFixture.CreateAccountWithAdditionalMemberAsync(
             PermissionType.Viewer,
-            _validatorMock);
+            _validatorMock, TestContext.Current.CancellationToken);
 
         // Act
         var result = account.SoftDelete(viewerUserId);
@@ -90,7 +90,7 @@ public class AccountSoftDeleteTests
     public async Task SoftDelete_WithNonMemberUser_ShouldReturnFailure()
     {
         // Arrange
-        var (_, account) = await AccountFixture.CreateValidAccountAsync(_validatorMock);
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(_validatorMock, cancellationToken: TestContext.Current.CancellationToken);
         var nonMemberUserId = Guid.NewGuid();
 
         // Act

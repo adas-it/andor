@@ -66,7 +66,10 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
 
     public PaymentMethodId PaymentMethodId { get; private set; }
 
-    public PaymentMethod PaymentMethod { get; private set; }
+    public PaymentMethod? PaymentMethod { get; private set; }
+
+    /// <summary>The payment method; throws when the movement was loaded without it.</summary>
+    public PaymentMethod RequiredPaymentMethod => PaymentMethod ?? throw new InvalidOperationException("The movement was loaded without its payment method.");
 
     /// <summary>Invoice payment: the card being paid. (A credit purchase's card is its payment method.)</summary>
     public PaymentMethodId? InvoiceCardId { get; private set; }
@@ -91,7 +94,7 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
 
     public AccountId AccountId { get; private set; }
 
-    public Account Account { get; private set; }
+    public Account? Account { get; private set; }
 
     public decimal Value { get; private set; }
 
@@ -308,9 +311,14 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
         }
 
         // A card purchase is realized once its date arrives; only recurrences/imports create future ones.
-        Status = IsCreditPurchase
-            ? (DateOnly.FromDateTime(details.Date) <= DateOnly.FromDateTime(utcNow) ? MovementStatus.Accomplished : MovementStatus.Expected)
-            : details.Status ?? MovementStatus.Expected;
+        if (IsCreditPurchase)
+        {
+            Status = DateOnly.FromDateTime(details.Date) <= DateOnly.FromDateTime(utcNow) ? MovementStatus.Accomplished : MovementStatus.Expected;
+        }
+        else
+        {
+            Status = details.Status ?? MovementStatus.Expected;
+        }
 
         if (IsInvoicePayment && details.InvoiceCard is { Kind: not PaymentMethodKind.Credit })
         {

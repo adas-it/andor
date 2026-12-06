@@ -43,7 +43,7 @@ public sealed class AccountAuthorizationTests : IAsyncLifetime
         var (accountId, owner, ownerUser) = await CreateBudgetAsync();
         await _factory.PublishSubscriptionAsync(ownerUser.Id, "pro", "Active");
 
-        (await owner.PostAsync($"v1/account/{accountId}/reports/export", null)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await owner.PostAsync($"v1/account/{accountId}/reports/export", null, TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public sealed class AccountAuthorizationTests : IAsyncLifetime
     {
         var (accountId, owner, _) = await CreateBudgetAsync();
 
-        var response = await owner.PostAsync($"v1/account/{accountId}/reports/export", null);
+        var response = await owner.PostAsync($"v1/account/{accountId}/reports/export", null, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await ErrorCodeAsync(response)).Should().Be(16_003);
@@ -64,7 +64,7 @@ public sealed class AccountAuthorizationTests : IAsyncLifetime
         await _factory.PublishSubscriptionAsync(ownerUser.Id, "pro", "Active");
         var viewer = await AddMemberAsync(owner, accountId, PermissionType.Viewer);
 
-        var response = await viewer.PostAsync($"v1/account/{accountId}/reports/export", null);
+        var response = await viewer.PostAsync($"v1/account/{accountId}/reports/export", null, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await ErrorCodeAsync(response)).Should().Be(16_002);
@@ -77,8 +77,8 @@ public sealed class AccountAuthorizationTests : IAsyncLifetime
         await _factory.PublishSubscriptionAsync(ownerUser.Id, "plus", "Active");
         using var outsider = _factory.CreateAuthenticatedClient(new TestUser(Guid.NewGuid(), "Users"));
 
-        (await outsider.PostAsync($"v1/account/{accountId}/reports/export", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await outsider.GetAsync($"v1/me/entitlements?accountId={accountId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await outsider.PostAsync($"v1/account/{accountId}/reports/export", null, TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await outsider.GetAsync($"v1/me/entitlements?accountId={accountId}", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]
@@ -114,7 +114,7 @@ public sealed class AccountAuthorizationTests : IAsyncLifetime
             Pro, Plus);
         var entitlements = await EntitlementsAsync(owner, accountId);
         var invite = await owner.PostAsJsonAsync($"v1/account/{accountId}/invites",
-            new InviteInput("late@example.com", null, PermissionType.Viewer.Key), ComponentTestJson.Options);
+            new InviteInput("late@example.com", null, PermissionType.Viewer.Key), ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         entitlements.Limits[Limits.MembersMax].Should().Be(1);
         entitlements.Usage[Limits.MembersMax].Should().Be(3, "nothing is removed when usage is above the limit");
@@ -131,9 +131,9 @@ public sealed class AccountAuthorizationTests : IAsyncLifetime
         var editor = await AddMemberAsync(owner, accountId, PermissionType.Editor);
         var input = new CreateCategoryInput { Name = "Groceries", Description = "Food", TypeId = MovementType.MoneySpending.Key };
 
-        (await viewer.PostAsJsonAsync($"v1/account/{accountId}/category", input, ComponentTestJson.Options))
+        (await viewer.PostAsJsonAsync($"v1/account/{accountId}/category", input, ComponentTestJson.Options, TestContext.Current.CancellationToken))
             .StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        (await editor.PostAsJsonAsync($"v1/account/{accountId}/category", input, ComponentTestJson.Options))
+        (await editor.PostAsJsonAsync($"v1/account/{accountId}/category", input, ComponentTestJson.Options, TestContext.Current.CancellationToken))
             .StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
@@ -147,15 +147,15 @@ public sealed class AccountAuthorizationTests : IAsyncLifetime
         var viewerDefaults = (await RolesAsync(admin)).Roles.Single(r => r.Role == "viewer").Permissions;
 
         (await admin.PutAsJsonAsync("v1/account-roles/viewer",
-            new UpdateAccountRoleInput([.. viewerDefaults, "categories.create"]))).EnsureSuccessStatusCode();
-        var granted = await viewer.PostAsJsonAsync($"v1/account/{accountId}/category", input, ComponentTestJson.Options);
+            new UpdateAccountRoleInput([.. viewerDefaults, "categories.create"]), TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+        var granted = await viewer.PostAsJsonAsync($"v1/account/{accountId}/category", input, ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
-        (await admin.PutAsJsonAsync("v1/account-roles/viewer", new UpdateAccountRoleInput(viewerDefaults))).EnsureSuccessStatusCode();
-        var revoked = await viewer.PostAsJsonAsync($"v1/account/{accountId}/category", input, ComponentTestJson.Options);
+        (await admin.PutAsJsonAsync("v1/account-roles/viewer", new UpdateAccountRoleInput(viewerDefaults), TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+        var revoked = await viewer.PostAsJsonAsync($"v1/account/{accountId}/category", input, ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         granted.StatusCode.Should().Be(HttpStatusCode.OK);
         revoked.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        var changes = await ReadAsync<List<AccountRoleChangeOutput>>(await admin.GetAsync("v1/account-roles/changes"));
+        var changes = await ReadAsync<List<AccountRoleChangeOutput>>(await admin.GetAsync("v1/account-roles/changes", TestContext.Current.CancellationToken));
         changes.Should().HaveCount(2);
         changes.Should().Contain(c => c.Added.Contains("categories.create"));
         changes.Should().Contain(c => c.Removed.Contains("categories.create"));
@@ -168,11 +168,11 @@ public sealed class AccountAuthorizationTests : IAsyncLifetime
         endUser.SetTestScopes(AccountsPolicies.AdminScope);
         using var admin = AdminClient();
 
-        (await endUser.PutAsJsonAsync("v1/account-roles/viewer", new UpdateAccountRoleInput(["budgets.view"])))
+        (await endUser.PutAsJsonAsync("v1/account-roles/viewer", new UpdateAccountRoleInput(["budgets.view"]), TestContext.Current.CancellationToken))
             .StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        (await admin.PutAsJsonAsync("v1/account-roles/owner", new UpdateAccountRoleInput(["budgets.view"])))
+        (await admin.PutAsJsonAsync("v1/account-roles/owner", new UpdateAccountRoleInput(["budgets.view"]), TestContext.Current.CancellationToken))
             .StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await admin.PutAsJsonAsync("v1/account-roles/viewer", new UpdateAccountRoleInput(["billing.delete"])))
+        (await admin.PutAsJsonAsync("v1/account-roles/viewer", new UpdateAccountRoleInput(["billing.delete"]), TestContext.Current.CancellationToken))
             .StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await RolesAsync(admin)).Roles.Single(r => r.Role == "owner").Locked.Should().BeTrue();
     }
@@ -184,7 +184,7 @@ public sealed class AccountAuthorizationTests : IAsyncLifetime
         var viewer = await AddMemberAsync(owner, accountId, PermissionType.Viewer);
 
         var response = await viewer.PutAsJsonAsync($"v1/account/{accountId}/update-details",
-            new { name = "Hijacked", description = "x", currencyId = Guid.NewGuid() }, ComponentTestJson.Options);
+            new { name = "Hijacked", description = "x", currencyId = Guid.NewGuid() }, ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }

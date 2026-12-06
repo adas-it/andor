@@ -38,7 +38,7 @@ public class AccountPaymentMethodQueriesService(IAccountQueriesRepository accoun
 
         if (query.Kind.HasValue)
         {
-            links = links.Where(x => (int)x.PaymentMethod.Kind == query.Kind.Value);
+            links = links.Where(x => (int)x.RequiredPaymentMethod.Kind == query.Kind.Value);
         }
 
         var outputs = await ToOutputsAsync(account, links.ToList(), cancellationToken);
@@ -78,7 +78,7 @@ public class AccountPaymentMethodQueriesService(IAccountQueriesRepository accoun
         CancellationToken cancellationToken)
     {
         var usage = await accountQueriesRepository.CountMovementsByPaymentMethodAsync(account.Id, cancellationToken);
-        var holders = links.Select(x => x.PaymentMethod.HolderUserId).OfType<Guid>().Distinct().ToList();
+        var holders = links.Select(x => x.RequiredPaymentMethod.HolderUserId).OfType<Guid>().Distinct().ToList();
         var profiles = await members.GetManyAsync(holders, cancellationToken);
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
 
@@ -86,7 +86,7 @@ public class AccountPaymentMethodQueriesService(IAccountQueriesRepository accoun
         foreach (var link in links)
         {
             OpenInvoiceOutput? openInvoice = null;
-            var pm = link.PaymentMethod;
+            var pm = link.RequiredPaymentMethod;
             if (pm is { IsCredit: true, ClosingDay: { } closing, DueDay: { } due })
             {
                 var invoice = InvoicePeriod.Open(today, closing);

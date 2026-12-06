@@ -6,7 +6,7 @@ namespace Andor.Accounts.Domain.Accounts.DomainEvents;
 
 public sealed record AccountCreatedDomainEvent : DomainEvent
 {
-    public string Name { get; init; }
+    public string Name { get; init; } = string.Empty;
 
     public static AccountCreatedDomainEvent FromAggregator(Account entity, Guid userId)
         => new AccountCreatedDomainEvent() with
@@ -50,7 +50,7 @@ public sealed record AccountStartMonthSetDomainEvent : DomainEvent
 
 public sealed record AccountDeletedDomainEvent : DomainEvent
 {
-    public string Name { get; init; }
+    public string Name { get; init; } = string.Empty;
 
     public static AccountDeletedDomainEvent FromAggregator(Account entity, Guid userId)
         => new AccountDeletedDomainEvent() with
@@ -62,7 +62,7 @@ public sealed record AccountDeletedDomainEvent : DomainEvent
 }
 public sealed record AccountCategoryAddedDomainEvent : DomainEvent
 {
-    public string Name { get; init; }
+    public string Name { get; init; } = string.Empty;
 
     public static AccountCategoryAddedDomainEvent FromAggregator(Account entity, Guid userId)
         => new AccountCategoryAddedDomainEvent() with
@@ -74,7 +74,7 @@ public sealed record AccountCategoryAddedDomainEvent : DomainEvent
 }
 public sealed record AccountSubCategoryAddedDomainEvent : DomainEvent
 {
-    public string Name { get; init; }
+    public string Name { get; init; } = string.Empty;
 
     public static AccountSubCategoryAddedDomainEvent FromAggregator(Account entity, Guid userId)
         => new AccountSubCategoryAddedDomainEvent() with
@@ -86,7 +86,7 @@ public sealed record AccountSubCategoryAddedDomainEvent : DomainEvent
 }
 public sealed record AccountPaymentMethodAddedDomainEvent : DomainEvent
 {
-    public string Name { get; init; }
+    public string Name { get; init; } = string.Empty;
 
     public static AccountPaymentMethodAddedDomainEvent FromAggregator(Account entity, Guid userId)
         => new AccountPaymentMethodAddedDomainEvent() with
@@ -98,7 +98,7 @@ public sealed record AccountPaymentMethodAddedDomainEvent : DomainEvent
 }
 public sealed record AccountMemberAddedDomainEvent : DomainEvent
 {
-    public string Name { get; init; }
+    public string Name { get; init; } = string.Empty;
 
     public static AccountMemberAddedDomainEvent FromAggregator(Account entity, Guid userId)
         => new AccountMemberAddedDomainEvent() with
@@ -110,7 +110,7 @@ public sealed record AccountMemberAddedDomainEvent : DomainEvent
 }
 public sealed record AccountMemberRemovedDomainEvent : DomainEvent
 {
-    public string Name { get; init; }
+    public string Name { get; init; } = string.Empty;
 
     public static AccountMemberRemovedDomainEvent FromAggregator(Account entity, Guid userId)
         => new AccountMemberRemovedDomainEvent() with
@@ -122,7 +122,7 @@ public sealed record AccountMemberRemovedDomainEvent : DomainEvent
 }
 public sealed record AccountMemberInvitedDomainEvent : DomainEvent
 {
-    public string Name { get; init; }
+    public string Name { get; init; } = string.Empty;
 
     public static AccountMemberInvitedDomainEvent FromAggregator(Account entity, Guid userId)
         => new AccountMemberInvitedDomainEvent() with
@@ -134,7 +134,7 @@ public sealed record AccountMemberInvitedDomainEvent : DomainEvent
 }
 public sealed record AccountMemberInviteAcceptedDomainEvent : DomainEvent
 {
-    public string Name { get; init; }
+    public string Name { get; init; } = string.Empty;
     public Guid InviteId { get; init; }
     public Guid InvitedUserId { get; init; }
 
@@ -150,7 +150,7 @@ public sealed record AccountMemberInviteAcceptedDomainEvent : DomainEvent
 }
 public sealed record AccountMemberInviteDeclinedDomainEvent : DomainEvent
 {
-    public string Name { get; init; }
+    public string Name { get; init; } = string.Empty;
     public Guid InviteId { get; init; }
     public Guid InvitedUserId { get; init; }
 
@@ -166,7 +166,7 @@ public sealed record AccountMemberInviteDeclinedDomainEvent : DomainEvent
 }
 public sealed record AccountInviteUserLinkedDomainEvent : DomainEvent
 {
-    public string Name { get; init; }
+    public string Name { get; init; } = string.Empty;
 
     public static AccountInviteUserLinkedDomainEvent FromAggregator(Account entity, Guid userId)
         => new AccountInviteUserLinkedDomainEvent() with
@@ -178,7 +178,7 @@ public sealed record AccountInviteUserLinkedDomainEvent : DomainEvent
 }
 public sealed record AccountFinancialMovementAddedDomainEvent : DomainEvent
 {
-    public string Name { get; init; }
+    public string Name { get; init; } = string.Empty;
     public Guid FinancialMovementId { get; init; }
     public DateTime Date { get; init; }
     public string? Description { get; init; }
@@ -210,7 +210,7 @@ public sealed record AccountFinancialMovementAddedDomainEvent : DomainEvent
 }
 public sealed record AccountFinancialMovementRemovedDomainEvent : DomainEvent
 {
-    public string Name { get; init; }
+    public string Name { get; init; } = string.Empty;
     public Guid FinancialMovementId { get; init; }
     public DateTime Date { get; init; }
     public decimal Value { get; init; }
@@ -234,7 +234,7 @@ public sealed record AccountFinancialMovementRemovedDomainEvent : DomainEvent
 }
 public sealed record AccountFinancialMovementEditedDomainEvent : DomainEvent
 {
-    public string Name { get; init; }
+    public string Name { get; init; } = string.Empty;
     public Guid FinancialMovementId { get; init; }
     public DateTime Date { get; init; }
     public int Type { get; init; }

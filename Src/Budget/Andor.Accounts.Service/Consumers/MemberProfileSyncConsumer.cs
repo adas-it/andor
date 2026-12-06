@@ -70,13 +70,14 @@ public sealed class MemberProfileSyncConsumer : BackgroundService
     {
         var domainEvent = args.Message.Body.ToObjectFromJson<DomainEvent>();
         // Created and updated carry the same fields: both upsert the member's display name.
-        if (domainEvent?.EventName is not ("UserCreatedDomainEvent" or "UserUpdatedDomainEvent"))
+        if (domainEvent is not { EventName: "UserCreatedDomainEvent" or "UserUpdatedDomainEvent" })
         {
             await args.CompleteMessageAsync(args.Message, args.CancellationToken);
             return;
         }
 
-        var message = args.Message.Body.ToObjectFromJson<UserCreatedMessage>();
+        var message = args.Message.Body.ToObjectFromJson<UserCreatedMessage>()
+            ?? throw new InvalidOperationException("The service bus message body is empty.");
         var userId = message.UserId != Guid.Empty ? message.UserId : domainEvent.Id;
         if (userId == Guid.Empty)
         {

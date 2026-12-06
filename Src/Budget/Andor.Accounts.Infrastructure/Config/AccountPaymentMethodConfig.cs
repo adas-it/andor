@@ -27,6 +27,7 @@ public class AccountPaymentMethodConfig : IEntityTypeConfiguration<AccountPaymen
 
         _ = entity.HasOne(x => x.PaymentMethod)
             .WithMany()
-            .HasForeignKey(x => x.PaymentMethodId);
+            .HasForeignKey(x => x.PaymentMethodId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

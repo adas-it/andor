@@ -94,7 +94,11 @@ public sealed class ExternalProvidersAdministrationController(
 
         var state = await db.ExternalProviderStates.FindAsync([provider], cancellationToken);
         if (state is null)
-            db.ExternalProviderStates.Add(state = new ExternalProviderState { Provider = provider });
+        {
+            state = new ExternalProviderState { Provider = provider };
+            db.ExternalProviderStates.Add(state);
+        }
+
         state.Enabled = request.Enabled;
         await db.SaveChangesAsync(cancellationToken);
         if (!request.Enabled)

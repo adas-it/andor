@@ -77,7 +77,7 @@
                 _lastSeen = parsed;
 
             await RefreshAsync();
-            _timer = new System.Threading.Timer(_ => _ = InvokeAsync(RefreshAsync), null, RefreshEvery, RefreshEvery);
+            _timer = new System.Threading.Timer(state => _ = InvokeAsync(RefreshAsync), null, RefreshEvery, RefreshEvery);
         }
         catch (JSException)
         {

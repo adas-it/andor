@@ -16,7 +16,7 @@ public static class NotificationMapperExtensions
             type.Key,
             type.Name,
             type.Category.ToKeyValue(),
-            type.Channels.Select(c => c.Name).ToList(),
+            type.GetChannels().Select(c => c.Name).ToList(),
             type.Templates.Count,
             type.SelectionRules.Count,
             type.CreatedAt,
@@ -37,7 +37,7 @@ public static class NotificationMapperExtensions
             type.Key,
             type.Name,
             type.Category.ToKeyValue(),
-            type.Channels.Select(c => c.Name).ToList(),
+            type.GetChannels().Select(c => c.Name).ToList(),
             type.Templates
                 .OrderBy(t => t.Channel.Key)
                 .ThenBy(t => t.ContentLanguage)
@@ -154,6 +154,6 @@ public static class NotificationMapperExtensions
                 .Select(e => new TemplateDraftEntryDto(e.Channel, e.Language, e.Variant, e.Subject, e.PreviewText,
                     e.Body, e.Enabled))
                 .ToList(),
-            type.Channels.Select(c => c.Name).ToList());
+            type.GetChannels().Select(c => c.Name).ToList());
     }
 }

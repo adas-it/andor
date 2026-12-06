@@ -13,7 +13,7 @@ public class TestSupportControllerTests
         var service = AccountFixture.Service(db, AccountFixture.Clock());
         var user = await AccountFixture.CreateAsync(service, "e2e+run1-1@familybudget.test");
 
-        var result = await new TestSupportController(service).DisableUser("e2e+run1-1@familybudget.test", default);
+        var result = await new TestSupportController(service).DisableUser("e2e+run1-1@familybudget.test", TestContext.Current.CancellationToken);
 
         result.Should().BeOfType<NoContentResult>();
         user.Enabled.Should().BeFalse();
@@ -26,7 +26,7 @@ public class TestSupportControllerTests
         var service = AccountFixture.Service(db, AccountFixture.Clock());
         var user = await AccountFixture.CreateAsync(service, "maria@example.com");
 
-        var result = await new TestSupportController(service).DisableUser("maria@example.com", default);
+        var result = await new TestSupportController(service).DisableUser("maria@example.com", TestContext.Current.CancellationToken);
 
         result.Should().BeOfType<BadRequestResult>();
         user.Enabled.Should().BeTrue();
@@ -38,7 +38,7 @@ public class TestSupportControllerTests
         await using var db = AccountFixture.Database();
         var service = AccountFixture.Service(db, AccountFixture.Clock());
 
-        var result = await new TestSupportController(service).DisableUser("e2e+nobody@familybudget.test", default);
+        var result = await new TestSupportController(service).DisableUser("e2e+nobody@familybudget.test", TestContext.Current.CancellationToken);
 
         result.Should().BeOfType<NotFoundResult>();
     }

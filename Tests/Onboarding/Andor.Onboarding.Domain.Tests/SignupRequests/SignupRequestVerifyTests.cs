@@ -18,7 +18,7 @@ public class SignupRequestVerifyTests
     public async Task Verify_WithCorrectCode_ShouldMarkAsVerifiedAndReturnSuccess()
     {
         // Arrange
-        var (_, signupRequest) = await SignupRequestFixture.CreateValidSignupRequestAsync(_validatorMock);
+        var (_, signupRequest) = await SignupRequestFixture.CreateValidSignupRequestAsync(_validatorMock, cancellationToken: TestContext.Current.CancellationToken);
         var code = signupRequest!.VerificationCode;
 
         // Act
@@ -33,7 +33,7 @@ public class SignupRequestVerifyTests
     public async Task Verify_WithCorrectCode_ShouldRaiseSignupVerifiedDomainEvent()
     {
         // Arrange
-        var (_, signupRequest) = await SignupRequestFixture.CreateValidSignupRequestAsync(_validatorMock);
+        var (_, signupRequest) = await SignupRequestFixture.CreateValidSignupRequestAsync(_validatorMock, cancellationToken: TestContext.Current.CancellationToken);
         var code = signupRequest!.VerificationCode;
 
         // Act
@@ -65,7 +65,7 @@ public class SignupRequestVerifyTests
     public async Task Verify_WithIncorrectCode_ShouldReturnFailure()
     {
         // Arrange
-        var (_, signupRequest) = await SignupRequestFixture.CreateValidSignupRequestAsync(_validatorMock);
+        var (_, signupRequest) = await SignupRequestFixture.CreateValidSignupRequestAsync(_validatorMock, cancellationToken: TestContext.Current.CancellationToken);
 
         // Act
         var result = signupRequest!.Verify("0000000000", Guid.NewGuid(), "ticket-hash", DateTime.UtcNow.AddMinutes(30), "en", true, true, true);
@@ -80,7 +80,7 @@ public class SignupRequestVerifyTests
     public async Task Verify_WithIncorrectCode_ShouldNotRaiseDomainEvent()
     {
         // Arrange
-        var (_, signupRequest) = await SignupRequestFixture.CreateValidSignupRequestAsync(_validatorMock);
+        var (_, signupRequest) = await SignupRequestFixture.CreateValidSignupRequestAsync(_validatorMock, cancellationToken: TestContext.Current.CancellationToken);
 
         // Act
         var result = signupRequest!.Verify("0000000000", Guid.NewGuid(), "ticket-hash", DateTime.UtcNow.AddMinutes(30), "en", true, true, true);
@@ -94,7 +94,7 @@ public class SignupRequestVerifyTests
     public async Task Verify_WhenAlreadyVerified_ShouldReturnFailure()
     {
         // Arrange
-        var (_, signupRequest) = await SignupRequestFixture.CreateValidSignupRequestAsync(_validatorMock);
+        var (_, signupRequest) = await SignupRequestFixture.CreateValidSignupRequestAsync(_validatorMock, cancellationToken: TestContext.Current.CancellationToken);
         var code = signupRequest!.VerificationCode;
         _ = signupRequest.Verify(code, Guid.NewGuid(), "ticket-hash", DateTime.UtcNow.AddMinutes(30), "en", true, true, true);
 

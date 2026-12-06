@@ -51,6 +51,7 @@ public sealed class UserCreatedConsumer : BackgroundService
         }
         catch (OperationCanceledException)
         {
+            // Expected on shutdown: the delay only keeps the service alive until the host cancels it.
         }
         finally
         {
@@ -60,7 +61,8 @@ public sealed class UserCreatedConsumer : BackgroundService
 
     private async Task ProcessMessageAsync(ProcessMessageEventArgs args)
     {
-        var domainEvent = args.Message.Body.ToObjectFromJson<DomainEvent>();
+        var domainEvent = args.Message.Body.ToObjectFromJson<DomainEvent>()
+            ?? throw new InvalidOperationException("The service bus message body is empty.");
 
         if (domainEvent.EventName != "UserCreatedDomainEvent")
         {
@@ -70,7 +72,8 @@ public sealed class UserCreatedConsumer : BackgroundService
             return;
         }
 
-        var message = args.Message.Body.ToObjectFromJson<UserCreatedMessage>();
+        var message = args.Message.Body.ToObjectFromJson<UserCreatedMessage>()
+            ?? throw new InvalidOperationException("The service bus message body is empty.");
 
         using var scope = _scopeFactory.CreateScope();
         var communicationRequestClient = scope.ServiceProvider.GetRequiredService<ICommunicationRequestClient>();

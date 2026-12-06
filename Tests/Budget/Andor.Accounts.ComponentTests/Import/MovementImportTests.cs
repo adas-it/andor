@@ -54,11 +54,11 @@ public sealed class MovementImportTests : IAsyncLifetime
     {
         var b = await CreateAsync();
 
-        var response = await b.Owner.GetAsync(Url(b, $"/template?lang={lang}"));
+        var response = await b.Owner.GetAsync(Url(b, $"/template?lang={lang}"), TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         response.Content.Headers.ContentDisposition!.FileName!.Trim('"').Should().EndWith($"-{lang}.xlsx");
-        using var workbook = new XLWorkbook(new MemoryStream(await response.Content.ReadAsByteArrayAsync()));
+        using var workbook = new XLWorkbook(new MemoryStream(await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken)));
         var data = workbook.Worksheet(sheet);
         data.Cell(1, 1).GetString().Should().Be(firstHeader);
         workbook.DefinedNames.Select(n => n.Name).Should().Contain(["TYPES", "STATUSES", "CATEGORIES", "PAYMENTS", "SUB_1", "SUB_2"]);
@@ -79,8 +79,8 @@ public sealed class MovementImportTests : IAsyncLifetime
     {
         var b = await CreateAsync();
 
-        var pt = await (await b.Owner.GetAsync(Url(b, "/template?format=csv&lang=pt-BR"))).Content.ReadAsByteArrayAsync();
-        var en = await (await b.Owner.GetAsync(Url(b, "/template?format=csv&lang=en"))).Content.ReadAsByteArrayAsync();
+        var pt = await (await b.Owner.GetAsync(Url(b, "/template?format=csv&lang=pt-BR"), TestContext.Current.CancellationToken)).Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
+        var en = await (await b.Owner.GetAsync(Url(b, "/template?format=csv&lang=en"), TestContext.Current.CancellationToken)).Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
 
         pt.Take(3).Should().Equal(0xEF, 0xBB, 0xBF);
         Encoding.UTF8.GetString(pt[3..]).Should().StartWith("Data;Nome;Valor;Tipo");
@@ -133,7 +133,7 @@ public sealed class MovementImportTests : IAsyncLifetime
         (await b.Owner.PostAsJsonAsync($"v1/account/{b.AccountId}/financial-movement", new RegisterFinancialMovementInput
         {
             Date = Day(3).AddHours(12), Name = "MEO", Value = 95, SubCategoryId = Guid.Parse(b.Internet), PaymentMethodId = Guid.Parse(b.Debit), StatusId = 1,
-        }, ComponentTestJson.Options)).EnsureSuccessStatusCode();
+        }, ComponentTestJson.Options, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
 
         var bytes = EnglishWorkbook(
             ["MEO", Day(3), 95.0, "Expense", "Comunicação", "Internet", "Débito automático", "Realized", null],
@@ -142,7 +142,7 @@ public sealed class MovementImportTests : IAsyncLifetime
             ["FEIRA", Day(1), 73.8, "Expense", "Comunicação", "TV a Cabo", "Credit Nubank", "Planned", null],
             ["BAD", "31/09/2026", "10", "Expense", "Lazer", null, "Cheque", null, null]);
 
-        var preview = await ReadAsync<ImportPreviewOutput>(await b.Owner.PostAsync(Url(b, "/preview"), File(bytes, "september.xlsx")));
+        var preview = await ReadAsync<ImportPreviewOutput>(await b.Owner.PostAsync(Url(b, "/preview"), File(bytes, "september.xlsx"), TestContext.Current.CancellationToken));
 
         preview.DetectedLanguage.Should().Be("en");
         preview.Rows.Should().HaveCount(5);
@@ -167,14 +167,14 @@ public sealed class MovementImportTests : IAsyncLifetime
     {
         var b = await CreateAsync();
 
-        (await ErrorAsync(await b.Owner.PostAsync(Url(b, "/preview"), File([1, 2, 3], "macro.xlsm")))).Code.Should().Be(16_080);
-        (await ErrorAsync(await b.Owner.PostAsync(Url(b, "/preview"), File(new byte[6 * 1024 * 1024], "big.csv")))).Code.Should().Be(16_081);
+        (await ErrorAsync(await b.Owner.PostAsync(Url(b, "/preview"), File([1, 2, 3], "macro.xlsm"), TestContext.Current.CancellationToken))).Code.Should().Be(16_080);
+        (await ErrorAsync(await b.Owner.PostAsync(Url(b, "/preview"), File(new byte[6 * 1024 * 1024], "big.csv"), TestContext.Current.CancellationToken))).Code.Should().Be(16_081);
         var many = Enumerable.Range(0, 501).Select(i => new object?[] { "X" + i, Day(1), 1.0, "Expense" }).ToArray();
-        (await ErrorAsync(await b.Owner.PostAsync(Url(b, "/preview"), File(EnglishWorkbook(many), "many.xlsx")))).Code.Should().Be(16_082);
+        (await ErrorAsync(await b.Owner.PostAsync(Url(b, "/preview"), File(EnglishWorkbook(many), "many.xlsx"), TestContext.Current.CancellationToken))).Code.Should().Be(16_082);
         var missing = Encoding.UTF8.GetBytes("Nome;Descrição;Pagamento\nMEO;x;y\n");
-        var (code, inner) = await ErrorAsync(await b.Owner.PostAsync(Url(b, "/preview"), File(missing, "missing.csv")));
+        var (code, inner) = await ErrorAsync(await b.Owner.PostAsync(Url(b, "/preview"), File(missing, "missing.csv"), TestContext.Current.CancellationToken));
         code.Should().Be(16_083);
-        (await ErrorAsync(await b.Owner.PostAsync(Url(b, "/preview"), File([0x50, 0x4B, 1, 2], "broken.xlsx")))).Code.Should().Be(16_084);
+        (await ErrorAsync(await b.Owner.PostAsync(Url(b, "/preview"), File([0x50, 0x4B, 1, 2], "broken.xlsx"), TestContext.Current.CancellationToken))).Code.Should().Be(16_084);
     }
 
     [Fact]
@@ -185,7 +185,7 @@ public sealed class MovementImportTests : IAsyncLifetime
             "Data;Nome;Valor;Tipo;Categoria;Subcategoria;Pagamento;Status;Descrição\r\n" +
             $"{Day(2):dd/MM/yyyy};PADARIA;12,50;Despesa;Comunicação;Internet;Débito automático;Realizado;\r\n")).ToArray();
 
-        var preview = await ReadAsync<ImportPreviewOutput>(await b.Owner.PostAsync(Url(b, "/preview"), File(csv, "padaria.csv")));
+        var preview = await ReadAsync<ImportPreviewOutput>(await b.Owner.PostAsync(Url(b, "/preview"), File(csv, "padaria.csv"), TestContext.Current.CancellationToken));
 
         preview.DetectedLanguage.Should().Be("pt-BR");
         preview.Rows.Single().Errors.Should().BeEmpty();
@@ -233,7 +233,7 @@ public sealed class MovementImportTests : IAsyncLifetime
         items.Should().HaveCount(3);
         items.Should().OnlyContain(x => x.Origin == "spreadsheet_import" && x.OriginDetail == "setembro.xlsx" && x.CreatedBy != null);
         var history = await ReadAsync<List<MovementHistoryEventOutput>>(
-            await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/{items[0].Id}/history"));
+            await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/{items[0].Id}/history", TestContext.Current.CancellationToken));
         history.Single().Origin.Should().Be("spreadsheet_import");
 
         var again = await ReadAsync<ImportResultOutput>(await ImportAsync(b, b.Owner, key, Row(b, 2, "MEO", 95)));
@@ -250,7 +250,7 @@ public sealed class MovementImportTests : IAsyncLifetime
             Row(b, 2, "MEO", 95), Row(b, 3, "CHEQUE", 10, pm: b.Old), Row(b, 4, "ERRADO", 10, sub: b.Salary));
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var errors = document.RootElement.GetProperty("data").GetProperty("errors").EnumerateArray().Select(e => e.GetProperty("line").GetInt32());
         errors.Should().BeEquivalentTo([3, 4]);
         (await MonthAsync(b)).Should().BeEmpty();
@@ -265,7 +265,7 @@ public sealed class MovementImportTests : IAsyncLifetime
 
         (await ErrorAsync(await ImportAsync(b, b.Owner, "", Row(b, 2, "MEO", 95)))).Code.Should().Be(16_086);
         (await ImportAsync(b, viewer, Guid.NewGuid().ToString(), Row(b, 2, "MEO", 95))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        (await viewer.GetAsync(Url(b, "/template"))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        (await outsider.GetAsync(Url(b, "/template"))).StatusCode.Should().BeOneOf(HttpStatusCode.Forbidden, HttpStatusCode.NotFound);
+        (await viewer.GetAsync(Url(b, "/template"), TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await outsider.GetAsync(Url(b, "/template"), TestContext.Current.CancellationToken)).StatusCode.Should().BeOneOf(HttpStatusCode.Forbidden, HttpStatusCode.NotFound);
     }
 }

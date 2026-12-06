@@ -33,6 +33,7 @@ public class AccountSubCategoryConfig : IEntityTypeConfiguration<AccountSubCateg
 
         _ = entity.HasOne(x => x.SubCategory)
             .WithMany()
-            .HasForeignKey(x => x.SubCategoryId);
+            .HasForeignKey(x => x.SubCategoryId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

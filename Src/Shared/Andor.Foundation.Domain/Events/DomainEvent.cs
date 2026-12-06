@@ -19,5 +19,5 @@ public record DomainEvent
     public Guid Id { get; init; }
 
     /// <summary>Type name of the event, the same value as the Service Bus subject.</summary>
-    public string EventName { get; init; }
+    public string EventName { get; init; } = string.Empty;
 }

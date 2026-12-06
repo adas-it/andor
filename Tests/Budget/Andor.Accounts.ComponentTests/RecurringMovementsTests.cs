@@ -65,7 +65,7 @@ public sealed class RecurringMovementsTests : IAsyncLifetime
         var b = await CreateAsync();
 
         var created = await ReadAsync<FinancialMovementOutput>(await b.Owner.PostAsJsonAsync(
-            $"v1/account/{b.AccountId}/financial-movement", Input(b, "MEO", 95, ThisMonth(8)), ComponentTestJson.Options));
+            $"v1/account/{b.AccountId}/financial-movement", Input(b, "MEO", 95, ThisMonth(8)), ComponentTestJson.Options, TestContext.Current.CancellationToken));
         created.IsRecurring.Should().BeTrue();
 
         for (var i = 1; i <= 3; i++)
@@ -90,7 +90,7 @@ public sealed class RecurringMovementsTests : IAsyncLifetime
         var lastDay = start.AddDays(DateTime.DaysInMonth(start.Year, start.Month) - 1);
 
         (await b.Owner.PostAsJsonAsync($"v1/account/{b.AccountId}/financial-movement", Input(b, "ALUGUEL", 900, lastDay),
-            ComponentTestJson.Options)).EnsureSuccessStatusCode();
+            ComponentTestJson.Options, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
 
         for (var i = 1; i <= 3; i++)
         {
@@ -105,7 +105,7 @@ public sealed class RecurringMovementsTests : IAsyncLifetime
         var b = await CreateAsync();
 
         (await b.Owner.PostAsJsonAsync($"v1/account/{b.AccountId}/financial-movement", Input(b, "NETFLIX", 12, ThisMonth(5), pm: b.Card),
-            ComponentTestJson.Options)).EnsureSuccessStatusCode();
+            ComponentTestJson.Options, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
 
         var next = (await MonthAsync(b, ThisMonth(1).AddMonths(1))).Single();
         next.StatusCode.Should().Be("planned");
@@ -118,15 +118,15 @@ public sealed class RecurringMovementsTests : IAsyncLifetime
     {
         var b = await CreateAsync();
         var created = await ReadAsync<FinancialMovementOutput>(await b.Owner.PostAsJsonAsync(
-            $"v1/account/{b.AccountId}/financial-movement", Input(b, "MEO", 95, ThisMonth(8)), ComponentTestJson.Options));
+            $"v1/account/{b.AccountId}/financial-movement", Input(b, "MEO", 95, ThisMonth(8)), ComponentTestJson.Options, TestContext.Current.CancellationToken));
         var url = $"v1/account/{b.AccountId}/financial-movement/{created.Id}";
 
         (await b.Owner.PutAsJsonAsync(url, Input(b, "MEO", 100, ThisMonth(8), repeat: true) with { RepeatMonthly = null },
-            ComponentTestJson.Options)).EnsureSuccessStatusCode();
+            ComponentTestJson.Options, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
         (await MonthAsync(b, ThisMonth(1).AddMonths(1))).Single().Value.Should().Be(95);
 
         (await b.Owner.PutAsJsonAsync(url, Input(b, "MEO", 110, ThisMonth(9)) with { RepeatMonthly = null, ApplyToFuture = true },
-            ComponentTestJson.Options)).EnsureSuccessStatusCode();
+            ComponentTestJson.Options, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
         for (var i = 1; i <= 3; i++)
         {
             var next = (await MonthAsync(b, ThisMonth(1).AddMonths(i))).Single();
@@ -134,7 +134,7 @@ public sealed class RecurringMovementsTests : IAsyncLifetime
             next.Date.Day.Should().Be(Math.Min(9, DateTime.DaysInMonth(next.Date.Year, next.Date.Month)));
         }
 
-        var recurrenceId = (await ReadAsync<FinancialMovementOutput>(await b.Owner.GetAsync(url))).IsRecurring.Should().BeTrue();
+        var recurrenceId = (await ReadAsync<FinancialMovementOutput>(await b.Owner.GetAsync(url, TestContext.Current.CancellationToken))).IsRecurring.Should().BeTrue();
     }
 
     [Fact]
@@ -142,14 +142,14 @@ public sealed class RecurringMovementsTests : IAsyncLifetime
     {
         var b = await CreateAsync();
         var created = await ReadAsync<FinancialMovementOutput>(await b.Owner.PostAsJsonAsync(
-            $"v1/account/{b.AccountId}/financial-movement", Input(b, "MEO", 95, ThisMonth(8)), ComponentTestJson.Options));
+            $"v1/account/{b.AccountId}/financial-movement", Input(b, "MEO", 95, ThisMonth(8)), ComponentTestJson.Options, TestContext.Current.CancellationToken));
         var third = (await MonthAsync(b, ThisMonth(1).AddMonths(3))).Single();
         (await b.Owner.PutAsJsonAsync($"v1/account/{b.AccountId}/financial-movement/{third.Id}",
-            Input(b, "MEO", 120, third.Date) with { RepeatMonthly = null, StatusId = 2 }, ComponentTestJson.Options)).EnsureSuccessStatusCode();
+            Input(b, "MEO", 120, third.Date) with { RepeatMonthly = null, StatusId = 2 }, ComponentTestJson.Options, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
 
         var stopped = await ReadAsync<FinancialMovementOutput>(await b.Owner.PutAsJsonAsync(
             $"v1/account/{b.AccountId}/financial-movement/{created.Id}", Input(b, "MEO", 95, ThisMonth(8), repeat: false),
-            ComponentTestJson.Options));
+            ComponentTestJson.Options, TestContext.Current.CancellationToken));
 
         stopped.IsRecurring.Should().BeFalse();
         (await MonthAsync(b, ThisMonth(1).AddMonths(1))).Should().BeEmpty();
@@ -163,18 +163,18 @@ public sealed class RecurringMovementsTests : IAsyncLifetime
     {
         var b = await CreateAsync();
         _ = await ReadAsync<FinancialMovementOutput>(await b.Owner.PostAsJsonAsync(
-            $"v1/account/{b.AccountId}/financial-movement", Input(b, "MEO", 95, ThisMonth(8)), ComponentTestJson.Options));
+            $"v1/account/{b.AccountId}/financial-movement", Input(b, "MEO", 95, ThisMonth(8)), ComponentTestJson.Options, TestContext.Current.CancellationToken));
         var next = (await MonthAsync(b, ThisMonth(1).AddMonths(1))).Single();
         var recurrenceId = await RecurrenceIdAsync(next.Id);
 
-        var recurrence = await ReadAsync<RecurringMovementOutput>(await b.Owner.GetAsync($"v1/account/{b.AccountId}/recurring-movement/{recurrenceId}"));
+        var recurrence = await ReadAsync<RecurringMovementOutput>(await b.Owner.GetAsync($"v1/account/{b.AccountId}/recurring-movement/{recurrenceId}", TestContext.Current.CancellationToken));
         recurrence.IsActive.Should().BeTrue();
         recurrence.DayOfMonth.Should().Be(8);
 
-        var deleted = await ReadAsync<RecurringMovementOutput>(await b.Owner.DeleteAsync($"v1/account/{b.AccountId}/recurring-movement/{recurrenceId}"));
+        var deleted = await ReadAsync<RecurringMovementOutput>(await b.Owner.DeleteAsync($"v1/account/{b.AccountId}/recurring-movement/{recurrenceId}", TestContext.Current.CancellationToken));
         deleted.IsActive.Should().BeFalse();
         (await MonthAsync(b, ThisMonth(1).AddMonths(1))).Should().BeEmpty();
-        (await b.Owner.GetAsync($"v1/account/{b.AccountId}/recurring-movement/{Guid.NewGuid()}")).StatusCode.Should().NotBe(HttpStatusCode.OK);
+        (await b.Owner.GetAsync($"v1/account/{b.AccountId}/recurring-movement/{Guid.NewGuid()}", TestContext.Current.CancellationToken)).StatusCode.Should().NotBe(HttpStatusCode.OK);
     }
 
     private async Task<Guid> RecurrenceIdAsync(Guid movementId)
@@ -193,17 +193,17 @@ public sealed class RecurringMovementsTests : IAsyncLifetime
         foreach (var (name, value) in new[] { ("MEO", 95m), ("meo", 97m), ("MERCADONA", 40m), ("Padaria", 5m) })
         {
             (await b.Owner.PostAsJsonAsync($"v1/account/{b.AccountId}/financial-movement", Input(b, name, value, ThisMonth(2), repeat: false),
-                ComponentTestJson.Options)).EnsureSuccessStatusCode();
+                ComponentTestJson.Options, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
         }
 
         var suggestions = await ReadAsync<List<NameSuggestionOutput>>(
-            await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/name-suggestions?q=me"));
+            await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/name-suggestions?q=me", TestContext.Current.CancellationToken));
 
         suggestions.Select(s => s.Name.ToUpperInvariant()).Should().Equal("MEO", "MERCADONA");
         suggestions[0].Count.Should().Be(2);
         suggestions[0].Template.SubCategory!.Id.Should().Be(b.Internet);
         suggestions[0].Template.PaymentMethod.Id.Should().Be(b.Debit);
         (await ReadAsync<List<NameSuggestionOutput>>(
-            await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/name-suggestions?q="))).Should().BeEmpty();
+            await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/name-suggestions?q=", TestContext.Current.CancellationToken))).Should().BeEmpty();
     }
 }

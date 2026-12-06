@@ -17,8 +17,8 @@ public class AccountCreateCustomPaymentMethodTests
 
         Assert.True(result.IsSuccess);
         var card = f.Account.PaymentMethods.Last();
-        Assert.Equal(PaymentMethodKind.Credit, card.PaymentMethod.Kind);
-        Assert.Equal(f.OwnerId, card.PaymentMethod.HolderUserId);
+        Assert.Equal(PaymentMethodKind.Credit, card.RequiredPaymentMethod.Kind);
+        Assert.Equal(f.OwnerId, card.RequiredPaymentMethod.HolderUserId);
         Assert.True(card.IsActive);
     }
 

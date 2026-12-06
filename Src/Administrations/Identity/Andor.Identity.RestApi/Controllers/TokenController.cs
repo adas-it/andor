@@ -12,6 +12,7 @@ using OpenIddict.Server.AspNetCore;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 [ApiController]
+[Route("connect")]
 public class TokenController : ControllerBase
 {
     private readonly AccountService _accounts;
@@ -25,7 +26,7 @@ public class TokenController : ControllerBase
         _applicationManager = applicationManager;
     }
 
-    [HttpPost("/connect/token")]
+    [HttpPost("token")]
     public async Task<IActionResult> Exchange()
     {
         var request = HttpContext.GetOpenIddictServerRequest()
@@ -70,7 +71,7 @@ public class TokenController : ControllerBase
             identity.AddClaim(Claims.Email, user.Email);
         // Every group of the account: the role claims drive [Authorize(Roles)], "groups" is the documented claim.
         // Both are read at issuance, so they are only as fresh as the token (see the ADR on groups).
-        GroupClaims.Replace(identity, user.GroupNames, Destinations.AccessToken);
+        GroupClaims.Replace(identity, user.GetGroupNames(), Destinations.AccessToken);
         // Fixed to "TenantA" for every user until multi-tenant signup exists.
         identity.AddClaim("tenant_id", "TenantA");
 

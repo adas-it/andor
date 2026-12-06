@@ -78,7 +78,7 @@ public partial class AccountActor
             return (DomainResult.Failure(errors: errors), null);
         }
 
-        return (DomainResult.Success(), new MovementDetails(data.Date, data.Name, data.Description, data.Value, pmLink!.PaymentMethod,
+        return (DomainResult.Success(), new MovementDetails(data.Date, data.Name, data.Description, data.Value, pmLink!.RequiredPaymentMethod,
             data.Status, sub, lines, null, data.Invoice, card, data.Installment, data.RecurrenceId));
     }
 
@@ -169,7 +169,16 @@ public partial class AccountActor
         var previousRecurrence = movement.RecurrenceId;
         var stop = previousRecurrence is not null && cmd.RepeatMonthly == false;
         var start = previousRecurrence is null && cmd.RepeatMonthly == true;
-        Guid? recurrenceId = stop ? null : start ? Guid.NewGuid() : previousRecurrence;
+        Guid? recurrenceId = previousRecurrence;
+        if (stop)
+        {
+            recurrenceId = null;
+        }
+        else if (start)
+        {
+            recurrenceId = Guid.NewGuid();
+        }
+
         details = details with { RecurrenceId = recurrenceId };
 
         var before = MovementState.Of(movement);

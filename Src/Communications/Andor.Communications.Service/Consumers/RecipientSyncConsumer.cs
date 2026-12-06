@@ -73,7 +73,8 @@ public sealed class RecipientSyncConsumer : BackgroundService
 
     private async Task ProcessMessageAsync(ProcessMessageEventArgs args)
     {
-        var domainEvent = args.Message.Body.ToObjectFromJson<DomainEvent>();
+        var domainEvent = args.Message.Body.ToObjectFromJson<DomainEvent>()
+            ?? throw new InvalidOperationException("The service bus message body is empty.");
 
         // Created and updated carry the same fields: both upsert the recipient.
         if (domainEvent.EventName is not ("UserCreatedDomainEvent" or "UserUpdatedDomainEvent"))
@@ -84,7 +85,8 @@ public sealed class RecipientSyncConsumer : BackgroundService
             return;
         }
 
-        var message = args.Message.Body.ToObjectFromJson<UserCreatedMessage>();
+        var message = args.Message.Body.ToObjectFromJson<UserCreatedMessage>()
+            ?? throw new InvalidOperationException("The service bus message body is empty.");
 
         using var scope = _scopeFactory.CreateScope();
         var repository = scope.ServiceProvider.GetRequiredService<ICommandsRecipientRepository>();

@@ -63,7 +63,7 @@ public class OutboxDispatcherTelemetryTests
     }
 
     private sealed class OutboxTestContext(string database, IInterceptor? interceptor = null)
-        : PrincipalContext(Options(database, interceptor), null)
+        : PrincipalContext(Options(database, interceptor))
     {
         // Shared on purpose: contexts with and without the probe must see the same rows.
         private static readonly InMemoryDatabaseRoot Root = new();

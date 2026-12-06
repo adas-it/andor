@@ -46,11 +46,11 @@ public sealed class ClassificationEndpointsTests : IAsyncLifetime
         listed.SubCategoryCount.Should().Be(1);
 
         var updated = await ReadAsync<CategoryOutput>(await owner.PutAsJsonAsync($"v1/account/{accountId}/category/{created.Id}",
-            new UpdateCategoryInput { Name = "Diversão", Avatar = "Movie", Color = "#4FC3F7" }, ComponentTestJson.Options));
+            new UpdateCategoryInput { Name = "Diversão", Avatar = "Movie", Color = "#4FC3F7" }, ComponentTestJson.Options, TestContext.Current.CancellationToken));
         updated.Name.Should().Be("Diversão");
         updated.Color.Should().Be("#4FC3F7");
 
-        (await owner.DeleteAsync($"v1/account/{accountId}/category/{created.Id}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await owner.DeleteAsync($"v1/account/{accountId}/category/{created.Id}", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NoContent);
         (await ListAsync<CategoryOutput>(owner, $"v1/account/{accountId}/category")).Should().NotContain(c => c.Id == created.Id);
         (await ListAsync<SubCategoryOutput>(owner, $"v1/account/{accountId}/sub-category")).Should().BeEmpty();
     }
@@ -64,7 +64,7 @@ public sealed class ClassificationEndpointsTests : IAsyncLifetime
         var pm = await CreatePaymentMethodAsync(owner, accountId, new CreatePaymentMethodInput { Name = "Débito", Kind = 2 });
         (await AddMovementAsync(owner, accountId, sub.Id, pm.Id, 30)).EnsureSuccessStatusCode();
 
-        var response = await owner.DeleteAsync($"v1/account/{accountId}/category/{category.Id}");
+        var response = await owner.DeleteAsync($"v1/account/{accountId}/category/{category.Id}", TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await ErrorAsync(response)).Should().Be((16_034, "1"));
@@ -77,7 +77,7 @@ public sealed class ClassificationEndpointsTests : IAsyncLifetime
         _ = await CreateCategoryAsync(owner, accountId, "Lazer");
 
         var again = await owner.PostAsJsonAsync($"v1/account/{accountId}/category",
-            new CreateCategoryInput { Name = "lazer", TypeId = MovementType.MoneySpending.Key }, ComponentTestJson.Options);
+            new CreateCategoryInput { Name = "lazer", TypeId = MovementType.MoneySpending.Key }, ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         (await ErrorAsync(again)).Code.Should().Be(16_031);
     }
@@ -91,14 +91,14 @@ public sealed class ClassificationEndpointsTests : IAsyncLifetime
         var (editor, _) = await Api.AddMemberAsync(owner, accountId, PermissionType.Editor);
         var body = new UpdateCategoryInput { Name = "Outro nome" };
 
-        (await viewer.PutAsJsonAsync($"v1/account/{accountId}/category/{category.Id}", body, ComponentTestJson.Options))
+        (await viewer.PutAsJsonAsync($"v1/account/{accountId}/category/{category.Id}", body, ComponentTestJson.Options, TestContext.Current.CancellationToken))
             .StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        (await viewer.DeleteAsync($"v1/account/{accountId}/category/{category.Id}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await viewer.DeleteAsync($"v1/account/{accountId}/category/{category.Id}", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         // Default role matrix: editors create categories but don't edit or delete them (configurable in the Admin Portal).
-        (await editor.PutAsJsonAsync($"v1/account/{accountId}/category/{category.Id}", body, ComponentTestJson.Options))
+        (await editor.PutAsJsonAsync($"v1/account/{accountId}/category/{category.Id}", body, ComponentTestJson.Options, TestContext.Current.CancellationToken))
             .StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await editor.PostAsJsonAsync($"v1/account/{accountId}/category",
-            new CreateCategoryInput { Name = "Do editor", TypeId = MovementType.MoneySpending.Key }, ComponentTestJson.Options))
+            new CreateCategoryInput { Name = "Do editor", TypeId = MovementType.MoneySpending.Key }, ComponentTestJson.Options, TestContext.Current.CancellationToken))
             .StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
@@ -110,8 +110,8 @@ public sealed class ClassificationEndpointsTests : IAsyncLifetime
         var (_, outsider, _) = await Api.CreateBudgetAsync();
 
         (await outsider.PutAsJsonAsync($"v1/account/{accountId}/category/{category.Id}", new UpdateCategoryInput { Name = "X x x" },
-            ComponentTestJson.Options)).StatusCode.Should().BeOneOf(HttpStatusCode.NotFound, HttpStatusCode.Forbidden);
-        (await outsider.DeleteAsync($"v1/account/{accountId}/category/{category.Id}")).StatusCode
+            ComponentTestJson.Options, TestContext.Current.CancellationToken)).StatusCode.Should().BeOneOf(HttpStatusCode.NotFound, HttpStatusCode.Forbidden);
+        (await outsider.DeleteAsync($"v1/account/{accountId}/category/{category.Id}", TestContext.Current.CancellationToken)).StatusCode
             .Should().BeOneOf(HttpStatusCode.NotFound, HttpStatusCode.Forbidden);
     }
 
@@ -121,12 +121,12 @@ public sealed class ClassificationEndpointsTests : IAsyncLifetime
         var templateId = await SeedTemplateCategoryAsync("feeding");
         var (a, ownerA, _) = await Api.CreateBudgetAsync();
         var (b, ownerB, _) = await Api.CreateBudgetAsync();
-        (await ownerA.PostAsync($"v1/account/{a}/seed", null)).EnsureSuccessStatusCode();
-        (await ownerB.PostAsync($"v1/account/{b}/seed", null)).EnsureSuccessStatusCode();
+        (await ownerA.PostAsync($"v1/account/{a}/seed", null, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+        (await ownerB.PostAsync($"v1/account/{b}/seed", null, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
 
         var renamed = await ReadAsync<CategoryOutput>(await ownerA.PutAsJsonAsync($"v1/account/{a}/category/{templateId}",
-            new UpdateCategoryInput { Name = "Mercado", Avatar = "ShoppingCart" }, ComponentTestJson.Options));
-        var deleted = await ownerA.DeleteAsync($"v1/account/{a}/category/{templateId}");
+            new UpdateCategoryInput { Name = "Mercado", Avatar = "ShoppingCart" }, ComponentTestJson.Options, TestContext.Current.CancellationToken));
+        var deleted = await ownerA.DeleteAsync($"v1/account/{a}/category/{templateId}", TestContext.Current.CancellationToken);
 
         renamed.Name.Should().Be("Mercado");
         renamed.IsTemplate.Should().BeTrue();
@@ -147,13 +147,13 @@ public sealed class ClassificationEndpointsTests : IAsyncLifetime
         var sub = await CreateSubCategoryAsync(owner, accountId, leisure.Id, "Streaming");
 
         var moved = await ReadAsync<SubCategoryOutput>(await owner.PutAsJsonAsync($"v1/account/{accountId}/sub-category/{sub.Id}",
-            new UpdateSubCategoryInput { Name = "Streaming", CategoryId = Guid.Parse(home.Id) }, ComponentTestJson.Options));
+            new UpdateSubCategoryInput { Name = "Streaming", CategoryId = Guid.Parse(home.Id) }, ComponentTestJson.Options, TestContext.Current.CancellationToken));
         var wrongType = await owner.PutAsJsonAsync($"v1/account/{accountId}/sub-category/{sub.Id}",
-            new UpdateSubCategoryInput { Name = "Streaming", CategoryId = Guid.Parse(salary.Id) }, ComponentTestJson.Options);
+            new UpdateSubCategoryInput { Name = "Streaming", CategoryId = Guid.Parse(salary.Id) }, ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         moved.Category.Id.Should().Be(home.Id);
         (await ErrorAsync(wrongType)).Code.Should().Be(16_038);
-        (await owner.DeleteAsync($"v1/account/{accountId}/sub-category/{sub.Id}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await owner.DeleteAsync($"v1/account/{accountId}/sub-category/{sub.Id}", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NoContent);
     }
 
     // ------------------------------------------------------------ payment methods
@@ -184,7 +184,7 @@ public sealed class ClassificationEndpointsTests : IAsyncLifetime
         var (accountId, owner, _) = await Api.CreateBudgetAsync();
 
         var response = await owner.PostAsJsonAsync($"v1/account/{accountId}/payment-method",
-            new CreatePaymentMethodInput { Name = "Nubank", Kind = 3, DueDay = 25 }, ComponentTestJson.Options);
+            new CreatePaymentMethodInput { Name = "Nubank", Kind = 3, DueDay = 25 }, ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         (await ErrorAsync(response)).Code.Should().Be(16_043);
     }
@@ -195,7 +195,7 @@ public sealed class ClassificationEndpointsTests : IAsyncLifetime
         var (accountId, owner, _) = await Api.CreateBudgetAsync("EUR");
 
         var response = await owner.PostAsJsonAsync($"v1/account/{accountId}/payment-method",
-            new CreatePaymentMethodInput { Name = "Pix", Kind = 4 }, ComponentTestJson.Options);
+            new CreatePaymentMethodInput { Name = "Pix", Kind = 4 }, ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         (await ErrorAsync(response)).Code.Should().Be(16_037);
     }
@@ -207,7 +207,7 @@ public sealed class ClassificationEndpointsTests : IAsyncLifetime
         var pm = await CreatePaymentMethodAsync(owner, accountId, new CreatePaymentMethodInput { Name = "Débito Inter", Kind = 2 });
 
         var off = await ReadAsync<PaymentMethodOutput>(await owner.PatchAsJsonAsync($"v1/account/{accountId}/payment-method/{pm.Id}/active",
-            new SetPaymentMethodActiveInput(false), ComponentTestJson.Options));
+            new SetPaymentMethodActiveInput(false), ComponentTestJson.Options, TestContext.Current.CancellationToken));
 
         off.IsActive.Should().BeFalse();
         (await ListAsync<PaymentMethodOutput>(owner, $"v1/account/{accountId}/payment-method")).Should().NotContain(x => x.Id == pm.Id);
@@ -229,10 +229,10 @@ public sealed class ClassificationEndpointsTests : IAsyncLifetime
         var listed = await ListAsync<PaymentMethodOutput>(owner, $"v1/account/{accountId}/payment-method");
         listed.Single(x => x.Id == used.Id).UsageCount.Should().Be(2);
 
-        var blocked = await owner.DeleteAsync($"v1/account/{accountId}/payment-method/{used.Id}");
+        var blocked = await owner.DeleteAsync($"v1/account/{accountId}/payment-method/{used.Id}", TestContext.Current.CancellationToken);
         (await ErrorAsync(blocked)).Should().Be((16_034, "2"));
 
-        (await owner.DeleteAsync($"v1/account/{accountId}/payment-method/{unused.Id}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await owner.DeleteAsync($"v1/account/{accountId}/payment-method/{unused.Id}", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NoContent);
         var feira = (await ListAsync<SubCategoryOutput>(owner, $"v1/account/{accountId}/sub-category")).Single(x => x.Id == sub.Id);
         feira.DefaultPaymentMethod.Should().BeNull();
     }
@@ -262,9 +262,9 @@ public sealed class ClassificationEndpointsTests : IAsyncLifetime
         var (viewer, _) = await Api.AddMemberAsync(owner, accountId, PermissionType.Viewer);
 
         (await viewer.PatchAsJsonAsync($"v1/account/{accountId}/payment-method/{pm.Id}/active", new SetPaymentMethodActiveInput(false),
-            ComponentTestJson.Options)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        (await viewer.DeleteAsync($"v1/account/{accountId}/payment-method/{pm.Id}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        (await viewer.GetAsync($"v1/account/{accountId}/payment-method")).StatusCode.Should().Be(HttpStatusCode.OK);
+            ComponentTestJson.Options, TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await viewer.DeleteAsync($"v1/account/{accountId}/payment-method/{pm.Id}", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await viewer.GetAsync($"v1/account/{accountId}/payment-method", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     private async Task<Guid> SeedTemplateCategoryAsync(string name)

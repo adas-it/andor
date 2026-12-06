@@ -62,6 +62,7 @@ public sealed class AccountCreatedConsumer : BackgroundService
         }
         catch (OperationCanceledException)
         {
+            // Expected on shutdown: the delay only keeps the service alive until the host cancels it.
         }
         finally
         {
@@ -77,7 +78,8 @@ public sealed class AccountCreatedConsumer : BackgroundService
             return;
         }
 
-        var message = args.Message.Body.ToObjectFromJson<AccountCreatedMessage>();
+        var message = args.Message.Body.ToObjectFromJson<AccountCreatedMessage>()
+            ?? throw new InvalidOperationException("The service bus message body is empty.");
 
         using var scope = _scopeFactory.CreateScope();
         var commandsService = scope.ServiceProvider.GetRequiredService<IAccountCommandsService>();

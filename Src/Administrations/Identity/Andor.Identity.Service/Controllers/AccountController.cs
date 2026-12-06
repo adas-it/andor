@@ -295,7 +295,7 @@ public sealed class AccountController(
         string returnUrl, bool signInFailed, string? username, bool externalSignInFailed, CancellationToken cancellationToken)
     {
         var enabled = await externalSignIn.EnabledProvidersAsync(cancellationToken);
-        var providers = providerRegistry.All
+        var providers = providerRegistry.GetAll()
             .Where(provider => enabled.Contains(provider.Key))
             .Select(provider => new SignInProvider { Key = provider.Key, Name = provider.Name })
             .ToArray();

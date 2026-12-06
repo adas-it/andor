@@ -17,6 +17,7 @@ public class AuthorizeCheckOperationFilter : IOperationFilter
 
         if (isAPublicOperation) return;
 
+        operation.Responses ??= new OpenApiResponses();
         operation.Responses.TryAdd("401", new OpenApiResponse { Description = "Unauthorized" });
         operation.Responses.TryAdd("403", new OpenApiResponse { Description = "Forbidden" });
     }

@@ -53,7 +53,7 @@ public sealed class TestSupportControllerTests : IAsyncLifetime
     {
         using var client = As(_factory, Guid.NewGuid(), TestEmail());
 
-        var response = await client.PutAsJsonAsync(Path, new GrantSubscriptionInput("plus", null), ComponentTestJson.Options);
+        var response = await client.PutAsJsonAsync(Path, new GrantSubscriptionInput("plus", null), ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
@@ -64,11 +64,11 @@ public sealed class TestSupportControllerTests : IAsyncLifetime
         var userId = Guid.NewGuid();
         using var client = As(_enabled!, userId, TestEmail());
 
-        var response = await client.PutAsJsonAsync(Path, new GrantSubscriptionInput("plus", null), ComponentTestJson.Options);
+        var response = await client.PutAsJsonAsync(Path, new GrantSubscriptionInput("plus", null), ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         (await ReadAsync<EntitlementsOutput>(response)).Plan.Code.Should().Be("plus");
-        var mine = await ReadAsync<EntitlementsOutput>(await client.GetAsync("v1/me/plan"));
+        var mine = await ReadAsync<EntitlementsOutput>(await client.GetAsync("v1/me/plan", TestContext.Current.CancellationToken));
         mine.UserId.Should().Be(userId);
         mine.Plan.Code.Should().Be("plus");
     }
@@ -77,13 +77,13 @@ public sealed class TestSupportControllerTests : IAsyncLifetime
     public async Task SetMyPlan_CanMoveTheUserBackToTheFreePlan()
     {
         using var client = As(_enabled!, Guid.NewGuid(), TestEmail());
-        (await client.PutAsJsonAsync(Path, new GrantSubscriptionInput("plus", null), ComponentTestJson.Options))
+        (await client.PutAsJsonAsync(Path, new GrantSubscriptionInput("plus", null), ComponentTestJson.Options, TestContext.Current.CancellationToken))
             .EnsureSuccessStatusCode();
 
-        var response = await client.DeleteAsync(Path);
+        var response = await client.DeleteAsync(Path, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await ReadAsync<EntitlementsOutput>(await client.GetAsync("v1/me/plan"))).Plan.Code.Should().Be("free");
+        (await ReadAsync<EntitlementsOutput>(await client.GetAsync("v1/me/plan", TestContext.Current.CancellationToken))).Plan.Code.Should().Be("free");
     }
 
     [Theory]
@@ -93,7 +93,7 @@ public sealed class TestSupportControllerTests : IAsyncLifetime
     {
         using var client = As(_enabled!, Guid.NewGuid(), email);
 
-        var response = await client.PutAsJsonAsync(Path, new GrantSubscriptionInput("plus", null), ComponentTestJson.Options);
+        var response = await client.PutAsJsonAsync(Path, new GrantSubscriptionInput("plus", null), ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
@@ -103,7 +103,7 @@ public sealed class TestSupportControllerTests : IAsyncLifetime
     {
         using var client = As(_enabled!, Guid.NewGuid(), "maria@example.com");
 
-        (await client.DeleteAsync(Path)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await client.DeleteAsync(Path, TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public sealed class TestSupportControllerTests : IAsyncLifetime
         using var client = _enabled!.CreateClient();
         client.SetAnonymous();
 
-        var response = await client.PutAsJsonAsync(Path, new GrantSubscriptionInput("plus", null), ComponentTestJson.Options);
+        var response = await client.PutAsJsonAsync(Path, new GrantSubscriptionInput("plus", null), ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
@@ -122,7 +122,7 @@ public sealed class TestSupportControllerTests : IAsyncLifetime
     {
         using var client = As(_enabled!, Guid.NewGuid(), TestEmail());
 
-        var response = await client.PutAsJsonAsync(Path, new GrantSubscriptionInput("platinum", null), ComponentTestJson.Options);
+        var response = await client.PutAsJsonAsync(Path, new GrantSubscriptionInput("platinum", null), ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }

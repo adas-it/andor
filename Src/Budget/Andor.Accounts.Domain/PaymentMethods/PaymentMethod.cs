@@ -113,7 +113,15 @@ public class PaymentMethod : Entity<PaymentMethodId>, ISoftDeletableEntity
 
     private void ApplyDetails(CreditCardDetails? card, string? color)
     {
-        Color = string.IsNullOrWhiteSpace(color) ? (card?.Color is { Length: > 0 } c ? c : null) : color;
+        if (string.IsNullOrWhiteSpace(color))
+        {
+            Color = card?.Color is { Length: > 0 } c ? c : null;
+        }
+        else
+        {
+            Color = color;
+        }
+
         if (IsCredit && card != null)
         {
             ClosingDay = card.ClosingDay;

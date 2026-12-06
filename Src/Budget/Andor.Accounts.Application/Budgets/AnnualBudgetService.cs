@@ -129,7 +129,7 @@ public class AnnualBudgetService(
         CancellationToken cancellationToken)
     {
         var currency = account.Currency is { } c
-            ? new CurrencyOutput(c.Id.ToString(), c.Name, c.Iso, c.Symbol)
+            ? new CurrencyOutput(c.Id.ToString(), c.Name.Value ?? string.Empty, c.Iso, c.Symbol)
             : null;
 
         if (budget == null)

@@ -14,7 +14,7 @@ public class AccountInviteNoticeTests
     [Fact]
     public async Task InviteMemberByEmail_WithNotice_RaisesNoticeToTheAddress()
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync();
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(cancellationToken: TestContext.Current.CancellationToken);
         var ownerUserId = account!.Members.First().UserId;
         account.ClearEvents();
 
@@ -40,7 +40,7 @@ public class AccountInviteNoticeTests
     [Fact]
     public async Task InviteMemberByUser_WithNotice_RaisesNoticeToTheUser()
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync();
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(cancellationToken: TestContext.Current.CancellationToken);
         var ownerUserId = account!.Members.First().UserId;
         var invited = UserId.New();
         account.ClearEvents();
@@ -56,7 +56,7 @@ public class AccountInviteNoticeTests
     [Fact]
     public async Task InviteMemberByEmail_WithoutNotice_RaisesNoNotice()
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync();
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(cancellationToken: TestContext.Current.CancellationToken);
         var ownerUserId = account!.Members.First().UserId;
         account.ClearEvents();
 
@@ -68,7 +68,7 @@ public class AccountInviteNoticeTests
     [Fact]
     public async Task InviteMemberByEmail_InviterOwnLoginEmail_IsRefused()
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync();
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(cancellationToken: TestContext.Current.CancellationToken);
         var ownerUserId = account!.Members.First().UserId;
 
         var result = account.InviteMemberByEmail(new Email("ana@example.com"), PermissionType.Editor, ownerUserId,
@@ -83,7 +83,7 @@ public class AccountInviteNoticeTests
     [Fact]
     public async Task RespondInvite_EmailInviteWithMatchingLoginEmail_LinksAndAddsMember()
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync();
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(cancellationToken: TestContext.Current.CancellationToken);
         var ownerUserId = account!.Members.First().UserId;
         _ = account.InviteMemberByEmail(new Email("bia@example.com"), PermissionType.Editor, ownerUserId);
         var invite = account.Invites.Single();
@@ -100,7 +100,7 @@ public class AccountInviteNoticeTests
     [Fact]
     public async Task RespondInvite_EmailInviteWithAnotherLoginEmail_FailsWithoutLinking()
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync();
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(cancellationToken: TestContext.Current.CancellationToken);
         var ownerUserId = account!.Members.First().UserId;
         _ = account.InviteMemberByEmail(new Email("bia@example.com"), PermissionType.Editor, ownerUserId);
         var invite = account.Invites.Single();
@@ -116,7 +116,7 @@ public class AccountInviteNoticeTests
     [Fact]
     public async Task RejectInvite_EmailInviteWithMatchingLoginEmail_DeactivatesIt()
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync();
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(cancellationToken: TestContext.Current.CancellationToken);
         var ownerUserId = account!.Members.First().UserId;
         _ = account.InviteMemberByEmail(new Email("bia@example.com"), PermissionType.Editor, ownerUserId);
         var invite = account.Invites.Single();

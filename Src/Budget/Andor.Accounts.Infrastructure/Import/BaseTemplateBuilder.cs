@@ -67,7 +67,7 @@ public static class BaseTemplateBuilder
         var date = sheet.Range(FirstDataRow, ColumnNumber(ImportTexts.ColumnDate), LastDataRow, ColumnNumber(ImportTexts.ColumnDate));
         date.Style.DateFormat.Format = "dd/mm/yyyy";
         var dateValidation = date.CreateDataValidation();
-        dateValidation.Date.Between(new DateTime(2000, 1, 1), new DateTime(2100, 12, 31));
+        dateValidation.Date.Between(new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Unspecified), new DateTime(2100, 12, 31, 0, 0, 0, DateTimeKind.Unspecified));
         Messages(dateValidation, texts, "date");
 
         var value = sheet.Range(FirstDataRow, ColumnNumber(ImportTexts.ColumnValue), LastDataRow, ColumnNumber(ImportTexts.ColumnValue));

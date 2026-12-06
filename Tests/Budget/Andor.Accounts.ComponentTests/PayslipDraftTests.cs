@@ -75,15 +75,15 @@ public sealed class PayslipDraftTests : IAsyncLifetime
         draft.NetValue.Should().Be(2611.14m);
         draft.WithholdingPaymentMethod!.Name.Should().Be("Retido na fonte");
         draft.AiFields.Should().Contain("withholdings");
-        result.Warnings.Should().BeEmpty();
+        result.WarningCodes.Should().BeEmpty();
     }
 
     [Fact]
     public void Builder_WarnsWhenTotalsDoNotMatch_OrThereIsNoWithheldMethod()
     {
-        MovementDraftBuilder.Build(Payslip(net: 2600), Context()).Warnings.Should().Contain(MovementDraftBuilder.Warnings.PayslipTotalsMismatch);
+        MovementDraftBuilder.Build(Payslip(net: 2600), Context()).WarningCodes.Should().Contain(MovementDraftBuilder.Warnings.PayslipTotalsMismatch);
         var noMethod = MovementDraftBuilder.Build(Payslip(), Context(withWithheldMethod: false));
-        noMethod.Warnings.Should().Contain(MovementDraftBuilder.Warnings.NoWithheldMethod);
+        noMethod.WarningCodes.Should().Contain(MovementDraftBuilder.Warnings.NoWithheldMethod);
         noMethod.Draft.WithholdingPaymentMethod.Should().BeNull();
     }
 
@@ -155,7 +155,7 @@ public sealed class PayslipDraftTests : IAsyncLifetime
         var file = new ByteArrayContent(System.Text.Encoding.ASCII.GetBytes("%PDF-1.4 payslip /Type /Page"));
         file.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
         var draft = await ReadAsync<AiDraftOutput>(await owner.PostAsync($"v1/account/{accountId}/financial-movement/ai-draft",
-            new MultipartFormDataContent { { file, "file", "payslip.pdf" } }));
+            new MultipartFormDataContent { { file, "file", "payslip.pdf" } }, TestContext.Current.CancellationToken));
         var d = draft.Draft;
         d.Withholdings.Should().HaveCount(3);
         d.WithholdingPaymentMethod.Should().NotBeNull();
@@ -178,12 +178,12 @@ public sealed class PayslipDraftTests : IAsyncLifetime
 
         // one invalid row (no subcategory) and nothing is saved
         var broken = movements.Select((m, i) => i == 3 ? m with { SubCategoryId = Guid.NewGuid() } : m).ToList();
-        (await owner.PostAsJsonAsync(url, new AiDraftMovementsInput { Movements = broken }, ComponentTestJson.Options)).StatusCode
+        (await owner.PostAsJsonAsync(url, new AiDraftMovementsInput { Movements = broken }, ComponentTestJson.Options, TestContext.Current.CancellationToken)).StatusCode
             .Should().Be(HttpStatusCode.BadRequest);
         (await MonthAsync(owner, accountId, date)).Should().BeEmpty();
 
         var saved = await ReadAsync<ImportResultOutput>(await owner.PostAsJsonAsync(url, new AiDraftMovementsInput { Movements = movements },
-            ComponentTestJson.Options));
+            ComponentTestJson.Options, TestContext.Current.CancellationToken));
         saved.Imported.Should().Be(4);
         saved.MovementIds.Should().HaveCount(4);
 
@@ -196,7 +196,7 @@ public sealed class PayslipDraftTests : IAsyncLifetime
         items.Where(x => x.Kind == "expense").Sum(x => x.Value).Should().Be(888.86m);
 
         // the draft is gone: saving again is refused, nothing doubled
-        (await ErrorAsync(await owner.PostAsJsonAsync(url, new AiDraftMovementsInput { Movements = movements }, ComponentTestJson.Options)))
+        (await ErrorAsync(await owner.PostAsJsonAsync(url, new AiDraftMovementsInput { Movements = movements }, ComponentTestJson.Options, TestContext.Current.CancellationToken)))
             .Code.Should().Be(16_072);
         (await MonthAsync(owner, accountId, date)).Should().HaveCount(4);
     }

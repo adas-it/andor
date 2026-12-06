@@ -55,7 +55,7 @@ public sealed class AccountBudgetControllerTests : IAsyncLifetime
     {
         var (accountId, owner) = await CreateBudgetAsync();
 
-        var budget = await ReadAsync<AnnualBudgetOutput>(await owner.GetAsync($"v1/account/{accountId}/budget/{Year}"));
+        var budget = await ReadAsync<AnnualBudgetOutput>(await owner.GetAsync($"v1/account/{accountId}/budget/{Year}", TestContext.Current.CancellationToken));
 
         budget.Version.Should().Be(0);
         budget.Year.Should().Be(Year);
@@ -70,7 +70,7 @@ public sealed class AccountBudgetControllerTests : IAsyncLifetime
         var rent = await CreateSubCategoryAsync(owner, accountId, "Moradia", "Aluguel");
 
         var saved = await ReadAsync<AnnualBudgetOutput>(await SaveAsync(owner, accountId, 0, Line(rent, 437.5m)));
-        var loaded = await ReadAsync<AnnualBudgetOutput>(await owner.GetAsync($"v1/account/{accountId}/budget/{Year}"));
+        var loaded = await ReadAsync<AnnualBudgetOutput>(await owner.GetAsync($"v1/account/{accountId}/budget/{Year}", TestContext.Current.CancellationToken));
 
         saved.Version.Should().Be(1);
         loaded.Version.Should().Be(1);
@@ -93,7 +93,7 @@ public sealed class AccountBudgetControllerTests : IAsyncLifetime
         first.StatusCode.Should().Be(HttpStatusCode.OK);
         second.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await ErrorCodeAsync(second)).Should().Be(16_021);
-        var loaded = await ReadAsync<AnnualBudgetOutput>(await owner.GetAsync($"v1/account/{accountId}/budget/{Year}"));
+        var loaded = await ReadAsync<AnnualBudgetOutput>(await owner.GetAsync($"v1/account/{accountId}/budget/{Year}", TestContext.Current.CancellationToken));
         loaded.Lines.Single().Amounts[0].Should().Be(100);
     }
 
@@ -141,7 +141,7 @@ public sealed class AccountBudgetControllerTests : IAsyncLifetime
     {
         var (accountId, owner) = await CreateBudgetAsync();
 
-        var response = await owner.GetAsync($"v1/account/{accountId}/budget/{Year + 6}");
+        var response = await owner.GetAsync($"v1/account/{accountId}/budget/{Year + 6}", TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await ErrorCodeAsync(response)).Should().Be(16_025);
@@ -154,7 +154,7 @@ public sealed class AccountBudgetControllerTests : IAsyncLifetime
         var rent = await CreateSubCategoryAsync(owner, accountId, "Moradia", "Aluguel");
         var viewer = await AddMemberAsync(owner, accountId, PermissionType.Viewer);
 
-        (await viewer.GetAsync($"v1/account/{accountId}/budget/{Year}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await viewer.GetAsync($"v1/account/{accountId}/budget/{Year}", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.OK);
         (await SaveAsync(viewer, accountId, 0, Line(rent, 10))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
@@ -175,7 +175,7 @@ public sealed class AccountBudgetControllerTests : IAsyncLifetime
         var rent = await CreateSubCategoryAsync(owner, accountId, "Moradia", "Aluguel");
         var (_, outsider) = await CreateBudgetAsync();
 
-        (await outsider.GetAsync($"v1/account/{accountId}/budget/{Year}")).StatusCode
+        (await outsider.GetAsync($"v1/account/{accountId}/budget/{Year}", TestContext.Current.CancellationToken)).StatusCode
             .Should().BeOneOf(HttpStatusCode.NotFound, HttpStatusCode.Forbidden);
         (await SaveAsync(outsider, accountId, 0, Line(rent, 10))).StatusCode
             .Should().BeOneOf(HttpStatusCode.NotFound, HttpStatusCode.Forbidden);
@@ -190,7 +190,7 @@ public sealed class AccountBudgetControllerTests : IAsyncLifetime
         _ = await ReadAsync<AnnualBudgetOutput>(await SaveAsync(owner, accountId, 0, Line(rent, 437), Line(food, 50)));
         await SoftDeleteSubCategoryAsync(rent);
 
-        var loaded = await ReadAsync<AnnualBudgetOutput>(await owner.GetAsync($"v1/account/{accountId}/budget/{Year}"));
+        var loaded = await ReadAsync<AnnualBudgetOutput>(await owner.GetAsync($"v1/account/{accountId}/budget/{Year}", TestContext.Current.CancellationToken));
         var deleted = loaded.Lines.Single(x => x.SubCategoryId == rent.ToString());
         deleted.Deleted.Should().BeTrue();
         deleted.Name.Should().Be("Aluguel");
@@ -210,7 +210,7 @@ public sealed class AccountBudgetControllerTests : IAsyncLifetime
         var categoryId = await CreateCategoryAsync(owner, accountId, "Moradia");
 
         var response = await owner.PostAsJsonAsync($"v1/account/{accountId}/sub-category",
-            new CreateSubCategoryInput { Name = "Aluguel", CategoryId = categoryId }, ComponentTestJson.Options);
+            new CreateSubCategoryInput { Name = "Aluguel", CategoryId = categoryId }, ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         var created = await ReadAsync<SubCategoryOutput>(response);
         created.Id.Should().NotBeNullOrEmpty();
@@ -224,11 +224,11 @@ public sealed class AccountBudgetControllerTests : IAsyncLifetime
         var (accountId, owner) = await CreateBudgetAsync();
         var categoryId = await CreateCategoryAsync(owner, accountId, "Moradia");
         var input = new CreateSubCategoryInput { Name = "Aluguel", CategoryId = categoryId };
-        (await owner.PostAsJsonAsync($"v1/account/{accountId}/sub-category", input, ComponentTestJson.Options))
+        (await owner.PostAsJsonAsync($"v1/account/{accountId}/sub-category", input, ComponentTestJson.Options, TestContext.Current.CancellationToken))
             .EnsureSuccessStatusCode();
 
         var again = await owner.PostAsJsonAsync($"v1/account/{accountId}/sub-category",
-            input with { Name = "aluguel" }, ComponentTestJson.Options);
+            input with { Name = "aluguel" }, ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         again.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await ErrorCodeAsync(again)).Should().Be(16_020);

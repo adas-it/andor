@@ -29,7 +29,7 @@ public class AccountQueriesRepository : QueryHelper<Account, AccountId>, IAccoun
         Expression<Func<Account, bool>> where = x => true;
 
         if (!string.IsNullOrWhiteSpace(input.Search))
-            where = x => ((string)x.Name).Contains(input.Search, StringComparison.CurrentCultureIgnoreCase);
+            where = x => ((string?)x.Name ?? string.Empty).Contains(input.Search, StringComparison.CurrentCultureIgnoreCase);
 
         var items = GetManyPaginated(where,
                 input.OrderBy,

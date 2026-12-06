@@ -60,10 +60,10 @@ public sealed class AccountRealtimeInterceptor(IAccountRealtimeNotifier notifier
             return;
         }
 
-        foreach (var entry in context.ChangeTracker.Entries<OutboxMessage>().Where(e => e.State == EntityState.Added))
+        foreach (var message in context.ChangeTracker.Entries<OutboxMessage>().Where(e => e.State == EntityState.Added).Select(e => e.Entity))
         {
-            var kinds = AccountChangeKinds.Of(EventName(entry.Entity.Type));
-            if (kinds.Count == 0 || Read(entry.Entity.Content) is not { } ids)
+            var kinds = AccountChangeKinds.Of(EventName(message.Type));
+            if (kinds.Count == 0 || Read(message.Content) is not { } ids)
             {
                 continue;
             }

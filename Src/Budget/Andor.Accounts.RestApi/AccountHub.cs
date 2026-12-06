@@ -68,9 +68,12 @@ public sealed class AccountHub(IServiceProvider services, IUserContextAccessor u
     public static string? BearerTokenOf(HttpRequest? request)
     {
         var header = request?.Headers.Authorization.ToString();
-        return header is { Length: > 7 } && header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
-            ? header[7..]
-            : request?.Query["access_token"].ToString() is { Length: > 0 } token ? token : null;
+        if (header is { Length: > 7 } && header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        {
+            return header[7..];
+        }
+
+        return request?.Query["access_token"].ToString() is { Length: > 0 } token ? token : null;
     }
 }
 
