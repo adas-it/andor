@@ -29,6 +29,35 @@ internal static class BenchDatabase
         await context.Database.MigrateAsync();
     }
 
+    /// <summary>A full backup of the benchmark database to <paramref name="file"/> (overwritten).</summary>
+    public static async Task BackupAsync(string file)
+    {
+        Guard();
+        await ExecuteOnMasterAsync($"BACKUP DATABASE [{Name}] TO DISK = @file WITH INIT, FORMAT", file);
+    }
+
+    /// <summary>Replaces the benchmark database with the backup in <paramref name="file"/>, then applies the pending Accounts migrations.</summary>
+    public static async Task RestoreAsync(string file)
+    {
+        Guard();
+        await DropAsync();
+        await ExecuteOnMasterAsync($"RESTORE DATABASE [{Name}] FROM DISK = @file WITH REPLACE", file);
+        await using var context = new AccountsContext(Options());
+        await context.Database.MigrateAsync();
+    }
+
+    private static async Task ExecuteOnMasterAsync(string sql, string file)
+    {
+        SqlConnection.ClearAllPools();
+        await using var connection = new SqlConnection(MasterConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.CommandTimeout = 600;
+        _ = command.Parameters.AddWithValue("@file", file);
+        _ = await command.ExecuteNonQueryAsync();
+    }
+
     public static async Task DropAsync()
     {
         Guard();
