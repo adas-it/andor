@@ -12,6 +12,7 @@ using OpenIddict.Server.AspNetCore;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 [ApiController]
+[Route("connect")]
 public class TokenController : ControllerBase
 {
     private readonly AccountService _accounts;
@@ -25,7 +26,7 @@ public class TokenController : ControllerBase
         _applicationManager = applicationManager;
     }
 
-    [HttpPost("/connect/token")]
+    [HttpPost("token")]
     public async Task<IActionResult> Exchange()
     {
         var request = HttpContext.GetOpenIddictServerRequest()
