@@ -9,7 +9,6 @@ using Andor.Accounts.Contracts.Dashboard;
 using Andor.Accounts.Contracts.FinancialMovements.Response;
 using Andor.Accounts.Domain.Accounts;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
-using Andor.Accounts.Domain.FinancialMovements;
 using Andor.Accounts.Domain.MovementStatuses;
 using Andor.Accounts.Domain.MovementTypes;
 using Andor.Accounts.Domain.PaymentMethods;
@@ -47,9 +46,9 @@ public sealed class DashboardService(
 
     private static string Day(DateOnly date) => date.ToString(Iso, CultureInfo.InvariantCulture);
 
-    private static bool IsRealized(FinancialMovement m) => m.Status == MovementStatus.Accomplished;
+    private static bool IsRealized(DashboardMovement m) => m.Status == MovementStatus.Accomplished;
 
-    private static bool IsExpense(FinancialMovement m) => m.Type == MovementType.MoneySpending;
+    private static bool IsExpense(DashboardMovement m) => m.Type == MovementType.MoneySpending;
 
     private sealed record Card(Guid Id, string Name, string? Color, int ClosingDay, int DueDay);
 
@@ -75,10 +74,9 @@ public sealed class DashboardService(
         var monthEnd = monthStart.AddMonths(1).AddDays(-1);
         var upcomingEnd = today.AddDays(upcomingDays);
 
-        // everything the month, the card invoices around it and the upcoming window need
-        var from = Min(monthStart.AddMonths(-2), today);
-        var to = Max(monthEnd.AddMonths(2), upcomingEnd).AddDays(1);
-        var loaded = await queries.BetweenAsync(account.Id.Value, At(from), At(to), cancellationToken);
+        // the movements of the selected month and of the upcoming window (card invoices are read by invoice below)
+        var loaded = await queries.BetweenAsync(account.Id.Value, new DateWindow(At(monthStart), At(monthEnd.AddDays(1))),
+            new DateWindow(At(today), At(upcomingEnd.AddDays(1))), cancellationToken);
         var inMonth = loaded.Where(m => DateOnly.FromDateTime(m.Date) >= monthStart && DateOnly.FromDateTime(m.Date) <= monthEnd).ToList();
 
         var cards = account.PaymentMethods
@@ -138,10 +136,6 @@ public sealed class DashboardService(
         return ApplicationResult<DashboardOutput?>.Success(Data: output);
     }
 
-    private static DateOnly Min(DateOnly a, DateOnly b) => a < b ? a : b;
-
-    private static DateOnly Max(DateOnly a, DateOnly b) => a > b ? a : b;
-
     private static DateTime At(DateOnly date) => date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
 
     // ==============================|| INVOICES ||============================== //
@@ -155,7 +149,7 @@ public sealed class DashboardService(
         bool Paid,
         decimal Total,
         decimal? StatementAmount,
-        List<FinancialMovement> Purchases,
+        List<DashboardMovement> Purchases,
         bool Shown)
     {
         public string Status(DateOnly today)
@@ -185,7 +179,8 @@ public sealed class DashboardService(
         var fromIndex = Math.Min(selected, MonthIndex.Of(today.Year, today.Month)) - 2;
         var toIndex = Math.Max(selected, MonthIndex.Of(today.Year, today.Month)) + 3;
         var purchases = await queries.InvoicePurchasesAsync(account.Id.Value, cards.Select(c => c.Id).ToList(), fromIndex, toIndex, cancellationToken);
-        var payments = await queries.InvoicePaymentsAsync(account.Id.Value, fromIndex, toIndex, cancellationToken);
+        var paidInvoices = (await queries.PaidInvoicesAsync(account.Id.Value, cards.Select(c => c.Id).ToList(), fromIndex, toIndex, cancellationToken))
+            .ToHashSet();
         var statements = await queries.StatementsAsync(account.Id.Value, fromIndex, toIndex, cancellationToken);
 
         var result = new List<InvoiceState>();
@@ -196,8 +191,8 @@ public sealed class DashboardService(
             for (var index = fromIndex; index <= toIndex; index++)
             {
                 var (y, m) = MonthIndex.From(index);
-                var own = purchases.Where(p => p.PaymentMethodId.Value == card.Id && p.InvoiceYear == y && p.InvoiceMonth == m).ToList();
-                var paid = payments.Any(p => p.InvoiceCardId?.Value == card.Id && p.InvoiceYear == y && p.InvoiceMonth == m && IsRealized(p));
+                var own = purchases.Where(p => p.PaymentMethodId == card.Id && p.InvoiceYear == y && p.InvoiceMonth == m).ToList();
+                var paid = paidInvoices.Contains(new DashboardInvoice(card.Id, y, m));
                 result.Add(new InvoiceState(card, y, m, InvoicePeriod.ClosingDate(y, m, card.ClosingDay),
                     InvoicePeriod.DueDate(y, m, card.ClosingDay, card.DueDay), paid,
                     own.Where(IsRealized).Sum(p => p.Type == MovementType.MoneyDeposit ? -p.Value : p.Value),
@@ -216,8 +211,8 @@ public sealed class DashboardService(
             shown.OrderBy(i => MonthIndex.Of(i.Year, i.Month))
                 .Select(i => new DashboardInvoiceOutput(i.Year, i.Month, i.Status(today), i.Total, Day(i.Due), Day(i.Closing), i.StatementAmount,
                     i.Purchases.Where(IsRealized).OrderByDescending(p => p.Date)
-                        .Select(p => new DashboardPurchaseOutput(p.Id.Value.ToString(), Day(DateOnly.FromDateTime(p.Date)), p.Name,
-                            p.SubCategory?.Category?.Name?.Value ?? p.Lines.FirstOrDefault()?.SubCategory?.Category?.Name?.Value,
+                        .Select(p => new DashboardPurchaseOutput(p.Id.ToString(), Day(DateOnly.FromDateTime(p.Date)), p.Name,
+                            p.SubCategory?.Category?.Name ?? p.Lines.FirstOrDefault()?.SubCategory.Category?.Name,
                             p.Type == MovementType.MoneyDeposit ? -p.Value : p.Value))
                         .ToList()))
                 .ToList());
@@ -225,14 +220,14 @@ public sealed class DashboardService(
 
     // ==============================|| UPCOMING ||============================== //
 
-    private static List<DashboardUpcomingOutput> Upcoming(List<FinancialMovement> loaded, List<InvoiceState> invoices, DateOnly today,
+    private static List<DashboardUpcomingOutput> Upcoming(List<DashboardMovement> loaded, List<InvoiceState> invoices, DateOnly today,
         DateOnly end)
     {
         var movements = loaded
             .Where(m => !IsRealized(m) && IsExpense(m) && !m.IsCreditPurchase && !m.IsInvoicePayment)
             .Where(m => DateOnly.FromDateTime(m.Date) >= today && DateOnly.FromDateTime(m.Date) <= end)
-            .Select(m => new DashboardUpcomingOutput("movement", m.Id.Value.ToString(), Day(DateOnly.FromDateTime(m.Date)), m.Name,
-                m.SubCategory?.Name?.Value ?? m.PaymentMethod?.Name?.Value, m.Value, false));
+            .Select(m => new DashboardUpcomingOutput("movement", m.Id.ToString(), Day(DateOnly.FromDateTime(m.Date)), m.Name,
+                m.SubCategory?.Name ?? m.PaymentMethodName, m.Value, false));
         var cards = invoices
             .Where(i => !i.Paid && i.Total > 0 && i.Due >= today && i.Due <= end)
             .Select(i => new DashboardUpcomingOutput("invoice", i.Card.Id.ToString(), Day(i.Due), i.Card.Name, null, i.Total, false)
@@ -245,11 +240,11 @@ public sealed class DashboardService(
 
     // ==============================|| WEEKLY / CATEGORIES ||============================== //
 
-    private static IEnumerable<(Domain.SubCategories.SubCategory Sub, decimal Value)> Parts(FinancialMovement m)
+    private static IEnumerable<(DashboardSubCategory Sub, decimal Value)> Parts(DashboardMovement m)
     {
         if (m.IsSplit)
         {
-            return m.Lines.Where(l => l.SubCategory is not null).Select(l => (l.SubCategory, l.Value));
+            return m.Lines.Select(l => (l.SubCategory, l.Value));
         }
 
         if (m.SubCategory is null)
@@ -260,13 +255,26 @@ public sealed class DashboardService(
         return [(m.SubCategory, m.Value)];
     }
 
-    private static DashboardWeeklyOutput Weekly(List<FinancialMovement> inMonth, int year, int month)
+    /// <summary>The parts of a movement whose subcategory still has its category.</summary>
+    private static IEnumerable<(DashboardMovement Movement, Guid CategoryId, DashboardCategory Category, decimal Value)> CategoryParts(
+        DashboardMovement m)
+    {
+        foreach (var (sub, value) in Parts(m))
+        {
+            if (sub.Category is { } category)
+            {
+                yield return (m, sub.CategoryId, category, value);
+            }
+        }
+    }
+
+    private static DashboardWeeklyOutput Weekly(List<DashboardMovement> inMonth, int year, int month)
     {
         var weeks = MonthWeeks.Of(year, month);
         var rows = inMonth
             .Where(m => IsRealized(m) && !m.IsInvoicePayment)
             .SelectMany(m => Parts(m).Select(p => (Movement: m, p.Sub, p.Value)))
-            .GroupBy(x => x.Sub.Id.Value)
+            .GroupBy(x => x.Sub.Id)
             .Select(g =>
             {
                 var sub = g.First().Sub;
@@ -274,9 +282,9 @@ public sealed class DashboardService(
                 {
                     var items = g.Where(x => DateOnly.FromDateTime(x.Movement.Date) >= w.From && DateOnly.FromDateTime(x.Movement.Date) <= w.To).ToList();
                     return new DashboardWeeklyCellOutput(items.Sum(x => x.Value), items.Where(x => x.Movement.IsCreditPurchase).Sum(x => x.Value),
-                        items.Where(x => x.Movement.IsCreditPurchase).Select(x => x.Movement.PaymentMethodId.Value.ToString()).Distinct().ToList());
+                        items.Where(x => x.Movement.IsCreditPurchase).Select(x => x.Movement.PaymentMethodId.ToString()).Distinct().ToList());
                 }).ToList();
-                return new DashboardWeeklyRowOutput(sub.Id.Value.ToString(), sub.Name.Value ?? string.Empty, sub.Category?.Name?.Value ?? string.Empty,
+                return new DashboardWeeklyRowOutput(sub.Id.ToString(), sub.Name ?? string.Empty, sub.Category?.Name ?? string.Empty,
                     sub.Category?.Avatar, sub.Category?.Color, g.First().Movement.Type == MovementType.MoneyDeposit ? "income" : "expense", cells);
             })
             .OrderBy(r => r.Type == "income" ? 0 : 1).ThenByDescending(r => r.Cells.Sum(c => c.Amount))
@@ -286,15 +294,14 @@ public sealed class DashboardService(
             rows);
     }
 
-    private static List<DashboardCategoryOutput> ByCategory(List<FinancialMovement> realizedExpenses)
+    private static List<DashboardCategoryOutput> ByCategory(List<DashboardMovement> realizedExpenses)
         => realizedExpenses
-            .SelectMany(m => Parts(m).Select(p => (Movement: m, p.Sub, p.Value)))
-            .Where(x => x.Sub.Category is not null)
-            .GroupBy(x => x.Sub.CategoryId.Value)
+            .SelectMany(CategoryParts)
+            .GroupBy(x => x.CategoryId)
             .Select(g =>
             {
-                var category = g.First().Sub.RequiredCategory;
-                return new DashboardCategoryOutput(g.Key.ToString(), category.Name.Value ?? string.Empty, category.Avatar, category.Color, g.Sum(x => x.Value),
+                var category = g.First().Category;
+                return new DashboardCategoryOutput(g.Key.ToString(), category.Name ?? string.Empty, category.Avatar, category.Color, g.Sum(x => x.Value),
                     g.Where(x => x.Movement.IsCreditPurchase).Sum(x => x.Value));
             })
             .OrderByDescending(c => c.Total)

@@ -1,13 +1,21 @@
 using Andor.Accounts.Domain.FinancialMovements;
+using Andor.Accounts.Domain.MovementStatuses;
+using Andor.Accounts.Domain.MovementTypes;
 using Andor.Accounts.Domain.PaymentMethods;
 
 namespace Andor.Accounts.Application.Dashboard;
 
-/// <summary>Reads of the dashboard (spec dashboard §2.1). Movements come fully loaded (subcategory, lines, payment method).</summary>
+/// <summary>
+/// Reads of the dashboard (spec dashboard §2.1). The blocks computed in memory read <see cref="DashboardMovement"/>, a flat
+/// projection with only what they use; <see cref="RecentAsync"/> keeps the full movement for the movement output.
+/// </summary>
 public interface IDashboardQueries
 {
-    /// <summary>Not deleted, with <c>from ≤ date &lt; to</c>.</summary>
-    Task<List<FinancialMovement>> BetweenAsync(Guid accountId, DateTime from, DateTime to, CancellationToken cancellationToken);
+    /// <summary>
+    /// Not deleted, dated in either window (<c>from ≤ date &lt; to</c>; the windows may overlap), each movement once, ordered
+    /// by id.
+    /// </summary>
+    Task<List<DashboardMovement>> BetweenAsync(Guid accountId, DateWindow first, DateWindow second, CancellationToken cancellationToken);
 
     /// <summary>
     /// Balance effect of everything realized before <paramref name="before"/>: income − expenses that leave the account
@@ -15,11 +23,15 @@ public interface IDashboardQueries
     /// </summary>
     Task<decimal> BalanceBeforeAsync(Guid accountId, DateTime before, CancellationToken cancellationToken);
 
-    /// <summary>Invoice payments (any date, not deleted) for invoices from <paramref name="fromIndex"/> to <paramref name="toIndex"/> (year*12+month-1).</summary>
-    Task<List<FinancialMovement>> InvoicePaymentsAsync(Guid accountId, int fromIndex, int toIndex, CancellationToken cancellationToken);
+    /// <summary>
+    /// The invoices of these cards from <paramref name="fromIndex"/> to <paramref name="toIndex"/> (<see cref="MonthIndex"/>)
+    /// that have a realized invoice payment (any date, not deleted).
+    /// </summary>
+    Task<List<DashboardInvoice>> PaidInvoicesAsync(Guid accountId, IReadOnlyCollection<Guid> cardIds, int fromIndex, int toIndex,
+        CancellationToken cancellationToken);
 
-    /// <summary>Card purchases of these invoices, whatever their date (not deleted).</summary>
-    Task<List<FinancialMovement>> InvoicePurchasesAsync(Guid accountId, IReadOnlyCollection<Guid> cardIds, int fromIndex, int toIndex,
+    /// <summary>Card purchases of these invoices, whatever their date (not deleted), ordered by date then id.</summary>
+    Task<List<DashboardMovement>> InvoicePurchasesAsync(Guid accountId, IReadOnlyCollection<Guid> cardIds, int fromIndex, int toIndex,
         CancellationToken cancellationToken);
 
     Task<List<FinancialMovement>> RecentAsync(Guid accountId, int take, CancellationToken cancellationToken);
@@ -31,6 +43,53 @@ public interface IDashboardQueries
     void AddStatement(CardInvoiceStatement statement);
 
     Task SaveChangesAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>Dates with <c>From ≤ date &lt; To</c>.</summary>
+public sealed record DateWindow(DateTime From, DateTime To);
+
+/// <summary>An invoice of a card.</summary>
+public sealed record DashboardInvoice(Guid CardId, int Year, int Month);
+
+/// <summary>The category of a subcategory, as the dashboard shows it.</summary>
+public sealed record DashboardCategory(string? Name, string? Avatar, string? Color);
+
+/// <summary>
+/// A subcategory as the dashboard reads it. <see cref="Category"/> is null when the category is soft deleted (the
+/// subcategory is null itself when it is soft deleted).
+/// </summary>
+public sealed record DashboardSubCategory(Guid Id, string? Name, Guid CategoryId, DashboardCategory? Category);
+
+/// <summary>A line of a split movement. Lines whose subcategory or category is soft deleted are not read.</summary>
+public sealed record DashboardMovementLine(DashboardSubCategory SubCategory, decimal Value);
+
+/// <summary>
+/// The fields of a movement the dashboard computes with: the same values the full <see cref="FinancialMovement"/> would
+/// give, without its other columns. Movements whose payment method is soft deleted are not read, as with the full entity.
+/// </summary>
+public sealed record DashboardMovement(
+    Guid Id,
+    DateTime Date,
+    string Name,
+    decimal Value,
+    MovementType Type,
+    MovementStatus Status,
+    Guid PaymentMethodId,
+    PaymentMethodKind PaymentMethodKind,
+    string? PaymentMethodName,
+    DashboardSubCategory? SubCategory,
+    int? InvoiceYear,
+    int? InvoiceMonth,
+    IReadOnlyList<DashboardMovementLine> Lines)
+{
+    /// <inheritdoc cref="FinancialMovement.IsCreditPurchase"/>
+    public bool IsCreditPurchase => PaymentMethodKind == PaymentMethodKind.Credit;
+
+    /// <inheritdoc cref="FinancialMovement.IsInvoicePayment"/>
+    public bool IsInvoicePayment => PaymentMethodKind == PaymentMethodKind.InvoicePayment;
+
+    /// <inheritdoc cref="FinancialMovement.IsSplit"/>
+    public bool IsSplit => Lines.Count > 0;
 }
 
 /// <summary>Month index used to compare invoices: <c>year * 12 + (month − 1)</c>.</summary>

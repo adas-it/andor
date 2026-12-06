@@ -883,9 +883,19 @@ namespace Andor.Accounts.Infrastructure.Migrations
 
                     b.HasIndex("AccountId", "Date");
 
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("AccountId", "Date"), new[] { "Name", "Value", "Type", "Status", "PaymentMethodId", "SubCategoryId", "InvoiceYear", "InvoiceMonth", "IsDeleted" });
+
                     b.HasIndex("AccountId", "InvoiceCardId", "InvoiceYear", "InvoiceMonth");
 
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("AccountId", "InvoiceCardId", "InvoiceYear", "InvoiceMonth"), new[] { "Status", "PaymentMethodId", "IsDeleted" });
+
                     b.HasIndex("AccountId", "PaymentMethodId", "InvoiceYear", "InvoiceMonth");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("AccountId", "PaymentMethodId", "InvoiceYear", "InvoiceMonth"), new[] { "Date", "Name", "Value", "Type", "Status", "SubCategoryId", "IsDeleted" });
+
+                    b.HasIndex(new[] { "AccountId", "CreatedAt" }, "IX_FinancialMovement_AccountId_CreatedAt")
+                        .IsDescending(false, true)
+                        .HasFilter("[IsDeleted] = CAST(0 AS bit)");
 
                     b.ToTable("FinancialMovement", "Accounts");
                 });
@@ -1010,6 +1020,8 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("FinancialMovementId");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("FinancialMovementId"), new[] { "SubCategoryId", "Value" });
 
                     b.HasIndex("SubCategoryId");
 

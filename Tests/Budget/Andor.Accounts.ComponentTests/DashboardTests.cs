@@ -197,6 +197,122 @@ public sealed class DashboardTests : IAsyncLifetime
         MonthWeeks.Of(2026, 2).Should().HaveCount(5); // Feb 2026: Sun 1st → week 1 is a single day
     }
 
+    [Fact]
+    public async Task PastMonth_ReadsTheMonth_AndTheUpcomingWindowFromToday()
+    {
+        var b = await CreateAsync();
+        _ = await AddAsync(b, "PRIMEIRO DIA", b.Market, 20, new DateTime(LastYear, 3, 1, 0, 0, 0, DateTimeKind.Utc));
+        _ = await AddAsync(b, "ULTIMO DIA", b.Market, 10, new DateTime(LastYear, 3, 31, 23, 59, 0, DateTimeKind.Utc));
+        _ = await AddAsync(b, "FEVEREIRO", b.Market, 40, new DateTime(LastYear, 2, 28, 23, 59, 0, DateTimeKind.Utc));
+        _ = await AddAsync(b, "ABRIL", b.Market, 80, new DateTime(LastYear, 4, 1, 0, 0, 0, DateTimeKind.Utc));
+        _ = await AddAsync(b, "AGUA", b.Market, 25, Today.AddDays(3), status: 2);
+        _ = await AddAsync(b, "LUZ", b.Market, 35, Today.AddDays(20), status: 2);
+
+        var d = await GetAsync(b, LastYear, 3);
+
+        d.Spending.Should().BeEquivalentTo(new { Month = 30m }, "the first and the last day of the month count, the days around it do not");
+        d.ByCategory.Should().ContainSingle().Which.Total.Should().Be(30);
+        (d.Weekly?.Rows ?? []).Should().ContainSingle().Which.Cells.Sum(c => c.Amount).Should().Be(30);
+        d.Upcoming.Select(u => u.Name).Should().Equal(["AGUA"], "the upcoming window starts today whatever the month shown");
+    }
+
+    [Fact]
+    public async Task Between_ReadsBothWindows_FromTheirStartUpToTheirEnd_AndSplitLines()
+    {
+        var b = await CreateAsync();
+        var bakery = await CreateSubCategoryAsync(b.Owner, b.AccountId, b.FoodId, "Padaria");
+        DateTime At(int month, int day, int hour = 0, int minute = 0) => new(LastYear, month, day, hour, minute, 0, DateTimeKind.Utc);
+        foreach (var (name, date) in new[]
+                 {
+                     ("MAIO", At(5, 31, 23, 59)), ("JUNHO 1", At(6, 1)), ("JUNHO 30", At(6, 30, 23, 59)), ("JULHO", At(7, 1)),
+                     ("SETEMBRO", At(9, 1)),
+                 })
+        {
+            _ = await AddAsync(b, name, b.Market, 10, date);
+        }
+
+        (await b.Owner.PostAsJsonAsync($"v1/account/{b.AccountId}/financial-movement", new RegisterFinancialMovementInput
+        {
+            Date = At(8, 10, 12), Name = "AGOSTO", Value = 30, PaymentMethodId = Guid.Parse(b.Debit), StatusId = 1,
+            Lines = [new(Guid.Parse(b.Market), 20), new(Guid.Parse(bakery.Id), 10)],
+        }, ComponentTestJson.Options, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+
+        using var scope = _factory.Services.CreateScope();
+        var queries = scope.ServiceProvider.GetRequiredService<IDashboardQueries>();
+        var june = new DateWindow(At(6, 1), At(7, 1));
+
+        var read = await queries.BetweenAsync(b.AccountId, june, new DateWindow(At(8, 1), At(9, 1)), TestContext.Current.CancellationToken);
+        read.Select(m => m.Name).Should().BeEquivalentTo(["JUNHO 1", "JUNHO 30", "AGOSTO"], "a window includes its start and excludes its end");
+        read.Single(m => m.Name == "JUNHO 1").Should().BeEquivalentTo(new
+        {
+            Value = 10m, PaymentMethodKind = PaymentMethodKind.Debit, PaymentMethodName = "Débito", IsSplit = false, IsCreditPurchase = false,
+            SubCategory = new { Name = "Supermercado", Category = new { Name = "Alimentação" } },
+        });
+        var split = read.Single(m => m.Name == "AGOSTO");
+        split.IsSplit.Should().BeTrue();
+        split.SubCategory.Should().BeNull();
+        split.Lines.Select(l => (l.SubCategory.Name, CategoryName: l.SubCategory.Category?.Name, l.Value))
+            .Should().BeEquivalentTo(new (string?, string?, decimal)[] { ("Supermercado", "Alimentação", 20m), ("Padaria", "Alimentação", 10m) });
+
+        (await queries.BetweenAsync(b.AccountId, june, new DateWindow(At(6, 15), At(7, 2)), TestContext.Current.CancellationToken))
+            .Select(m => m.Name).Should().BeEquivalentTo(["JUNHO 1", "JUNHO 30", "JULHO"], "overlapping windows read each movement once");
+
+        var d = await GetAsync(b, LastYear, 8);
+        d.ByCategory.Should().ContainSingle().Which.Total.Should().Be(30);
+        (d.Weekly?.Rows ?? []).Select(r => (r.SubCategory, Total: r.Cells.Sum(c => c.Amount)))
+            .Should().BeEquivalentTo(new[] { ("Supermercado", 20m), ("Padaria", 10m) });
+    }
+
+    [Fact]
+    public async Task InvoiceReads_KeepExactlyTheInvoicesOfTheWindow_AcrossTheYearBoundary()
+    {
+        // closes on 10, due on 20: a purchase after the 10th goes to the next month's invoice (December → January)
+        var b = await CreateAsync();
+        var other = await CreatePaymentMethodAsync(b.Owner, b.AccountId,
+            new CreatePaymentMethodInput { Name = "Itaú", Kind = 3, ClosingDay = 10, DueDay = 20 });
+        var before = LastYear - 1;
+        _ = await AddAsync(b, "NOVEMBRO", b.Market, 1, On(before, 11, 5), b.Card); // invoice Nov
+        _ = await AddAsync(b, "DEZEMBRO", b.Market, 2, On(before, 12, 5), b.Card); // invoice Dec
+        _ = await AddAsync(b, "DEZEMBRO TARDE", b.Market, 4, On(before, 12, 15), b.Card); // invoice Jan of the next year
+        _ = await AddAsync(b, "JANEIRO", b.Market, 8, On(LastYear, 1, 5), b.Card); // invoice Jan
+        _ = await AddAsync(b, "FEVEREIRO", b.Market, 16, On(LastYear, 1, 15), b.Card); // invoice Feb
+        _ = await AddAsync(b, "OUTRO CARTAO", b.Market, 32, On(LastYear, 1, 5), other.Id);
+        _ = await AddAsync(b, "DEBITO", b.Market, 64, On(LastYear, 1, 5));
+
+        var invoicePayment = await SeedInvoicePaymentAsync(b);
+        foreach (var (paid, year, month, status) in new[]
+                 {
+                     (b.Card, before, 11, 1), (b.Card, before, 12, 1), (b.Card, LastYear, 1, 2), (b.Card, LastYear, 2, 1), (other.Id, LastYear, 1, 1),
+                 })
+        {
+            (await b.Owner.PostAsJsonAsync($"v1/account/{b.AccountId}/financial-movement", new RegisterFinancialMovementInput
+            {
+                Date = On(year, month, 20), Name = "PAGAMENTO FATURA", Value = 1, PaymentMethodId = invoicePayment, StatusId = status,
+                InvoiceCardId = Guid.Parse(paid), Invoice = new MovementInvoiceInput(year, month),
+            }, ComponentTestJson.Options, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+        }
+
+        using var scope = _factory.Services.CreateScope();
+        var queries = scope.ServiceProvider.GetRequiredService<IDashboardQueries>();
+        var card = Guid.Parse(b.Card);
+        var december = MonthIndex.Of(before, 12);
+        var january = MonthIndex.Of(LastYear, 1);
+
+        var purchases = await queries.InvoicePurchasesAsync(b.AccountId, [card], december, january, TestContext.Current.CancellationToken);
+        purchases.Select(p => (p.Name, p.InvoiceYear, p.InvoiceMonth)).Should().Equal(
+            [("DEZEMBRO", before, 12), ("DEZEMBRO TARDE", LastYear, 1), ("JANEIRO", LastYear, 1)],
+            "November and February share a year with the window but are outside it; ordered by date");
+        purchases.Should().OnlyContain(p => p.IsCreditPurchase);
+        (await queries.InvoicePurchasesAsync(b.AccountId, [card], january, january, TestContext.Current.CancellationToken))
+            .Select(p => p.Name).Should().Equal("DEZEMBRO TARDE", "JANEIRO");
+
+        (await queries.PaidInvoicesAsync(b.AccountId, [card], december, january, TestContext.Current.CancellationToken))
+            .Should().Equal([new DashboardInvoice(card, before, 12)], "January's payment is only planned and the other card was not asked");
+        (await queries.PaidInvoicesAsync(b.AccountId, [card, Guid.Parse(other.Id)], january, MonthIndex.Of(LastYear, 2),
+                TestContext.Current.CancellationToken))
+            .Should().BeEquivalentTo(new[] { new DashboardInvoice(card, LastYear, 2), new DashboardInvoice(Guid.Parse(other.Id), LastYear, 1) });
+    }
+
     private async Task<Guid> SeedInvoicePaymentAsync(Budget b)
     {
         using (var scope = _factory.Services.CreateScope())
