@@ -65,4 +65,9 @@ app.MapControllers();
 await app.RunAsync();
 
 /// <summary>Entry point; public for WebApplicationFactory-based tests.</summary>
-public partial class Program;
+public partial class Program
+{
+    protected Program()
+    {
+    }
+}
