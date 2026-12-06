@@ -69,8 +69,8 @@ public class CommandsNotificationTypeRepositoryTests
         await secondScope.PersistAsync(loaded, CancellationToken.None);
 
         await using var verify = CreateContext();
-        (await verify.NotificationType.CountAsync(x => x.Id == type.Id)).Should().Be(1);
-        (await verify.NotificationTemplate.CountAsync(x => x.NotificationTypeId == type.Id)).Should().Be(1);
+        (await verify.NotificationType.CountAsync(x => x.Id == type.Id, TestContext.Current.CancellationToken)).Should().Be(1);
+        (await verify.NotificationTemplate.CountAsync(x => x.NotificationTypeId == type.Id, TestContext.Current.CancellationToken)).Should().Be(1);
     }
 
     [Fact]
@@ -119,7 +119,7 @@ public class CommandsNotificationTypeRepositoryTests
 
         await using (var verify = CreateContext())
         {
-            (await verify.NotificationDelivery.CountAsync(d => d.NotificationId == notification.Id)).Should().Be(2);
+            (await verify.NotificationDelivery.CountAsync(d => d.NotificationId == notification.Id, TestContext.Current.CancellationToken)).Should().Be(2);
         }
 
         var search = new CommandsNotificationRepository(CreateContext());

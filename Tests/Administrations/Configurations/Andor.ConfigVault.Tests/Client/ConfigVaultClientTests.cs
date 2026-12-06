@@ -21,7 +21,7 @@ public class ConfigVaultClientTests
         HttpRequestMessage? sent = null;
         using var http = Http(HttpStatusCode.OK, """{"data":{"values":{"ConnectionStrings:Db":"Server=x"}},"errors":[]}""", r => sent = r);
 
-        var values = await ConfigVaultConfigurationExtensions.LoadAsync(http, "https://vault.local/", Token);
+        var values = await ConfigVaultConfigurationExtensions.LoadAsync(http, "https://vault.local/", Token, TestContext.Current.CancellationToken);
 
         values.Should().ContainKey("ConnectionStrings:Db").WhoseValue.Should().Be("Server=x");
         sent!.RequestUri!.ToString().Should().Be("https://vault.local/v1/vault/bootstrap");

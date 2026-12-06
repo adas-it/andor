@@ -45,7 +45,7 @@ public sealed class SubscriptionsApiTests : IAsyncLifetime
         using var client = _factory.CreateClient();
         client.SetAnonymous();
 
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("v1/plans")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("v1/plans", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
@@ -53,7 +53,7 @@ public sealed class SubscriptionsApiTests : IAsyncLifetime
     {
         using var client = _factory.CreateAuthenticatedClient(SubscriptionsApiFactory.Administrator);
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("v1/plans")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("v1/plans", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public sealed class SubscriptionsApiTests : IAsyncLifetime
         using var user = _factory.CreateAuthenticatedClient(SubscriptionsApiFactory.EndUser);
         user.SetTestScopes(SubscriptionPolicies.AdminScope);
 
-        var response = await user.PutAsJsonAsync("v1/plans", ToInput(catalog, "pro", p => p with { MonthlyPrice = 0.99m }));
+        var response = await user.PutAsJsonAsync("v1/plans", ToInput(catalog, "pro", p => p with { MonthlyPrice = 0.99m }), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Equal(4.99m, (await GetPlansAsync(admin)).Plans.Single(p => p.Code == "pro").Price.Amount);
@@ -81,7 +81,7 @@ public sealed class SubscriptionsApiTests : IAsyncLifetime
         {
             MonthlyPrice = 5.99m,
             Limits = new Dictionary<string, LimitInput>(p.Limits!) { [Limits.MembersMax] = new(4, false) },
-        }));
+        }), TestContext.Current.CancellationToken);
 
         var saved = await ReadAsync<PlanCatalogOutput>(response);
         Assert.Equal(2, saved.Version);
@@ -90,7 +90,7 @@ public sealed class SubscriptionsApiTests : IAsyncLifetime
         Assert.Equal(5.99m, pro.Price.Amount);
         Assert.Equal(new LimitOutput(4, false), pro.Limits[Limits.MembersMax]);
 
-        var changes = await ReadAsync<List<PlanChangeOutput>>(await admin.GetAsync("v1/plans/changes"));
+        var changes = await ReadAsync<List<PlanChangeOutput>>(await admin.GetAsync("v1/plans/changes", TestContext.Current.CancellationToken));
         var change = Assert.Single(changes);
         Assert.Equal("Rita Admin", change.ActorName);
         Assert.Contains("pro: members.max 3 → 4", change.Changes);
@@ -102,9 +102,9 @@ public sealed class SubscriptionsApiTests : IAsyncLifetime
         using var admin = _factory.CreateAdminClient();
         var loaded = await GetPlansAsync(admin);
         _ = await ReadAsync<PlanCatalogOutput>(await admin.PutAsJsonAsync("v1/plans",
-            ToInput(loaded, "pro", p => p with { Name = "Pro (first)" })));
+            ToInput(loaded, "pro", p => p with { Name = "Pro (first)" }), TestContext.Current.CancellationToken));
 
-        var second = await admin.PutAsJsonAsync("v1/plans", ToInput(loaded, "plus", p => p with { Name = "Plus (second)" }));
+        var second = await admin.PutAsJsonAsync("v1/plans", ToInput(loaded, "plus", p => p with { Name = "Plus (second)" }), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, second.StatusCode);
         Assert.Equal("Plus", (await GetPlansAsync(admin)).Plans.Single(p => p.Code == "plus").Name);
@@ -130,7 +130,7 @@ public sealed class SubscriptionsApiTests : IAsyncLifetime
         var catalog = await GetPlansAsync(admin);
 
         var response = await admin.PutAsJsonAsync("v1/plans",
-            ToInput(catalog, "free", p => p with { IsActive = false, MonthlyPrice = 1m }));
+            ToInput(catalog, "free", p => p with { IsActive = false, MonthlyPrice = 1m }), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -141,7 +141,7 @@ public sealed class SubscriptionsApiTests : IAsyncLifetime
         using var admin = _factory.CreateAdminClient();
         var catalog = await GetPlansAsync(admin);
 
-        var response = await admin.PutAsJsonAsync("v1/plans", ToInput(catalog, "pro", p => p with { MonthlyPrice = 4.999m }));
+        var response = await admin.PutAsJsonAsync("v1/plans", ToInput(catalog, "pro", p => p with { MonthlyPrice = 4.999m }), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -158,9 +158,9 @@ public sealed class SubscriptionsApiTests : IAsyncLifetime
         Assert.Equal(3, free.Limits[Limits.BudgetsMax]);
 
         _ = await ReadAsync<EntitlementsOutput>(await admin.PutAsJsonAsync(
-            $"v1/subscriptions/users/{SubscriptionsApiFactory.EndUser.Id}", new GrantSubscriptionInput("plus", null)));
+            $"v1/subscriptions/users/{SubscriptionsApiFactory.EndUser.Id}", new GrantSubscriptionInput("plus", null), TestContext.Current.CancellationToken));
 
-        var json = await (await user.GetAsync("v1/me/plan")).Content.ReadAsStringAsync();
+        var json = await (await user.GetAsync("v1/me/plan", TestContext.Current.CancellationToken)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         using var document = JsonDocument.Parse(json);
         Assert.Equal(JsonValueKind.Null,
             document.RootElement.GetProperty("data").GetProperty("limits").GetProperty(Limits.MonthlyTransactionsMax).ValueKind);
@@ -173,10 +173,10 @@ public sealed class SubscriptionsApiTests : IAsyncLifetime
         using var user = _factory.CreateAuthenticatedClient(SubscriptionsApiFactory.EndUser);
         var path = $"v1/subscriptions/users/{SubscriptionsApiFactory.EndUser.Id}";
 
-        _ = await ReadAsync<EntitlementsOutput>(await admin.PutAsJsonAsync(path, new GrantSubscriptionInput("pro", null)));
+        _ = await ReadAsync<EntitlementsOutput>(await admin.PutAsJsonAsync(path, new GrantSubscriptionInput("pro", null), TestContext.Current.CancellationToken));
         var pro = await MyPlanAsync(user);
 
-        _ = await ReadAsync<EntitlementsOutput>(await admin.DeleteAsync(path));
+        _ = await ReadAsync<EntitlementsOutput>(await admin.DeleteAsync(path, TestContext.Current.CancellationToken));
         var afterCancel = await MyPlanAsync(user);
 
         Assert.Equal("pro", pro.Plan.Code);
@@ -191,8 +191,8 @@ public sealed class SubscriptionsApiTests : IAsyncLifetime
         using var admin = _factory.CreateAdminClient();
         var path = $"v1/subscriptions/users/{Guid.NewGuid()}";
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync(path, new GrantSubscriptionInput("free", null))).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync(path, new GrantSubscriptionInput("gold", null))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync(path, new GrantSubscriptionInput("free", null), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync(path, new GrantSubscriptionInput("gold", null), TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
@@ -202,7 +202,7 @@ public sealed class SubscriptionsApiTests : IAsyncLifetime
         user.SetTestScopes(SubscriptionPolicies.AdminScope);
 
         var response = await user.PutAsJsonAsync($"v1/subscriptions/users/{SubscriptionsApiFactory.EndUser.Id}",
-            new GrantSubscriptionInput("plus", null));
+            new GrantSubscriptionInput("plus", null), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
@@ -213,10 +213,10 @@ public sealed class SubscriptionsApiTests : IAsyncLifetime
         using var service = _factory.CreateAuthenticatedClient(SubscriptionsApiFactory.EndUser);
         var path = $"v1/entitlements/users/{Guid.NewGuid()}";
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await service.GetAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await service.GetAsync(path, TestContext.Current.CancellationToken)).StatusCode);
 
         service.SetTestScopes(SubscriptionPolicies.ReadScope);
-        Assert.Equal("free", (await ReadAsync<EntitlementsOutput>(await service.GetAsync(path))).Plan.Code);
+        Assert.Equal("free", (await ReadAsync<EntitlementsOutput>(await service.GetAsync(path, TestContext.Current.CancellationToken))).Plan.Code);
     }
 
     private static Task<PlanCatalogOutput> GetPlansAsync(HttpClient client) => GetAsync<PlanCatalogOutput>(client, "v1/plans");

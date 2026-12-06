@@ -56,13 +56,13 @@ public sealed class ChatSupportTests : IAsyncLifetime
         var (viewer, viewerUser) = await Api.AddMemberAsync(owner, accountId, PermissionType.Viewer);
         var stranger = _factory.CreateAuthenticatedClient(new TestUser(Guid.NewGuid(), "Users"));
 
-        var mine = await ReadAsync<ChatAccessOutput>(await viewer.GetAsync($"v1/account/{accountId}/chat-access"));
+        var mine = await ReadAsync<ChatAccessOutput>(await viewer.GetAsync($"v1/account/{accountId}/chat-access", TestContext.Current.CancellationToken));
         mine.IsMember.Should().BeTrue();
         mine.CanView.Should().BeTrue();
         mine.CanWrite.Should().BeTrue("viewers read and write the chat by default");
         mine.Members.Select(m => m.UserId).Should().Contain([ownerUser.Id.ToString(), viewerUser.Id.ToString()]);
 
-        var theirs = await ReadAsync<ChatAccessOutput>(await stranger.GetAsync($"v1/account/{accountId}/chat-access"));
+        var theirs = await ReadAsync<ChatAccessOutput>(await stranger.GetAsync($"v1/account/{accountId}/chat-access", TestContext.Current.CancellationToken));
         theirs.IsMember.Should().BeFalse();
         theirs.CanView.Should().BeFalse();
     }
@@ -73,15 +73,15 @@ public sealed class ChatSupportTests : IAsyncLifetime
         var (accountId, owner, _) = await Api.CreateBudgetAsync();
         var (kept, _) = await MovementAsync(owner, accountId, "PADARIA");
         var (gone, _) = await MovementAsync(owner, accountId, "UBER");
-        (await owner.DeleteAsync($"v1/account/{accountId}/financial-movement/{gone.Id}")).EnsureSuccessStatusCode();
+        (await owner.DeleteAsync($"v1/account/{accountId}/financial-movement/{gone.Id}", TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
 
         var summaries = await ReadAsync<List<FinancialMovementOutput>>(await owner.PostAsJsonAsync(
             $"v1/account/{accountId}/financial-movement/summaries", new MovementSummariesInput([kept.Id, gone.Id, Guid.NewGuid()]),
-            ComponentTestJson.Options));
+            ComponentTestJson.Options, TestContext.Current.CancellationToken));
         summaries.Select(s => s.Name).Should().BeEquivalentTo(["PADARIA", "UBER"]);
         summaries.Single(s => s.Name == "UBER").DeletedAt.Should().NotBeNull();
 
-        var picker = await ReadAsync<List<FinancialMovementOutput>>(await owner.GetAsync($"v1/account/{accountId}/financial-movement/picker?q=pad"));
+        var picker = await ReadAsync<List<FinancialMovementOutput>>(await owner.GetAsync($"v1/account/{accountId}/financial-movement/picker?q=pad", TestContext.Current.CancellationToken));
         picker.Should().ContainSingle(p => p.Name == "PADARIA");
     }
 
@@ -93,13 +93,13 @@ public sealed class ChatSupportTests : IAsyncLifetime
         var (movement, input) = await MovementAsync(owner, accountId, "JANTAR");
 
         input.Value = 60;
-        (await owner.PutAsJsonAsync($"v1/account/{accountId}/financial-movement/{movement.Id}", input, ComponentTestJson.Options))
+        (await owner.PutAsJsonAsync($"v1/account/{accountId}/financial-movement/{movement.Id}", input, ComponentTestJson.Options, TestContext.Current.CancellationToken))
             .EnsureSuccessStatusCode();
         (await ChatEventsAsync()).Should().BeEmpty("the creator changed their own movement");
 
         input.Value = 75;
         input.Name = "JANTAR SÁBADO";
-        (await editor.PutAsJsonAsync($"v1/account/{accountId}/financial-movement/{movement.Id}", input, ComponentTestJson.Options))
+        (await editor.PutAsJsonAsync($"v1/account/{accountId}/financial-movement/{movement.Id}", input, ComponentTestJson.Options, TestContext.Current.CancellationToken))
             .EnsureSuccessStatusCode();
         var edited = (await ChatEventsAsync()).Should().ContainSingle().Subject;
         edited.Action.Should().Be("edited");
@@ -107,7 +107,7 @@ public sealed class ChatSupportTests : IAsyncLifetime
         edited.CreatorUserId.Should().Be(ownerUser.Id);
         edited.Changes.Should().ContainSingle(c => c.Field == "value", "only the fields the chat talks about");
 
-        (await editor.DeleteAsync($"v1/account/{accountId}/financial-movement/{movement.Id}")).EnsureSuccessStatusCode();
+        (await editor.DeleteAsync($"v1/account/{accountId}/financial-movement/{movement.Id}", TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
         (await ChatEventsAsync()).Should().Contain(e => e.Action == "deleted");
     }
 }

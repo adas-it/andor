@@ -135,7 +135,7 @@ public sealed class AnthropicExtractorExternalTests(Xunit.ITestOutputHelper outp
             ],
             []);
 
-        var result = await extractor.ExtractAsync(new DocumentFile(await File.ReadAllBytesAsync(path), "application/pdf", Path.GetFileName(path)),
+        var result = await extractor.ExtractAsync(new DocumentFile(await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken), "application/pdf", Path.GetFileName(path)),
             context, CancellationToken.None);
 
         result.Status.Should().Be(ExtractionStatus.Ok, string.Join(" | ", logger.Messages));

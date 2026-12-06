@@ -11,14 +11,14 @@ public class BootstrapAdministratorTests
         await using var db = AccountFixture.Database();
         var service = AccountFixture.Service(db, AccountFixture.Clock());
 
-        var (result, user) = await service.EnsureBootstrapAdministratorAsync(null, default);
+        var (result, user) = await service.EnsureBootstrapAdministratorAsync(null, TestContext.Current.CancellationToken);
 
         result.Succeeded.Should().BeTrue(string.Join(",", result.Errors));
         user!.UserName.Should().Be("Admin");
         user.GroupNames.Should().BeEquivalentTo([IdentityGroups.Users, IdentityGroups.Admin]);
         user.MustChangePassword.Should().BeTrue();
         service.Options.IsMfaRequired(user).Should().BeTrue();
-        (await service.CheckPasswordAsync("Admin", "changeme", default)).Status.Should().Be(PasswordCheckStatus.Succeeded);
+        (await service.CheckPasswordAsync("Admin", "changeme", TestContext.Current.CancellationToken)).Status.Should().Be(PasswordCheckStatus.Succeeded);
     }
 
     [Fact]
@@ -28,7 +28,7 @@ public class BootstrapAdministratorTests
         var service = AccountFixture.Service(db, AccountFixture.Clock());
         await AccountFixture.CreateAsync(service, "existing", "Admin");
 
-        var (result, user) = await service.EnsureBootstrapAdministratorAsync(null, default);
+        var (result, user) = await service.EnsureBootstrapAdministratorAsync(null, TestContext.Current.CancellationToken);
 
         result.Succeeded.Should().BeTrue();
         user.Should().BeNull();
@@ -40,10 +40,10 @@ public class BootstrapAdministratorTests
     {
         await using var db = AccountFixture.Database();
         var service = AccountFixture.Service(db, AccountFixture.Clock());
-        var (_, admin) = await service.EnsureBootstrapAdministratorAsync(null, default);
+        var (_, admin) = await service.EnsureBootstrapAdministratorAsync(null, TestContext.Current.CancellationToken);
 
-        var rejected = await service.ChangeOwnPasswordAsync(admin!, null, "changeme", forced: true, default);
-        var accepted = await service.ChangeOwnPasswordAsync(admin!, null, AccountFixture.StrongPassword, forced: true, default);
+        var rejected = await service.ChangeOwnPasswordAsync(admin!, null, "changeme", forced: true, TestContext.Current.CancellationToken);
+        var accepted = await service.ChangeOwnPasswordAsync(admin!, null, AccountFixture.StrongPassword, forced: true, TestContext.Current.CancellationToken);
 
         rejected.Outcome.Should().Be(AccountOutcome.Invalid);
         accepted.Succeeded.Should().BeTrue(string.Join(",", accepted.Errors));
@@ -58,7 +58,7 @@ public class BootstrapAdministratorTests
 
         var (result, _) = await service.CreateUserAsync(
             "Weak", "weak", "weak@example.test", null, IdentityGroups.Users, "changeme",
-            enabled: true, mustChangePassword: true, default);
+            enabled: true, mustChangePassword: true, TestContext.Current.CancellationToken);
 
         result.Outcome.Should().Be(AccountOutcome.Invalid);
     }

@@ -54,11 +54,11 @@ public sealed class BillingApiTests : IAsyncLifetime
         using var admin = _factory.CreateAdminClient();
         using var user = _factory.CreateAuthenticatedClient(SubscriptionsApiFactory.EndUser);
 
-        var notLinked = await user.PostAsJsonAsync("v1/me/billing/checkout", new CheckoutInput("pro"));
+        var notLinked = await user.PostAsJsonAsync("v1/me/billing/checkout", new CheckoutInput("pro"), TestContext.Current.CancellationToken);
         (await LinkAsync(admin, ProPrice)).EnsureSuccessStatusCode();
-        var first = await ReadAsync<BillingRedirectOutput>(await user.PostAsJsonAsync("v1/me/billing/checkout", new CheckoutInput("pro")));
-        _ = await ReadAsync<BillingRedirectOutput>(await user.PostAsJsonAsync("v1/me/billing/checkout", new CheckoutInput("pro")));
-        var free = await user.PostAsJsonAsync("v1/me/billing/checkout", new CheckoutInput("free"));
+        var first = await ReadAsync<BillingRedirectOutput>(await user.PostAsJsonAsync("v1/me/billing/checkout", new CheckoutInput("pro"), TestContext.Current.CancellationToken));
+        _ = await ReadAsync<BillingRedirectOutput>(await user.PostAsJsonAsync("v1/me/billing/checkout", new CheckoutInput("pro"), TestContext.Current.CancellationToken));
+        var free = await user.PostAsJsonAsync("v1/me/billing/checkout", new CheckoutInput("free"), TestContext.Current.CancellationToken);
 
         Assert.Equal(15_110, await ErrorCodeAsync(notLinked));
         Assert.Equal($"https://checkout.stripe.test/{ProPrice}", first.Url);
@@ -77,11 +77,11 @@ public sealed class BillingApiTests : IAsyncLifetime
 
         var first = await WebhookAsync("evt_1", "customer.subscription.created");
         var again = await WebhookAsync("evt_1", "customer.subscription.created");
-        var plan = await ReadAsync<EntitlementsOutput>(await user.GetAsync("v1/me/plan"));
+        var plan = await ReadAsync<EntitlementsOutput>(await user.GetAsync("v1/me/plan", TestContext.Current.CancellationToken));
 
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Assert.Equal(HttpStatusCode.OK, again.StatusCode);
-        Assert.Contains("Duplicate", await again.Content.ReadAsStringAsync());
+        Assert.Contains("Duplicate", await again.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(1, _factory.Payments.SubscriptionReads);
         Assert.Equal("pro", plan.Plan.Code);
         Assert.Equal("stripe", plan.Subscription!.Provider);
@@ -99,7 +99,7 @@ public sealed class BillingApiTests : IAsyncLifetime
         (await WebhookAsync("evt_deleted", "customer.subscription.deleted")).EnsureSuccessStatusCode();
         (await WebhookAsync("evt_created_late", "customer.subscription.created")).EnsureSuccessStatusCode();
 
-        Assert.Equal("free", (await ReadAsync<EntitlementsOutput>(await user.GetAsync("v1/me/plan"))).Plan.Code);
+        Assert.Equal("free", (await ReadAsync<EntitlementsOutput>(await user.GetAsync("v1/me/plan", TestContext.Current.CancellationToken))).Plan.Code);
     }
 
     [Fact]
@@ -114,7 +114,7 @@ public sealed class BillingApiTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.InternalServerError, beforeLink.StatusCode);
         Assert.Equal(HttpStatusCode.OK, retried.StatusCode);
-        Assert.Contains("Processed", await retried.Content.ReadAsStringAsync());
+        Assert.Contains("Processed", await retried.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public sealed class BillingApiTests : IAsyncLifetime
         using var content = new StringContent("""{"id":"evt_x","type":"customer.subscription.created"}""", Encoding.UTF8, "application/json");
         content.Headers.Add("Stripe-Signature", "t=1,v1=forged");
 
-        var response = await client.PostAsync("v1/webhooks/stripe", content);
+        var response = await client.PostAsync("v1/webhooks/stripe", content, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -137,7 +137,7 @@ public sealed class BillingApiTests : IAsyncLifetime
         SetSubscription(SubscriptionStatus.Active);
         (await WebhookAsync("evt_1", "customer.subscription.created")).EnsureSuccessStatusCode();
 
-        var cancel = await admin.DeleteAsync($"v1/subscriptions/users/{Payer}");
+        var cancel = await admin.DeleteAsync($"v1/subscriptions/users/{Payer}", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, cancel.StatusCode);
     }
@@ -147,9 +147,9 @@ public sealed class BillingApiTests : IAsyncLifetime
     {
         using var user = _factory.CreateAuthenticatedClient(SubscriptionsApiFactory.EndUser);
 
-        var noAccount = await user.PostAsync("v1/me/billing/portal", null);
+        var noAccount = await user.PostAsync("v1/me/billing/portal", null, TestContext.Current.CancellationToken);
         _factory.Payments.IsConfigured = false;
-        var off = await user.PostAsJsonAsync("v1/me/billing/checkout", new CheckoutInput("pro"));
+        var off = await user.PostAsJsonAsync("v1/me/billing/checkout", new CheckoutInput("pro"), TestContext.Current.CancellationToken);
         var webhookWhenOff = await WebhookAsync("evt_off", "customer.subscription.created");
 
         Assert.Equal(15_112, await ErrorCodeAsync(noAccount));

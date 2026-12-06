@@ -44,7 +44,7 @@ public class SignupRequestNewAsyncTests
     public async Task NewAsync_ShouldGenerateSixDigitVerificationCode()
     {
         // Act
-        var (result, signupRequest) = await SignupRequestFixture.CreateValidSignupRequestAsync(_validatorMock);
+        var (result, signupRequest) = await SignupRequestFixture.CreateValidSignupRequestAsync(_validatorMock, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -57,7 +57,7 @@ public class SignupRequestNewAsyncTests
     public async Task NewAsync_ShouldRaiseSignupCodeGeneratedDomainEvent()
     {
         // Act
-        var (result, signupRequest) = await SignupRequestFixture.CreateValidSignupRequestAsync(_validatorMock);
+        var (result, signupRequest) = await SignupRequestFixture.CreateValidSignupRequestAsync(_validatorMock, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -74,7 +74,7 @@ public class SignupRequestNewAsyncTests
     public async Task NewAsync_ShouldRouteSignupCodeGeneratedToVerificationQueue()
     {
         // Act
-        var (result, signupRequest) = await SignupRequestFixture.CreateValidSignupRequestAsync(_validatorMock);
+        var (result, signupRequest) = await SignupRequestFixture.CreateValidSignupRequestAsync(_validatorMock, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -94,7 +94,7 @@ public class SignupRequestNewAsyncTests
         var failingValidator = SignupRequestFixture.CreateFailingValidator([notification]);
 
         // Act
-        var (result, signupRequest) = await SignupRequestFixture.CreateValidSignupRequestAsync(failingValidator);
+        var (result, signupRequest) = await SignupRequestFixture.CreateValidSignupRequestAsync(failingValidator, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsFailure);

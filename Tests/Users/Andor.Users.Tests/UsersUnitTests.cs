@@ -16,7 +16,7 @@ public class UsersUnitTests
     public async Task NewAsync_WithValidData_ShouldCreateSuccessfully()
     {
         // Act
-        var (result, user) = await UserFixture.CreateValidUserAsync();
+        var (result, user) = await UserFixture.CreateValidUserAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -41,7 +41,7 @@ public class UsersUnitTests
             firstName: firstName,
             lastName: lastName,
             preferredCurrencyId: currencyId,
-            preferredLanguageId: languageId);
+            preferredLanguageId: languageId, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -58,7 +58,7 @@ public class UsersUnitTests
     public async Task NewAsync_ShouldRaiseUserCreatedDomainEvent()
     {
         // Act
-        var (result, user) = await UserFixture.CreateValidUserAsync();
+        var (result, user) = await UserFixture.CreateValidUserAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -82,7 +82,7 @@ public class UsersUnitTests
             firstName: firstName,
             lastName: lastName,
             preferredCurrencyId: currencyId,
-            preferredLanguageId: languageId);
+            preferredLanguageId: languageId, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(user);
@@ -101,8 +101,8 @@ public class UsersUnitTests
     public async Task NewAsync_TwoCalls_ShouldGenerateDifferentIds()
     {
         // Act
-        var (_, user1) = await UserFixture.CreateValidUserAsync();
-        var (_, user2) = await UserFixture.CreateValidUserAsync();
+        var (_, user1) = await UserFixture.CreateValidUserAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var (_, user2) = await UserFixture.CreateValidUserAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(user1);
@@ -121,7 +121,7 @@ public class UsersUnitTests
         var emailInUseValidator = UserFixture.CreateEmailInUseValidator();
 
         // Act
-        var (result, user) = await UserFixture.CreateValidUserAsync(validator: emailInUseValidator);
+        var (result, user) = await UserFixture.CreateValidUserAsync(validator: emailInUseValidator, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsFailure);
@@ -138,7 +138,7 @@ public class UsersUnitTests
         var emailInUseValidator = UserFixture.CreateEmailInUseValidator();
 
         // Act
-        var (_, user) = await UserFixture.CreateValidUserAsync(validator: emailInUseValidator);
+        var (_, user) = await UserFixture.CreateValidUserAsync(validator: emailInUseValidator, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(user);
@@ -151,7 +151,7 @@ public class UsersUnitTests
         var validator = UserFixture.CreateDefaultValidator();
 
         // Act
-        await UserFixture.CreateValidUserAsync(validator: validator);
+        await UserFixture.CreateValidUserAsync(validator: validator, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         validator.Verify(

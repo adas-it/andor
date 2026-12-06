@@ -40,9 +40,9 @@ public class VaultOperatorServiceTests
     public async Task CopySecret_GivesTheTargetTheSameValue_AsANewEncryptedVersion()
     {
         var service = Service();
-        await service.SetSecretAsync("users-database", "Server=db;Database=Andor", default);
+        await service.SetSecretAsync("users-database", "Server=db;Database=Andor", TestContext.Current.CancellationToken);
 
-        await service.CopySecretAsync("users-database", "subscriptions-database", default);
+        await service.CopySecretAsync("users-database", "subscriptions-database", TestContext.Current.CancellationToken);
 
         var target = _repository.Secrets.Single(s => s.Name == "subscriptions-database");
         var version = _repository.Versions.Single(v => v.Id == target.CurrentVersionId);
@@ -54,9 +54,9 @@ public class VaultOperatorServiceTests
     public async Task IssueToken_AfterTheServiceHasAValue_ReturnsATokenStoredOnlyAsAHash()
     {
         var service = Service();
-        await service.SetSecretAsync("subscriptions-database", "Server=db;Database=Andor", default);
+        await service.SetSecretAsync("subscriptions-database", "Server=db;Database=Andor", TestContext.Current.CancellationToken);
 
-        var issued = await service.IssueTokenAsync("subscriptions", TimeSpan.FromDays(90), default);
+        var issued = await service.IssueTokenAsync("subscriptions", TimeSpan.FromDays(90), TestContext.Current.CancellationToken);
 
         var credential = _repository.Credentials.Should().ContainSingle().Subject;
         credential.Service.Should().Be("subscriptions");

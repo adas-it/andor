@@ -19,10 +19,10 @@ public sealed class IdentityGroupsTests
     {
         await using var db = await AccountFixture.SeededDatabaseAsync(AccountFixture.Clock());
 
-        var groups = await db.Groups.Select(group => group.Name).ToListAsync();
+        var groups = await db.Groups.Select(group => group.Name).ToListAsync(TestContext.Current.CancellationToken);
 
         groups.Should().Contain([IdentityGroups.Admin, IdentityGroups.Users]);
-        (await db.Groups.SingleAsync(group => group.Name == IdentityGroups.Users)).IsSystem.Should().BeTrue();
+        (await db.Groups.SingleAsync(group => group.Name == IdentityGroups.Users, TestContext.Current.CancellationToken)).IsSystem.Should().BeTrue();
     }
 
     [Fact]
@@ -50,9 +50,9 @@ public sealed class IdentityGroupsTests
         await groups.SeedAsync(Ct);
         await groups.SeedAsync(Ct);
 
-        (await db.Groups.CountAsync(group => group.Name == IdentityGroups.Admin)).Should().Be(1);
-        (await db.Groups.CountAsync(group => group.Name == IdentityGroups.Users)).Should().Be(1);
-        (await db.UserGroups.CountAsync(m => m.Group == IdentityGroups.Users)).Should().Be(1);
+        (await db.Groups.CountAsync(group => group.Name == IdentityGroups.Admin, TestContext.Current.CancellationToken)).Should().Be(1);
+        (await db.Groups.CountAsync(group => group.Name == IdentityGroups.Users, TestContext.Current.CancellationToken)).Should().Be(1);
+        (await db.UserGroups.CountAsync(m => m.Group == IdentityGroups.Users, TestContext.Current.CancellationToken)).Should().Be(1);
     }
 
     // ---- automatic membership -----------------------------------------------------------------------------------
@@ -242,7 +242,7 @@ public sealed class IdentityGroupsTests
         var groups = AccountFixture.Groups(db, clock);
         await groups.AddAsync(admin.Id, user.Id, IdentityGroups.Admin, Ct);
         user.Group = IdentityGroups.Admin;
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         await groups.RemoveAsync(admin.Id, user.Id, IdentityGroups.Admin, Ct);
 
@@ -353,7 +353,7 @@ public sealed class IdentityGroupsTests
         var service = Sign(db);
         var user = (await service.SignInAsync("entra", Issuer, "s1", ["staff", "admins"], null, null, Ct))!;
         _ = user.AddMembership("Extra", UserGroupSources.Administrator, DateTime.UtcNow);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var stamp = user.SecurityStamp;
 
         var again = (await service.SignInAsync("entra", Issuer, "s1", ["staff"], null, null, Ct))!;
@@ -362,7 +362,7 @@ public sealed class IdentityGroupsTests
         again.GroupNames.Should().BeEquivalentTo([IdentityGroups.Users, "Financeiro", "Extra"]);
         AccountFixture.Options().IsAdministrator(again).Should().BeFalse();
         again.SecurityStamp.Should().NotBe(stamp);
-        (await db.UserGroups.CountAsync(m => m.UserId == user.Id)).Should().Be(3);
+        (await db.UserGroups.CountAsync(m => m.UserId == user.Id, TestContext.Current.CancellationToken)).Should().Be(3);
     }
 
     [Fact]
@@ -379,7 +379,7 @@ public sealed class IdentityGroupsTests
 
         first!.Id.Should().NotBe(local.Id);
         second!.Id.Should().NotBe(first.Id);
-        (await db.Users.Include(u => u.Memberships).SingleAsync(u => u.Id == local.Id)).GroupNames
+        (await db.Users.Include(u => u.Memberships).SingleAsync(u => u.Id == local.Id, TestContext.Current.CancellationToken)).GroupNames
             .Should().BeEquivalentTo([IdentityGroups.Users], "a matching e-mail must never elevate a local account");
     }
 
@@ -391,7 +391,7 @@ public sealed class IdentityGroupsTests
         var service = Sign(db);
         var user = (await service.SignInAsync("entra", Issuer, "s1", ["admins"], null, null, Ct))!;
         user.Enabled = false;
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         (await service.SignInAsync("entra", Issuer, "s1", ["admins"], null, null, Ct)).Should().BeNull();
     }

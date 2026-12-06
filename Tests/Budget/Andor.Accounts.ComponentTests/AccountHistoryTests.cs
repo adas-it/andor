@@ -48,12 +48,12 @@ public sealed class AccountHistoryTests : IAsyncLifetime
     public async Task Details_Classification_AndMovements_AllShowUp_NewestFirst_WithDiffs()
     {
         var (accountId, owner, _) = await Api.CreateBudgetAsync();
-        var account = await ReadAsync<AccountOutput>(await owner.GetAsync($"v1/account/{accountId}"));
+        var account = await ReadAsync<AccountOutput>(await owner.GetAsync($"v1/account/{accountId}", TestContext.Current.CancellationToken));
         (await owner.PutAsJsonAsync($"v1/account/{accountId}/update-details",
-            new { name = "Casa Oliveira", description = "Contas da casa", currencyId = account.Currency.Id }, ComponentTestJson.Options))
+            new { name = "Casa Oliveira", description = "Contas da casa", currencyId = account.Currency.Id }, ComponentTestJson.Options, TestContext.Current.CancellationToken))
             .EnsureSuccessStatusCode();
         var movement = await MovementAsync(owner, accountId, "CONTINENTE", 86.40m);
-        (await owner.DeleteAsync($"v1/account/{accountId}/financial-movement/{movement.Id}")).EnsureSuccessStatusCode();
+        (await owner.DeleteAsync($"v1/account/{accountId}/financial-movement/{movement.Id}", TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
 
         var history = await HistoryAsync(owner, accountId);
 
@@ -98,7 +98,7 @@ public sealed class AccountHistoryTests : IAsyncLifetime
         {
             using var request = new HttpRequestMessage(HttpMethod.Get,
                 $"v1/account/{accountId}/history?take=3{(cursor is null ? "" : $"&before={Uri.EscapeDataString(cursor)}")}");
-            var page = await ReadAsync<AccountHistoryOutput>(await owner.SendAsync(request));
+            var page = await ReadAsync<AccountHistoryOutput>(await owner.SendAsync(request, TestContext.Current.CancellationToken));
             seen.AddRange(page.Items.Select(i => i.Id));
             cursor = page.NextCursor;
         }
@@ -115,16 +115,16 @@ public sealed class AccountHistoryTests : IAsyncLifetime
         var (editor, editorUser) = await Api.AddMemberAsync(owner, accountId, PermissionType.Editor);
 
         (await owner.PostAsJsonAsync($"v1/account/{accountId}/invites", new InviteInput("ana@example.com", null, PermissionType.Editor.Key),
-            ComponentTestJson.Options)).EnsureSuccessStatusCode();
-        var invites = await ReadAsync<ListInviteOutput>(await owner.GetAsync($"v1/account/{accountId}/invites"));
+            ComponentTestJson.Options, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+        var invites = await ReadAsync<ListInviteOutput>(await owner.GetAsync($"v1/account/{accountId}/invites", TestContext.Current.CancellationToken));
         var pending = invites.Items.Single(i => i.Email == "ana@example.com");
-        (await owner.DeleteAsync($"v1/account/{accountId}/invites/{pending.Id}")).EnsureSuccessStatusCode();
+        (await owner.DeleteAsync($"v1/account/{accountId}/invites/{pending.Id}", TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
         (await owner.PutAsJsonAsync($"v1/account/{accountId}/members/{editorUser.Id}", new ChangeMemberRoleInput(PermissionType.Viewer.Key),
-            ComponentTestJson.Options)).EnsureSuccessStatusCode();
-        (await owner.DeleteAsync($"v1/account/{accountId}/members/{editorUser.Id}")).EnsureSuccessStatusCode();
+            ComponentTestJson.Options, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+        (await owner.DeleteAsync($"v1/account/{accountId}/members/{editorUser.Id}", TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
 
         var movement = await MovementAsync(owner, accountId, "PINGO", 10);
-        (await owner.DeleteAsync($"v1/account/{accountId}/financial-movement/{movement.Id}")).EnsureSuccessStatusCode();
+        (await owner.DeleteAsync($"v1/account/{accountId}/financial-movement/{movement.Id}", TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
 
         var members = (await HistoryAsync(viewer, accountId, "&kind=members")).Items;
         members.Should().Contain(i => i.Action == "invited" && i.Text == "convidou ana@example.com");
@@ -136,13 +136,13 @@ public sealed class AccountHistoryTests : IAsyncLifetime
         var asViewer = await HistoryAsync(viewer, accountId);
         asViewer.Items.Single(i => i.Action == "deleted").Restorable.Should().BeFalse("restoring needs Transactions.Delete");
 
-        var account = await ReadAsync<AccountOutput>(await owner.GetAsync($"v1/account/{accountId}"));
+        var account = await ReadAsync<AccountOutput>(await owner.GetAsync($"v1/account/{accountId}", TestContext.Current.CancellationToken));
         account.MemberCount.Should().Be(2);
         account.MyRole.Should().Be(PermissionType.Owner.Key);
         account.IsBillingOwner.Should().BeTrue();
         account.Participants.Should().Contain(p => p.Id == viewerUser.Id.ToString());
 
-        (await viewer.DeleteAsync($"v1/account/{accountId}/members/{viewerUser.Id}")).StatusCode
+        (await viewer.DeleteAsync($"v1/account/{accountId}/members/{viewerUser.Id}", TestContext.Current.CancellationToken)).StatusCode
             .Should().BeOneOf(HttpStatusCode.Forbidden, HttpStatusCode.BadRequest);
         _ = editor;
     }
@@ -153,8 +153,8 @@ public sealed class AccountHistoryTests : IAsyncLifetime
         var (accountId, owner, _) = await Api.CreateBudgetAsync();
         var (member, _) = await Api.AddMemberAsync(owner, accountId, PermissionType.Editor);
 
-        (await member.PostAsync($"v1/account/{accountId}/leave", null)).EnsureSuccessStatusCode();
-        (await owner.PostAsync($"v1/account/{accountId}/leave", null)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await member.PostAsync($"v1/account/{accountId}/leave", null, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+        (await owner.PostAsync($"v1/account/{accountId}/leave", null, TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
         (await HistoryAsync(owner, accountId, "&kind=members")).Items.Should().Contain(i => i.Action == "left");
     }
@@ -165,14 +165,14 @@ public sealed class AccountHistoryTests : IAsyncLifetime
         var (accountId, owner, _) = await Api.CreateBudgetAsync();
         var (editor, _) = await Api.AddMemberAsync(owner, accountId, PermissionType.Editor);
 
-        (await editor.DeleteAsync($"v1/account/{accountId}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await editor.DeleteAsync($"v1/account/{accountId}", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
-        (await owner.DeleteAsync($"v1/account/{accountId}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await owner.DeleteAsync($"v1/account/{accountId}", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NoContent);
 
-        (await owner.GetAsync($"v1/account/{accountId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await editor.GetAsync($"v1/account/{accountId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await owner.GetStringAsync("v1/account")).Should().NotContain(accountId.ToString());
-        (await editor.GetStringAsync("v1/account")).Should().NotContain(accountId.ToString());
+        (await owner.GetAsync($"v1/account/{accountId}", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await editor.GetAsync($"v1/account/{accountId}", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await owner.GetStringAsync("v1/account", TestContext.Current.CancellationToken)).Should().NotContain(accountId.ToString());
+        (await editor.GetStringAsync("v1/account", TestContext.Current.CancellationToken)).Should().NotContain(accountId.ToString());
     }
 
     [Fact]
@@ -182,7 +182,7 @@ public sealed class AccountHistoryTests : IAsyncLifetime
         var currency = Andor.Shared.Lookups.Currency.GetByISO("BRL").Id.ToString();
 
         var created = await ReadAsync<AccountOutput>(await owner.PostAsJsonAsync("v1/Account",
-            new Andor.Accounts.Contracts.AccountInput("Praia", currency, "Casa de praia"), ComponentTestJson.Options));
+            new Andor.Accounts.Contracts.AccountInput("Praia", currency, "Casa de praia"), ComponentTestJson.Options, TestContext.Current.CancellationToken));
 
         created.Description.Should().Be("Casa de praia");
     }

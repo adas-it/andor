@@ -28,10 +28,10 @@ public sealed class TestSupportControllerTests : IClassFixture<OnboardingApiFact
     {
         using var client = _factory.CreateClient();
         var email = TestEmail();
-        (await client.PostAsJsonAsync("v1/Onboarding/start", new StartSignupInput("E2E", email, "en"), ComponentTestJson.Options))
+        (await client.PostAsJsonAsync("v1/Onboarding/start", new StartSignupInput("E2E", email, "en"), ComponentTestJson.Options, TestContext.Current.CancellationToken))
             .EnsureSuccessStatusCode();
 
-        var response = await client.GetAsync($"v1/test-support/signup-code?email={Uri.EscapeDataString(email)}");
+        var response = await client.GetAsync($"v1/test-support/signup-code?email={Uri.EscapeDataString(email)}", TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
@@ -41,21 +41,21 @@ public sealed class TestSupportControllerTests : IClassFixture<OnboardingApiFact
     {
         using var client = EnabledClient();
         var email = TestEmail();
-        (await client.PostAsJsonAsync("v1/Onboarding/start", new StartSignupInput("E2E", email, "en"), ComponentTestJson.Options))
+        (await client.PostAsJsonAsync("v1/Onboarding/start", new StartSignupInput("E2E", email, "en"), ComponentTestJson.Options, TestContext.Current.CancellationToken))
             .EnsureSuccessStatusCode();
 
-        var response = await client.GetAsync($"v1/test-support/signup-code?email={Uri.EscapeDataString(email)}");
+        var response = await client.GetAsync($"v1/test-support/signup-code?email={Uri.EscapeDataString(email)}", TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         response.Headers.CacheControl!.NoStore.Should().BeTrue();
-        var code = (await response.Content.ReadFromJsonAsync<SignupCodeOutput>(ComponentTestJson.Options))!.Code;
+        var code = (await response.Content.ReadFromJsonAsync<SignupCodeOutput>(ComponentTestJson.Options, TestContext.Current.CancellationToken))!.Code;
         code.Should().MatchRegex("^[0-9]{6}$");
 
         var verify = await client.PostAsJsonAsync("v1/Onboarding/verify",
-            new VerifySignupInput(email, code, "en", new OptIn(false, true, true)), ComponentTestJson.Options);
+            new VerifySignupInput(email, code, "en", new OptIn(false, true, true)), ComponentTestJson.Options, TestContext.Current.CancellationToken);
         verify.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        (await client.GetAsync($"v1/test-support/signup-code?email={Uri.EscapeDataString(email)}")).StatusCode
+        (await client.GetAsync($"v1/test-support/signup-code?email={Uri.EscapeDataString(email)}", TestContext.Current.CancellationToken)).StatusCode
             .Should().Be(HttpStatusCode.NotFound, "a verified sign-up has no pending code");
     }
 
@@ -67,7 +67,7 @@ public sealed class TestSupportControllerTests : IClassFixture<OnboardingApiFact
     {
         using var client = EnabledClient();
 
-        var response = await client.GetAsync($"v1/test-support/signup-code?email={Uri.EscapeDataString(email)}");
+        var response = await client.GetAsync($"v1/test-support/signup-code?email={Uri.EscapeDataString(email)}", TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }

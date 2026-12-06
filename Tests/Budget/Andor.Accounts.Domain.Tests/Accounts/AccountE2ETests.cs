@@ -30,7 +30,7 @@ public class AccountE2ETests
         var ownerUserId = Guid.NewGuid();
 
         var (createResult, account) =
-            await AccountFixture.CreateValidAccountAsync(accountId: accountId, ownerUserId: ownerUserId);
+            await AccountFixture.CreateValidAccountAsync(accountId: accountId, ownerUserId: ownerUserId, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.True(createResult.IsSuccess);
         Assert.NotNull(account);

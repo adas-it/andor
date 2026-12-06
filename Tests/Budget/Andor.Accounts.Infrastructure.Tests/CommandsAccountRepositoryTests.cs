@@ -138,7 +138,7 @@ public class CommandsAccountRepositoryTests
         await using var verifyContext = CreateContext();
         var rowCount = await verifyContext.Set<Account>()
             .IgnoreQueryFilters()
-            .CountAsync(x => x.Id == account.Id);
+            .CountAsync(x => x.Id == account.Id, TestContext.Current.CancellationToken);
 
         rowCount.Should().Be(1);
     }

@@ -44,10 +44,10 @@ public sealed class BillingTrialAndManagementTests : IAsyncLifetime
     {
         using var user = User();
 
-        var response = await user.PostAsJsonAsync("v1/me/billing/trial", new TrialInput("pro"));
-        var before = await ReadAsync<EntitlementsOutput>(await user.GetAsync("v1/me/plan"));
+        var response = await user.PostAsJsonAsync("v1/me/billing/trial", new TrialInput("pro"), TestContext.Current.CancellationToken);
+        var before = await ReadAsync<EntitlementsOutput>(await user.GetAsync("v1/me/plan", TestContext.Current.CancellationToken));
         (await WebhookAsync("evt_trial_created", "customer.subscription.created", TrialSubscription)).EnsureSuccessStatusCode();
-        var after = await ReadAsync<EntitlementsOutput>(await user.GetAsync("v1/me/plan"));
+        var after = await ReadAsync<EntitlementsOutput>(await user.GetAsync("v1/me/plan", TestContext.Current.CancellationToken));
 
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         var trial = Assert.Single(_factory.Payments.Trials);
@@ -65,14 +65,14 @@ public sealed class BillingTrialAndManagementTests : IAsyncLifetime
     public async Task Trial_IsOfferedOnce()
     {
         using var user = User();
-        (await user.PostAsJsonAsync("v1/me/billing/trial", new TrialInput("pro"))).EnsureSuccessStatusCode();
+        (await user.PostAsJsonAsync("v1/me/billing/trial", new TrialInput("pro"), TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
 
         // Before the webhook (Stripe still creating it) and after the trial ended.
-        var beforeWebhook = await user.PostAsJsonAsync("v1/me/billing/trial", new TrialInput("plus"));
+        var beforeWebhook = await user.PostAsJsonAsync("v1/me/billing/trial", new TrialInput("plus"), TestContext.Current.CancellationToken);
         await WebhookAsync("evt_created", "customer.subscription.created", TrialSubscription);
         SetStatus(TrialSubscription, SubscriptionStatus.Canceled);
         await WebhookAsync("evt_deleted", "customer.subscription.deleted", TrialSubscription);
-        var afterTrial = await user.PostAsJsonAsync("v1/me/billing/trial", new TrialInput("pro"));
+        var afterTrial = await user.PostAsJsonAsync("v1/me/billing/trial", new TrialInput("pro"), TestContext.Current.CancellationToken);
 
         Assert.Equal(15_113, await ErrorCodeAsync(beforeWebhook));
         Assert.Equal(15_113, await ErrorCodeAsync(afterTrial));
@@ -84,8 +84,8 @@ public sealed class BillingTrialAndManagementTests : IAsyncLifetime
     {
         using var user = User();
 
-        var free = await user.PostAsJsonAsync("v1/me/billing/trial", new TrialInput("free"));
-        var unknown = await user.PostAsJsonAsync("v1/me/billing/trial", new TrialInput("gold"));
+        var free = await user.PostAsJsonAsync("v1/me/billing/trial", new TrialInput("free"), TestContext.Current.CancellationToken);
+        var unknown = await user.PostAsJsonAsync("v1/me/billing/trial", new TrialInput("gold"), TestContext.Current.CancellationToken);
 
         Assert.Equal(15_110, await ErrorCodeAsync(free));
         Assert.Equal(15_102, await ErrorCodeAsync(unknown));
@@ -99,7 +99,7 @@ public sealed class BillingTrialAndManagementTests : IAsyncLifetime
         SetSubscription("sub_paid", ProPrice, SubscriptionStatus.Active);
         await WebhookAsync("evt_paid", "customer.subscription.created", "sub_paid");
 
-        var response = await user.PostAsJsonAsync("v1/me/billing/trial", new TrialInput("plus"));
+        var response = await user.PostAsJsonAsync("v1/me/billing/trial", new TrialInput("plus"), TestContext.Current.CancellationToken);
 
         Assert.Equal(15_109, await ErrorCodeAsync(response));
     }
@@ -112,7 +112,7 @@ public sealed class BillingTrialAndManagementTests : IAsyncLifetime
         using var user = await TrialingUserAsync();
 
         var redirect = await ReadAsync<BillingRedirectOutput>(
-            await user.PostAsJsonAsync("v1/me/billing/checkout", new CheckoutInput("plus")));
+            await user.PostAsJsonAsync("v1/me/billing/checkout", new CheckoutInput("plus"), TestContext.Current.CancellationToken));
 
         var setup = Assert.Single(_factory.Payments.SetupCheckouts);
         Assert.Equal(TrialSubscription, setup.SubscriptionId);
@@ -126,7 +126,7 @@ public sealed class BillingTrialAndManagementTests : IAsyncLifetime
     {
         using var user = User();
 
-        _ = await ReadAsync<BillingRedirectOutput>(await user.PostAsJsonAsync("v1/me/billing/checkout", new CheckoutInput("pro")));
+        _ = await ReadAsync<BillingRedirectOutput>(await user.PostAsJsonAsync("v1/me/billing/checkout", new CheckoutInput("pro"), TestContext.Current.CancellationToken));
 
         Assert.Single(_factory.Payments.Checkouts);
         Assert.Empty(_factory.Payments.SetupCheckouts);
@@ -143,10 +143,10 @@ public sealed class BillingTrialAndManagementTests : IAsyncLifetime
 
         var first = await WebhookAsync("evt_setup", "checkout.session.completed", null, objectId: "cs_setup_1", mode: "setup");
         var again = await WebhookAsync("evt_setup", "checkout.session.completed", null, objectId: "cs_setup_1", mode: "setup");
-        var subscription = await ReadAsync<MySubscriptionOutput>(await user.GetAsync("v1/me/subscription"));
+        var subscription = await ReadAsync<MySubscriptionOutput>(await user.GetAsync("v1/me/subscription", TestContext.Current.CancellationToken));
 
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
-        Assert.Contains("Duplicate", await again.Content.ReadAsStringAsync());
+        Assert.Contains("Duplicate", await again.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var change = Assert.Single(_factory.Payments.PriceChanges);
         Assert.Equal((TrialSubscription, PlusPrice, false), change);
         Assert.Equal("plus", subscription.PlanCode);
@@ -179,7 +179,7 @@ public sealed class BillingTrialAndManagementTests : IAsyncLifetime
         var context = scope.ServiceProvider.GetRequiredService<SubscriptionsContext>();
         var events = await context.OutboxMessages.AsNoTracking()
             .Where(m => m.Type.Contains("SubscriptionTrialWillEnd"))
-            .ToListAsync();
+            .ToListAsync(TestContext.Current.CancellationToken);
         var message = Assert.Single(events);
         Assert.Contains(Payer.ToString(), message.Content);
     }
@@ -193,15 +193,15 @@ public sealed class BillingTrialAndManagementTests : IAsyncLifetime
 
         SetStatus("sub_paid", SubscriptionStatus.PastDue);
         await WebhookAsync("evt_failed", "invoice.payment_failed", "sub_paid");
-        var pastDue = await ReadAsync<EntitlementsOutput>(await user.GetAsync("v1/me/plan"));
+        var pastDue = await ReadAsync<EntitlementsOutput>(await user.GetAsync("v1/me/plan", TestContext.Current.CancellationToken));
 
         SetStatus("sub_paid", SubscriptionStatus.Active);
         await WebhookAsync("evt_paid", "invoice.paid", "sub_paid");
-        var active = await ReadAsync<EntitlementsOutput>(await user.GetAsync("v1/me/plan"));
+        var active = await ReadAsync<EntitlementsOutput>(await user.GetAsync("v1/me/plan", TestContext.Current.CancellationToken));
 
         SetStatus("sub_paid", SubscriptionStatus.Canceled);
         await WebhookAsync("evt_deleted", "customer.subscription.deleted", "sub_paid");
-        var canceled = await ReadAsync<EntitlementsOutput>(await user.GetAsync("v1/me/plan"));
+        var canceled = await ReadAsync<EntitlementsOutput>(await user.GetAsync("v1/me/plan", TestContext.Current.CancellationToken));
 
         Assert.Equal(("pro", "past_due"), (pastDue.Plan.Code, pastDue.Subscription!.Status.Replace("pastdue", "past_due")));
         Assert.Equal(("pro", "active"), (active.Plan.Code, active.Subscription!.Status));
@@ -215,7 +215,7 @@ public sealed class BillingTrialAndManagementTests : IAsyncLifetime
     {
         using var user = User();
 
-        var response = await user.GetAsync("v1/me/subscription");
+        var response = await user.GetAsync("v1/me/subscription", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
@@ -225,7 +225,7 @@ public sealed class BillingTrialAndManagementTests : IAsyncLifetime
     {
         using var user = await PayingUserAsync(ProPrice);
 
-        var subscription = await ReadAsync<MySubscriptionOutput>(await user.GetAsync("v1/me/subscription"));
+        var subscription = await ReadAsync<MySubscriptionOutput>(await user.GetAsync("v1/me/subscription", TestContext.Current.CancellationToken));
 
         Assert.Equal("pro", subscription.PlanCode);
         Assert.Equal("active", subscription.Status);
@@ -242,9 +242,9 @@ public sealed class BillingTrialAndManagementTests : IAsyncLifetime
         using var user = await PayingUserAsync(ProPrice);
 
         var preview = await ReadAsync<ChangePlanPreviewOutput>(
-            await user.PostAsJsonAsync("v1/me/billing/change-plan/preview", new ChangePlanInput("plus")));
-        var changed = await user.PostAsJsonAsync("v1/me/billing/change-plan", new ChangePlanInput("plus"));
-        var plan = await ReadAsync<EntitlementsOutput>(await user.GetAsync("v1/me/plan"));
+            await user.PostAsJsonAsync("v1/me/billing/change-plan/preview", new ChangePlanInput("plus"), TestContext.Current.CancellationToken));
+        var changed = await user.PostAsJsonAsync("v1/me/billing/change-plan", new ChangePlanInput("plus"), TestContext.Current.CancellationToken);
+        var plan = await ReadAsync<EntitlementsOutput>(await user.GetAsync("v1/me/plan", TestContext.Current.CancellationToken));
 
         Assert.Equal("upgrade", preview.Kind);
         Assert.Equal(5.00m, preview.AmountDueToday);
@@ -261,9 +261,9 @@ public sealed class BillingTrialAndManagementTests : IAsyncLifetime
         using var user = await PayingUserAsync(PlusPrice);
 
         var preview = await ReadAsync<ChangePlanPreviewOutput>(
-            await user.PostAsJsonAsync("v1/me/billing/change-plan/preview", new ChangePlanInput("pro")));
+            await user.PostAsJsonAsync("v1/me/billing/change-plan/preview", new ChangePlanInput("pro"), TestContext.Current.CancellationToken));
         var changed = await ReadAsync<MySubscriptionOutput>(
-            await user.PostAsJsonAsync("v1/me/billing/change-plan", new ChangePlanInput("pro")));
+            await user.PostAsJsonAsync("v1/me/billing/change-plan", new ChangePlanInput("pro"), TestContext.Current.CancellationToken));
 
         Assert.Equal("downgrade", preview.Kind);
         Assert.Equal(0m, preview.AmountDueToday);
@@ -278,12 +278,12 @@ public sealed class BillingTrialAndManagementTests : IAsyncLifetime
         using var user = await PayingUserAsync(ProPrice);
 
         var preview = await ReadAsync<ChangePlanPreviewOutput>(
-            await user.PostAsJsonAsync("v1/me/billing/change-plan/preview", new ChangePlanInput("free")));
+            await user.PostAsJsonAsync("v1/me/billing/change-plan/preview", new ChangePlanInput("free"), TestContext.Current.CancellationToken));
         var toFree = await ReadAsync<MySubscriptionOutput>(
-            await user.PostAsJsonAsync("v1/me/billing/change-plan", new ChangePlanInput("free")));
+            await user.PostAsJsonAsync("v1/me/billing/change-plan", new ChangePlanInput("free"), TestContext.Current.CancellationToken));
         var keep = await ReadAsync<MySubscriptionOutput>(
-            await user.PostAsJsonAsync("v1/me/billing/change-plan", new ChangePlanInput("pro")));
-        var samePlanAgain = await user.PostAsJsonAsync("v1/me/billing/change-plan", new ChangePlanInput("pro"));
+            await user.PostAsJsonAsync("v1/me/billing/change-plan", new ChangePlanInput("pro"), TestContext.Current.CancellationToken));
+        var samePlanAgain = await user.PostAsJsonAsync("v1/me/billing/change-plan", new ChangePlanInput("pro"), TestContext.Current.CancellationToken);
 
         Assert.Equal("cancel", preview.Kind);
         Assert.True(toFree.CancelAtPeriodEnd);
@@ -298,8 +298,8 @@ public sealed class BillingTrialAndManagementTests : IAsyncLifetime
         using var user = await TrialingUserAsync();
 
         var preview = await ReadAsync<ChangePlanPreviewOutput>(
-            await user.PostAsJsonAsync("v1/me/billing/change-plan/preview", new ChangePlanInput("plus")));
-        _ = await ReadAsync<MySubscriptionOutput>(await user.PostAsJsonAsync("v1/me/billing/change-plan", new ChangePlanInput("plus")));
+            await user.PostAsJsonAsync("v1/me/billing/change-plan/preview", new ChangePlanInput("plus"), TestContext.Current.CancellationToken));
+        _ = await ReadAsync<MySubscriptionOutput>(await user.PostAsJsonAsync("v1/me/billing/change-plan", new ChangePlanInput("plus"), TestContext.Current.CancellationToken));
 
         Assert.Equal(0m, preview.AmountDueToday);
         Assert.Equal((TrialSubscription, PlusPrice, false), Assert.Single(_factory.Payments.PriceChanges));
@@ -311,7 +311,7 @@ public sealed class BillingTrialAndManagementTests : IAsyncLifetime
     {
         using var user = User();
 
-        var response = await user.PostAsJsonAsync("v1/me/billing/change-plan", new ChangePlanInput("plus"));
+        var response = await user.PostAsJsonAsync("v1/me/billing/change-plan", new ChangePlanInput("plus"), TestContext.Current.CancellationToken);
 
         Assert.Equal(15_106, await ErrorCodeAsync(response));
     }
@@ -323,10 +323,10 @@ public sealed class BillingTrialAndManagementTests : IAsyncLifetime
     {
         using var user = await PayingUserAsync(ProPrice);
 
-        var unknown = await user.PostAsJsonAsync("v1/me/billing/cancel", new CancelSubscriptionInput("bored", null));
+        var unknown = await user.PostAsJsonAsync("v1/me/billing/cancel", new CancelSubscriptionInput("bored", null), TestContext.Current.CancellationToken);
         var canceled = await ReadAsync<MySubscriptionOutput>(
-            await user.PostAsJsonAsync("v1/me/billing/cancel", new CancelSubscriptionInput("low_usage", " not using it ")));
-        var plan = await ReadAsync<EntitlementsOutput>(await user.GetAsync("v1/me/plan"));
+            await user.PostAsJsonAsync("v1/me/billing/cancel", new CancelSubscriptionInput("low_usage", " not using it "), TestContext.Current.CancellationToken));
+        var plan = await ReadAsync<EntitlementsOutput>(await user.GetAsync("v1/me/plan", TestContext.Current.CancellationToken));
 
         Assert.Equal(15_116, await ErrorCodeAsync(unknown));
         Assert.True(canceled.CancelAtPeriodEnd);
@@ -339,10 +339,10 @@ public sealed class BillingTrialAndManagementTests : IAsyncLifetime
     {
         using var user = await PayingUserAsync(ProPrice);
 
-        var withoutCoupon = await user.PostAsJsonAsync("v1/me/billing/retention", new RetentionInput("discount"));
+        var withoutCoupon = await user.PostAsJsonAsync("v1/me/billing/retention", new RetentionInput("discount"), TestContext.Current.CancellationToken);
         _factory.Payments.RetentionCouponId = "coupon_keep_50";
-        var offers = await ReadAsync<MySubscriptionOutput>(await user.GetAsync("v1/me/subscription"));
-        var withCoupon = await user.PostAsJsonAsync("v1/me/billing/retention", new RetentionInput("discount"));
+        var offers = await ReadAsync<MySubscriptionOutput>(await user.GetAsync("v1/me/subscription", TestContext.Current.CancellationToken));
+        var withCoupon = await user.PostAsJsonAsync("v1/me/billing/retention", new RetentionInput("discount"), TestContext.Current.CancellationToken);
 
         Assert.Equal(15_114, await ErrorCodeAsync(withoutCoupon));
         Assert.Contains("discount", offers.RetentionOffers);
@@ -354,11 +354,11 @@ public sealed class BillingTrialAndManagementTests : IAsyncLifetime
     public async Task Retention_Pause_ThenResume_ClearsThePauseAndTheCancellation()
     {
         using var user = await PayingUserAsync(ProPrice);
-        _ = await user.PostAsJsonAsync("v1/me/billing/cancel", new CancelSubscriptionInput("too_expensive", null));
+        _ = await user.PostAsJsonAsync("v1/me/billing/cancel", new CancelSubscriptionInput("too_expensive", null), TestContext.Current.CancellationToken);
 
         var paused = await ReadAsync<MySubscriptionOutput>(
-            await user.PostAsJsonAsync("v1/me/billing/retention", new RetentionInput("pause")));
-        var resumed = await ReadAsync<MySubscriptionOutput>(await user.PostAsync("v1/me/billing/resume", null));
+            await user.PostAsJsonAsync("v1/me/billing/retention", new RetentionInput("pause"), TestContext.Current.CancellationToken));
+        var resumed = await ReadAsync<MySubscriptionOutput>(await user.PostAsync("v1/me/billing/resume", null, TestContext.Current.CancellationToken));
 
         Assert.NotNull(paused.PauseResumesAt);
         Assert.InRange(paused.PauseResumesAt!.Value, DateTime.UtcNow.AddDays(85), DateTime.UtcNow.AddDays(95));
@@ -372,7 +372,7 @@ public sealed class BillingTrialAndManagementTests : IAsyncLifetime
     {
         using var user = await TrialingUserAsync();
 
-        var response = await user.PostAsJsonAsync("v1/me/billing/retention", new RetentionInput("pause"));
+        var response = await user.PostAsJsonAsync("v1/me/billing/retention", new RetentionInput("pause"), TestContext.Current.CancellationToken);
 
         Assert.Equal(15_114, await ErrorCodeAsync(response));
     }

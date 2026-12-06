@@ -17,7 +17,7 @@ public sealed class ExternalSignInTests
         await SetupAsync(db, enabled: true, ("staff", IdentityGroups.Users, 20), ("finance", "Financeiro", 10));
         var service = Service(db);
 
-        var user = await service.SignInAsync(Provider, Issuer, "subject-1", ["staff", "finance"], "Ana", "ana@example.test", default);
+        var user = await service.SignInAsync(Provider, Issuer, "subject-1", ["staff", "finance"], "Ana", "ana@example.test", TestContext.Current.CancellationToken);
 
         user.Should().NotBeNull();
         user!.Group.Should().Be("Financeiro");
@@ -32,10 +32,10 @@ public sealed class ExternalSignInTests
         using var db = AccountFixture.Database();
         await SetupAsync(db, enabled: true, ("staff", IdentityGroups.Users, 10));
 
-        var user = await Service(db).SignInAsync(Provider, Issuer, "subject-1", ["guests"], null, null, default);
+        var user = await Service(db).SignInAsync(Provider, Issuer, "subject-1", ["guests"], null, null, TestContext.Current.CancellationToken);
 
         user.Should().BeNull();
-        (await db.Users.CountAsync()).Should().Be(0);
+        (await db.Users.CountAsync(TestContext.Current.CancellationToken)).Should().Be(0);
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public sealed class ExternalSignInTests
         using var db = AccountFixture.Database();
         await SetupAsync(db, enabled: false, ("staff", IdentityGroups.Users, 10));
 
-        var user = await Service(db).SignInAsync(Provider, Issuer, "subject-1", ["staff"], null, null, default);
+        var user = await Service(db).SignInAsync(Provider, Issuer, "subject-1", ["staff"], null, null, TestContext.Current.CancellationToken);
 
         user.Should().BeNull();
     }
@@ -55,7 +55,7 @@ public sealed class ExternalSignInTests
         using var db = AccountFixture.Database();
         await SetupAsync(db, enabled: true, ("admins", IdentityGroups.Admin, 10));
 
-        var user = await Service(db).SignInAsync(Provider, Issuer, "subject-1", ["admins"], null, null, default);
+        var user = await Service(db).SignInAsync(Provider, Issuer, "subject-1", ["admins"], null, null, TestContext.Current.CancellationToken);
 
         user.Should().NotBeNull();
         user!.GroupNames.Should().BeEquivalentTo([IdentityGroups.Users, IdentityGroups.Admin]);
@@ -68,10 +68,10 @@ public sealed class ExternalSignInTests
         using var db = AccountFixture.Database();
         await SetupAsync(db, enabled: true, ("staff", IdentityGroups.Users, 20), ("finance", "Financeiro", 10));
         var service = Service(db);
-        var first = await service.SignInAsync(Provider, Issuer, "subject-1", ["staff"], null, null, default);
+        var first = await service.SignInAsync(Provider, Issuer, "subject-1", ["staff"], null, null, TestContext.Current.CancellationToken);
         var stamp = first!.SecurityStamp;
 
-        var second = await service.SignInAsync(Provider, Issuer, "subject-1", ["staff", "finance"], null, null, default);
+        var second = await service.SignInAsync(Provider, Issuer, "subject-1", ["staff", "finance"], null, null, TestContext.Current.CancellationToken);
 
         second!.Id.Should().Be(first.Id);
         second.Group.Should().Be("Financeiro");
@@ -83,11 +83,11 @@ public sealed class ExternalSignInTests
     {
         using var db = AccountFixture.Database();
         await SetupAsync(db, enabled: true, ("staff", IdentityGroups.Users, 10));
-        var user = await Service(db).SignInAsync(Provider, Issuer, "subject-1", ["staff"], null, null, default);
+        var user = await Service(db).SignInAsync(Provider, Issuer, "subject-1", ["staff"], null, null, TestContext.Current.CancellationToken);
         var accounts = AccountFixture.Service(db, AccountFixture.Clock());
 
-        var (status, _) = await accounts.CheckPasswordAsync(user!.UserName, "", default);
-        var reset = await accounts.ResetPasswordAsync(user.Id, AccountFixture.StrongPassword, false, default);
+        var (status, _) = await accounts.CheckPasswordAsync(user!.UserName, "", TestContext.Current.CancellationToken);
+        var reset = await accounts.ResetPasswordAsync(user.Id, AccountFixture.StrongPassword, false, TestContext.Current.CancellationToken);
 
         status.Should().NotBe(PasswordCheckStatus.Succeeded);
         reset.Outcome.Should().Be(AccountOutcome.Conflict);

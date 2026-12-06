@@ -45,7 +45,7 @@ public sealed class AccountControllerLoginTests
         ControllerContextFixture.Attach(controller);
         controller.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity([], "session"));
 
-        var result = await controller.Login("/home", false, default);
+        var result = await controller.Login("/home", false, TestContext.Current.CancellationToken);
 
         result.Should().BeOfType<LocalRedirectResult>().Which.Url.Should().Be("/home");
     }
@@ -60,7 +60,7 @@ public sealed class AccountControllerLoginTests
         var controller = Controller(db, accounts, clock);
         ControllerContextFixture.Attach(controller);
 
-        var result = await controller.Login("ana", "wrong-password", "/home", default);
+        var result = await controller.Login("ana", "wrong-password", "/home", TestContext.Current.CancellationToken);
 
         controller.Response.StatusCode.Should().Be(StatusCodes.Status401Unauthorized);
         var view = result.Should().BeOfType<ViewResult>().Subject;
@@ -77,7 +77,7 @@ public sealed class AccountControllerLoginTests
         var controller = Controller(db, accounts, clock);
         var authentication = ControllerContextFixture.Attach(controller);
 
-        var result = await controller.Login("ana", AccountFixture.StrongPassword, "/home", default);
+        var result = await controller.Login("ana", AccountFixture.StrongPassword, "/home", TestContext.Current.CancellationToken);
 
         result.Should().BeOfType<LocalRedirectResult>().Which.Url.Should().Be("/home");
         authentication.Verify(a => a.SignInAsync(

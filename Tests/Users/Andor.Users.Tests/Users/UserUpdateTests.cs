@@ -7,7 +7,7 @@ public class UserUpdateTests
     [Fact]
     public async Task Update_ChangesProfileAndRaisesUpdatedEvent()
     {
-        var (_, user) = await UserFixture.CreateValidUserAsync();
+        var (_, user) = await UserFixture.CreateValidUserAsync(cancellationToken: TestContext.Current.CancellationToken);
         user!.ClearEvents();
         var currency = Guid.NewGuid();
         var language = Guid.NewGuid();
@@ -29,7 +29,7 @@ public class UserUpdateTests
     [Fact]
     public async Task Update_WithoutChanges_RaisesNoEvent()
     {
-        var (_, user) = await UserFixture.CreateValidUserAsync();
+        var (_, user) = await UserFixture.CreateValidUserAsync(cancellationToken: TestContext.Current.CancellationToken);
         user!.ClearEvents();
 
         var result = user.Update(UserFixture.ValidFirstName, UserFixture.ValidLastName, UserFixture.ValidCurrencyId,
@@ -44,7 +44,7 @@ public class UserUpdateTests
     [InlineData("John", "   ")]
     public async Task Update_WithEmptyName_FailsAndKeepsProfile(string firstName, string lastName)
     {
-        var (_, user) = await UserFixture.CreateValidUserAsync();
+        var (_, user) = await UserFixture.CreateValidUserAsync(cancellationToken: TestContext.Current.CancellationToken);
         user!.ClearEvents();
 
         var result = user.Update(firstName, lastName, Guid.NewGuid(), Guid.NewGuid());

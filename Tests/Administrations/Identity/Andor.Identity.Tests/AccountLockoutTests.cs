@@ -14,12 +14,12 @@ public class AccountLockoutTests
         await AccountFixture.CreateAsync(service, "maria");
 
         for (var i = 0; i < 2; i++)
-            (await service.CheckPasswordAsync("maria", "wrong", default)).Status.Should().Be(PasswordCheckStatus.Failed);
-        (await service.CheckPasswordAsync("maria", "wrong", default)).Status.Should().Be(PasswordCheckStatus.LockedOut);
-        (await service.CheckPasswordAsync("maria", AccountFixture.StrongPassword, default)).Status.Should().Be(PasswordCheckStatus.LockedOut);
+            (await service.CheckPasswordAsync("maria", "wrong", TestContext.Current.CancellationToken)).Status.Should().Be(PasswordCheckStatus.Failed);
+        (await service.CheckPasswordAsync("maria", "wrong", TestContext.Current.CancellationToken)).Status.Should().Be(PasswordCheckStatus.LockedOut);
+        (await service.CheckPasswordAsync("maria", AccountFixture.StrongPassword, TestContext.Current.CancellationToken)).Status.Should().Be(PasswordCheckStatus.LockedOut);
 
         clock.Advance(TimeSpan.FromMinutes(16));
-        (await service.CheckPasswordAsync("maria", AccountFixture.StrongPassword, default)).Status.Should().Be(PasswordCheckStatus.Succeeded);
+        (await service.CheckPasswordAsync("maria", AccountFixture.StrongPassword, TestContext.Current.CancellationToken)).Status.Should().Be(PasswordCheckStatus.Succeeded);
     }
 
     [Fact]
@@ -29,11 +29,11 @@ public class AccountLockoutTests
         await using var db = AccountFixture.Database();
         var service = AccountFixture.Service(db, clock, AccountFixture.Options(o => o.Lockout = new() { MaxFailedAttempts = 1 }));
         var user = await AccountFixture.CreateAsync(service, "maria");
-        await service.CheckPasswordAsync("maria", "wrong", default);
+        await service.CheckPasswordAsync("maria", "wrong", TestContext.Current.CancellationToken);
 
-        (await service.UnlockAsync(user.Id, default)).Succeeded.Should().BeTrue();
+        (await service.UnlockAsync(user.Id, TestContext.Current.CancellationToken)).Succeeded.Should().BeTrue();
 
-        (await service.CheckPasswordAsync("maria", AccountFixture.StrongPassword, default)).Status.Should().Be(PasswordCheckStatus.Succeeded);
+        (await service.CheckPasswordAsync("maria", AccountFixture.StrongPassword, TestContext.Current.CancellationToken)).Status.Should().Be(PasswordCheckStatus.Succeeded);
     }
 
     [Fact]
@@ -44,9 +44,9 @@ public class AccountLockoutTests
         var service = AccountFixture.Service(db, clock);
         await AccountFixture.CreateAsync(service, "admin1", "Admin");
         var user = await AccountFixture.CreateAsync(service, "maria");
-        (await service.DisableAsync(user.Id, Guid.NewGuid(), default)).Succeeded.Should().BeTrue();
+        (await service.DisableAsync(user.Id, Guid.NewGuid(), TestContext.Current.CancellationToken)).Succeeded.Should().BeTrue();
 
-        (await service.CheckPasswordAsync("maria", AccountFixture.StrongPassword, default)).Status.Should().Be(PasswordCheckStatus.Failed);
-        (await service.CheckPasswordAsync("nobody", AccountFixture.StrongPassword, default)).Status.Should().Be(PasswordCheckStatus.Failed);
+        (await service.CheckPasswordAsync("maria", AccountFixture.StrongPassword, TestContext.Current.CancellationToken)).Status.Should().Be(PasswordCheckStatus.Failed);
+        (await service.CheckPasswordAsync("nobody", AccountFixture.StrongPassword, TestContext.Current.CancellationToken)).Status.Should().Be(PasswordCheckStatus.Failed);
     }
 }

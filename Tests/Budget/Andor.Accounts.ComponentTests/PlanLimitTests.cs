@@ -81,12 +81,12 @@ public sealed class PlanLimitTests : IAsyncLifetime
         var category = new CreateCategoryInput { Name = "Groceries", Description = "Food", TypeId = MovementType.MoneySpending.Key };
         var paymentMethod = new { name = "Debit Card", description = "Card", typeId = MovementType.MoneySpending.Key };
 
-        var first = await client.PostAsJsonAsync($"v1/account/{accountId}/category", category, ComponentTestJson.Options);
+        var first = await client.PostAsJsonAsync($"v1/account/{accountId}/category", category, ComponentTestJson.Options, TestContext.Current.CancellationToken);
         var second = await client.PostAsJsonAsync($"v1/account/{accountId}/category", category with { Name = "Travel" },
-            ComponentTestJson.Options);
+            ComponentTestJson.Options, TestContext.Current.CancellationToken);
         // A refused command must not leave the cached aggregate failing every later command.
         var afterRefusal = await client.PostAsJsonAsync($"v1/account/{accountId}/payment-method", paymentMethod,
-            ComponentTestJson.Options);
+            ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         first.StatusCode.Should().Be(HttpStatusCode.OK);
         second.StatusCode.Should().Be(HttpStatusCode.BadRequest);
@@ -104,7 +104,7 @@ public sealed class PlanLimitTests : IAsyncLifetime
         var created = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => CreateBudgetAsync(client, factory)));
         var accountId = await ReadIdAsync(created[0]);
         var entitlements = await ReadAsync<AccountEntitlementsOutput>(
-            await client.GetAsync($"v1/me/entitlements?accountId={accountId}"));
+            await client.GetAsync($"v1/me/entitlements?accountId={accountId}", TestContext.Current.CancellationToken));
 
         created.Should().OnlyContain(r => r.StatusCode == HttpStatusCode.OK, "a messaging outage must not block budgets");
         entitlements.Plan.Code.Should().Be("unknown");

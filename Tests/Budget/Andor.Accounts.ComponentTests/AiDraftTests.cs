@@ -203,7 +203,7 @@ public sealed class AiDraftTests : IAsyncLifetime
         (await ErrorCodeAsync(await DraftAsync(b, File("meo.pdf")))).Should().Be(16_068);
         (await ReadAsync<AiDraftOutput>(await DraftAsync(b, File("meo.pdf", bytes: bytes)))).FromCache.Should().BeTrue();
 
-        var status = await ReadAsync<AiStatusOutput>(await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/ai-draft/status"));
+        var status = await ReadAsync<AiStatusOutput>(await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/ai-draft/status", TestContext.Current.CancellationToken));
         status.Should().Be(new AiStatusOutput(true, 3, 3));
     }
 
@@ -221,7 +221,7 @@ public sealed class AiDraftTests : IAsyncLifetime
             (await DraftAsync(b, File("meo.pdf"))).StatusCode.Should().Be(HttpStatusCode.OK);
         }
 
-        var status = await ReadAsync<AiStatusOutput>(await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/ai-draft/status"));
+        var status = await ReadAsync<AiStatusOutput>(await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/ai-draft/status", TestContext.Current.CancellationToken));
         status.Limit.Should().BeNull();
     }
 
@@ -246,7 +246,7 @@ public sealed class AiDraftTests : IAsyncLifetime
         _extractor.Configured = false;
 
         (await ErrorCodeAsync(await DraftAsync(b, File("meo.pdf")))).Should().Be(16_069);
-        var status = await ReadAsync<AiStatusOutput>(await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/ai-draft/status"));
+        var status = await ReadAsync<AiStatusOutput>(await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/ai-draft/status", TestContext.Current.CancellationToken));
         status.Enabled.Should().BeFalse();
     }
 
@@ -264,15 +264,15 @@ public sealed class AiDraftTests : IAsyncLifetime
         };
 
         var created = await ReadAsync<FinancialMovementOutput>(await b.Owner.PostAsJsonAsync(
-            $"v1/account/{b.AccountId}/financial-movement", input, ComponentTestJson.Options));
+            $"v1/account/{b.AccountId}/financial-movement", input, ComponentTestJson.Options, TestContext.Current.CancellationToken));
 
         created.Origin.Should().Be("pdf_import_ai");
         created.OriginDetail.Should().Be("meo.pdf");
         created.Attachments.Should().ContainSingle().Which.Kind.Should().Be("invoice");
-        (await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/{created.Id}/attachments/{created.Attachments[0].Id}"))
+        (await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/{created.Id}/attachments/{created.Attachments[0].Id}", TestContext.Current.CancellationToken))
             .StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var again = await b.Owner.PostAsJsonAsync($"v1/account/{b.AccountId}/financial-movement", input, ComponentTestJson.Options);
+        var again = await b.Owner.PostAsJsonAsync($"v1/account/{b.AccountId}/financial-movement", input, ComponentTestJson.Options, TestContext.Current.CancellationToken);
         (await ErrorCodeAsync(again)).Should().Be(16_072);
     }
 
@@ -283,7 +283,7 @@ public sealed class AiDraftTests : IAsyncLifetime
         var kept = await ReadAsync<AiDraftOutput>(await DraftAsync(b, File("meo.pdf")));
         var discarded = await ReadAsync<AiDraftOutput>(await DraftAsync(b, File("meo.pdf")));
 
-        (await b.Owner.DeleteAsync($"v1/account/{b.AccountId}/financial-movement/ai-draft/{discarded.DraftId}")).EnsureSuccessStatusCode();
+        (await b.Owner.DeleteAsync($"v1/account/{b.AccountId}/financial-movement/ai-draft/{discarded.DraftId}", TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
 
         var scopes = _factory.Services.GetRequiredService<IServiceScopeFactory>();
         var job = new Andor.Accounts.Infrastructure.Ai.AiDraftCleanupJob(scopes,
@@ -294,7 +294,7 @@ public sealed class AiDraftTests : IAsyncLifetime
 
         using var scope = scopes.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AccountsContext>();
-        (await context.Set<AiDraft>().AnyAsync(x => x.Id == Guid.Parse(kept.DraftId))).Should().BeFalse();
-        (await context.Set<AiUsage>().SumAsync(x => x.Count)).Should().Be(2);
+        (await context.Set<AiDraft>().AnyAsync(x => x.Id == Guid.Parse(kept.DraftId), TestContext.Current.CancellationToken)).Should().BeFalse();
+        (await context.Set<AiUsage>().SumAsync(x => x.Count, TestContext.Current.CancellationToken)).Should().Be(2);
     }
 }

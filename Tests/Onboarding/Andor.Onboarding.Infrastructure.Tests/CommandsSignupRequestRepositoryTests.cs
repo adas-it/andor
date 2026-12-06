@@ -58,7 +58,7 @@ public class CommandsSignupRequestRepositoryTests
         var first = await CreateValidSignupRequestAsync(email);
         await repository.PersistAsync(first, CancellationToken.None);
 
-        await Task.Delay(25);
+        await Task.Delay(25, TestContext.Current.CancellationToken);
 
         var second = await CreateValidSignupRequestAsync(email);
         await repository.PersistAsync(second, CancellationToken.None);
@@ -84,7 +84,7 @@ public class CommandsSignupRequestRepositoryTests
         await secondScopeRepository.PersistAsync(loadedRequest, CancellationToken.None);
 
         await using var verifyContext = CreateContext();
-        var rowCount = await verifyContext.SignupRequest.CountAsync(x => x.Id == request.Id);
+        var rowCount = await verifyContext.SignupRequest.CountAsync(x => x.Id == request.Id, TestContext.Current.CancellationToken);
         rowCount.Should().Be(1);
 
         var persisted = await new CommandsSignupRequestRepository(CreateContext())

@@ -12,7 +12,7 @@ public class RespondInviteTests
     [Fact]
     public async Task RespondInvite_WhenAccepted_AddsMemberWithInvitePermission()
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync();
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(cancellationToken: TestContext.Current.CancellationToken);
         var ownerUserId = account!.Members.First().UserId;
 
         // Invite with Owner permission specifically: this is the scenario the PermissionType
@@ -37,7 +37,7 @@ public class RespondInviteTests
     [Fact]
     public async Task RespondInvite_WhenUserAlreadyMember_ReturnsFailureAndDoesNotDuplicateOrMutateInvite()
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync();
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(cancellationToken: TestContext.Current.CancellationToken);
         var ownerUserId = account!.Members.First().UserId;
 
         var email = new Email("newuser@example.com");
@@ -60,7 +60,7 @@ public class RespondInviteTests
     [Fact]
     public async Task RespondInvite_RaisesAccountMemberAddedDomainEvent()
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync();
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(cancellationToken: TestContext.Current.CancellationToken);
         var ownerUserId = account!.Members.First().UserId;
 
         var email = new Email("newuser@example.com");
