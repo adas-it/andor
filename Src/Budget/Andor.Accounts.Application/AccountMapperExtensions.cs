@@ -26,7 +26,7 @@ internal static class AccountMapperExtensions
         {
             Id = entity.Id.ToString(),
             Name = entity.Name.Value ?? string.Empty,
-            Description = entity.Description?.Value ?? string.Empty,
+            Description = entity.Description?.Value,
             Deleted = entity.IsDeleted,
             Currency = new CurrencyOutput(entity.Currency.Id.ToString(), entity.Currency.Name.Value ?? string.Empty, entity.Currency.Iso, entity.Currency.Symbol),
             Participants = entity.Members
@@ -57,7 +57,7 @@ internal static class AccountMapperExtensions
         {
             Id = entity.Id.ToString(),
             Name = entity.Name.Value ?? string.Empty,
-            Description = entity.Description?.Value ?? string.Empty,
+            Description = entity.Description?.Value,
             Category = entity.RequiredCategory.ToCategoryOutput(null) ?? throw new InvalidOperationException("The subcategory has no category loaded."),
             DefaultPaymentMethod = entity.DefaultPaymentMethod?.ToPaymentMethodOutput(null),
             Order = order,
@@ -74,7 +74,7 @@ internal static class AccountMapperExtensions
         {
             Id = entity.Id.ToString(),
             Name = entity.Name.Value ?? string.Empty,
-            Description = entity.Description?.Value ?? string.Empty,
+            Description = entity.Description?.Value,
             Type = new CategoryTypeOutput(entity.Type.Key, entity.Type.Name),
             Order = order,
             IsTemplate = entity.IsTemplate,
@@ -90,7 +90,7 @@ internal static class AccountMapperExtensions
         {
             Id = entity.Id.ToString(),
             Name = entity.Name.Value ?? string.Empty,
-            Description = entity.Description?.Value ?? string.Empty,
+            Description = entity.Description?.Value,
             Order = order,
             IsTemplate = entity.IsTemplate,
         };

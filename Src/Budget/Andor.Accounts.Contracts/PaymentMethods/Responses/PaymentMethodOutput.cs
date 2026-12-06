@@ -6,7 +6,7 @@ public record PaymentMethodOutput
 
     /// <summary>Effective name (the account's override for a template).</summary>
     public string Name { get; set; } = string.Empty;
-    public string Description { get; set; } = string.Empty;
+    public string? Description { get; set; }
     public int? Order { get; set; }
     public bool IsTemplate { get; set; }
 

@@ -4,7 +4,7 @@ public record AccountOutput
 {
     public string Id { get; set; } = string.Empty;
     public string Name { get; set; } = "";
-    public string Description { get; set; } = "";
+    public string? Description { get; set; } = "";
     public CurrencyOutput Currency { get; set; } = new(string.Empty, string.Empty, string.Empty);
     public bool Deleted { get; set; }
     public DateTime? FirstMovement { get; set; }

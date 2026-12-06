@@ -6,7 +6,7 @@ public record CategoryOutput
 
     /// <summary>Effective name: the account's override for a template, else the category's.</summary>
     public string Name { get; set; } = string.Empty;
-    public string Description { get; set; } = string.Empty;
+    public string? Description { get; set; }
     public CategoryTypeOutput Type { get; set; } = new(0, string.Empty);
     public int? Order { get; set; }
     public bool IsTemplate { get; set; }
