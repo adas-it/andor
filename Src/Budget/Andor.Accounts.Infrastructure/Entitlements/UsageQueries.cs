@@ -64,7 +64,7 @@ public sealed class UsageQueries(AccountsContext context) : IUsageQueries
         => (await context.Set<Account>().AsNoTracking()
                 .Where(a => a.BillingOwnerUserId == billingOwnerId && !a.IsDeleted)
                 .ToListAsync(cancellationToken))
-            .Select(a => a.Name.Value)
+            .Select(a => a.Name.Value ?? string.Empty)
             .OrderBy(n => n)
             .ToList();
 

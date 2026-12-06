@@ -71,7 +71,7 @@ public sealed class UserGroupService(
     {
         var user = await db.Users.AsNoTracking().Include(item => item.Memberships)
             .SingleOrDefaultAsync(item => item.Id == userId, cancellationToken);
-        return user?.GroupNames ?? [];
+        return user?.GetGroupNames() ?? [];
     }
 
     /// <summary>Memberships with their source, or null when the account does not exist.</summary>

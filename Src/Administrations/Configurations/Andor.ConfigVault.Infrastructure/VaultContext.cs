@@ -13,7 +13,7 @@ namespace Andor.ConfigVault.Infrastructure;
 /// <c>ConfigVault.OutboxMessages</c> in the same transaction and relayed to Azure Service Bus by the OutboxDispatcher.
 /// The vault's own connection string (<c>ConnectionStrings:configvault</c>) stays outside the vault.
 /// </summary>
-public sealed class VaultContext(DbContextOptions<VaultContext> options) : PrincipalContext(options, null)
+public sealed class VaultContext(DbContextOptions<VaultContext> options) : PrincipalContext(options)
 {
     public const string Schema = "ConfigVault";
     public const string ConnectionStringName = "configvault";

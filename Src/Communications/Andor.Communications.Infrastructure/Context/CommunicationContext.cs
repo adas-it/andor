@@ -3,7 +3,6 @@ using Andor.Communications.Domain.Notifications;
 using Andor.Communications.Domain.NotificationTypes;
 using Andor.Communications.Domain.Messages;
 using Andor.Communications.Domain.Users;
-using Andor.Foundation.Application;
 using Andor.Foundation.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
@@ -23,9 +22,8 @@ public class CommunicationContextFactory : IDesignTimeDbContextFactory<Communica
 public class CommunicationContext : PrincipalContext
 {
     public CommunicationContext(
-        DbContextOptions<CommunicationContext> options,
-        IMessageSenderInterface? messageSenderInterface = null)
-        : base(options, messageSenderInterface)
+        DbContextOptions<CommunicationContext> options)
+        : base(options)
     {
     }
 

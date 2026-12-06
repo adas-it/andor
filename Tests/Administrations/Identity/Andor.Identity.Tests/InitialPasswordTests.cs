@@ -33,13 +33,13 @@ public class InitialPasswordTests
         var service = AccountFixture.Service(db, clock, audit: audit);
         var user = await ProvisionAsync(db, clock.GetUtcNow().UtcDateTime.AddMinutes(30));
 
-        var result = await service.SetInitialPasswordAsync(user.Id, Ticket, AccountFixture.StrongPassword, default);
+        var result = await service.SetInitialPasswordAsync(user.Id, Ticket, AccountFixture.StrongPassword, TestContext.Current.CancellationToken);
 
         result.Outcome.Should().Be(InitialPasswordOutcome.Succeeded);
         user.PasswordSetupTicketHash.Should().BeNull();
         user.PasswordSetupTicketExpiresAt.Should().BeNull();
         user.PasswordHash.Should().NotBeNullOrEmpty();
-        (await service.CheckPasswordAsync(user.UserName, AccountFixture.StrongPassword, default)).Status
+        (await service.CheckPasswordAsync(user.UserName, AccountFixture.StrongPassword, TestContext.Current.CancellationToken)).Status
             .Should().Be(PasswordCheckStatus.Succeeded);
         db.AuditEntries.Should().Contain(entry => entry.Action == AuditActions.UserInitialPasswordSet);
     }
@@ -51,9 +51,9 @@ public class InitialPasswordTests
         await using var db = AccountFixture.Database();
         var service = AccountFixture.Service(db, clock);
         var user = await ProvisionAsync(db, clock.GetUtcNow().UtcDateTime.AddMinutes(30));
-        await service.SetInitialPasswordAsync(user.Id, Ticket, AccountFixture.StrongPassword, default);
+        await service.SetInitialPasswordAsync(user.Id, Ticket, AccountFixture.StrongPassword, TestContext.Current.CancellationToken);
 
-        var second = await service.SetInitialPasswordAsync(user.Id, Ticket, "Another-Passw0rd!", default);
+        var second = await service.SetInitialPasswordAsync(user.Id, Ticket, "Another-Passw0rd!", TestContext.Current.CancellationToken);
 
         second.Outcome.Should().Be(InitialPasswordOutcome.InvalidTicket);
     }
@@ -65,7 +65,7 @@ public class InitialPasswordTests
         await using var db = AccountFixture.Database();
         var service = AccountFixture.Service(db, clock);
 
-        var result = await service.SetInitialPasswordAsync(Guid.NewGuid(), Ticket, AccountFixture.StrongPassword, default);
+        var result = await service.SetInitialPasswordAsync(Guid.NewGuid(), Ticket, AccountFixture.StrongPassword, TestContext.Current.CancellationToken);
 
         result.Outcome.Should().Be(InitialPasswordOutcome.ProvisioningPending);
     }
@@ -82,7 +82,7 @@ public class InitialPasswordTests
         var service = AccountFixture.Service(db, clock);
         var user = await ProvisionAsync(db, clock.GetUtcNow().UtcDateTime.AddMinutes(expiresInMinutes));
 
-        var result = await service.SetInitialPasswordAsync(user.Id, ticket, AccountFixture.StrongPassword, default);
+        var result = await service.SetInitialPasswordAsync(user.Id, ticket, AccountFixture.StrongPassword, TestContext.Current.CancellationToken);
 
         result.Outcome.Should().Be(InitialPasswordOutcome.InvalidTicket);
         user.PasswordHash.Should().BeNull();
@@ -96,12 +96,12 @@ public class InitialPasswordTests
         var service = AccountFixture.Service(db, clock);
         var user = await ProvisionAsync(db, clock.GetUtcNow().UtcDateTime.AddMinutes(30));
 
-        var result = await service.SetInitialPasswordAsync(user.Id, Ticket, "short", default);
+        var result = await service.SetInitialPasswordAsync(user.Id, Ticket, "short", TestContext.Current.CancellationToken);
 
         result.Outcome.Should().Be(InitialPasswordOutcome.WeakPassword);
         result.Errors.Should().Contain(AccountErrors.PasswordTooShort);
         user.PasswordSetupTicketHash.Should().NotBeNull();
-        (await service.SetInitialPasswordAsync(user.Id, Ticket, AccountFixture.StrongPassword, default)).Outcome
+        (await service.SetInitialPasswordAsync(user.Id, Ticket, AccountFixture.StrongPassword, TestContext.Current.CancellationToken)).Outcome
             .Should().Be(InitialPasswordOutcome.Succeeded);
     }
 
@@ -113,7 +113,7 @@ public class InitialPasswordTests
         var service = AccountFixture.Service(db, clock);
         var user = await ProvisionAsync(db, clock.GetUtcNow().UtcDateTime.AddMinutes(30));
 
-        var (status, signedIn) = await service.CheckPasswordAsync(user.UserName, AccountFixture.StrongPassword, default);
+        var (status, signedIn) = await service.CheckPasswordAsync(user.UserName, AccountFixture.StrongPassword, TestContext.Current.CancellationToken);
 
         status.Should().Be(PasswordCheckStatus.Failed);
         signedIn.Should().BeNull();

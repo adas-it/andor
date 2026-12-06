@@ -12,9 +12,10 @@ using OpenIddict.Server.AspNetCore;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 [AllowAnonymous]
+[Route("connect")]
 public class ConnectController(UserGroupService groups) : Controller
 {
-    [HttpGet("/connect/authorize")]
+    [HttpGet("authorize")]
     public async Task<IActionResult> Authorize()
     {
         var request = HttpContext.GetOpenIddictServerRequest()
@@ -67,8 +68,8 @@ public class ConnectController(UserGroupService groups) : Controller
         return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }
 
-    [HttpGet("/connect/logout")]
-    [HttpPost("/connect/logout")]
+    [HttpGet("logout")]
+    [HttpPost("logout")]
     public async Task<IActionResult> Logout()
     {
         await HttpContext.SignOutAsync(AccountAuthentication.PasswordChangeScheme);

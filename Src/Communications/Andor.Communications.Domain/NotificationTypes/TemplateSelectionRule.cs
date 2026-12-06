@@ -16,7 +16,7 @@ public class TemplateSelectionRule : Entity<TemplateSelectionRuleId>
     public const int NameMaxLength = 70;
 
     public NotificationTypeId NotificationTypeId { get; private set; }
-    public NotificationType? NotificationType { get; private set; }
+    public NotificationType? NotificationType { get; }
     public string Name { get; private set; }
     public string Variant { get; private set; }
     public NotificationChannel? Channel { get; private set; }

@@ -30,11 +30,11 @@ public sealed class AccountsControllerTests : IClassFixture<AccountsApiFactory>
         using var client = _factory.CreateAuthenticatedClient();
 
         var input = new AccountInput("My Account", currencyId.ToString());
-        var response = await client.PostAsJsonAsync("v1/Account", input, ComponentTestJson.Options);
+        var response = await client.PostAsJsonAsync("v1/Account", input, ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         _ = response.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var body = await response.Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options);
+        var body = await response.Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options, TestContext.Current.CancellationToken);
         _ = body!.Errors.Should().BeEmpty();
         _ = body.Data.Should().NotBeNull();
         _ = body.Data!.Name.Should().Be("My Account");
@@ -46,7 +46,7 @@ public sealed class AccountsControllerTests : IClassFixture<AccountsApiFactory>
         using var client = _factory.CreateAuthenticatedClient();
 
         var input = new AccountInput("My Account", Guid.NewGuid().ToString());
-        var response = await client.PostAsJsonAsync("v1/Account", input, ComponentTestJson.Options);
+        var response = await client.PostAsJsonAsync("v1/Account", input, ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         _ = response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
@@ -58,7 +58,7 @@ public sealed class AccountsControllerTests : IClassFixture<AccountsApiFactory>
         client.SetAnonymous();
 
         var input = new AccountInput("My Account", Guid.NewGuid().ToString());
-        var response = await client.PostAsJsonAsync("v1/Account", input, ComponentTestJson.Options);
+        var response = await client.PostAsJsonAsync("v1/Account", input, ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         _ = response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
@@ -69,16 +69,16 @@ public sealed class AccountsControllerTests : IClassFixture<AccountsApiFactory>
         var currencyId = await GetSeededBrlCurrencyIdAsync();
         using var client = _factory.CreateAuthenticatedClient();
         var created = await (await client.PostAsJsonAsync("v1/Account",
-                new AccountInput("Start Month Account", currencyId.ToString()), ComponentTestJson.Options))
-            .Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options);
+                new AccountInput("Start Month Account", currencyId.ToString()), ComponentTestJson.Options, TestContext.Current.CancellationToken))
+            .Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options, TestContext.Current.CancellationToken);
         var year = DateTime.UtcNow.Year;
 
         var response = await client.PutAsJsonAsync($"v1/account/{created!.Data!.Id}/start-month",
-            new Andor.Accounts.Contracts.Accounts.Requests.AccountStartMonthInput(year, 4), ComponentTestJson.Options);
+            new Andor.Accounts.Contracts.Accounts.Requests.AccountStartMonthInput(year, 4), ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         _ = response.StatusCode.Should().Be(HttpStatusCode.OK);
         var fetched = await client.GetFromJsonAsync<DefaultResponse<AccountOutput>>(
-            $"v1/Account/{created.Data.Id}", ComponentTestJson.Options);
+            $"v1/Account/{created.Data.Id}", ComponentTestJson.Options, TestContext.Current.CancellationToken);
         _ = fetched!.Data!.StartMonth.Should().Be(new AccountStartMonthOutput(year, 4));
     }
 
@@ -88,12 +88,12 @@ public sealed class AccountsControllerTests : IClassFixture<AccountsApiFactory>
         var currencyId = await GetSeededBrlCurrencyIdAsync();
         using var client = _factory.CreateAuthenticatedClient();
         var created = await (await client.PostAsJsonAsync("v1/Account",
-                new AccountInput("Bad Start Month", currencyId.ToString()), ComponentTestJson.Options))
-            .Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options);
+                new AccountInput("Bad Start Month", currencyId.ToString()), ComponentTestJson.Options, TestContext.Current.CancellationToken))
+            .Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         var response = await client.PutAsJsonAsync($"v1/account/{created!.Data!.Id}/start-month",
             new Andor.Accounts.Contracts.Accounts.Requests.AccountStartMonthInput(DateTime.UtcNow.Year, 13),
-            ComponentTestJson.Options);
+            ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         _ = response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
@@ -105,14 +105,14 @@ public sealed class AccountsControllerTests : IClassFixture<AccountsApiFactory>
         using var client = _factory.CreateAuthenticatedClient();
 
         var createResponse = await client.PostAsJsonAsync("v1/Account",
-            new AccountInput("Lookup Account", currencyId.ToString()), ComponentTestJson.Options);
-        var created = await createResponse.Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options);
+            new AccountInput("Lookup Account", currencyId.ToString()), ComponentTestJson.Options, TestContext.Current.CancellationToken);
+        var created = await createResponse.Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
-        var response = await client.GetAsync($"v1/Account/{created!.Data!.Id}");
+        var response = await client.GetAsync($"v1/Account/{created!.Data!.Id}", TestContext.Current.CancellationToken);
 
         _ = response.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var body = await response.Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options);
+        var body = await response.Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options, TestContext.Current.CancellationToken);
         _ = body!.Data!.Id.Should().Be(created.Data!.Id);
     }
 
@@ -121,7 +121,7 @@ public sealed class AccountsControllerTests : IClassFixture<AccountsApiFactory>
     {
         using var client = _factory.CreateAuthenticatedClient();
 
-        var response = await client.GetAsync($"v1/Account/{Guid.NewGuid()}");
+        var response = await client.GetAsync($"v1/Account/{Guid.NewGuid()}", TestContext.Current.CancellationToken);
 
         _ = response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
@@ -132,14 +132,14 @@ public sealed class AccountsControllerTests : IClassFixture<AccountsApiFactory>
         var currencyId = await GetSeededBrlCurrencyIdAsync();
         using var client = _factory.CreateAuthenticatedClient();
         var created = await (await client.PostAsJsonAsync("v1/Account",
-                new AccountInput("Currency Account", currencyId.ToString()), ComponentTestJson.Options))
-            .Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options);
+                new AccountInput("Currency Account", currencyId.ToString()), ComponentTestJson.Options, TestContext.Current.CancellationToken))
+            .Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         var currencies = await client.GetFromJsonAsync<DefaultResponse<List<CurrencyOutput>>>(
-            "v1/account/currency", ComponentTestJson.Options);
+            "v1/account/currency", ComponentTestJson.Options, TestContext.Current.CancellationToken);
         var brl = currencies!.Data!.Single(c => c.Iso == "BRL");
         var update = await client.PutAsJsonAsync($"v1/account/{created!.Data!.Id}/update-details",
-            new Andor.Accounts.Contracts.Accounts.Requests.AccountDetails("Renamed", "Renamed", brl.Id), ComponentTestJson.Options);
+            new Andor.Accounts.Contracts.Accounts.Requests.AccountDetails("Renamed", "Renamed", brl.Id), ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         _ = brl.Id.Should().Be(currencyId.ToString());
         _ = brl.Symbol.Should().Be("R$");

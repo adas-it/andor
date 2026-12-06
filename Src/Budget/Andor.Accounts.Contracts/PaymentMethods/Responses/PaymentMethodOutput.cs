@@ -2,11 +2,11 @@ namespace Andor.Accounts.Contracts.PaymentMethods.Responses;
 
 public record PaymentMethodOutput
 {
-    public string Id { get; set; }
+    public string Id { get; set; } = string.Empty;
 
     /// <summary>Effective name (the account's override for a template).</summary>
-    public string Name { get; set; }
-    public string Description { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string? Description { get; set; }
     public int? Order { get; set; }
     public bool IsTemplate { get; set; }
 

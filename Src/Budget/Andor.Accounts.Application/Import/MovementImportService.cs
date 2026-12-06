@@ -150,7 +150,7 @@ public class MovementImportService(
             .Select(m => new ImportPaymentMethod(Guid.Parse(m.Id), m.Name, m.Kind, KindCode(m.Kind), m.IsActive, m.ClosingDay))
             .ToList();
 
-        return new ImportContext(account.Name.Value, account.Currency.Iso, categories, importSubs, importMethods, names, usage);
+        return new ImportContext(account.Name.Value ?? string.Empty, account.Currency.Iso, categories, importSubs, importMethods, names, usage);
     }
 
     public async Task<ApplicationResult<ImportTemplateFile?>> TemplateAsync(AccountId accountId, string? lang, string? format,

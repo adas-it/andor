@@ -19,7 +19,7 @@ public class AccountRoleInvariantTests
     [Fact]
     public async Task NewAccount_MakesTheCreatorTheBillingOwner()
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync(_validatorMock);
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(_validatorMock, cancellationToken: TestContext.Current.CancellationToken);
 
         var owner = Assert.Single(account!.Members);
         Assert.Equal(owner.UserId, account.BillingOwnerUserId);
@@ -28,7 +28,7 @@ public class AccountRoleInvariantTests
     [Fact]
     public async Task InviteAsOwner_ByANonOwner_IsRejected()
     {
-        var (account, _, editorId) = await AccountFixture.CreateAccountWithAdditionalMemberAsync(PermissionType.Editor, _validatorMock);
+        var (account, _, editorId) = await AccountFixture.CreateAccountWithAdditionalMemberAsync(PermissionType.Editor, _validatorMock, TestContext.Current.CancellationToken);
 
         var result = account.InviteMemberByEmail(new Email("someone@example.com"), PermissionType.Owner, editorId);
 
@@ -38,7 +38,7 @@ public class AccountRoleInvariantTests
     [Fact]
     public async Task InviteAsEditor_ByAnEditor_IsLeftToTheRoleMatrix()
     {
-        var (account, _, editorId) = await AccountFixture.CreateAccountWithAdditionalMemberAsync(PermissionType.Editor, _validatorMock);
+        var (account, _, editorId) = await AccountFixture.CreateAccountWithAdditionalMemberAsync(PermissionType.Editor, _validatorMock, TestContext.Current.CancellationToken);
 
         var result = account.InviteMemberByEmail(new Email("someone@example.com"), PermissionType.Editor, editorId);
 
@@ -48,7 +48,7 @@ public class AccountRoleInvariantTests
     [Fact]
     public async Task RemovingAnOwner_ByANonOwner_IsRejected()
     {
-        var (account, ownerId, editorId) = await AccountFixture.CreateAccountWithAdditionalMemberAsync(PermissionType.Editor, _validatorMock);
+        var (account, ownerId, editorId) = await AccountFixture.CreateAccountWithAdditionalMemberAsync(PermissionType.Editor, _validatorMock, TestContext.Current.CancellationToken);
 
         var result = account.RemoveMember(new User { Id = ownerId }, editorId);
 
@@ -59,7 +59,7 @@ public class AccountRoleInvariantTests
     [Fact]
     public async Task UpdateDetails_ByANonMember_IsRejected()
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync(_validatorMock);
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(_validatorMock, cancellationToken: TestContext.Current.CancellationToken);
         _ = _validatorMock
             .Setup(v => v.ValidateUpdateAsync(It.IsAny<Account>(), It.IsAny<Name>(), It.IsAny<Description>(),
                 It.IsAny<Currency>(), It.IsAny<CancellationToken>()))

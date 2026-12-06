@@ -2,7 +2,7 @@ namespace Andor.Accounts.Contracts.Categories;
 
 public record CreateCategoryInput
 {
-    public string Name { get; set; }
+    public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
     public int TypeId { get; set; }
 
@@ -16,7 +16,7 @@ public record CreateCategoryInput
 /// <summary>The type never changes after creation. A template gets the values as overrides for this account.</summary>
 public record UpdateCategoryInput
 {
-    public string Name { get; set; }
+    public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
     public string? Avatar { get; set; }
     public string? Color { get; set; }

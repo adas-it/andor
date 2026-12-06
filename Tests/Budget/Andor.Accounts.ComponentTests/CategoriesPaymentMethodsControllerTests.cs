@@ -37,10 +37,10 @@ public sealed class CategoriesPaymentMethodsControllerTests : IClassFixture<Acco
         using var owner = client;
 
         var input = new CreateCategoryInput { Name = "Groceries", Description = "Food shopping", TypeId = MovementType.MoneySpending.Key };
-        var response = await owner.PostAsJsonAsync($"v1/account/{accountId}/category", input, ComponentTestJson.Options);
+        var response = await owner.PostAsJsonAsync($"v1/account/{accountId}/category", input, ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         _ = response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var body = await response.Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options);
+        var body = await response.Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options, TestContext.Current.CancellationToken);
         _ = body!.Errors.Should().BeEmpty();
     }
 
@@ -52,7 +52,7 @@ public sealed class CategoriesPaymentMethodsControllerTests : IClassFixture<Acco
 
         using var outsider = _factory.CreateAuthenticatedClient(new TestUser(Guid.NewGuid(), "Group"));
         var input = new CreateCategoryInput { Name = "Groceries", Description = "Food shopping", TypeId = MovementType.MoneySpending.Key };
-        var response = await outsider.PostAsJsonAsync($"v1/account/{accountId}/category", input, ComponentTestJson.Options);
+        var response = await outsider.PostAsJsonAsync($"v1/account/{accountId}/category", input, ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         _ = response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
@@ -64,10 +64,10 @@ public sealed class CategoriesPaymentMethodsControllerTests : IClassFixture<Acco
         using var owner = client;
 
         var input = new CreatePaymentMethodInput { Name = "Debit Card", Description = "My debit card", TypeId = MovementType.MoneySpending.Key };
-        var response = await owner.PostAsJsonAsync($"v1/account/{accountId}/payment-method", input, ComponentTestJson.Options);
+        var response = await owner.PostAsJsonAsync($"v1/account/{accountId}/payment-method", input, ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         _ = response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var body = await response.Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options);
+        var body = await response.Content.ReadFromJsonAsync<DefaultResponse<AccountOutput>>(ComponentTestJson.Options, TestContext.Current.CancellationToken);
         _ = body!.Errors.Should().BeEmpty();
     }
 
@@ -78,15 +78,15 @@ public sealed class CategoriesPaymentMethodsControllerTests : IClassFixture<Acco
         using var owner = client;
 
         var categoryInput = new CreateCategoryInput { Name = "Food", Description = "Food category", TypeId = MovementType.MoneySpending.Key };
-        await owner.PostAsJsonAsync($"v1/account/{accountId}/category", categoryInput, ComponentTestJson.Options);
+        await owner.PostAsJsonAsync($"v1/account/{accountId}/category", categoryInput, ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         var categoryId = await GetSingleCategoryIdAsync(owner, accountId);
 
         var subCategoryInput = new CreateSubCategoryInput { Name = "Restaurants", Description = "Eating out", CategoryId = categoryId };
-        var response = await owner.PostAsJsonAsync($"v1/account/{accountId}/sub-category", subCategoryInput, ComponentTestJson.Options);
+        var response = await owner.PostAsJsonAsync($"v1/account/{accountId}/sub-category", subCategoryInput, ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         _ = response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var body = await response.Content.ReadFromJsonAsync<DefaultResponse<Andor.Accounts.Contracts.SubCategories.Responses.SubCategoryOutput>>(ComponentTestJson.Options);
+        var body = await response.Content.ReadFromJsonAsync<DefaultResponse<Andor.Accounts.Contracts.SubCategories.Responses.SubCategoryOutput>>(ComponentTestJson.Options, TestContext.Current.CancellationToken);
         _ = body!.Errors.Should().BeEmpty();
         _ = body.Data!.Name.Should().Be("Restaurants");
         _ = body.Data.Id.Should().NotBeNullOrEmpty();
@@ -99,7 +99,7 @@ public sealed class CategoriesPaymentMethodsControllerTests : IClassFixture<Acco
         using var owner = client;
 
         var input = new CreateSubCategoryInput { Name = "Restaurants", Description = "Eating out", CategoryId = Guid.NewGuid() };
-        var response = await owner.PostAsJsonAsync($"v1/account/{accountId}/sub-category", input, ComponentTestJson.Options);
+        var response = await owner.PostAsJsonAsync($"v1/account/{accountId}/sub-category", input, ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         _ = response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }

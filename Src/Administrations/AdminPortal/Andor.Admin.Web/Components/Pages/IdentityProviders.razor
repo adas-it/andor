@@ -29,7 +29,7 @@
                     var current = index == _step;
                     var done = index < _step;
                     <li aria-current="@(current ? "step" : null)"
-                        class="@("flex items-center gap-2 rounded-full border px-3 py-1 " + (current ? "border-primary bg-primary/10 font-semibold text-foreground" : done ? "border-border bg-card text-foreground" : "border-border text-muted-foreground"))">
+                        class="@("flex items-center gap-2 rounded-full border px-3 py-1 " + StepBorderClass(current, done))">
                         <span class="tabular-nums">@(index + 1)</span>
                         <span>@T[StepKeys[index]]</span>
                     </li>
@@ -255,6 +255,16 @@
     private const string InputClass = "h-10 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring read-only:bg-muted";
     private static readonly string[] StepKeys =
         ["Providers.StepIdentity", "Providers.StepConnection", "Providers.StepCredentials", "Providers.StepReview"];
+    private static string StepBorderClass(bool current, bool done)
+    {
+        if (current)
+        {
+            return "border-primary bg-primary/10 font-semibold text-foreground";
+        }
+
+        return done ? "border-border bg-card text-foreground" : "border-border text-muted-foreground";
+    }
+
     private int _step;
     private bool _testing;
     private ConnectionTest? _testResult;
@@ -430,9 +440,10 @@
             _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/external-providers.js");
             var result = await _module.InvokeAsync<BrowserResponse<ConnectionTest>>(
                 "sendJson", "api/external-providers/test-connection", "POST", new ExternalProviderConnectionTestRequest { Authority = _authority.Trim() });
+            var failureCode = result.Status is 401 or 403 ? "access_denied" : "unavailable";
             _testResult = result.Ok && result.Data is not null
                 ? result.Data
-                : new ConnectionTest(false, result.Status is 401 or 403 ? "access_denied" : "unavailable", result.Status, 0);
+                : new ConnectionTest(false, failureCode, result.Status, 0);
         }
         catch (JSException)
         {
@@ -445,9 +456,14 @@
     }
 
     private string TestMessage(ConnectionTest test)
-        => test.Success
-            ? T["Providers.TestOk", test.ElapsedMilliseconds].Value
-            : T[$"Providers.TestFail.{test.FailureCode}"] is { ResourceNotFound: false } known ? known.Value : T["Providers.TestFailed"].Value;
+    {
+        if (test.Success)
+        {
+            return T["Providers.TestOk", test.ElapsedMilliseconds].Value;
+        }
+
+        return T[$"Providers.TestFail.{test.FailureCode}"] is { ResourceNotFound: false } known ? known.Value : T["Providers.TestFailed"].Value;
+    }
 
     private void CloseForm()
     {

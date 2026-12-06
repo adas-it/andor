@@ -55,15 +55,15 @@ internal sealed class VaultProvisioningService(
             }
 
             var issued = new List<VaultCredentialIssuedResponse>();
-            foreach (var service in catalog.Services.Where(s => catalog.Secrets.Any(d => d.Grants.Any(g => g.Service == s.Id))))
+            foreach (var serviceId in catalog.Services.Where(s => catalog.Secrets.Any(d => d.Grants.Any(g => g.Service == s.Id))).Select(s => s.Id))
             {
                 var id = VaultCredentialId.New();
                 var token = tokens.Issue(id);
-                var (result, credential) = VaultCredential.Issue(id, service.Id, token.Hash, now + InitialTokenLifetime, actor, now);
+                var (result, credential) = VaultCredential.Issue(id, serviceId, token.Hash, now + InitialTokenLifetime, actor, now);
                 if (result.IsFailure)
-                    throw new InvalidOperationException($"The token of '{service.Id}' could not be issued.");
+                    throw new InvalidOperationException($"The token of '{serviceId}' could not be issued.");
                 repository.Add(credential!);
-                issued.Add(new VaultCredentialIssuedResponse(id.Value, service.Id, token.Token, credential!.ExpiresAt));
+                issued.Add(new VaultCredentialIssuedResponse(id.Value, serviceId, token.Token, credential!.ExpiresAt));
             }
 
             await repository.RenewRevisionAsync(cancellationToken).ConfigureAwait(false);

@@ -6,7 +6,7 @@ using Andor.Foundation.Domain.ValuesObjects;
 
 public static class DomainValidation
 {
-    public static Notification? NotNull(this object target,
+    public static Notification? NotNull(this object? target,
                               [CallerArgumentExpression("target")] string fieldName = "")
     {
         Notification? notification = null;

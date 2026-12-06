@@ -8,7 +8,7 @@ public class AccountUser
 {
     public AccountUser()
     {
-
+        PermissionType = PermissionType.Undefined;
     }
 
     public AccountUser(Account account, User user, PermissionType permissionType, int order)
@@ -22,9 +22,9 @@ public class AccountUser
     }
 
     public AccountId AccountId { get; set; }
-    public Account Account { get; set; }
+    public Account? Account { get; set; }
     public Guid UserId { get; set; }
-    public User User { get; set; }
+    public User? User { get; set; }
     public PermissionType PermissionType { get; set; }
     public int Order { get; set; }
 }

@@ -35,7 +35,7 @@ public sealed class ExternalProviderRegistry(
         = new Dictionary<string, ExternalProviderConfiguration>(StringComparer.Ordinal);
     private IReadOnlyCollection<string> registered = [];
 
-    public IReadOnlyList<ExternalProviderConfiguration> All => database.Values.ToArray();
+    public IReadOnlyList<ExternalProviderConfiguration> GetAll() => database.Values.ToArray();
 
     public ExternalProviderConfiguration? Find(string? key)
         => string.IsNullOrEmpty(key) ? null : FindDatabase(key);
@@ -127,7 +127,7 @@ public sealed class ExternalProviderStore(IIdentityDbContext db, ExternalProvide
     {
         var enabled = await db.ExternalProviderStates.AsNoTracking()
             .Where(state => state.Enabled).Select(state => state.Provider).ToListAsync(cancellationToken);
-        return registry.All
+        return registry.GetAll()
             .Select(provider => new ExternalProviderItem(
                 provider.Key, provider.Name, provider.Authority, provider.ClientId, provider.GroupClaim,
                 enabled.Contains(provider.Key)))

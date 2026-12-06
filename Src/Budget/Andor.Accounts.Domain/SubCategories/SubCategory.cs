@@ -21,8 +21,11 @@ public class SubCategory : Entity<SubCategoryId>, ISoftDeletableEntity
     public Name Name { get; private set; }
     public Description Description { get; private set; }
     public CategoryId CategoryId { get; private set; }
-    public Category Category { get; private set; }
-    public MovementType Type => Category.Type;
+    public Category? Category { get; private set; }
+    public MovementType Type => RequiredCategory.Type;
+
+    /// <summary>The category; throws when the subcategory was loaded without it.</summary>
+    public Category RequiredCategory => Category ?? throw new InvalidOperationException("The subcategory has no category loaded.");
 
     public PaymentMethodId? DefaultPaymentMethodId { get; private set; }
     public PaymentMethod? DefaultPaymentMethod { get; private set; }
@@ -30,6 +33,8 @@ public class SubCategory : Entity<SubCategoryId>, ISoftDeletableEntity
 
     protected SubCategory()
     {
+        Name = Name.Empty;
+        Description = Description.Empty;
     }
 
     private SubCategory(SubCategoryId id, Name name, Description description, Category category, AccountId? owner)

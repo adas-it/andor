@@ -109,7 +109,7 @@ public sealed class MovementsListTests : IAsyncLifetime
         meo.Split!.Count.Should().Be(2);
         meo.SubCategory.Should().BeNull();
 
-        var summary = await b.Owner.GetStringAsync($"v1/account/{b.AccountId}/financial-summary?year={Today.Year}&month={Today.Month}");
+        var summary = await b.Owner.GetStringAsync($"v1/account/{b.AccountId}/financial-summary?year={Today.Year}&month={Today.Month}", TestContext.Current.CancellationToken);
         summary.Should().Contain(b.Tv).And.Contain(b.Internet);
     }
 
@@ -137,7 +137,7 @@ public sealed class MovementsListTests : IAsyncLifetime
         items.Single(x => x.IsInvoicePayment).InvoicePurchaseCount.Should().Be(1);
 
         var purchases = await ReadAsync<List<InvoicePurchaseOutput>>(
-            await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/{paymentOutput.Id}/invoice-purchases"));
+            await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/{paymentOutput.Id}/invoice-purchases", TestContext.Current.CancellationToken));
         purchases.Should().ContainSingle().Which.Name.Should().Be("FEIRA");
 
         (await ListAsync(b.Owner, b.AccountId, "&payment=card")).Items.Should().ContainSingle(x => x.Name == "FEIRA");
@@ -151,7 +151,7 @@ public sealed class MovementsListTests : IAsyncLifetime
         var b = await CreateAsync();
         var created = await ReadAsync<FinancialMovementOutput>(await PostAsync(b.Owner, b.AccountId, Simple("NET", b.Internet, b.Debit, 30)));
 
-        var deleted = await ReadAsync<FinancialMovementOutput>(await b.Owner.DeleteAsync($"v1/account/{b.AccountId}/financial-movement/{created.Id}"));
+        var deleted = await ReadAsync<FinancialMovementOutput>(await b.Owner.DeleteAsync($"v1/account/{b.AccountId}/financial-movement/{created.Id}", TestContext.Current.CancellationToken));
         deleted.DeletedAt.Should().NotBeNull();
         deleted.PurgeAt.Should().NotBeNull();
 
@@ -161,7 +161,7 @@ public sealed class MovementsListTests : IAsyncLifetime
         summary.Month.Expenses.Should().Be(0);
         (await ListAsync(b.Owner, b.AccountId, "&audit=deleted")).Items.Should().ContainSingle();
 
-        (await b.Owner.PostAsync($"v1/account/{b.AccountId}/financial-movement/{created.Id}/restore", null)).EnsureSuccessStatusCode();
+        (await b.Owner.PostAsync($"v1/account/{b.AccountId}/financial-movement/{created.Id}/restore", null, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
         (await ListAsync(b.Owner, b.AccountId)).Items.Should().ContainSingle();
     }
 
@@ -172,7 +172,7 @@ public sealed class MovementsListTests : IAsyncLifetime
         var (editor, _) = await Api.AddMemberAsync(b.Owner, b.AccountId, PermissionType.Editor);
         var created = await ReadAsync<FinancialMovementOutput>(await PostAsync(b.Owner, b.AccountId, Simple("NET", b.Internet, b.Debit, 30)));
         var edit = Simple("NET FIBRA", b.Internet, b.Debit, 45);
-        (await editor.PutAsJsonAsync($"v1/account/{b.AccountId}/financial-movement/{created.Id}", edit, ComponentTestJson.Options))
+        (await editor.PutAsJsonAsync($"v1/account/{b.AccountId}/financial-movement/{created.Id}", edit, ComponentTestJson.Options, TestContext.Current.CancellationToken))
             .EnsureSuccessStatusCode();
 
         var (items, summary) = await ListAsync(b.Owner, b.AccountId);
@@ -180,21 +180,21 @@ public sealed class MovementsListTests : IAsyncLifetime
         summary.AuditCounts.EditedByOthers.Should().Be(1);
 
         var history = await ReadAsync<List<MovementHistoryEventOutput>>(
-            await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/{created.Id}/history"));
+            await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/{created.Id}/history", TestContext.Current.CancellationToken));
         history.Select(x => x.Action).Should().Equal("edited", "created");
         history[0].Diffs.Select(d => d.Field).Should().Contain(["value", "name"]);
         history[0].CanRevert.Should().BeTrue();
 
         var reverted = await ReadAsync<FinancialMovementOutput>(await b.Owner.PostAsync(
-            $"v1/account/{b.AccountId}/financial-movement/{created.Id}/history/{history[0].Id}/revert", null));
+            $"v1/account/{b.AccountId}/financial-movement/{created.Id}/history/{history[0].Id}/revert", null, TestContext.Current.CancellationToken));
         reverted.Value.Should().Be(30);
         reverted.Name.Should().Be("NET");
 
-        var again = await b.Owner.PostAsync($"v1/account/{b.AccountId}/financial-movement/{created.Id}/history/{history[0].Id}/revert", null);
+        var again = await b.Owner.PostAsync($"v1/account/{b.AccountId}/financial-movement/{created.Id}/history/{history[0].Id}/revert", null, TestContext.Current.CancellationToken);
         again.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
         var after = await ReadAsync<List<MovementHistoryEventOutput>>(
-            await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/{created.Id}/history"));
+            await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/{created.Id}/history", TestContext.Current.CancellationToken));
         after[0].Action.Should().Be("reverted");
         after.Should().NotContain(x => x.CanRevert);
         (await OutboxHasAsync("FinancialMovementEditRevertedDomainEvent")).Should().BeTrue();
@@ -208,13 +208,13 @@ public sealed class MovementsListTests : IAsyncLifetime
         var created = await ReadAsync<FinancialMovementOutput>(await PostAsync(b.Owner, b.AccountId, Simple("NET", b.Internet, b.Debit, 30)));
 
         (await viewer.PutAsJsonAsync($"v1/account/{b.AccountId}/financial-movement/{created.Id}", Simple("X", b.Internet, b.Debit, 1),
-            ComponentTestJson.Options)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        (await viewer.PostAsync($"v1/account/{b.AccountId}/financial-movement/{created.Id}/restore", null)).StatusCode
+            ComponentTestJson.Options, TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await viewer.PostAsync($"v1/account/{b.AccountId}/financial-movement/{created.Id}/restore", null, TestContext.Current.CancellationToken)).StatusCode
             .Should().Be(HttpStatusCode.Forbidden);
-        (await viewer.PostAsync($"v1/account/{b.AccountId}/financial-movement/{created.Id}/history/{Guid.NewGuid()}/revert", null))
+        (await viewer.PostAsync($"v1/account/{b.AccountId}/financial-movement/{created.Id}/history/{Guid.NewGuid()}/revert", null, TestContext.Current.CancellationToken))
             .StatusCode.Should().Be(HttpStatusCode.Forbidden);
         var history = await ReadAsync<List<MovementHistoryEventOutput>>(
-            await viewer.GetAsync($"v1/account/{b.AccountId}/financial-movement/{created.Id}/history"));
+            await viewer.GetAsync($"v1/account/{b.AccountId}/financial-movement/{created.Id}/history", TestContext.Current.CancellationToken));
         history.Should().NotContain(x => x.CanRevert);
     }
 
@@ -224,7 +224,7 @@ public sealed class MovementsListTests : IAsyncLifetime
         var b = await CreateAsync();
         var (_, outsider, _) = await Api.CreateBudgetAsync();
 
-        (await outsider.GetAsync($"v1/account/{b.AccountId}/financial-movement")).StatusCode
+        (await outsider.GetAsync($"v1/account/{b.AccountId}/financial-movement", TestContext.Current.CancellationToken)).StatusCode
             .Should().BeOneOf(HttpStatusCode.NotFound, HttpStatusCode.Forbidden);
     }
 
@@ -233,7 +233,7 @@ public sealed class MovementsListTests : IAsyncLifetime
     {
         var b = await CreateAsync();
         (await b.Owner.PatchAsJsonAsync($"v1/account/{b.AccountId}/payment-method/{b.Debit}/active", new SetPaymentMethodActiveInput(false),
-            ComponentTestJson.Options)).EnsureSuccessStatusCode();
+            ComponentTestJson.Options, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
 
         var response = await PostAsync(b.Owner, b.AccountId, Simple("NET", b.Internet, b.Debit, 30));
 
@@ -255,24 +255,24 @@ public sealed class MovementsListTests : IAsyncLifetime
         created.StatusCode.Should().NotBe("realized");
         var url = $"v1/account/{b.AccountId}/financial-movement/{created.Id}/attachments";
 
-        var withReceipt = await ReadAsync<FinancialMovementOutput>(await b.Owner.PostAsync(url, FileContent("application/pdf", "recibo.pdf", "receipt")));
+        var withReceipt = await ReadAsync<FinancialMovementOutput>(await b.Owner.PostAsync(url, FileContent("application/pdf", "recibo.pdf", "receipt"), TestContext.Current.CancellationToken));
 
         withReceipt.StatusCode.Should().Be("realized");
         var attachment = withReceipt.Attachments.Should().ContainSingle().Subject;
         attachment.Kind.Should().Be("receipt");
         attachment.FileName.Should().Be("recibo.pdf");
 
-        var download = await b.Owner.GetAsync($"{url}/{attachment.Id}");
+        var download = await b.Owner.GetAsync($"{url}/{attachment.Id}", TestContext.Current.CancellationToken);
         download.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await download.Content.ReadAsByteArrayAsync()).Length.Should().Be(2048);
+        (await download.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken)).Length.Should().Be(2048);
 
         var history = await ReadAsync<List<MovementHistoryEventOutput>>(
-            await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/{created.Id}/history"));
+            await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/{created.Id}/history", TestContext.Current.CancellationToken));
         history.Select(x => x.Action).Should().Contain(["attachment_added", "status_changed"]);
 
-        var removed = await ReadAsync<FinancialMovementOutput>(await b.Owner.DeleteAsync($"{url}/{attachment.Id}"));
+        var removed = await ReadAsync<FinancialMovementOutput>(await b.Owner.DeleteAsync($"{url}/{attachment.Id}", TestContext.Current.CancellationToken));
         removed.Attachments.Should().BeEmpty();
-        (await b.Owner.GetAsync($"{url}/{attachment.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await b.Owner.GetAsync($"{url}/{attachment.Id}", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]
@@ -282,8 +282,8 @@ public sealed class MovementsListTests : IAsyncLifetime
         var created = await ReadAsync<FinancialMovementOutput>(await PostAsync(b.Owner, b.AccountId, Simple("NET", b.Internet, b.Debit, 30)));
         var url = $"v1/account/{b.AccountId}/financial-movement/{created.Id}/attachments";
 
-        (await b.Owner.PostAsync(url, FileContent("application/zip", "x.zip", "other"))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await b.Owner.PostAsync(url, FileContent("image/png", "big.png", "invoice", 10 * 1024 * 1024 + 1))).StatusCode
+        (await b.Owner.PostAsync(url, FileContent("application/zip", "x.zip", "other"), TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await b.Owner.PostAsync(url, FileContent("image/png", "big.png", "invoice", 10 * 1024 * 1024 + 1), TestContext.Current.CancellationToken)).StatusCode
             .Should().NotBe(HttpStatusCode.OK);
     }
 
@@ -293,17 +293,17 @@ public sealed class MovementsListTests : IAsyncLifetime
         var b = await CreateAsync();
         var old = await ReadAsync<FinancialMovementOutput>(await PostAsync(b.Owner, b.AccountId, Simple("OLD", b.Internet, b.Debit, 30)));
         var recent = await ReadAsync<FinancialMovementOutput>(await PostAsync(b.Owner, b.AccountId, Simple("RECENT", b.Internet, b.Debit, 30)));
-        (await b.Owner.DeleteAsync($"v1/account/{b.AccountId}/financial-movement/{old.Id}")).EnsureSuccessStatusCode();
-        (await b.Owner.DeleteAsync($"v1/account/{b.AccountId}/financial-movement/{recent.Id}")).EnsureSuccessStatusCode();
+        (await b.Owner.DeleteAsync($"v1/account/{b.AccountId}/financial-movement/{old.Id}", TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+        (await b.Owner.DeleteAsync($"v1/account/{b.AccountId}/financial-movement/{recent.Id}", TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
 
         var scopes = _factory.Services.GetRequiredService<IServiceScopeFactory>();
         using (var scope = scopes.CreateScope())
         {
             var context = scope.ServiceProvider.GetRequiredService<AccountsContext>();
             var movement = await context.Set<Andor.Accounts.Domain.FinancialMovements.FinancialMovement>().IgnoreQueryFilters()
-                .SingleAsync(x => x.Name == "OLD");
+                .SingleAsync(x => x.Name == "OLD", TestContext.Current.CancellationToken);
             context.Entry(movement).Property(x => x.DeletedAt).CurrentValue = DateTime.UtcNow.AddDays(-31);
-            _ = await context.SaveChangesAsync();
+            _ = await context.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         var job = new Andor.Accounts.Infrastructure.FinancialMovementPurgeJob(scopes,

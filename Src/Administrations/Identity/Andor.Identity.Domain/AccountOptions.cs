@@ -27,7 +27,7 @@ public sealed class AccountOptions
     public bool IsAdministrator(ApplicationUser user)
     {
         ArgumentNullException.ThrowIfNull(user);
-        return user.GroupNames.Any(IsAdministratorGroup);
+        return user.GetGroupNames().Any(IsAdministratorGroup);
     }
 
     public bool IsMfaRequired(ApplicationUser user)
@@ -35,7 +35,7 @@ public sealed class AccountOptions
         ArgumentNullException.ThrowIfNull(user);
         var required = Mfa.RequiredGroups ?? AdministratorGroups;
         return Mfa.RequireForAll
-            || user.GroupNames.Any(group => required.Contains(group, StringComparer.OrdinalIgnoreCase));
+            || user.GetGroupNames().Any(group => required.Contains(group, StringComparer.OrdinalIgnoreCase));
     }
 }
 

@@ -16,7 +16,7 @@ public class VaultManagementServiceTests
     public async Task SetValue_FirstTime_ShouldCreateSecretWithCatalogGrantsAndEncryptedVersion()
     {
         var result = await Service().SetValueAsync("users-database",
-            new SetVaultSecretValueRequest { Revision = Guid.Empty, Value = "Server=db;Database=users" }, VaultFixture.Admin, default);
+            new SetVaultSecretValueRequest { Revision = Guid.Empty, Value = "Server=db;Database=users" }, VaultFixture.Admin, TestContext.Current.CancellationToken);
 
         result.IsSuccess.Should().BeTrue();
         var secret = _repository.Secrets.Should().ContainSingle().Subject;
@@ -32,7 +32,7 @@ public class VaultManagementServiceTests
         _repository.Revision = Guid.NewGuid();
 
         var result = await Service().SetValueAsync("users-database",
-            new SetVaultSecretValueRequest { Revision = Guid.Empty, Value = "Server=db" }, VaultFixture.Admin, default);
+            new SetVaultSecretValueRequest { Revision = Guid.Empty, Value = "Server=db" }, VaultFixture.Admin, TestContext.Current.CancellationToken);
 
         result.Errors.Should().ContainSingle(e => e.Code == VaultErrorCodes.Conflict);
         _repository.Secrets.Should().BeEmpty();
@@ -42,7 +42,7 @@ public class VaultManagementServiceTests
     public async Task SetValue_WithValueNotMatchingKind_ShouldBeInvalid()
     {
         var result = await Service().SetValueAsync("admin-web-client",
-            new SetVaultSecretValueRequest { Revision = Guid.Empty, Value = "too-short" }, VaultFixture.Admin, default);
+            new SetVaultSecretValueRequest { Revision = Guid.Empty, Value = "too-short" }, VaultFixture.Admin, TestContext.Current.CancellationToken);
 
         result.Errors.Should().ContainSingle(e => e.Code == VaultErrorCodes.Invalid);
     }
@@ -51,15 +51,15 @@ public class VaultManagementServiceTests
     public async Task SetAccess_WithKeyUsedByAnotherSecretForSameService_ShouldBeInvalid()
     {
         var service = Service();
-        await service.SetValueAsync("users-database", new SetVaultSecretValueRequest { Value = "Server=db" }, VaultFixture.Admin, default);
+        await service.SetValueAsync("users-database", new SetVaultSecretValueRequest { Value = "Server=db" }, VaultFixture.Admin, TestContext.Current.CancellationToken);
         await service.SetValueAsync("admin-web-client",
-            new SetVaultSecretValueRequest { Revision = _repository.Revision, Value = new string('x', 40) }, VaultFixture.Admin, default);
+            new SetVaultSecretValueRequest { Revision = _repository.Revision, Value = new string('x', 40) }, VaultFixture.Admin, TestContext.Current.CancellationToken);
 
         var result = await service.SetAccessAsync("admin-web-client", new SetVaultSecretAccessRequest
         {
             Revision = _repository.Revision,
             Grants = [new VaultServiceGrant { Service = "users", ConfigurationKey = "Tenants:0:ConnectionString" }],
-        }, VaultFixture.Admin, default);
+        }, VaultFixture.Admin, TestContext.Current.CancellationToken);
 
         result.Errors.Should().ContainSingle(e => e.Code == VaultErrorCodes.Invalid);
     }
@@ -68,7 +68,7 @@ public class VaultManagementServiceTests
     public async Task IssueToken_ForServiceWithoutAssignedValues_ShouldBeInvalid()
     {
         var result = await Service().IssueTokenAsync("users",
-            new IssueServiceTokenRequest { ExpiresAt = VaultFixture.Now.AddDays(30) }, VaultFixture.Admin, default);
+            new IssueServiceTokenRequest { ExpiresAt = VaultFixture.Now.AddDays(30) }, VaultFixture.Admin, TestContext.Current.CancellationToken);
 
         result.Errors.Should().ContainSingle(e => e.Code == VaultErrorCodes.Invalid);
         _repository.Credentials.Should().BeEmpty();
@@ -78,10 +78,10 @@ public class VaultManagementServiceTests
     public async Task IssueToken_ShouldReturnTokenOnceAndStoreOnlyItsHash()
     {
         var service = Service();
-        await service.SetValueAsync("users-database", new SetVaultSecretValueRequest { Value = "Server=db" }, VaultFixture.Admin, default);
+        await service.SetValueAsync("users-database", new SetVaultSecretValueRequest { Value = "Server=db" }, VaultFixture.Admin, TestContext.Current.CancellationToken);
 
         var result = await service.IssueTokenAsync("users",
-            new IssueServiceTokenRequest { ExpiresAt = VaultFixture.Now.AddDays(30) }, VaultFixture.Admin, default);
+            new IssueServiceTokenRequest { ExpiresAt = VaultFixture.Now.AddDays(30) }, VaultFixture.Admin, TestContext.Current.CancellationToken);
 
         result.IsSuccess.Should().BeTrue();
         var credential = _repository.Credentials.Should().ContainSingle().Subject;

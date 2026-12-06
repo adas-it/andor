@@ -27,7 +27,7 @@ public class MemberProfile
     public void Rename(string? firstName, string? lastName)
     {
         var name = $"{firstName} {lastName}".Trim();
-        Name = name.Length == 0 ? Unknown : name.Length > 120 ? name[..120] : name;
+        Name = name.Length == 0 ? Unknown : name[..Math.Min(name.Length, 120)];
         Initials = InitialsOf(Name);
         UpdatedAt = DateTime.UtcNow;
     }

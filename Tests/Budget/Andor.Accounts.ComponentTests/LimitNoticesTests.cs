@@ -69,7 +69,7 @@ public sealed class LimitNoticesTests : IAsyncLifetime
         var b = await CreateAsync();
         await SeedOldAsync(b);
 
-        var list = await b.Owner.GetStringAsync($"v1/account/{b.AccountId}/financial-movement?year={Old.Year}&month={Old.Month}");
+        var list = await b.Owner.GetStringAsync($"v1/account/{b.AccountId}/financial-movement?year={Old.Year}&month={Old.Month}", TestContext.Current.CancellationToken);
         using (var document = JsonDocument.Parse(list))
         {
             var data = document.RootElement.GetProperty("data");
@@ -86,8 +86,8 @@ public sealed class LimitNoticesTests : IAsyncLifetime
         {
             Version = 0,
             Lines = [new AnnualBudgetLineInput(Guid.Parse(b.Sub), Enumerable.Repeat(100m, 12).ToArray())],
-        }, ComponentTestJson.Options)).EnsureSuccessStatusCode();
-        var budget = await ReadAsync<AnnualBudgetOutput>(await b.Owner.GetAsync($"v1/account/{b.AccountId}/budget/{Old.Year}"));
+        }, ComponentTestJson.Options, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+        var budget = await ReadAsync<AnnualBudgetOutput>(await b.Owner.GetAsync($"v1/account/{b.AccountId}/budget/{Old.Year}", TestContext.Current.CancellationToken));
         budget.LockedMonths.Should().Contain(Old.Month);
         budget.Lines.Single().Amounts[Old.Month - 1].Should().Be(0, "values of locked months never leave the server");
     }
@@ -98,16 +98,16 @@ public sealed class LimitNoticesTests : IAsyncLifetime
         var b = await CreateAsync();
         await SeedOldAsync(b);
 
-        var export = await ReadAsync<AccountExportOutput>(await b.Owner.PostAsync($"v1/account/{b.AccountId}/export", null));
-        var again = await b.Owner.PostAsync($"v1/account/{b.AccountId}/export", null);
+        var export = await ReadAsync<AccountExportOutput>(await b.Owner.PostAsync($"v1/account/{b.AccountId}/export", null, TestContext.Current.CancellationToken));
+        var again = await b.Owner.PostAsync($"v1/account/{b.AccountId}/export", null, TestContext.Current.CancellationToken);
 
         export.Status.Should().Be("ready");
         again.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await ErrorAsync(again)).Code.Should().Be(16_101);
 
-        var file = await b.Owner.GetAsync(export.Url!.Replace("/accounts/", string.Empty));
+        var file = await b.Owner.GetAsync(export.Url!.Replace("/accounts/", string.Empty), TestContext.Current.CancellationToken);
         file.StatusCode.Should().Be(HttpStatusCode.OK);
-        using var book = new XLWorkbook(await file.Content.ReadAsStreamAsync());
+        using var book = new XLWorkbook(await file.Content.ReadAsStreamAsync(TestContext.Current.CancellationToken));
         book.Worksheet(1).Column(2).CellsUsed().Select(c => c.GetString()).Should().Contain("ANTIGO");
     }
 
@@ -118,13 +118,13 @@ public sealed class LimitNoticesTests : IAsyncLifetime
         var (member, _) = await Api.AddMemberAsync(b.Owner, b.AccountId, PermissionType.Editor);
 
         var first = await ReadAsync<UpgradeRequestOutput>(await member.PostAsJsonAsync($"v1/account/{b.AccountId}/upgrade-requests",
-            new UpgradeRequestInput("ai_limit", "pro"), ComponentTestJson.Options));
+            new UpgradeRequestInput("ai_limit", "pro"), ComponentTestJson.Options, TestContext.Current.CancellationToken));
         var second = await ReadAsync<UpgradeRequestOutput>(await member.PostAsJsonAsync($"v1/account/{b.AccountId}/upgrade-requests",
-            new UpgradeRequestInput("ai_limit", "pro"), ComponentTestJson.Options));
+            new UpgradeRequestInput("ai_limit", "pro"), ComponentTestJson.Options, TestContext.Current.CancellationToken));
         var other = await ReadAsync<UpgradeRequestOutput>(await member.PostAsJsonAsync($"v1/account/{b.AccountId}/upgrade-requests",
-            new UpgradeRequestInput("storage_limit", "pro"), ComponentTestJson.Options));
+            new UpgradeRequestInput("storage_limit", "pro"), ComponentTestJson.Options, TestContext.Current.CancellationToken));
         var self = await b.Owner.PostAsJsonAsync($"v1/account/{b.AccountId}/upgrade-requests", new UpgradeRequestInput("ai_limit", null),
-            ComponentTestJson.Options);
+            ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         first.AlreadyRequested.Should().BeFalse();
         second.AlreadyRequested.Should().BeTrue();
@@ -135,7 +135,7 @@ public sealed class LimitNoticesTests : IAsyncLifetime
         using var scope = _factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AccountsContext>();
         var outbox = await context.Set<Andor.Foundation.Infrastructure.Outbox.OutboxMessage>()
-            .Where(x => x.Type.Contains("AccountUpgradeRequestedDomainEvent")).ToListAsync();
+            .Where(x => x.Type.Contains("AccountUpgradeRequestedDomainEvent")).ToListAsync(TestContext.Current.CancellationToken);
         outbox.Should().HaveCount(2);
         outbox.Should().OnlyContain(x => x.TargetQueue == "RequestNotification" && x.Content.Contains("account.upgrade_requested"));
     }
@@ -149,7 +149,7 @@ public sealed class LimitNoticesTests : IAsyncLifetime
         file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/pdf");
 
         var response = await b.Owner.PostAsync($"v1/account/{b.AccountId}/financial-movement/{movement.Id}/attachments",
-            new MultipartFormDataContent { { file, "file", "grande.pdf" }, { new StringContent("invoice"), "kind" } });
+            new MultipartFormDataContent { { file, "file", "grande.pdf" }, { new StringContent("invoice"), "kind" } }, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         var (code, inner) = await ErrorAsync(response);
@@ -176,10 +176,10 @@ public sealed class LimitNoticesTests : IAsyncLifetime
         };
         request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
 
-        var response = await b.Owner.SendAsync(request);
+        var response = await b.Owner.SendAsync(request, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        var body = await response.Content.ReadAsStringAsync();
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         body.Should().Contain("Out of the plan's history");
     }
 }

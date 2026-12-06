@@ -146,11 +146,19 @@ public sealed class EntitlementService(AccountsContext context, IMemoryCache cac
         var features = plan is null ? [] : JsonSerializer.Deserialize<Dictionary<string, bool>>(plan.FeaturesJson) ?? [];
         var limits = plan is null ? [] : JsonSerializer.Deserialize<Dictionary<string, long?>>(plan.LimitsJson) ?? [];
 
+        EntitlementValue ValueOf(string key, EntitlementKind kind)
+        {
+            if (kind == EntitlementKind.Feature)
+            {
+                return new FeatureValue(features.GetValueOrDefault(key));
+            }
+
+            return limits.TryGetValue(key, out var max) ? new LimitValue(max) : new LimitValue(0);
+        }
+
         return EntitlementCatalog.All.ToDictionary(
             d => d.Key,
-            d => d.Kind == EntitlementKind.Feature
-                ? (EntitlementValue)new FeatureValue(features.GetValueOrDefault(d.Key))
-                : limits.TryGetValue(d.Key, out var max) ? new LimitValue(max) : new LimitValue(0),
+            d => ValueOf(d.Key, d.Kind),
             StringComparer.Ordinal);
     }
 }

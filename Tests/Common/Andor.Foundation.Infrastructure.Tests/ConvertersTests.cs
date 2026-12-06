@@ -44,4 +44,36 @@ public class ConvertersTests
         converter.ConvertFromProvider("ana@example.test").Should().Be(new Email("ana@example.test"));
         converter.ConvertFromProvider(string.Empty).Should().Be(Email.Empty);
     }
+
+    [Fact]
+    public void NullableDescriptionConverter_ShouldRoundTripAndKeepNullAsNull()
+    {
+        var converter = Converters.GetNullableDescriptionConverter();
+
+        converter.ConvertToProvider(new Description("Monthly groceries")).Should().Be("Monthly groceries");
+        converter.ConvertToProvider(null).Should().BeNull();
+        converter.ConvertFromProvider("Monthly groceries").Should().Be(new Description("Monthly groceries"));
+        converter.ConvertFromProvider(string.Empty).Should().Be(Description.Empty);
+    }
+
+    [Fact]
+    public void NullableEmailConverter_ShouldRoundTripAndKeepNullAsNull()
+    {
+        var converter = Converters.GetNullableEmailConverter();
+
+        converter.ConvertToProvider(new Email("ana@example.test")).Should().Be("ana@example.test");
+        converter.ConvertToProvider(null).Should().BeNull();
+        converter.ConvertFromProvider("ana@example.test").Should().Be(new Email("ana@example.test"));
+        converter.ConvertFromProvider(string.Empty).Should().Be(Email.Empty);
+    }
+
+    [Fact]
+    public void NullableConverters_ConvertToProviderExpression_ShouldMapNullModelValueToNull()
+    {
+        var description = Converters.GetNullableDescriptionConverter().ConvertToProviderExpression.Compile();
+        var email = Converters.GetNullableEmailConverter().ConvertToProviderExpression.Compile();
+
+        description(null).Should().BeNull();
+        email(null).Should().BeNull();
+    }
 }

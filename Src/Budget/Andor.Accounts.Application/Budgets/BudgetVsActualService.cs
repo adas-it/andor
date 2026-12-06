@@ -95,7 +95,15 @@ public sealed class BudgetVsActualService(
     {
         var today = DateTime.UtcNow;
         int? currentMonth = year == today.Year ? today.Month : null;
-        var lastWithActual = year < today.Year ? 12 : year > today.Year ? 0 : today.Month;
+        int lastWithActual;
+        if (year < today.Year)
+        {
+            lastWithActual = 12;
+        }
+        else
+        {
+            lastWithActual = year > today.Year ? 0 : today.Month;
+        }
 
         var budget = await budgets.GetAsync(account.Id, year, cancellationToken);
         var planned = (budget?.Lines ?? []).ToDictionary(x => x.SubCategoryId.Value, x => x.Amounts.ToArray());
@@ -139,13 +147,13 @@ public sealed class BudgetVsActualService(
             if (known.TryGetValue(id, out var link))
             {
                 name = link.EffectiveName;
-                categoryId = link.SubCategory.CategoryId.Value;
+                categoryId = link.RequiredSubCategory.CategoryId.Value;
                 order = link.Order;
-                category = link.SubCategory.Category;
+                category = link.RequiredSubCategory.Category;
             }
             else if (gone.TryGetValue(id, out var sub))
             {
-                name = sub.Name.Value;
+                name = sub.Name.Value ?? string.Empty;
                 categoryId = sub.CategoryId.Value;
                 order = int.MaxValue;
                 category = sub.Category;
@@ -168,7 +176,15 @@ public sealed class BudgetVsActualService(
         decimal running = 0;
         for (var m = 1; m <= 12; m++)
         {
-            carry[m - 1] = m - 1 > lastWithActual ? null : m <= startMonth ? 0 : running;
+            if (m - 1 > lastWithActual)
+            {
+                carry[m - 1] = null;
+            }
+            else
+            {
+                carry[m - 1] = m <= startMonth ? 0 : running;
+            }
+
             if (m >= startMonth && m <= lastWithActual)
             {
                 running += lines.Sum(l => (l.IsIncome ? 1 : -1) * (l.Actual[m - 1] ?? 0));

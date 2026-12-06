@@ -16,7 +16,7 @@ jobs:
       images_matrix: ${{ steps.compute.outputs.images_matrix }}
       functions_matrix: ${{ steps.compute.outputs.functions_matrix }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
@@ -87,12 +87,12 @@ jobs:
         include: ${{ fromJSON(needs.changes.outputs.build_matrix) }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
 
@@ -201,7 +201,7 @@ jobs:
         include: ${{ fromJSON(needs.changes.outputs.images_matrix) }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Log in to ACR
         uses: docker/login-action@v3
@@ -282,10 +282,10 @@ jobs:
         include: ${{ fromJSON(needs.changes.outputs.functions_matrix) }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
 

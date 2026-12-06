@@ -27,7 +27,7 @@ public sealed class PublicPlansApiTests : IAsyncLifetime
     {
         using var client = AnonymousClient();
 
-        var plans = await ReadAsync<List<PublicPlanOutput>>(await client.GetAsync(Path));
+        var plans = await ReadAsync<List<PublicPlanOutput>>(await client.GetAsync(Path, TestContext.Current.CancellationToken));
 
         Assert.Equal(["free", "pro", "plus"], plans.Select(p => p.Code));
         var free = plans.Single(p => p.Code == "free");
@@ -48,7 +48,7 @@ public sealed class PublicPlansApiTests : IAsyncLifetime
     {
         using var client = AnonymousClient();
 
-        var plans = await ReadAsync<List<PublicPlanOutput>>(await client.GetAsync(Path));
+        var plans = await ReadAsync<List<PublicPlanOutput>>(await client.GetAsync(Path, TestContext.Current.CancellationToken));
 
         Assert.Null(plans.Single(p => p.Code == "plus").Limits[Limits.MonthlyTransactionsMax]);
     }
@@ -58,7 +58,7 @@ public sealed class PublicPlansApiTests : IAsyncLifetime
     {
         using var client = AnonymousClient();
 
-        var body = await (await client.GetAsync(Path)).Content.ReadAsStringAsync();
+        var body = await (await client.GetAsync(Path, TestContext.Current.CancellationToken)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         Assert.DoesNotContain("providerPriceId", body, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("runningSubscriptions", body, StringComparison.OrdinalIgnoreCase);
@@ -70,7 +70,7 @@ public sealed class PublicPlansApiTests : IAsyncLifetime
     {
         using var client = AnonymousClient();
 
-        var response = await client.GetAsync(Path);
+        var response = await client.GetAsync(Path, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(PublicPlansController.CacheControl, response.Headers.CacheControl?.ToString());
@@ -80,14 +80,14 @@ public sealed class PublicPlansApiTests : IAsyncLifetime
     public async Task PublicPlans_HideInactivePlans()
     {
         using var admin = _factory.CreateAdminClient();
-        var catalog = await ReadAsync<PlanCatalogOutput>(await admin.GetAsync("v1/plans"));
+        var catalog = await ReadAsync<PlanCatalogOutput>(await admin.GetAsync("v1/plans", TestContext.Current.CancellationToken));
         var input = new UpdatePlanCatalogInput(catalog.Version, catalog.Plans.Select(p =>
             new UpdatePlanInput(p.Code, p.Name, p.Code != "plus" && p.IsActive, p.Price.Amount, p.Features,
                 p.Limits.ToDictionary(l => l.Key, l => new LimitInput(l.Value.Value, l.Value.Unlimited)))).ToList());
-        _ = await ReadAsync<PlanCatalogOutput>(await admin.PutAsJsonAsync("v1/plans", input));
+        _ = await ReadAsync<PlanCatalogOutput>(await admin.PutAsJsonAsync("v1/plans", input, TestContext.Current.CancellationToken));
 
         using var client = AnonymousClient();
-        var plans = await ReadAsync<List<PublicPlanOutput>>(await client.GetAsync(Path));
+        var plans = await ReadAsync<List<PublicPlanOutput>>(await client.GetAsync(Path, TestContext.Current.CancellationToken));
 
         Assert.Equal(["free", "pro"], plans.Select(p => p.Code));
     }

@@ -91,7 +91,7 @@ public static class ImportLanguages
         }
 
         var slug = string.Join('-', builder.ToString().Split('-', StringSplitOptions.RemoveEmptyEntries));
-        return slug.Length == 0 ? "conta" : slug.Length > 40 ? slug[..40] : slug;
+        return slug.Length == 0 ? "conta" : slug[..Math.Min(slug.Length, 40)];
     }
 }
 

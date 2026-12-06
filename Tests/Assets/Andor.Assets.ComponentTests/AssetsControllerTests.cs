@@ -24,11 +24,11 @@ public sealed class AssetsControllerTests : IClassFixture<AssetsApiFactory>
         using var client = _factory.CreateAuthenticatedClient();
 
         var input = new AreaInput("Renda Fixa " + Guid.NewGuid().ToString("N"));
-        var response = await client.PostAsJsonAsync("v1/Assets", input, ComponentTestJson.Options);
+        var response = await client.PostAsJsonAsync("v1/Assets", input, ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var body = await response.Content.ReadFromJsonAsync<DefaultResponse<AreaOutput>>(ComponentTestJson.Options);
+        var body = await response.Content.ReadFromJsonAsync<DefaultResponse<AreaOutput>>(ComponentTestJson.Options, TestContext.Current.CancellationToken);
         body!.Errors.Should().BeEmpty();
         body.Data.Should().NotBeNull();
         body.Data!.Name.Should().Be(input.Name);
@@ -41,7 +41,7 @@ public sealed class AssetsControllerTests : IClassFixture<AssetsApiFactory>
         client.SetAnonymous();
 
         var input = new AreaInput("Renda Fixa " + Guid.NewGuid().ToString("N"));
-        var response = await client.PostAsJsonAsync("v1/Assets", input, ComponentTestJson.Options);
+        var response = await client.PostAsJsonAsync("v1/Assets", input, ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }

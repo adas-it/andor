@@ -38,12 +38,25 @@ public static class BudgetRules
         }
 
         var ratio = real / planned;
-        return ratio <= 1m ? BudgetStatus.Within : ratio <= 1.1m ? BudgetStatus.Slightly : BudgetStatus.Over;
+        if (ratio <= 1m)
+        {
+            return BudgetStatus.Within;
+        }
+
+        return ratio <= 1.1m ? BudgetStatus.Slightly : BudgetStatus.Over;
     }
 
     /// <summary>"Acima do orçado" for the dashboard count: any status but within/neutral.</summary>
     public static bool IsOver(decimal planned, decimal actual) => Expense(planned, actual) is BudgetStatus.Slightly or BudgetStatus.Over;
 
     /// <summary>Order of the dashboard top list: real/planned, planned 0 with spending first.</summary>
-    public static decimal UsageRatio(decimal planned, decimal actual) => planned <= 0 ? (actual > 0 ? decimal.MaxValue : 0) : actual / planned;
+    public static decimal UsageRatio(decimal planned, decimal actual)
+    {
+        if (planned <= 0)
+        {
+            return actual > 0 ? decimal.MaxValue : 0;
+        }
+
+        return actual / planned;
+    }
 }

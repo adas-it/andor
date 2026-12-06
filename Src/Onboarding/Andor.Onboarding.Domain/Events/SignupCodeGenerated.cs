@@ -13,7 +13,7 @@ public sealed record SignupCodeGenerated : DomainEvent
     {
         EventName = nameof(SignupCodeGenerated),
         Id = request.Id.Value,
-        Name = request.Name,
+        Name = request.Name.Value ?? string.Empty,
         Email = request.Email,
         Code = request.VerificationCode,
         PreferredLanguage = request.PreferredLanguage,

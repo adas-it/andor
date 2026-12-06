@@ -13,7 +13,7 @@ public class AccountSetStartMonthTests
     [Fact]
     public async Task SetStartMonth_ByMember_SetsYearAndMonthAndRaisesEvent()
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync(_validatorMock);
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(_validatorMock, cancellationToken: TestContext.Current.CancellationToken);
         var ownerId = account!.Members.First(m => m.PermissionType == PermissionType.Owner).UserId;
         var year = DateTime.UtcNow.Year;
 
@@ -30,7 +30,7 @@ public class AccountSetStartMonthTests
     [Fact]
     public async Task SetStartMonth_NextYear_IsAccepted()
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync(_validatorMock);
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(_validatorMock, cancellationToken: TestContext.Current.CancellationToken);
         var ownerId = account!.Members.First().UserId;
 
         var result = account.SetStartMonth(DateTime.UtcNow.Year + 1, 1, ownerId);
@@ -43,7 +43,7 @@ public class AccountSetStartMonthTests
     [InlineData(13)]
     public async Task SetStartMonth_WithInvalidMonth_ReturnsFailure(int month)
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync(_validatorMock);
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(_validatorMock, cancellationToken: TestContext.Current.CancellationToken);
         var ownerId = account!.Members.First().UserId;
 
         var result = account.SetStartMonth(DateTime.UtcNow.Year, month, ownerId);
@@ -57,7 +57,7 @@ public class AccountSetStartMonthTests
     [Fact]
     public async Task SetStartMonth_TooFarInTheFuture_ReturnsFailure()
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync(_validatorMock);
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(_validatorMock, cancellationToken: TestContext.Current.CancellationToken);
         var ownerId = account!.Members.First().UserId;
 
         var result = account.SetStartMonth(DateTime.UtcNow.Year + 2, 1, ownerId);
@@ -69,7 +69,7 @@ public class AccountSetStartMonthTests
     [Fact]
     public async Task SetStartMonth_ByNonMember_ReturnsFailure()
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync(_validatorMock);
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(_validatorMock, cancellationToken: TestContext.Current.CancellationToken);
 
         var result = account!.SetStartMonth(DateTime.UtcNow.Year, 5, Guid.NewGuid());
 

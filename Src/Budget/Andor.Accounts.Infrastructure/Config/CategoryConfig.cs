@@ -29,7 +29,7 @@ public class CategoryConfig : IEntityTypeConfiguration<Category>
             .HasMaxLength(Name.MaxLength);
 
         _ = entity.Property(k => k.Description)
-            .HasConversion(Converters.GetDescriptionConverter())
+            .HasConversion(Converters.GetNullableDescriptionConverter())
             .HasMaxLength(Description.MaxLength);
 
         _ = entity.Property(k => k.Type)

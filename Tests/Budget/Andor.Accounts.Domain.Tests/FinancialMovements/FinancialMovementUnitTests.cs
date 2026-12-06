@@ -36,7 +36,7 @@ public class FinancialMovementUnitTests
         Assert.True(result.IsSuccess);
         Assert.NotNull(movement);
         Assert.Equal(MovementType.MoneySpending, movement.Type);
-        Assert.Equal(paymentMethod.Type, movement.PaymentMethod.Type);
+        Assert.Equal(paymentMethod.Type, movement.RequiredPaymentMethod.Type);
     }
 
     [Fact]

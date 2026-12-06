@@ -4,9 +4,9 @@ namespace Andor.Users.Domain.Users.DomainEvents;
 
 public record UserCreatedDomainEvent : DomainEvent
 {
-    public string FirstName { get; set; }
-    public string LastName { get; set; }
-    public string Email { get; set; }
+    public string FirstName { get; set; } = string.Empty;
+    public string LastName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
     public Guid PreferredCurrencyId { get; set; }
     public Guid PreferredLanguageId { get; set; }
     public bool MarketingOptIn { get; set; }
@@ -19,8 +19,8 @@ public record UserCreatedDomainEvent : DomainEvent
             EventName = nameof(UserCreatedDomainEvent),
             Id = entity.Id,
             UserId = entity.Id,
-            FirstName = entity.FirstName,
-            LastName = entity.LastName,
+            FirstName = entity.FirstName.Value ?? string.Empty,
+            LastName = entity.LastName.Value ?? string.Empty,
             Email = entity.Email.Value,
             PreferredCurrencyId = entity.PreferredCurrencyId,
             PreferredLanguageId = entity.PreferredLanguageId,

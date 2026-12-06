@@ -63,7 +63,7 @@ public class AccountPlanLimitTests
     [Fact]
     public async Task Invite_CountsMembersAndPendingInvites()
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync(_validatorMock);
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(_validatorMock, cancellationToken: TestContext.Current.CancellationToken);
         var owner = Assert.Single(account!.Members).UserId;
         var limit = new LimitValue(3);
 
@@ -81,7 +81,7 @@ public class AccountPlanLimitTests
     [Fact]
     public async Task LoweredLimit_KeepsEveryMember_ButBlocksNewOnes()
     {
-        var (account, ownerId, _) = await AccountFixture.CreateAccountWithAdditionalMemberAsync(PermissionType.Viewer, _validatorMock);
+        var (account, ownerId, _) = await AccountFixture.CreateAccountWithAdditionalMemberAsync(PermissionType.Viewer, _validatorMock, TestContext.Current.CancellationToken);
 
         var result = account.InviteMemberByEmail(new Email("new@example.com"), PermissionType.Viewer, ownerId, new LimitValue(1));
 
@@ -92,7 +92,7 @@ public class AccountPlanLimitTests
     [Fact]
     public async Task CustomCategories_AreLimited_TemplatesDoNotCount()
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync(_validatorMock);
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(_validatorMock, cancellationToken: TestContext.Current.CancellationToken);
         var owner = Assert.Single(account!.Members).UserId;
         var limit = new LimitValue(1);
 
@@ -110,7 +110,7 @@ public class AccountPlanLimitTests
     public async Task MonthlyTransactions_AreLimitedByTheMovementsAlreadyInThatMonth(long alreadyInMonth, bool allowed)
     {
         var ownerId = Guid.NewGuid();
-        var (_, account) = await AccountFixture.CreateValidAccountAsync(_validatorMock, ownerUserId: ownerId);
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(_validatorMock, ownerUserId: ownerId, cancellationToken: TestContext.Current.CancellationToken);
         var paymentMethod = PaymentMethodFixture.GetTemplatePaymentMethod(name: "Credit Card");
         var category = CategoryFixture.GetTemplateCategory(name: "Food");
         var subCategory = SubCategoryFixture.GetTemplateSubCategory(name: "Groceries", category: category);
@@ -129,7 +129,7 @@ public class AccountPlanLimitTests
     [Fact]
     public async Task ResetNotifications_LetsTheNextCommandSucceedAfterAFailure()
     {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync(_validatorMock);
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(_validatorMock, cancellationToken: TestContext.Current.CancellationToken);
         var owner = Assert.Single(account!.Members).UserId;
         _ = account.CreateCustomCategory(new Name("Groceries"), new Description("Food"), MovementType.MoneySpending, owner, new LimitValue(0));
 

@@ -39,7 +39,7 @@ public sealed class SplitMovementEditTests : IAsyncLifetime
             {
                 Date = DateTime.UtcNow, Name = "MEO", Value = 75.65m, PaymentMethodId = Guid.Parse(debit.Id), StatusId = 1, Lines = Lines(),
             },
-            ComponentTestJson.Options));
+            ComponentTestJson.Options, TestContext.Current.CancellationToken));
 
         for (var i = 1; i <= 3; i++)
         {
@@ -47,18 +47,18 @@ public sealed class SplitMovementEditTests : IAsyncLifetime
             {
                 Date = DateTime.UtcNow, Name = $"MEO {i}", Value = 75.65m, PaymentMethodId = Guid.Parse(debit.Id), StatusId = 1, Lines = Lines(),
             };
-            var response = await owner.PutAsJsonAsync($"v1/account/{accountId}/financial-movement/{created.Id}", edit, ComponentTestJson.Options);
-            response.IsSuccessStatusCode.Should().BeTrue(await response.Content.ReadAsStringAsync());
+            var response = await owner.PutAsJsonAsync($"v1/account/{accountId}/financial-movement/{created.Id}", edit, ComponentTestJson.Options, TestContext.Current.CancellationToken);
+            response.IsSuccessStatusCode.Should().BeTrue(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         }
 
-        var read = await ReadAsync<FinancialMovementOutput>(await owner.GetAsync($"v1/account/{accountId}/financial-movement/{created.Id}"));
+        var read = await ReadAsync<FinancialMovementOutput>(await owner.GetAsync($"v1/account/{accountId}/financial-movement/{created.Id}", TestContext.Current.CancellationToken));
         read.Split!.Lines.Should().HaveCount(2);
 
         using var scope = _factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AccountsContext>();
         var rows = await context.Set<FinancialMovementLine>().AsNoTracking()
             .Where(x => x.FinancialMovementId == Andor.Accounts.Domain.FinancialMovements.ValueObjects.FinancialMovementId.Load(created.Id))
-            .CountAsync();
+            .CountAsync(TestContext.Current.CancellationToken);
         rows.Should().Be(2);
     }
 }

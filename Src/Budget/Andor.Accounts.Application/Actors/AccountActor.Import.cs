@@ -106,7 +106,7 @@ public partial class AccountActor
         }
 
         var invoices = movements.Where(m => m.IsCreditPurchase && m.InvoiceYear is not null && m.InvoiceMonth is not null)
-            .GroupBy(m => (CardId: m.PaymentMethodId.Value, Card: m.PaymentMethod.Name, Year: m.InvoiceYear!.Value, Month: m.InvoiceMonth!.Value))
+            .GroupBy(m => (CardId: m.PaymentMethodId.Value, Card: m.RequiredPaymentMethod.Name.Value ?? string.Empty, Year: m.InvoiceYear!.Value, Month: m.InvoiceMonth!.Value))
             .OrderBy(g => g.Key.Year).ThenBy(g => g.Key.Month).ThenBy(g => g.Key.Card)
             .Select(g => new ImportInvoiceOutput(g.Key.CardId.ToString(), g.Key.Card, g.Key.Year, g.Key.Month, g.Count()))
             .ToList();

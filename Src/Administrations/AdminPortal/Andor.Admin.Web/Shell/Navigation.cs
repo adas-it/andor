@@ -37,12 +37,14 @@ public static class NavCatalog
         ]),
     ];
 
+    private static readonly char[] QueryOrFragmentStart = ['?', '#'];
+
     public static IEnumerable<NavItem> All => Groups.SelectMany(g => g.Items);
 
     /// <summary>Finds the item for a base-relative path such as <c>users</c> or <c>users/42?tab=x</c>.</summary>
     public static NavItem? Find(string baseRelativePath)
     {
-        var path = baseRelativePath.Split('?', '#')[0].Trim('/');
+        var path = baseRelativePath.Split(QueryOrFragmentStart)[0].Trim('/');
         if (path.Length == 0)
         {
             return Dashboard;

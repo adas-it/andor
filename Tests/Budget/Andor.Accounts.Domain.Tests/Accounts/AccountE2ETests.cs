@@ -30,7 +30,7 @@ public class AccountE2ETests
         var ownerUserId = Guid.NewGuid();
 
         var (createResult, account) =
-            await AccountFixture.CreateValidAccountAsync(accountId: accountId, ownerUserId: ownerUserId);
+            await AccountFixture.CreateValidAccountAsync(accountId: accountId, ownerUserId: ownerUserId, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.True(createResult.IsSuccess);
         Assert.NotNull(account);
@@ -76,10 +76,10 @@ public class AccountE2ETests
         Assert.Equal(ownerUserId, movementEvent.UserId);
 
         // Final Validation
-        Assert.Equal(1, account.Categories.Count);
-        Assert.Equal(1, account.SubCategories.Count);
-        Assert.Equal(1, account.PaymentMethods.Count);
-        Assert.Equal(templateCategory.Id, account.SubCategories.First().SubCategory.CategoryId);
+        Assert.Single(account.Categories);
+        Assert.Single(account.SubCategories);
+        Assert.Single(account.PaymentMethods);
+        Assert.Equal(templateCategory.Id, account.SubCategories.First().RequiredSubCategory.CategoryId);
     }
 
     #endregion
@@ -142,12 +142,14 @@ public class AccountE2ETests
         Assert.Equal(ownerUserId, movementEvent.UserId);
 
         // Final Validation
-        Assert.Equal(1, account.Categories.Count);
-        Assert.Equal(1, account.SubCategories.Count);
-        Assert.Equal(1, account.PaymentMethods.Count);
-        Assert.False(account.Categories.First().Category.IsTemplate);
-        Assert.False(account.SubCategories.First().SubCategory.IsTemplate);
-        Assert.False(account.PaymentMethods.First().PaymentMethod.IsTemplate);
+        Assert.Single(account.Categories);
+        Assert.Single(account.SubCategories);
+        Assert.Single(account.PaymentMethods);
+        var category = account.Categories.First().Category;
+        Assert.NotNull(category);
+        Assert.False(category.IsTemplate);
+        Assert.False(account.SubCategories.First().RequiredSubCategory.IsTemplate);
+        Assert.False(account.PaymentMethods.First().RequiredPaymentMethod.IsTemplate);
     }
 
     #endregion
@@ -291,7 +293,7 @@ public class AccountE2ETests
         Assert.Equal(2, account.PaymentMethods.Count);
         Assert.Equal(3, account.Members.Count);
         Assert.Equal(2, account.Members.Count(m => m.PermissionType == PermissionType.Owner));
-        _ = Assert.Single(account.Members.Where(m => m.PermissionType == PermissionType.Editor));
+        _ = Assert.Single(account.Members, m => m.PermissionType == PermissionType.Editor);
     }
 
     #endregion

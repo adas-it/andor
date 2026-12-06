@@ -303,15 +303,15 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
                 ? result(ExtractionStatus.Unavailable, null, input, output)
                 : result(ExtractionStatus.Ok, proposal, input, output);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
-            _logger.LogWarning("AI extraction timed out after {Timeout} s", timeoutSeconds);
+            _logger.LogWarning(ex, "AI extraction timed out after {Timeout} s", timeoutSeconds);
             return result(ExtractionStatus.Unavailable, null, 0, 0);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // API errors carry the status and the reason (never the document or the answer)
-            _logger.LogWarning("AI extraction failed: {Error}: {Message}", ex.GetType().Name, ex.Message);
+            _logger.LogWarning(ex, "AI extraction failed: {Error}: {Message}", ex.GetType().Name, ex.Message);
             return result(ExtractionStatus.Unavailable, null, 0, 0);
         }
     }

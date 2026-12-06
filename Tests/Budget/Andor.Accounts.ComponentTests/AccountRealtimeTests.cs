@@ -54,15 +54,15 @@ public sealed class AccountRealtimeTests : IAsyncLifetime
         var received = Channel.CreateUnbounded<Changed>();
         viewer.On<Guid, List<string>, Guid?>(AccountHub.ChangedEvent,
             (account, kinds, by) => received.Writer.TryWrite(new Changed(account, kinds, by)));
-        await viewer.StartAsync();
-        (await viewer.InvokeAsync<bool>(nameof(AccountHub.JoinAccount), accountId)).Should().BeTrue();
+        await viewer.StartAsync(TestContext.Current.CancellationToken);
+        (await viewer.InvokeAsync<bool>(nameof(AccountHub.JoinAccount), accountId, TestContext.Current.CancellationToken)).Should().BeTrue();
 
         var input = new RegisterFinancialMovementInput
         {
             Date = DateTime.UtcNow, Name = "Conta de luz", Value = 120, SubCategoryId = Guid.Parse(sub.Id),
             PaymentMethodId = Guid.Parse(debit.Id), StatusId = 1,
         };
-        (await owner.PostAsJsonAsync($"v1/account/{accountId}/financial-movement", input, ComponentTestJson.Options))
+        (await owner.PostAsJsonAsync($"v1/account/{accountId}/financial-movement", input, ComponentTestJson.Options, TestContext.Current.CancellationToken))
             .EnsureSuccessStatusCode();
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
@@ -83,8 +83,8 @@ public sealed class AccountRealtimeTests : IAsyncLifetime
         var (accountId, _, _) = await Api.CreateBudgetAsync();
 
         await using var stranger = Connect(new TestUser(Guid.NewGuid(), "Users"));
-        await stranger.StartAsync();
+        await stranger.StartAsync(TestContext.Current.CancellationToken);
 
-        (await stranger.InvokeAsync<bool>(nameof(AccountHub.JoinAccount), accountId)).Should().BeFalse();
+        (await stranger.InvokeAsync<bool>(nameof(AccountHub.JoinAccount), accountId, TestContext.Current.CancellationToken)).Should().BeFalse();
     }
 }

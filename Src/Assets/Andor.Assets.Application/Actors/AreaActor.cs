@@ -11,7 +11,6 @@ public class AreaActor : ReceiveActor, IWithUnboundedStash
 {
 
     private readonly AreaId _id;
-    private Area? _configuration;
     private readonly IServiceProvider _serviceProvider;
 
     public IStash? Stash { get; set; }
@@ -42,8 +41,6 @@ public class AreaActor : ReceiveActor, IWithUnboundedStash
             if (result == null)
                 return;
 
-            _configuration = result;
-
             Become(Ready);
             Stash!.UnstashAll();
         });
@@ -59,7 +56,7 @@ public class AreaActor : ReceiveActor, IWithUnboundedStash
     }
 
 
-    private Task HandleUpdateAsync(AddTickerCommand cmd)
+    private static Task HandleUpdateAsync(AddTickerCommand cmd)
     {
         return Task.CompletedTask;
     }
@@ -79,7 +76,6 @@ public class AreaActor : ReceiveActor, IWithUnboundedStash
         if (config?.Events.Count > 0)
             await repo.PersistAsync(config, cmd.CancellationToken);
 
-        _configuration = config;
         Sender.Tell((domainResult, config));
 
         if (config != null)

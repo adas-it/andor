@@ -39,8 +39,8 @@ internal static class AccountFixture
 
         var result = await Account.NewAsync(
             accountId ?? AccountId.New(),
-            name ?? GeneralFixture.GetValidName(),
-            description ?? GeneralFixture.GetValidDescription(),
+            name is null ? GeneralFixture.GetValidName() : name,
+            description is null ? GeneralFixture.GetValidDescription() : description,
             currency ?? CurrencyFixture.GetUsdCurrency(),
             ownerUserId ?? Guid.NewGuid(),
             validator.Object,

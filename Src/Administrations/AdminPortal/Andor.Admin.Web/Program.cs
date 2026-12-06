@@ -566,4 +566,9 @@ static bool IsLocalReturnUrl(string? value) =>
     && !value.StartsWith("/\\", StringComparison.Ordinal);
 
 /// <summary>Entry point; public for WebApplicationFactory-based tests.</summary>
-public partial class Program;
+public partial class Program
+{
+    protected Program()
+    {
+    }
+}

@@ -109,7 +109,7 @@
                     <form method="@(IsProviderForm ? "post" : null)"
                           action="@(IsProviderForm ? SubmitUrl : null)"
                           @onsubmit:preventDefault="@(!IsProviderForm)"
-                          aria-describedby="@(SignInFailed ? "sign-in-error" : IsProviderForm ? null : "preview-notice")"
+                          aria-describedby="@DescribedBy"
                           class="flex flex-col gap-4">
                         @if (IsProviderForm)
                         {
@@ -143,7 +143,7 @@
                         </div>
                         <BbButton Disabled="@(!IsProviderForm)" Type="ButtonType.Submit"
                                   Class="@($"{UiClasses.BrandButton} h-12 w-full")"
-                                  aria-describedby="@(SignInFailed ? "sign-in-error" : IsProviderForm ? null : "preview-notice")">
+                                  aria-describedby="@DescribedBy">
                             <span>@T["SignIn.Submit"]</span>
                             <LucideIcon Name="arrow-right" Size="20" StrokeWidth="1.75" aria-hidden="true" />
                         </BbButton>
@@ -216,6 +216,19 @@
     private bool showPassword;
     private bool ready;
     private string PasswordToggleLabel => showPassword ? T["SignIn.HidePassword"] : T["SignIn.ShowPassword"];
+
+    private string? DescribedBy
+    {
+        get
+        {
+            if (SignInFailed)
+            {
+                return "sign-in-error";
+            }
+
+            return IsProviderForm ? null : "preview-notice";
+        }
+    }
 
     [Parameter] public bool IsProviderForm { get; set; }
     [Parameter] public bool SignInFailed { get; set; }

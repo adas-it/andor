@@ -101,7 +101,7 @@ public sealed class DashboardTests : IAsyncLifetime
         {
             Date = On(LastYear, 3, 20), Name = "PAGAMENTO FATURA", Value = 100, PaymentMethodId = invoicePayment, StatusId = 1,
             InvoiceCardId = Guid.Parse(b.Card), Invoice = new MovementInvoiceInput(LastYear, 3),
-        }, ComponentTestJson.Options)).EnsureSuccessStatusCode();
+        }, ComponentTestJson.Options, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
 
         var paid = await GetAsync(b, LastYear, 3);
         paid.Balance!.Current.Should().Be(870);
@@ -126,13 +126,13 @@ public sealed class DashboardTests : IAsyncLifetime
 
         var changed = await ReadAsync<FinancialMovementOutput>(await b.Owner.PatchAsJsonAsync(
             $"v1/account/{b.AccountId}/financial-movement/{soon.Id}/status", new ChangeMovementStatusInput("realized", Today),
-            ComponentTestJson.Options));
+            ComponentTestJson.Options, TestContext.Current.CancellationToken));
         changed.StatusCode.Should().Be("realized");
         changed.Date.Date.Should().Be(Today.Date);
         (await GetAsync(b, Today.Year, Today.Month, 7)).Upcoming.Should().BeEmpty();
 
         (await b.Owner.PatchAsJsonAsync($"v1/account/{b.AccountId}/financial-movement/{soon.Id}/status",
-            new ChangeMovementStatusInput("done", null), ComponentTestJson.Options)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            new ChangeMovementStatusInput("done", null), ComponentTestJson.Options, TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Fact]
@@ -142,9 +142,9 @@ public sealed class DashboardTests : IAsyncLifetime
         _ = await AddAsync(b, "CONTINENTE", b.Market, 100, On(LastYear, 3, 5), b.Card);
 
         (await b.Owner.PutAsJsonAsync($"v1/account/{b.AccountId}/payment-method/{b.Card}/invoices/{LastYear}/3/statement",
-            new InvoiceStatementInput(123.45m), ComponentTestJson.Options)).EnsureSuccessStatusCode();
+            new InvoiceStatementInput(123.45m), ComponentTestJson.Options, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
         (await b.Owner.PutAsJsonAsync($"v1/account/{b.AccountId}/payment-method/{b.Card}/invoices/{LastYear}/3/statement",
-            new InvoiceStatementInput(-1), ComponentTestJson.Options)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            new InvoiceStatementInput(-1), ComponentTestJson.Options, TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
         var d = await GetAsync(b, LastYear, 3);
         d.Cards.Single().Invoices.Single(i => i.Month == 3).StatementAmount.Should().Be(123.45m);
@@ -158,7 +158,7 @@ public sealed class DashboardTests : IAsyncLifetime
         {
             Version = 0,
             Lines = [new AnnualBudgetLineInput(Guid.Parse(b.Market), Enumerable.Repeat(100m, 12).ToArray())],
-        }, ComponentTestJson.Options)).EnsureSuccessStatusCode();
+        }, ComponentTestJson.Options, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
         _ = await AddAsync(b, "PRIMEIRO", b.Market, 150, On(LastYear, 3, 20));
         _ = await AddAsync(b, "SEGUNDO", b.Market, 10, On(LastYear, 3, 1));
 

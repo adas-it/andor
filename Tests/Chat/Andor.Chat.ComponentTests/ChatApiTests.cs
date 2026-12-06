@@ -35,13 +35,13 @@ public sealed class ChatApiTests : IAsyncLifetime
         var client = _factory.CreateAuthenticatedClient(Stranger);
         var topic = Guid.NewGuid();
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"v1/account/{_account}/messages")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"v1/account/{_account}/messages", TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostMessageAsync(_account, "oi")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"v1/account/{_account}/topics")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"v1/account/{_account}/topics/{topic}")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync($"v1/account/{_account}/topics/{topic}/resolve", null)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"v1/account/{_account}/unread")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"v1/account/{_account}/movement-picker")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"v1/account/{_account}/topics", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"v1/account/{_account}/topics/{topic}", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync($"v1/account/{_account}/topics/{topic}/resolve", null, TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"v1/account/{_account}/unread", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"v1/account/{_account}/movement-picker", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
@@ -54,11 +54,11 @@ public sealed class ChatApiTests : IAsyncLifetime
         Assert.Equal("segunda", second.Text);
         Assert.Equal("Lucas Silva", second.Author!.Name);
 
-        var page = await (await lucas.GetAsync($"v1/account/{_account}/messages?take=1")).DataAsync<ChatMessagesOutput>();
+        var page = await (await lucas.GetAsync($"v1/account/{_account}/messages?take=1", TestContext.Current.CancellationToken)).DataAsync<ChatMessagesOutput>();
         Assert.True(page.HasMore);
         Assert.Equal("segunda", Assert.Single(page.Items).Text);
 
-        var older = await (await lucas.GetAsync($"v1/account/{_account}/messages?before={second.Id}")).DataAsync<ChatMessagesOutput>();
+        var older = await (await lucas.GetAsync($"v1/account/{_account}/messages?before={second.Id}", TestContext.Current.CancellationToken)).DataAsync<ChatMessagesOutput>();
         Assert.Equal("primeira", Assert.Single(older.Items).Text);
     }
 
@@ -68,7 +68,7 @@ public sealed class ChatApiTests : IAsyncLifetime
         _factory.Accounts.Member(_account, Bia, "Bia Lima", canView: true, canWrite: false);
         var bia = _factory.CreateAuthenticatedClient(Bia);
 
-        Assert.Equal(HttpStatusCode.OK, (await bia.GetAsync($"v1/account/{_account}/messages")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await bia.GetAsync($"v1/account/{_account}/messages", TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await bia.PostMessageAsync(_account, "oi")).StatusCode);
     }
 
@@ -87,7 +87,7 @@ public sealed class ChatApiTests : IAsyncLifetime
         var again = await (await lucas.PostMessageAsync(_account, "e a gorjeta?", movement)).DataAsync<ChatMessageOutput>();
         Assert.Equal(opening.Topic.Id, again.TopicId);
 
-        var topic = await (await lucas.GetAsync($"v1/account/{_account}/topics/{opening.Topic.Id}")).DataAsync<ChatTopicOutput>();
+        var topic = await (await lucas.GetAsync($"v1/account/{_account}/topics/{opening.Topic.Id}", TestContext.Current.CancellationToken)).DataAsync<ChatTopicOutput>();
         Assert.Equal(["Ana, foi o jantar de sábado?", "e a gorjeta?"], topic.Messages.Select(m => m.Text));
 
         // the creator of the movement is told (app + e-mail), without the message text
@@ -115,11 +115,11 @@ public sealed class ChatApiTests : IAsyncLifetime
         var opening = await (await ana.PostMessageAsync(_account, "Esse mercado foi grande", movement)).DataAsync<ChatMessageOutput>();
         var topicId = opening.Topic!.Id;
 
-        var resolved = await (await ana.PostAsync($"v1/account/{_account}/topics/{topicId}/resolve", null)).DataAsync<ChatTopicRefOutput>();
+        var resolved = await (await ana.PostAsync($"v1/account/{_account}/topics/{topicId}/resolve", null, TestContext.Current.CancellationToken)).DataAsync<ChatTopicRefOutput>();
         Assert.Equal("resolved", resolved.Status);
-        Assert.Equal(17_010, await (await ana.PostAsync($"v1/account/{_account}/topics/{topicId}/resolve", null)).ErrorAsync());
+        Assert.Equal(17_010, await (await ana.PostAsync($"v1/account/{_account}/topics/{topicId}/resolve", null, TestContext.Current.CancellationToken)).ErrorAsync());
 
-        var topic = await (await ana.GetAsync($"v1/account/{_account}/topics/{topicId}")).DataAsync<ChatTopicOutput>();
+        var topic = await (await ana.GetAsync($"v1/account/{_account}/topics/{topicId}", TestContext.Current.CancellationToken)).DataAsync<ChatTopicOutput>();
         var line = topic.Messages.Last();
         Assert.Equal("system", line.Kind);
         Assert.Equal("resolved", line.System!.Action);
@@ -128,7 +128,7 @@ public sealed class ChatApiTests : IAsyncLifetime
         var next = await (await ana.PostMessageAsync(_account, "outra dúvida", movement)).DataAsync<ChatMessageOutput>();
         Assert.NotEqual(topicId, next.Topic!.Id);
 
-        var reopened = await (await ana.PostAsync($"v1/account/{_account}/topics/{topicId}/reopen", null)).DataAsync<ChatTopicRefOutput>();
+        var reopened = await (await ana.PostAsync($"v1/account/{_account}/topics/{topicId}/reopen", null, TestContext.Current.CancellationToken)).DataAsync<ChatTopicRefOutput>();
         Assert.Equal("open", reopened.Status);
     }
 
@@ -139,13 +139,13 @@ public sealed class ChatApiTests : IAsyncLifetime
         var ana = _factory.CreateAuthenticatedClient(Ana);
         var lucas = _factory.CreateAuthenticatedClient(Lucas);
         var topicId = (await (await ana.PostMessageAsync(_account, "remédio?", movement)).DataAsync<ChatMessageOutput>()).Topic!.Id;
-        await (await lucas.PostAsync($"v1/account/{_account}/topics/{topicId}/resolve", null)).DataAsync<ChatTopicRefOutput>();
+        await (await lucas.PostAsync($"v1/account/{_account}/topics/{topicId}/resolve", null, TestContext.Current.CancellationToken)).DataAsync<ChatTopicRefOutput>();
 
-        var reply = await (await lucas.PostAsJsonAsync($"v1/account/{_account}/topics/{topicId}/messages", new PostMessageInput("sim, da Bia")))
+        var reply = await (await lucas.PostAsJsonAsync($"v1/account/{_account}/topics/{topicId}/messages", new PostMessageInput("sim, da Bia"), TestContext.Current.CancellationToken))
             .DataAsync<ChatMessageOutput>();
         Assert.Equal(topicId, reply.TopicId);
 
-        var list = await (await ana.GetAsync($"v1/account/{_account}/topics?status=open")).DataAsync<List<ChatTopicListItemOutput>>();
+        var list = await (await ana.GetAsync($"v1/account/{_account}/topics?status=open", TestContext.Current.CancellationToken)).DataAsync<List<ChatTopicListItemOutput>>();
         var item = Assert.Single(list);
         Assert.Equal("Lucas: sim, da Bia", item.Preview);
         Assert.Equal(1, item.ReplyCount);
@@ -160,14 +160,14 @@ public sealed class ChatApiTests : IAsyncLifetime
         var ana = _factory.CreateAuthenticatedClient(Ana);
         var message = await (await lucas.PostMessageAsync(_account, "errado")).DataAsync<ChatMessageOutput>();
 
-        Assert.Equal(17_004, await (await ana.PatchAsJsonAsync($"v1/account/{_account}/messages/{message.Id}", new EditMessageInput("x"))).ErrorAsync());
+        Assert.Equal(17_004, await (await ana.PatchAsJsonAsync($"v1/account/{_account}/messages/{message.Id}", new EditMessageInput("x"), TestContext.Current.CancellationToken)).ErrorAsync());
 
-        var edited = await (await lucas.PatchAsJsonAsync($"v1/account/{_account}/messages/{message.Id}", new EditMessageInput("certo")))
+        var edited = await (await lucas.PatchAsJsonAsync($"v1/account/{_account}/messages/{message.Id}", new EditMessageInput("certo"), TestContext.Current.CancellationToken))
             .DataAsync<ChatMessageOutput>();
         Assert.Equal("certo", edited.Text);
         Assert.NotNull(edited.EditedAt);
 
-        var deleted = await (await lucas.DeleteAsync($"v1/account/{_account}/messages/{message.Id}")).DataAsync<ChatMessageOutput>();
+        var deleted = await (await lucas.DeleteAsync($"v1/account/{_account}/messages/{message.Id}", TestContext.Current.CancellationToken)).DataAsync<ChatMessageOutput>();
         Assert.True(deleted.Deleted);
         Assert.Equal(string.Empty, deleted.Text);
     }
@@ -201,7 +201,7 @@ public sealed class ChatApiTests : IAsyncLifetime
         });
 
         var lucas = _factory.CreateAuthenticatedClient(Lucas);
-        var page = await (await lucas.GetAsync($"v1/account/{_account}/messages")).DataAsync<ChatMessagesOutput>();
+        var page = await (await lucas.GetAsync($"v1/account/{_account}/messages", TestContext.Current.CancellationToken)).DataAsync<ChatMessagesOutput>();
         var line = Assert.Single(page.Items);
         Assert.Equal("system", line.Kind);
         Assert.Equal("Ana Souza", line.System!.Editor!.Name);
@@ -210,7 +210,7 @@ public sealed class ChatApiTests : IAsyncLifetime
         Assert.Contains(line.System.Changes, c => c.Field == "value");
 
         // system messages cannot be edited or deleted
-        Assert.Equal(17_006, await (await lucas.DeleteAsync($"v1/account/{_account}/messages/{line.Id}")).ErrorAsync());
+        Assert.Equal(17_006, await (await lucas.DeleteAsync($"v1/account/{_account}/messages/{line.Id}", TestContext.Current.CancellationToken)).ErrorAsync());
     }
 
     [Fact]
@@ -223,14 +223,14 @@ public sealed class ChatApiTests : IAsyncLifetime
         await (await ana.PostMessageAsync(_account, "oi")).DataAsync<ChatMessageOutput>();
         var last = await (await ana.PostMessageAsync(_account, "tudo bem?")).DataAsync<ChatMessageOutput>();
         var opening = await (await ana.PostMessageAsync(_account, "a luz veio alta", movement)).DataAsync<ChatMessageOutput>();
-        await (await ana.PostAsJsonAsync($"v1/account/{_account}/topics/{opening.Topic!.Id}/messages", new PostMessageInput("muito")))
+        await (await ana.PostAsJsonAsync($"v1/account/{_account}/topics/{opening.Topic!.Id}/messages", new PostMessageInput("muito"), TestContext.Current.CancellationToken))
             .DataAsync<ChatMessageOutput>();
 
-        var unread = await (await lucas.GetAsync($"v1/account/{_account}/unread")).DataAsync<ChatUnreadOutput>();
+        var unread = await (await lucas.GetAsync($"v1/account/{_account}/unread", TestContext.Current.CancellationToken)).DataAsync<ChatUnreadOutput>();
         Assert.Equal(new ChatUnreadOutput(3, 1, 4), unread);
-        Assert.Equal(0, (await (await ana.GetAsync($"v1/account/{_account}/unread")).DataAsync<ChatUnreadOutput>()).Total);
+        Assert.Equal(0, (await (await ana.GetAsync($"v1/account/{_account}/unread", TestContext.Current.CancellationToken)).DataAsync<ChatUnreadOutput>()).Total);
 
-        var afterRead = await (await lucas.PostAsJsonAsync($"v1/account/{_account}/read", new ReadInput(null, Guid.Parse(last.Id))))
+        var afterRead = await (await lucas.PostAsJsonAsync($"v1/account/{_account}/read", new ReadInput(null, Guid.Parse(last.Id)), TestContext.Current.CancellationToken))
             .DataAsync<ChatUnreadOutput>();
         Assert.Equal(new ChatUnreadOutput(1, 1, 2), afterRead);
     }
@@ -240,8 +240,8 @@ public sealed class ChatApiTests : IAsyncLifetime
     {
         _factory.Accounts.Movement(_account, "Padaria", Lucas.Id);
         var lucas = _factory.CreateAuthenticatedClient(Lucas);
-        var response = await lucas.GetAsync($"v1/account/{_account}/movement-picker?q=pad");
-        Assert.Contains("Padaria", await response.Content.ReadAsStringAsync());
+        var response = await lucas.GetAsync($"v1/account/{_account}/movement-picker?q=pad", TestContext.Current.CancellationToken);
+        Assert.Contains("Padaria", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -253,16 +253,16 @@ public sealed class ChatApiTests : IAsyncLifetime
         var strangerGot = false;
         anaHub.On<Guid, ChatMessageOutput>("messageCreated", (_, message) => received.TrySetResult(message));
         strangerHub.On<Guid, ChatMessageOutput>("messageCreated", (_, _) => strangerGot = true);
-        await anaHub.StartAsync();
-        await strangerHub.StartAsync();
+        await anaHub.StartAsync(TestContext.Current.CancellationToken);
+        await strangerHub.StartAsync(TestContext.Current.CancellationToken);
 
-        Assert.True(await anaHub.InvokeAsync<bool>("JoinAccount", _account));
-        Assert.False(await strangerHub.InvokeAsync<bool>("JoinAccount", _account));
+        Assert.True(await anaHub.InvokeAsync<bool>("JoinAccount", _account, TestContext.Current.CancellationToken));
+        Assert.False(await strangerHub.InvokeAsync<bool>("JoinAccount", _account, TestContext.Current.CancellationToken));
 
         var lucas = _factory.CreateAuthenticatedClient(Lucas);
         await (await lucas.PostMessageAsync(_account, "ao vivo")).DataAsync<ChatMessageOutput>();
 
-        var message = await received.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var message = await received.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         Assert.Equal("ao vivo", message.Text);
         Assert.False(strangerGot);
     }
