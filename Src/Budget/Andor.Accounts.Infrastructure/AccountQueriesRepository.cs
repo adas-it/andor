@@ -35,7 +35,59 @@ public class AccountQueriesRepository : QueryHelper<Account, AccountId>, IAccoun
             .AsSplitQuery()
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
-        /// <summary>
+    public async Task<Account?> GetPartialAsync(AccountId id, AccountParts parts, CancellationToken cancellationToken)
+        => await Partial(parts).FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+    public async Task<Account?> GetPartialForMemberAsync(AccountId id, Guid userId, AccountParts parts,
+        CancellationToken cancellationToken)
+        => await Partial(parts).FirstOrDefaultAsync(x => x.Id == id && x.Members.Any(m => m.UserId == userId), cancellationToken);
+
+    /// <summary>
+    /// The account's own fields plus the asked parts, with the same include graph the auto-includes build (so a loaded
+    /// part is identical to the one <see cref="GetByIdAsync"/> loads). Several collections are split into one query each.
+    /// </summary>
+    private IQueryable<Account> Partial(AccountParts parts)
+    {
+        var query = DbSet.AsNoTracking().IgnoreAutoIncludes();
+        var collections = 0;
+
+        if (parts.HasFlag(AccountParts.Currency))
+            query = query.Include(x => x.Currency);
+
+        if (parts.HasFlag(AccountParts.Members))
+        {
+            query = query.Include(x => x.Members);
+            collections++;
+        }
+
+        if (parts.HasFlag(AccountParts.Invites))
+        {
+            query = query.Include(x => x.Invites);
+            collections++;
+        }
+
+        if (parts.HasFlag(AccountParts.Categories))
+        {
+            query = query.Include(x => x.Categories).ThenInclude(x => x.Category);
+            collections++;
+        }
+
+        if (parts.HasFlag(AccountParts.SubCategories))
+        {
+            query = query.Include(x => x.SubCategories).ThenInclude(x => x.SubCategory).ThenInclude(x => x!.Category);
+            collections++;
+        }
+
+        if (parts.HasFlag(AccountParts.PaymentMethods))
+        {
+            query = query.Include(x => x.PaymentMethods).ThenInclude(x => x.PaymentMethod);
+            collections++;
+        }
+
+        return collections > 1 ? query.AsSplitQuery() : query;
+    }
+
+    /// <summary>
     /// The accounts of the logged user (membership and soft delete are filtered in SQL, so the page and the total are the
     /// user's), with what <c>AccountOutput</c> shows: currency, members and invites. Categories, subcategories and payment
     /// methods are not loaded.
@@ -108,7 +160,5 @@ public class AccountQueriesRepository : QueryHelper<Account, AccountId>, IAccoun
     }
 
     public Task<bool> IsMemberOfAccountAsync(AccountId account, Guid member, CancellationToken cancellationToken)
-        => context.Set<AccountUser>().AnyAsync(
-            x => x.AccountId == account &&
-                 x.UserId == member, cancellationToken);
+        => DbSet.AnyAsync(x => x.Id == account && x.Members.Any(m => m.UserId == member), cancellationToken);
 }
