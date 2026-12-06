@@ -124,7 +124,14 @@ public sealed class IdentityProvisioningConsumerTests : IAsyncDisposable
     [Fact]
     public async Task The_consumer_processes_while_running_and_stops_the_processor_on_shutdown()
     {
+        // BackgroundService.StartAsync does not wait for ExecuteAsync to reach the processor, so wait for it.
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _processor.Setup(item => item.StartProcessingAsync(It.IsAny<CancellationToken>()))
+            .Callback(() => started.TrySetResult())
+            .Returns(Task.CompletedTask);
+
         await _consumer.StartAsync(Ct);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
         _processor.Verify(item => item.StartProcessingAsync(It.IsAny<CancellationToken>()), Times.Once);
         _processor.Verify(item => item.StopProcessingAsync(It.IsAny<CancellationToken>()), Times.Never);
 
