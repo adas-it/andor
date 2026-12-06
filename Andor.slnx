@@ -183,5 +183,6 @@
   </Folder>
   <Folder Name="/Tests/Users/">
     <Project Path="Tests/Users/Andor.Users.Tests/Andor.Users.Domain.Tests.csproj" Id="af9af97f-89e4-462d-a334-4d346326d48b" />
+    <Project Path="Tests/Users/Andor.Users.ComponentTests/Andor.Users.ComponentTests.csproj" />
   </Folder>
 </Solution>
