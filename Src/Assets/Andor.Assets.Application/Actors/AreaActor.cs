@@ -56,7 +56,7 @@ public class AreaActor : ReceiveActor, IWithUnboundedStash
     }
 
 
-    private Task HandleUpdateAsync(AddTickerCommand cmd)
+    private static Task HandleUpdateAsync(AddTickerCommand cmd)
     {
         return Task.CompletedTask;
     }
