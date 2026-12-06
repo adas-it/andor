@@ -267,7 +267,7 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
     }
     private static int GetWeekOfMonth(DateTime date)
     {
-        DateTime firstDayOfMonth = new DateTime(date.Year, date.Month, 1);
+        DateTime firstDayOfMonth = new DateTime(date.Year, date.Month, 1, 0, 0, 0, DateTimeKind.Unspecified);
         int firstDayOfWeek = (int)CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek;
 
         int offset = (int)firstDayOfMonth.DayOfWeek - firstDayOfWeek;
