@@ -58,7 +58,7 @@ public sealed class ExternalSignInTests
         var user = await Service(db).SignInAsync(Provider, Issuer, "subject-1", ["admins"], null, null, TestContext.Current.CancellationToken);
 
         user.Should().NotBeNull();
-        user!.GroupNames.Should().BeEquivalentTo([IdentityGroups.Users, IdentityGroups.Admin]);
+        user!.GetGroupNames().Should().BeEquivalentTo([IdentityGroups.Users, IdentityGroups.Admin]);
         AccountFixture.Options().IsAdministrator(user).Should().BeTrue();
     }
 

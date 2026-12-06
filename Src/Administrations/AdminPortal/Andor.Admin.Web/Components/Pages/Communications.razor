@@ -129,7 +129,7 @@
                 <p class="max-w-[60ch] text-sm text-muted-foreground">@T["Comms.EmptyDescription"]</p>
             </div>
         }
-        else if (Filtered.Count == 0)
+        else if (Filtered().Count == 0)
         {
             <div class="flex flex-col items-center gap-3 px-6 py-14 text-center">
                 <span class="flex size-12 items-center justify-center rounded-full bg-muted text-slate" aria-hidden="true">
@@ -153,7 +153,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach (var type in Filtered)
+                        @foreach (var type in Filtered())
                         {
                             <tr class="border-t border-border align-top hover:bg-muted/50">
                                 <td class="px-5 py-4">
@@ -206,7 +206,7 @@
                     </tbody>
                 </table>
             </div>
-            <p class="border-t border-border px-5 py-3 text-xs text-muted-foreground">@T["Comms.Showing", Filtered.Count, _types.Count]</p>
+            <p class="border-t border-border px-5 py-3 text-xs text-muted-foreground">@T["Comms.Showing", Filtered().Count, _types.Count]</p>
         }
     </section>
 
@@ -275,7 +275,7 @@
         => new[] { ("", (string)T["Comms.TabAll"]) }
             .Concat(CommunicationsFormat.Channels.Select(c => (c, ChannelLabel(c))));
 
-    private List<TypeSummary> Filtered
+    private List<TypeSummary> Filtered()
         => _types.Where(t => _channelTab.Length == 0 || t.ShownChannels.Contains(_channelTab))
             .Where(t => _search.Length == 0
                         || t.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)

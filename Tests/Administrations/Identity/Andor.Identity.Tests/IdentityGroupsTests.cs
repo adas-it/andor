@@ -75,7 +75,7 @@ public sealed class IdentityGroupsTests
         await using var db = await AccountFixture.SeededDatabaseAsync(clock);
         var admin = await AccountFixture.CreateAsync(AccountFixture.Service(db, clock), "root", IdentityGroups.Admin);
 
-        admin.GroupNames.Should().BeEquivalentTo([IdentityGroups.Users, IdentityGroups.Admin]);
+        admin.GetGroupNames().Should().BeEquivalentTo([IdentityGroups.Users, IdentityGroups.Admin]);
     }
 
     // ---- administrator operations and privilege escalation --------------------------------------------------------
@@ -208,7 +208,7 @@ public sealed class IdentityGroupsTests
 
         result.Outcome.Should().Be(AccountOutcome.Conflict);
         result.Errors.Should().Equal(AccountErrors.DefaultGroupRequired);
-        user.GroupNames.Should().Contain(IdentityGroups.Users);
+        user.GetGroupNames().Should().Contain(IdentityGroups.Users);
     }
 
     [Fact]
@@ -340,7 +340,7 @@ public sealed class IdentityGroupsTests
         var user = await Sign(db).SignInAsync("entra", Issuer, "s1", ["staff", "admins"], null, null, Ct);
 
         user!.Group.Should().Be(IdentityGroups.Admin);
-        user.GroupNames.Should().BeEquivalentTo([IdentityGroups.Users, "Financeiro", IdentityGroups.Admin]);
+        user.GetGroupNames().Should().BeEquivalentTo([IdentityGroups.Users, "Financeiro", IdentityGroups.Admin]);
         user.Memberships.Where(m => m.Group != IdentityGroups.Users)
             .Should().OnlyContain(m => m.Source == UserGroupSources.External("entra"));
     }
@@ -359,7 +359,7 @@ public sealed class IdentityGroupsTests
         var again = (await service.SignInAsync("entra", Issuer, "s1", ["staff"], null, null, Ct))!;
 
         again.Id.Should().Be(user.Id);
-        again.GroupNames.Should().BeEquivalentTo([IdentityGroups.Users, "Financeiro", "Extra"]);
+        again.GetGroupNames().Should().BeEquivalentTo([IdentityGroups.Users, "Financeiro", "Extra"]);
         AccountFixture.Options().IsAdministrator(again).Should().BeFalse();
         again.SecurityStamp.Should().NotBe(stamp);
         (await db.UserGroups.CountAsync(m => m.UserId == user.Id, TestContext.Current.CancellationToken)).Should().Be(3);
@@ -379,7 +379,7 @@ public sealed class IdentityGroupsTests
 
         first!.Id.Should().NotBe(local.Id);
         second!.Id.Should().NotBe(first.Id);
-        (await db.Users.Include(u => u.Memberships).SingleAsync(u => u.Id == local.Id, TestContext.Current.CancellationToken)).GroupNames
+        (await db.Users.Include(u => u.Memberships).SingleAsync(u => u.Id == local.Id, TestContext.Current.CancellationToken)).GetGroupNames()
             .Should().BeEquivalentTo([IdentityGroups.Users], "a matching e-mail must never elevate a local account");
     }
 

@@ -148,7 +148,7 @@ public class NotificationRequestService(
         IReadOnlyCollection<string>? requested,
         ApplicationResult<NotificationAcceptedOutput?> response)
     {
-        var enabled = type.Channels;
+        var enabled = type.GetChannels();
         if (requested is null || requested.Count == 0)
         {
             if (enabled.Count == 0)

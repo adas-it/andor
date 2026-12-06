@@ -49,7 +49,7 @@ public class CommandsNotificationTypeRepositoryTests
         var persisted = await CreateTypes().GetByIdAsync(type.Id, CancellationToken.None);
         var byKey = await CreateTypes().GetByKeyAsync("welcome", CancellationToken.None);
 
-        persisted!.Channels.Should().Equal(NotificationChannel.Email, NotificationChannel.InApp);
+        persisted!.GetChannels().Should().Equal(NotificationChannel.Email, NotificationChannel.InApp);
         persisted.Templates.Should().HaveCount(2);
         persisted.Templates.Should().ContainSingle(t => t.Channel == NotificationChannel.InApp && t.Body == "Hello in app");
         persisted.SelectionRules.Should().ContainSingle(r => r.Channel == NotificationChannel.Email && r.Variant == "halloween");

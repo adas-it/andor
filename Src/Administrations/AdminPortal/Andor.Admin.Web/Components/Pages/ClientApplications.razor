@@ -18,7 +18,7 @@
         </div>
         @if (_data is not null)
         {
-            <span class="text-sm text-muted-foreground">@T["Clients.Count", FilteredClients.Count]</span>
+            <span class="text-sm text-muted-foreground">@T["Clients.Count", FilteredClients().Count]</span>
         }
     </div>
 
@@ -51,7 +51,7 @@
             <p class="max-w-[60ch] text-sm text-muted-foreground">@T["Clients.EmptyDescription"]</p>
         </div>
     }
-    else if (FilteredClients.Count == 0)
+    else if (FilteredClients().Count == 0)
     {
         <div class="flex flex-col items-center gap-3 px-6 py-14 text-center">
             <span class="flex size-12 items-center justify-center rounded-full bg-muted text-slate" aria-hidden="true">
@@ -76,7 +76,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var client in FilteredClients)
+                    @foreach (var client in FilteredClients())
                     {
                         <tr @key="client.ClientId" class="border-t border-border align-top hover:bg-accent/50">
                             <th scope="row" class="px-5 py-4 font-normal">
@@ -199,17 +199,14 @@
     private string _search = string.Empty;
     private bool _loading = true;
 
-    private IReadOnlyList<ClientApplicationResponse> FilteredClients
+    private IReadOnlyList<ClientApplicationResponse> FilteredClients()
     {
-        get
-        {
-            var query = _search.Trim();
-            return string.IsNullOrEmpty(query)
-                ? _data?.Items ?? []
-                : (_data?.Items ?? []).Where(client =>
-                    client.DisplayName.Contains(query, StringComparison.CurrentCultureIgnoreCase)
-                    || client.ClientId.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
-        }
+        var query = _search.Trim();
+        return string.IsNullOrEmpty(query)
+            ? _data?.Items ?? []
+            : (_data?.Items ?? []).Where(client =>
+                client.DisplayName.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+                || client.ClientId.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
     }
 
     protected override void OnInitialized() => T.Changed += OnTextChanged;

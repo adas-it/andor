@@ -15,7 +15,7 @@ public class BootstrapAdministratorTests
 
         result.Succeeded.Should().BeTrue(string.Join(",", result.Errors));
         user!.UserName.Should().Be("Admin");
-        user.GroupNames.Should().BeEquivalentTo([IdentityGroups.Users, IdentityGroups.Admin]);
+        user.GetGroupNames().Should().BeEquivalentTo([IdentityGroups.Users, IdentityGroups.Admin]);
         user.MustChangePassword.Should().BeTrue();
         service.Options.IsMfaRequired(user).Should().BeTrue();
         (await service.CheckPasswordAsync("Admin", "changeme", TestContext.Current.CancellationToken)).Status.Should().Be(PasswordCheckStatus.Succeeded);

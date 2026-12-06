@@ -9,11 +9,11 @@ public class NotificationTypeValidator
     public override async Task<List<Notification>> ValidateCreationAsync(NotificationType entity,
         CancellationToken cancellationToken)
     {
-        List<Notification> notifications = entity.ValidateCore(entity.Name, entity.Key, entity.Category, entity.Channels);
+        List<Notification> notifications = entity.ValidateCore(entity.Name, entity.Key, entity.Category, entity.GetChannels());
 
         // Unknown channel names are dropped by Channels, so compare against the raw value too.
         var raw = entity.EnabledChannels.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (raw.Length != entity.Channels.Count)
+        if (raw.Length != entity.GetChannels().Count)
         {
             notifications.Add(new Notification(nameof(entity.EnabledChannels), "Channel is not supported.",
                 Errors.CommunicationsErrorCodes.NotificationTypeValidation));

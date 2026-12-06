@@ -14,7 +14,7 @@
             <LucideIcon Name="refresh-cw" Size="16" StrokeWidth="1.75" />
             <span>@T["Plans.Reload"]</span>
         </BbButton>
-        <BbButton Class="@UiClasses.BrandButton" OnClick="SaveAsync" Disabled="@(_saving || _loading || ChangedRoles.Count == 0)">
+        <BbButton Class="@UiClasses.BrandButton" OnClick="SaveAsync" Disabled="@(_saving || _loading || ChangedRoles().Count == 0)">
             <LucideIcon Name="check" Size="16" StrokeWidth="1.75" />
             <span>@T["Plans.Save"]</span>
         </BbButton>
@@ -136,7 +136,7 @@ else if (_view is not null)
     private bool _loading = true;
     private bool _saving;
 
-    private List<AccountRoleView> ChangedRoles
+    private List<AccountRoleView> ChangedRoles()
         => _view?.Roles.Where(r => !r.Locked && _edited.TryGetValue(r.Role, out var set) && !set.SetEquals(r.Permissions)).ToList() ?? [];
 
     protected override void OnInitialized() => T.Changed += OnTextChanged;
@@ -208,7 +208,7 @@ else if (_view is not null)
         {
             var module = await ModuleAsync();
             // One request per changed role; the service validates and audits each one.
-            foreach (var changedRole in ChangedRoles.Select(role => role.Role))
+            foreach (var changedRole in ChangedRoles().Select(role => role.Role))
             {
                 var body = new AccountRoleBody(_edited[changedRole].Order(StringComparer.Ordinal).ToList());
                 var result = await module.InvokeAsync<BrowserResponse<object>>("sendJson", $"api/account-roles/{changedRole}", "PUT", body);

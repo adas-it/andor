@@ -173,7 +173,7 @@ public partial class NotificationType
     private IReadOnlyList<NotificationChannel> ChannelsAfterPublish()
     {
         var withContent = Templates.Select(t => t.Channel).Distinct().OrderBy(c => c.Key).ToList();
-        return withContent.Count == 0 ? Channels : withContent;
+        return withContent.Count == 0 ? GetChannels() : withContent;
     }
 
     private void RecordChange(string? changedBy, DateTime utcNow)

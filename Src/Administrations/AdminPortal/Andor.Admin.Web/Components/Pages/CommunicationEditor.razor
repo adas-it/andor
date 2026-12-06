@@ -157,7 +157,7 @@ else
                     <h3 class="type-caps text-muted-foreground">@T["Comms.VariablesTitle"]</h3>
                     <p class="mt-1 text-xs text-muted-foreground">@T["Comms.VariablesHelp"]</p>
                     <div class="mt-3 flex flex-wrap gap-2">
-                        @foreach (var variable in Variables)
+                        @foreach (var variable in Variables())
                         {
                             <button type="button" disabled="@(!entry.Enabled)" @onclick="() => AppendVariable(entry, variable)"
                                     class="rounded-md border border-border bg-card px-2 py-1 font-mono text-xs text-foreground hover:bg-muted disabled:opacity-50">@variable</button>
@@ -240,9 +240,9 @@ else
                 </fieldset>
 
                 <details class="mt-4 rounded-md border border-border">
-                    <summary class="cursor-pointer px-3 py-2 text-sm font-medium">@T["Comms.SampleValues", Variables.Count]</summary>
+                    <summary class="cursor-pointer px-3 py-2 text-sm font-medium">@T["Comms.SampleValues", Variables().Count]</summary>
                     <div class="flex flex-col gap-2 border-t border-border p-3">
-                        @foreach (var variable in Variables)
+                        @foreach (var variable in Variables())
                         {
                             <label class="flex flex-col gap-1 text-xs text-muted-foreground">
                                 <span class="font-mono">@variable</span>
@@ -250,7 +250,7 @@ else
                                        class="@InputClass h-9" />
                             </label>
                         }
-                        @if (Variables.Count == 0)
+                        @if (Variables().Count == 0)
                         {
                             <p class="text-xs text-muted-foreground">@T["Comms.NoVariables"]</p>
                         }
@@ -325,7 +325,7 @@ else
 
     private EditEntry Current => EntryFor(_channel, _language);
 
-    private List<string> Variables
+    private List<string> Variables()
         => CommunicationsFormat.FindVariables(_entries.SelectMany(e => new[] { e.Subject, e.PreviewText, e.Body }).ToArray())
             .Concat(["{{user.firstName}}"])
             .Distinct(StringComparer.Ordinal)
@@ -454,7 +454,7 @@ else
         => _samples.TryGetValue(variable, out var value) ? value : CommunicationsFormat.SampleFor(variable);
 
     private Dictionary<string, string> SampleValues()
-        => Variables.ToDictionary(v => v, SampleOf, StringComparer.Ordinal);
+        => Variables().ToDictionary(v => v, SampleOf, StringComparer.Ordinal);
 
     private string Rendered(string? text) => CommunicationsFormat.Render(text, SampleValues());
 

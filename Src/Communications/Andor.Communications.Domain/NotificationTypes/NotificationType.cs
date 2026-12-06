@@ -30,7 +30,7 @@ public partial class NotificationType : AggregateRoot<NotificationTypeId>
     public ICollection<NotificationTemplate> Templates { get; private set; }
     public ICollection<TemplateSelectionRule> SelectionRules { get; private set; }
 
-    public IReadOnlyList<NotificationChannel> Channels
+    public IReadOnlyList<NotificationChannel> GetChannels()
         => EnabledChannels
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(NotificationChannel.FromName)
@@ -313,7 +313,7 @@ public partial class NotificationType : AggregateRoot<NotificationTypeId>
         return fallback is null ? null : new TemplateResolution(fallback, TemplateResolutionSource.Default, null);
     }
 
-    public bool IsChannelEnabled(NotificationChannel channel) => Channels.Contains(channel);
+    public bool IsChannelEnabled(NotificationChannel channel) => GetChannels().Contains(channel);
 
     public static string NormalizeKey(string? key)
         => (key ?? string.Empty).Trim().ToLowerInvariant();

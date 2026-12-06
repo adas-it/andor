@@ -19,7 +19,7 @@ public class NotificationTypeNewAsyncTests
         Assert.True(result.IsSuccess);
         Assert.Equal("resource_deleted", type!.Key);
         Assert.Equal("email,in_app", type.EnabledChannels);
-        Assert.Equal([NotificationChannel.Email, NotificationChannel.InApp], type.Channels);
+        Assert.Equal([NotificationChannel.Email, NotificationChannel.InApp], type.GetChannels());
         var created = Assert.IsType<NotificationTypeCreated>(Assert.Single(type.Events));
         Assert.Equal(userId, created.UserId);
     }

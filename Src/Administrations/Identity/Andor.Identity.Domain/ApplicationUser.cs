@@ -21,7 +21,7 @@ public class ApplicationUser
     /// </summary>
     public string Group { get; set; } = IdentityGroups.Users;
 
-    /// <summary>Every group membership of the account. Load it (Include) before reading <see cref="GroupNames"/>.</summary>
+    /// <summary>Every group membership of the account. Load it (Include) before reading <see cref="GetGroupNames"/>.</summary>
     public List<UserGroup> Memberships { get; } = [];
 
     public string? FullName { get; set; }
@@ -64,7 +64,7 @@ public class ApplicationUser
     public string? ExternalKey { get; set; }
 
     /// <summary>The primary group plus every membership, without duplicates.</summary>
-    public IReadOnlyList<string> GroupNames
+    public IReadOnlyList<string> GetGroupNames()
         => Memberships.Select(membership => membership.Group).Append(Group)
             .Where(group => !string.IsNullOrWhiteSpace(group))
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -75,7 +75,7 @@ public class ApplicationUser
     public bool IsExternal => ExternalKey is not null;
 
     public bool IsInGroup(string group)
-        => GroupNames.Contains(group, StringComparer.OrdinalIgnoreCase);
+        => GetGroupNames().Contains(group, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Adds a membership when the account is not a member yet. Returns whether one was added.</summary>
     public bool AddMembership(string group, string source, DateTime utcNow)

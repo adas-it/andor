@@ -101,7 +101,7 @@ public static class AccountAuthentication
         identity.AddClaim(new Claim(Claims.PreferredUsername, user.UserName));
         if (!string.IsNullOrWhiteSpace(user.Email))
             identity.AddClaim(new Claim(Claims.Email, user.Email));
-        foreach (var group in user.GroupNames)
+        foreach (var group in user.GetGroupNames())
         {
             identity.AddClaim(new Claim(Claims.Role, group));
             identity.AddClaim(new Claim(IdentityGroups.ClaimType, group));
