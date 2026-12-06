@@ -79,7 +79,7 @@
       "build": {
         "name": "Andor Users Service",
         "projectName": "Src/Users/Andor.Users.Service/Andor.Users.Service.csproj",
-        "projectTestNames": "Tests/Users/Andor.Users.Tests/Andor.Users.Domain.Tests.csproj\nTests/Common/Andor.Shared.Lookups.Tests/Andor.Shared.Lookups.Tests.csproj\nTests/Common/Andor.Foundation.Infrastructure.Tests/Andor.Foundation.Infrastructure.Tests.csproj\nTests/Common/Andor.Foundation.Api.Tests/Andor.Foundation.Api.Tests.csproj",
+        "projectTestNames": "Tests/Users/Andor.Users.Tests/Andor.Users.Domain.Tests.csproj\nTests/Users/Andor.Users.ComponentTests/Andor.Users.ComponentTests.csproj\nTests/Common/Andor.Shared.Lookups.Tests/Andor.Shared.Lookups.Tests.csproj\nTests/Common/Andor.Foundation.Infrastructure.Tests/Andor.Foundation.Infrastructure.Tests.csproj\nTests/Common/Andor.Foundation.Api.Tests/Andor.Foundation.Api.Tests.csproj",
         "sonarProjectKey": "adas-it_andor-user-service",
         "coverageFile": "coverage-andor-user-service.xml"
       },
