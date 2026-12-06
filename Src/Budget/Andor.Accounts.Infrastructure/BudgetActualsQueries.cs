@@ -28,7 +28,9 @@ public sealed class BudgetActualsQueries(AccountsContext context) : IBudgetActua
             .Select(g => new { g.Key.SubCategoryId, g.Key.Month, Amount = g.Sum(x => x.Value) })
             .ToListAsync(cancellationToken);
 
+        // a movement has a subcategory or lines, never both: only the movements without a subcategory can have lines
         var split = await movements
+            .Where(x => x.SubCategoryId == null)
             .SelectMany(x => x.Lines.Select(l => new { l.SubCategoryId, x.Date.Month, l.Value }))
             .GroupBy(x => new { x.SubCategoryId, x.Month })
             .Select(g => new { g.Key.SubCategoryId, g.Key.Month, Amount = g.Sum(x => x.Value) })
