@@ -219,7 +219,7 @@ public class AccountController(IAccountCommandsService commandsService,
     {
         // The currencies that exist in this module's database: their ids are the ones update-details accepts.
         var list = (await currencies.GetAllAsync(cancellationToken))
-            .Select(c => new CurrencyOutput(c.Id.ToString(), c.Name, c.Iso, c.Symbol))
+            .Select(c => new CurrencyOutput(c.Id.ToString(), c.Name.Value ?? string.Empty, c.Iso, c.Symbol))
             .ToList();
 
         var output = ApplicationResult<List<CurrencyOutput>>.Success(Data: list);

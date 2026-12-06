@@ -204,8 +204,8 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         }
 
         var diffs = new List<AccountEventDiff>();
-        Diff(diffs, "name", Name?.Value, name?.Value);
-        Diff(diffs, "currency", Currency?.Iso, currency?.Iso);
+        Diff(diffs, "name", Name?.Value, name.Value);
+        Diff(diffs, "currency", Currency?.Iso, currency.Iso);
         Diff(diffs, "description", Description?.Value, description?.Value);
 
         Name = name;
@@ -412,7 +412,7 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     public DomainResult CreateCustomSubCategory(
         Name name,
         Description description,
-        Category category,
+        Category? category,
         PaymentMethod? defaultPaymentMethod,
         Guid userId,
         SubCategoryId? subCategoryId = null)
@@ -429,7 +429,7 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
             ValidateCategoryBelongsToAccount(category.Id, nameof(Category));
 
             // Same (effective) name in the same category (case-insensitive), deleted subcategories aside.
-            var nameValue = name?.Value;
+            var nameValue = name.Value;
             if (!string.IsNullOrEmpty(nameValue) && SubCategoryNameTaken(nameValue, category.Id, null))
             {
                 AddNotification(nameof(Name), AccountErrorMessages.SubCategoryNameAlreadyExists, AccountErrorCode.SubCategoryNameAlreadyExists);
@@ -456,6 +456,9 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         {
             return result;
         }
+
+        // Validate() fails when the category is missing, so it is never null here.
+        ArgumentNullException.ThrowIfNull(category);
 
         var (subCategoryResult, subCategory) = SubCategory.New(subCategoryId ?? SubCategoryId.New(), name, description ?? Description.Empty, category, Id);
         if (subCategoryResult.IsFailure)

@@ -54,7 +54,7 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
 
         if (result is null || !result.Members.Any(x => x.UserId == UserId))
         {
-            return ApplicationResult<AccountOutput>.Failure();
+            return ApplicationResult<AccountOutput?>.Failure();
         }
 
         var firstMovementDate = await _commandsCashFlowRepository.GetFirstMovementDateAsync(id, cancellationToken);
@@ -65,7 +65,7 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
         resultAccount.FirstMovement = firstMovementDate;
         resultAccount.LastMovement = firstMovementDate;
 
-        return ApplicationResult<AccountOutput>.Success(Data: resultAccount);
+        return ApplicationResult<AccountOutput?>.Success(Data: resultAccount);
     }
 
     public async Task<ApplicationResult<ListInviteOutput>> GetInvitesAsync(AccountId id, CancellationToken cancellationToken)
@@ -200,9 +200,9 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
         var it = listFinancialMovements.Where(x => x.Status.Key == MovementStatus.Accomplished.Key)
             .SelectMany(x => x.CategoryParts().Select(part => new
             {
-                Category = new FinancialSummariesOutput.SummariesOutput(part.SubCategory.Category.Id.ToString(), part.SubCategory.Category.Name, 0),
-                SubCategory = new FinancialSummariesOutput.SummariesOutput(part.SubCategory.Id.ToString(), part.SubCategory.Name, 0),
-                CategoryType = new KeyValuePair<int, string>(part.SubCategory.Category.Type.Key, part.SubCategory.Category.Type.Name),
+                Category = new FinancialSummariesOutput.SummariesOutput(part.SubCategory.RequiredCategory.Id.ToString(), part.SubCategory.RequiredCategory.Name.Value ?? string.Empty, 0),
+                SubCategory = new FinancialSummariesOutput.SummariesOutput(part.SubCategory.Id.ToString(), part.SubCategory.Name.Value ?? string.Empty, 0),
+                CategoryType = new KeyValuePair<int, string>(part.SubCategory.RequiredCategory.Type.Key, part.SubCategory.RequiredCategory.Type.Name),
                 Week = GetWeekOfMonth(x.Date),
                 part.Value
             })).ToList();
@@ -248,8 +248,8 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
         var items = listFinancialMovements.Where(x => x.Status.Key == MovementStatus.Accomplished.Key)
             .SelectMany(x => x.CategoryParts().Select(part => new
             {
-                Category = new CategorySummariesOutput.CategoryKeyOutput(part.SubCategory.Category.Id.ToString(), part.SubCategory.Category.Name, 0),
-                CategoryType = new KeyValuePair<int, string>(part.SubCategory.Category.Type.Key, part.SubCategory.Category.Type.Name),
+                Category = new CategorySummariesOutput.CategoryKeyOutput(part.SubCategory.RequiredCategory.Id.ToString(), part.SubCategory.RequiredCategory.Name.Value ?? string.Empty, 0),
+                CategoryType = new KeyValuePair<int, string>(part.SubCategory.RequiredCategory.Type.Key, part.SubCategory.RequiredCategory.Type.Name),
                 part.Value
             })).GroupBy(x => new { x.Category, x.CategoryType })
             .Select(x => new CategorySummariesOutput()
@@ -261,7 +261,7 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
 
         var output = items
             .OrderBy(x => x.CategoryType.Key)
-            .ThenBy(x => x.Category.Order).ToList();
+            .ThenBy(x => x.Category?.Order).ToList();
 
         return output;
     }

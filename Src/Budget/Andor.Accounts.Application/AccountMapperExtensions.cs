@@ -25,10 +25,10 @@ internal static class AccountMapperExtensions
         return new AccountOutput()
         {
             Id = entity.Id.ToString(),
-            Name = entity.Name,
-            Description = entity.Description,
+            Name = entity.Name.Value ?? string.Empty,
+            Description = entity.Description?.Value ?? string.Empty,
             Deleted = entity.IsDeleted,
-            Currency = new CurrencyOutput(entity.Currency.Id.ToString(), entity.Currency.Name, entity.Currency.Iso, entity.Currency.Symbol),
+            Currency = new CurrencyOutput(entity.Currency.Id.ToString(), entity.Currency.Name.Value ?? string.Empty, entity.Currency.Iso, entity.Currency.Symbol),
             Participants = entity.Members
                 .Select(m => new ParticipantOutput()
                 {
@@ -56,9 +56,9 @@ internal static class AccountMapperExtensions
         return new SubCategoryOutput()
         {
             Id = entity.Id.ToString(),
-            Name = entity.Name,
-            Description = entity.Description,
-            Category = entity.Category.ToCategoryOutput(null),
+            Name = entity.Name.Value ?? string.Empty,
+            Description = entity.Description?.Value ?? string.Empty,
+            Category = entity.RequiredCategory.ToCategoryOutput(null) ?? throw new InvalidOperationException("The subcategory has no category loaded."),
             DefaultPaymentMethod = entity.DefaultPaymentMethod?.ToPaymentMethodOutput(null),
             Order = order,
             IsTemplate = entity.IsTemplate,
@@ -73,8 +73,8 @@ internal static class AccountMapperExtensions
         return new CategoryOutput()
         {
             Id = entity.Id.ToString(),
-            Name = entity.Name,
-            Description = entity.Description,
+            Name = entity.Name.Value ?? string.Empty,
+            Description = entity.Description?.Value ?? string.Empty,
             Type = new CategoryTypeOutput(entity.Type.Key, entity.Type.Name),
             Order = order,
             IsTemplate = entity.IsTemplate,
@@ -89,8 +89,8 @@ internal static class AccountMapperExtensions
         return new PaymentMethodOutput()
         {
             Id = entity.Id.ToString(),
-            Name = entity.Name,
-            Description = entity.Description,
+            Name = entity.Name.Value ?? string.Empty,
+            Description = entity.Description?.Value ?? string.Empty,
             Order = order,
             IsTemplate = entity.IsTemplate,
         };

@@ -13,7 +13,7 @@ internal static class SubCategoryFixture
         string? name = null,
         Category? category = null)
     {
-        Name nameVO = name ?? GeneralFixture.GetValidName();
+        Name nameVO = name is null ? GeneralFixture.GetValidName() : name;
         var description = GeneralFixture.GetValidDescription();
         category ??= CategoryFixture.GetTemplateCategory();
 
@@ -31,7 +31,7 @@ internal static class SubCategoryFixture
         Category? category = null,
         AccountId? owner = null)
     {
-        Name nameVO = name ?? GeneralFixture.GetValidName();
+        Name nameVO = name is null ? GeneralFixture.GetValidName() : name;
         var description = GeneralFixture.GetValidDescription();
         category ??= CategoryFixture.GetCustomCategoryWithOwner(owner: owner);
 
