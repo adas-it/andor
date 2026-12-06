@@ -138,6 +138,9 @@
     <Project Path="Tests/Assets/Andor.Assets.Domain.Tests/Andor.Assets.Domain.Tests.csproj" Id="51fbf9a8-35e2-4664-ae92-522f62302aab" />
   </Folder>
   <Folder Name="/Tests/Administrations/" />
+  <Folder Name="/Tests/Administrations/AdminPortal/">
+    <Project Path="Tests/Administrations/AdminPortal/Andor.Admin.SharedUi.Tests/Andor.Admin.SharedUi.Tests.csproj" />
+  </Folder>
   <Folder Name="/Tests/Administrations/Configurations/">
     <Project Path="Tests/Administrations/Configurations/Andor.ConfigVault.Tests/Andor.ConfigVault.Tests.csproj" />
   </Folder>

@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="bunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Src\Administrations\AdminPortal\Andor.Admin.SharedUi\Andor.Admin.SharedUi.csproj" />
+  </ItemGroup>
+</Project>
