@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
+using Microsoft.JSInterop;
 using Moq;
 
 namespace Andor.Admin.SharedUi.Tests;
@@ -59,4 +60,21 @@ public abstract class SharedUiTestContext : BunitContext
     protected BunitJSModuleInterop LanguageJs { get; }
 
     protected BunitJSModuleInterop MfaJs { get; }
+
+    /// <summary>
+    /// Replaces the JS runtime with one whose modules throw <see cref="JSDisconnectedException"/> when disposed,
+    /// as happens when the Blazor circuit is already gone. Must be called before rendering.
+    /// </summary>
+    protected Mock<IJSObjectReference> UseDisconnectedCircuit(string languageToRestore = "en")
+    {
+        var module = new Mock<IJSObjectReference>();
+        module.Setup(m => m.InvokeAsync<string>("restoreLanguage", It.IsAny<object?[]?>()))
+            .ReturnsAsync(languageToRestore);
+        module.Setup(m => m.DisposeAsync()).Returns(() => throw new JSDisconnectedException("gone"));
+        var runtime = new Mock<IJSRuntime>();
+        runtime.Setup(r => r.InvokeAsync<IJSObjectReference>("import", It.IsAny<object?[]?>()))
+            .ReturnsAsync(module.Object);
+        Services.AddSingleton(runtime.Object);
+        return module;
+    }
 }
