@@ -62,7 +62,7 @@ internal sealed class ClassificationFixture
     {
         var result = Account.CreateCustomSubCategory(name, Description.Empty, category, suggestion, OwnerId);
         Assert.True(result.IsSuccess, string.Join(", ", result.Errors.Select(e => e.Message)));
-        return Account.SubCategories.Last().SubCategory;
+        return Account.SubCategories.Last().RequiredSubCategory;
     }
 
     public PaymentMethod CustomPaymentMethod(string name = "Nubank", PaymentMethodKind kind = PaymentMethodKind.Debit,
@@ -70,7 +70,7 @@ internal sealed class ClassificationFixture
     {
         var result = Account.CreateCustomPaymentMethod(name, Description.Empty, kind, card, null, OwnerId);
         Assert.True(result.IsSuccess, string.Join(", ", result.Errors.Select(e => e.Message)));
-        return Account.PaymentMethods.Last().PaymentMethod;
+        return Account.PaymentMethods.Last().RequiredPaymentMethod;
     }
 
     public void Reset() => Account.ResetNotifications();

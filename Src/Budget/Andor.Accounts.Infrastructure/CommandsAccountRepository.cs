@@ -160,7 +160,7 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
             TrackOrMergeState(entity.SubCategory, EntityState.Unchanged);
         }
 
-        TrackOrMergeState(entity.PaymentMethod, EntityState.Unchanged);
+        TrackOrMergeState(entity.RequiredPaymentMethod, EntityState.Unchanged);
         foreach (var line in entity.Lines)
         {
             TrackOrMergeState(line.SubCategory, EntityState.Unchanged);
@@ -311,7 +311,7 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
         // row, and the category would silently vanish from Includes on the next read.
         var categoryIds = entity.Categories.Select(x => x.CategoryId).ToList();
         await ReconcileChildStatesAsync(
-            entity.Categories.Select(x => x.Category),
+            entity.Categories.Select(x => x.Category).OfType<Category>(),
             x => x.Id,
             context.Set<Category>().IgnoreQueryFilters().Where(x => categoryIds.Contains(x.Id)).Select(x => x.Id),
             cancellationToken,
@@ -326,7 +326,7 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
 
         var subCategoryIds = entity.SubCategories.Select(x => x.SubCategoryId).ToList();
         await ReconcileChildStatesAsync(
-            entity.SubCategories.Select(x => x.SubCategory),
+            entity.SubCategories.Select(x => x.SubCategory).OfType<SubCategory>(),
             x => x.Id,
             context.Set<SubCategory>().IgnoreQueryFilters().Where(x => subCategoryIds.Contains(x.Id)).Select(x => x.Id),
             cancellationToken,
@@ -341,7 +341,7 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
 
         var paymentMethodIds = entity.PaymentMethods.Select(x => x.PaymentMethodId).ToList();
         await ReconcileChildStatesAsync(
-            entity.PaymentMethods.Select(x => x.PaymentMethod),
+            entity.PaymentMethods.Select(x => x.PaymentMethod).OfType<PaymentMethod>(),
             x => x.Id,
             context.Set<PaymentMethod>().IgnoreQueryFilters().Where(x => paymentMethodIds.Contains(x.Id)).Select(x => x.Id),
             cancellationToken,

@@ -88,7 +88,8 @@ public sealed class EntitlementsSyncConsumer : BackgroundService
             switch (args.Message.Subject)
             {
                 case "PlanCatalogChanged":
-                    var catalog = args.Message.Body.ToObjectFromJson<PlanCatalogChangedMessage>();
+                    var catalog = args.Message.Body.ToObjectFromJson<PlanCatalogChangedMessage>()
+            ?? throw new InvalidOperationException("The service bus message body is empty.");
                     await projection.ApplyPlanCatalogAsync(catalog.Version,
                         (catalog.Plans ?? []).Select(p => new PlanSnapshotInput(p.Code, p.Name, p.IsDefault,
                             p.Features ?? [], p.Limits ?? [])).ToList(),
@@ -96,7 +97,8 @@ public sealed class EntitlementsSyncConsumer : BackgroundService
                     break;
 
                 case "SubscriptionChanged":
-                    var subscription = args.Message.Body.ToObjectFromJson<SubscriptionChangedMessage>();
+                    var subscription = args.Message.Body.ToObjectFromJson<SubscriptionChangedMessage>()
+            ?? throw new InvalidOperationException("The service bus message body is empty.");
                     await projection.ApplySubscriptionAsync(subscription.BillingOwnerId, subscription.PlanCode,
                         subscription.Status, subscription.CurrentPeriodEnd, subscription.EventDate, args.CancellationToken);
                     break;

@@ -68,6 +68,9 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
 
     public PaymentMethod? PaymentMethod { get; private set; }
 
+    /// <summary>The payment method; throws when the movement was loaded without it.</summary>
+    public PaymentMethod RequiredPaymentMethod => PaymentMethod ?? throw new InvalidOperationException("The movement was loaded without its payment method.");
+
     /// <summary>Invoice payment: the card being paid. (A credit purchase's card is its payment method.)</summary>
     public PaymentMethodId? InvoiceCardId { get; private set; }
 

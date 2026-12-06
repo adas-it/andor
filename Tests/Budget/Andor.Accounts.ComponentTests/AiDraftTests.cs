@@ -129,7 +129,7 @@ public sealed class AiDraftTests : IAsyncLifetime
         draft.Value.Should().Be(95);
         draft.Status.Should().Be("planned");
         DateOnly.FromDateTime(draft.Date!.Value).Should().Be(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(7));
-        draft.Lines!.Select(l => l.SubCategory.Name).Should().Equal("TV a Cabo", "Internet");
+        draft.Lines!.Select(l => l.SubCategory?.Name).Should().Equal("TV a Cabo", "Internet");
         draft.SubCategory.Should().BeNull();
         draft.PaymentMethod!.Name.Should().Be("Débito automático");
         draft.RepeatMonthly.Should().BeTrue();
@@ -259,7 +259,7 @@ public sealed class AiDraftTests : IAsyncLifetime
         var input = new RegisterFinancialMovementInput
         {
             Date = d.Date!.Value, Name = d.Name, Value = d.Value!.Value, PaymentMethodId = Guid.Parse(d.PaymentMethod!.Id), StatusId = 2,
-            Lines = d.Lines!.Select(l => new MovementLineInput(Guid.Parse(l.SubCategory.Id), l.Value)).ToList(),
+            Lines = d.Lines!.Select(l => new MovementLineInput(Guid.Parse(l.SubCategory?.Id ?? throw new InvalidOperationException("The draft line has no subcategory.")), l.Value)).ToList(),
             DraftId = Guid.Parse(result.DraftId),
         };
 

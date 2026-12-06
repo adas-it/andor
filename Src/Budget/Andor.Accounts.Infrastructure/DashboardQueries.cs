@@ -32,7 +32,7 @@ public sealed class DashboardQueries(AccountsContext context) : IDashboardQuerie
         var realized = MovementStatus.Accomplished;
         var rows = await context.Set<FinancialMovement>().AsNoTracking()
             .Where(x => x.AccountId == account && !x.IsDeleted && x.Date < before && x.Status == realized)
-            .Where(x => x.PaymentMethod.Kind != PaymentMethodKind.Credit)
+            .Where(x => x.PaymentMethod != null && x.PaymentMethod.Kind != PaymentMethodKind.Credit)
             .GroupBy(x => x.Type)
             .Select(g => new { g.Key, Total = g.Sum(x => x.Value) })
             .ToListAsync(cancellationToken);
@@ -41,7 +41,7 @@ public sealed class DashboardQueries(AccountsContext context) : IDashboardQuerie
 
     public Task<List<FinancialMovement>> InvoicePaymentsAsync(Guid accountId, int fromIndex, int toIndex, CancellationToken cancellationToken)
         => Full(accountId)
-            .Where(x => x.PaymentMethod.Kind == PaymentMethodKind.InvoicePayment && x.InvoiceCardId != null && x.InvoiceYear != null)
+            .Where(x => x.PaymentMethod != null && x.PaymentMethod.Kind == PaymentMethodKind.InvoicePayment && x.InvoiceCardId != null && x.InvoiceYear != null)
             .Where(x => (x.InvoiceYear!.Value * 12) + x.InvoiceMonth!.Value - 1 >= fromIndex &&
                         (x.InvoiceYear.Value * 12) + x.InvoiceMonth.Value - 1 <= toIndex)
             .ToListAsync(cancellationToken);

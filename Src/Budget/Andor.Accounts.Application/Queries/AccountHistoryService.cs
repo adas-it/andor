@@ -95,7 +95,7 @@ public sealed class AccountHistoryService(
             ? await queries.MovementEventsAsync(accountId, since, memberId, cursor, take + 1, cancellationToken)
             : [];
 
-        var merged = accountEvents.Select(e => (At: e.OccurredAt, e.Id, Account: e, Movement: (MovementHistoryRow?)null))
+        var merged = accountEvents.Select(e => (At: e.OccurredAt, e.Id, Account: (AccountEvent?)e, Movement: (MovementHistoryRow?)null))
             .Concat(movementEvents.Select(m => (At: m.Event.OccurredAt, m.Event.Id, Account: (AccountEvent?)null, Movement: (MovementHistoryRow?)m)))
             .OrderByDescending(x => x.At).ThenByDescending(x => x.Id)
             .Take(take + 1)
@@ -104,7 +104,7 @@ public sealed class AccountHistoryService(
         var next = merged.Count > take ? Cursor(page[^1].At, page[^1].Id) : null;
 
         var userIds = page.Select(x => x.Account?.ActorUserId ?? x.Movement?.Event.ActorUserId)
-            .Concat(page.Where(x => x.Account?.RefType == "user").Select(x => x.Account.RefId))
+            .Concat(page.Where(x => x.Account?.RefType == "user").Select(x => x.Account?.RefId))
             .OfType<Guid>().Distinct().ToList();
         var names = await profiles.GetManyAsync(userIds, cancellationToken);
         HistoryActorOutput? Actor(Guid? id) => id is { } user

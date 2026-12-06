@@ -61,7 +61,8 @@ public sealed class UserProvisioningRequestedConsumer : BackgroundService
 
     private async Task ProcessMessageAsync(ProcessMessageEventArgs args)
     {
-        var message = args.Message.Body.ToObjectFromJson<UserProvisioningRequestMessage>();
+        var message = args.Message.Body.ToObjectFromJson<UserProvisioningRequestMessage>()
+            ?? throw new InvalidOperationException("The service bus message body is empty.");
 
         using var scope = _scopeFactory.CreateScope();
         var userCommands = scope.ServiceProvider.GetRequiredService<IUserCommandsService>();

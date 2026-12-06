@@ -25,7 +25,7 @@ public sealed class AccountExporter(AccountsContext context) : IAccountExporter
         var account = await context.Set<Account>().AsNoTracking()
             .Include(a => a.Currency)
             .Include(a => a.Categories).ThenInclude(c => c.Category)
-            .Include(a => a.SubCategories).ThenInclude(s => s.SubCategory).ThenInclude(s => s.Category)
+            .Include($"{nameof(Account.SubCategories)}.{nameof(AccountSubCategory.SubCategory)}.{nameof(Domain.SubCategories.SubCategory.Category)}")
             .AsSplitQuery()
             .FirstAsync(a => a.Id == id, cancellationToken);
         var movements = await context.Set<FinancialMovement>().AsNoTracking()
@@ -82,11 +82,11 @@ public sealed class AccountExporter(AccountsContext context) : IAccountExporter
         categories.Cell(1, 2).Value = "Subcategoria";
         categories.Cell(1, 3).Value = "Tipo";
         var r = 2;
-        foreach (var link in account.SubCategories.Where(s => s.SubCategory is { IsDeleted: false }).OrderBy(s => s.SubCategory.Category?.Name?.Value))
+        foreach (var link in account.SubCategories.Where(s => s.SubCategory is { IsDeleted: false }).OrderBy(s => s.RequiredSubCategory.Category?.Name?.Value))
         {
-            categories.Cell(r, 1).Value = link.SubCategory.Category?.Name?.Value ?? string.Empty;
+            categories.Cell(r, 1).Value = link.RequiredSubCategory.Category?.Name?.Value ?? string.Empty;
             categories.Cell(r, 2).Value = link.EffectiveName;
-            categories.Cell(r, 3).Value = texts.Types[link.SubCategory.Category?.Type == MovementType.MoneyDeposit ? "income" : "expense"];
+            categories.Cell(r, 3).Value = texts.Types[link.RequiredSubCategory.Category?.Type == MovementType.MoneyDeposit ? "income" : "expense"];
             r++;
         }
 

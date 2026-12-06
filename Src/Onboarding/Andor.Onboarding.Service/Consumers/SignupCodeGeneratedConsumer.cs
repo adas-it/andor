@@ -58,7 +58,8 @@ public sealed class SignupCodeGeneratedConsumer : BackgroundService
 
     private async Task ProcessMessageAsync(ProcessMessageEventArgs args)
     {
-        var domainEvent = args.Message.Body.ToObjectFromJson<DomainEvent>();
+        var domainEvent = args.Message.Body.ToObjectFromJson<DomainEvent>()
+            ?? throw new InvalidOperationException("The service bus message body is empty.");
 
         if (domainEvent.EventName != "SignupCodeGenerated")
         {
@@ -68,7 +69,8 @@ public sealed class SignupCodeGeneratedConsumer : BackgroundService
             return;
         }
 
-        var message = args.Message.Body.ToObjectFromJson<UserVerifiedMessage>();
+        var message = args.Message.Body.ToObjectFromJson<UserVerifiedMessage>()
+            ?? throw new InvalidOperationException("The service bus message body is empty.");
 
         using var scope = _scopeFactory.CreateScope();
         var communicationRequestClient = scope.ServiceProvider.GetRequiredService<ICommunicationRequestClient>();

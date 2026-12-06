@@ -65,7 +65,8 @@ public sealed class RequestNotificationConsumer : BackgroundService
 
     private async Task ProcessMessageAsync(ProcessMessageEventArgs args)
     {
-        var input = args.Message.Body.ToObjectFromJson<RequestNotificationInput>();
+        var input = args.Message.Body.ToObjectFromJson<RequestNotificationInput>()
+            ?? throw new InvalidOperationException("The service bus message body is empty.");
         using var scope = _scopeFactory.CreateScope();
         var service = scope.ServiceProvider.GetRequiredService<INotificationRequestService>();
         var result = await service.RequestAsync(input with { IdempotencyKey = input.IdempotencyKey ?? $"request-notification:{args.Message.MessageId}" },

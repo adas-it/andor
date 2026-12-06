@@ -139,13 +139,13 @@ public sealed class BudgetVsActualService(
             if (known.TryGetValue(id, out var link))
             {
                 name = link.EffectiveName;
-                categoryId = link.SubCategory.CategoryId.Value;
+                categoryId = link.RequiredSubCategory.CategoryId.Value;
                 order = link.Order;
-                category = link.SubCategory.Category;
+                category = link.RequiredSubCategory.Category;
             }
             else if (gone.TryGetValue(id, out var sub))
             {
-                name = sub.Name.Value;
+                name = sub.Name.Value ?? string.Empty;
                 categoryId = sub.CategoryId.Value;
                 order = int.MaxValue;
                 category = sub.Category;

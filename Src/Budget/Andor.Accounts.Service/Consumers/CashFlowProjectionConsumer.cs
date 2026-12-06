@@ -115,7 +115,8 @@ public sealed class CashFlowProjectionConsumer : BackgroundService
 
         if (subject == nameof(AccountFinancialMovementEditedDomainEvent))
         {
-            var edited = args.Message.Body.ToObjectFromJson<CashFlowMovementEditedMessage>();
+            var edited = args.Message.Body.ToObjectFromJson<CashFlowMovementEditedMessage>()
+            ?? throw new InvalidOperationException("The service bus message body is empty.");
             if (!edited.AffectsBalance)
             {
                 // credit card purchase: it reaches the balance through its invoice payment
@@ -140,7 +141,8 @@ public sealed class CashFlowProjectionConsumer : BackgroundService
         }
         else
         {
-            var message = args.Message.Body.ToObjectFromJson<CashFlowMovementMessage>();
+            var message = args.Message.Body.ToObjectFromJson<CashFlowMovementMessage>()
+            ?? throw new InvalidOperationException("The service bus message body is empty.");
             if (!message.AffectsBalance)
             {
                 await args.CompleteMessageAsync(args.Message, args.CancellationToken);

@@ -69,7 +69,8 @@ public sealed class UserProvisioningRequestConsumer : BackgroundService
 
     private async Task ProcessMessageAsync(ProcessMessageEventArgs args)
     {
-        var domainEvent = args.Message.Body.ToObjectFromJson<DomainEvent>();
+        var domainEvent = args.Message.Body.ToObjectFromJson<DomainEvent>()
+            ?? throw new InvalidOperationException("The service bus message body is empty.");
 
         if (domainEvent.EventName != "SignupVerifiedDomainEvent")
         {
@@ -79,7 +80,8 @@ public sealed class UserProvisioningRequestConsumer : BackgroundService
             return;
         }
 
-        var message = args.Message.Body.ToObjectFromJson<SignupVerifiedForProvisioningMessage>();
+        var message = args.Message.Body.ToObjectFromJson<SignupVerifiedForProvisioningMessage>()
+            ?? throw new InvalidOperationException("The service bus message body is empty.");
 
         using var scope = _scopeFactory.CreateScope();
         var messageSender = scope.ServiceProvider.GetRequiredService<IMessageSenderInterface>();

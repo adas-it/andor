@@ -20,7 +20,7 @@ public class FinancialMovementQueriesRepository :
         ICurrentUserService _currentUserService) : base(context)
     {
         this.context = context;
-        loggedUserFilter = x => x.Account.Members.Any(z => z.UserId == _currentUserService.GetCurrentUser().UserId);
+        loggedUserFilter = x => x.Account != null && x.Account.Members.Any(z => z.UserId == _currentUserService.GetCurrentUser().UserId);
     }
 
     public async Task<SearchOutput<FinancialMovement>> SearchAsync(SearchInput input, CancellationToken cancellationToken)

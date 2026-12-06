@@ -79,7 +79,7 @@ public class AccountE2ETests
         Assert.Single(account.Categories);
         Assert.Single(account.SubCategories);
         Assert.Single(account.PaymentMethods);
-        Assert.Equal(templateCategory.Id, account.SubCategories.First().SubCategory.CategoryId);
+        Assert.Equal(templateCategory.Id, account.SubCategories.First().RequiredSubCategory.CategoryId);
     }
 
     #endregion
@@ -145,9 +145,11 @@ public class AccountE2ETests
         Assert.Single(account.Categories);
         Assert.Single(account.SubCategories);
         Assert.Single(account.PaymentMethods);
-        Assert.False(account.Categories.First().Category.IsTemplate);
-        Assert.False(account.SubCategories.First().SubCategory.IsTemplate);
-        Assert.False(account.PaymentMethods.First().PaymentMethod.IsTemplate);
+        var category = account.Categories.First().Category;
+        Assert.NotNull(category);
+        Assert.False(category.IsTemplate);
+        Assert.False(account.SubCategories.First().RequiredSubCategory.IsTemplate);
+        Assert.False(account.PaymentMethods.First().RequiredPaymentMethod.IsTemplate);
     }
 
     #endregion

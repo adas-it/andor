@@ -78,7 +78,7 @@ public partial class AccountActor
             return (DomainResult.Failure(errors: errors), null);
         }
 
-        return (DomainResult.Success(), new MovementDetails(data.Date, data.Name, data.Description, data.Value, pmLink!.PaymentMethod,
+        return (DomainResult.Success(), new MovementDetails(data.Date, data.Name, data.Description, data.Value, pmLink!.RequiredPaymentMethod,
             data.Status, sub, lines, null, data.Invoice, card, data.Installment, data.RecurrenceId));
     }
 

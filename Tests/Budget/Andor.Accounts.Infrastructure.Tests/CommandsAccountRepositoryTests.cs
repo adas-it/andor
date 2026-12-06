@@ -188,7 +188,7 @@ public class CommandsAccountRepositoryTests
         var addLoadRepository = new CommandsAccountRepository(CreateContext());
         var accountForAdd = await addLoadRepository.GetByIdAsync(account.Id, CancellationToken.None);
         var subCategoryForAdd = accountForAdd!.SubCategories.Single().SubCategory;
-        var paymentMethodForAdd = accountForAdd.PaymentMethods.Single().PaymentMethod;
+        var paymentMethodForAdd = accountForAdd.PaymentMethods.Single().RequiredPaymentMethod;
 
         var (_, movement) = FinancialMovement.Create(Andor.Accounts.Domain.FinancialMovements.ValueObjects.FinancialMovementId.New(),
             new MovementDetails(DateTime.UtcNow, "initial", "initial", 10m, paymentMethodForAdd, MovementStatus.Expected,
@@ -210,7 +210,7 @@ public class CommandsAccountRepositoryTests
         accountSubCategory.SubCategory.Should().NotBeSameAs(loadedMovement!.SubCategory);
 
         var editResult = loadedMovement!.Update(
-            new MovementDetails(DateTime.UtcNow, loadedMovement.Name, "edited", 20m, accountPaymentMethod.PaymentMethod,
+            new MovementDetails(DateTime.UtcNow, loadedMovement.Name, "edited", 20m, accountPaymentMethod.RequiredPaymentMethod,
                 MovementStatus.Accomplished, SubCategory: accountSubCategory.SubCategory), ownerId, DateTime.UtcNow);
 
         editResult.IsSuccess.Should().BeTrue();

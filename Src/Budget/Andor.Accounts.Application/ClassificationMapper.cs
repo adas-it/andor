@@ -35,14 +35,14 @@ internal static class ClassificationMapper
             IsTemplate = category.IsTemplate,
             Avatar = link.EffectiveAvatar,
             Color = link.EffectiveColor,
-            SubCategoryCount = account.ActiveSubCategories().Count(x => x.SubCategory.CategoryId == category.Id),
+            SubCategoryCount = account.ActiveSubCategories().Count(x => x.RequiredSubCategory.CategoryId == category.Id),
         };
     }
 
     public static SubCategoryOutput ToSubCategoryOutput(this AccountSubCategory link, Account account,
         IReadOnlyDictionary<Guid, MemberProfile>? members = null)
     {
-        var sub = link.SubCategory;
+        var sub = link.RequiredSubCategory;
         var categoryLink = account.Categories.FirstOrDefault(x => x.CategoryId == sub.CategoryId);
         var suggestionId = link.EffectiveDefaultPaymentMethodId;
         var suggestion = suggestionId is { } id
@@ -54,7 +54,7 @@ internal static class ClassificationMapper
             Id = sub.Id.ToString(),
             Name = link.EffectiveName,
             Description = sub.Description?.Value ?? string.Empty,
-            Category = categoryLink is { Category: not null } ? categoryLink.ToCategoryOutput(account) : sub.Category.ToCategoryOutput(null)!,
+            Category = categoryLink is { Category: not null } ? categoryLink.ToCategoryOutput(account) : sub.RequiredCategory.ToCategoryOutput(null)!,
             DefaultPaymentMethod = suggestion?.ToPaymentMethodOutput(account, members),
             Order = link.Order,
             IsTemplate = sub.IsTemplate,
@@ -64,7 +64,7 @@ internal static class ClassificationMapper
     public static PaymentMethodOutput ToPaymentMethodOutput(this AccountPaymentMethod link, Account account,
         IReadOnlyDictionary<Guid, MemberProfile>? members = null, int usageCount = 0, OpenInvoiceOutput? openInvoice = null)
     {
-        var pm = link.PaymentMethod;
+        var pm = link.RequiredPaymentMethod;
         PaymentMethodHolderOutput? holder = null;
         if (pm.HolderUserId is { } holderId)
         {
