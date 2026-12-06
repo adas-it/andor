@@ -291,7 +291,7 @@ public class AccountE2ETests
         Assert.Equal(2, account.PaymentMethods.Count);
         Assert.Equal(3, account.Members.Count);
         Assert.Equal(2, account.Members.Count(m => m.PermissionType == PermissionType.Owner));
-        _ = Assert.Single(account.Members.Where(m => m.PermissionType == PermissionType.Editor));
+        _ = Assert.Single(account.Members, m => m.PermissionType == PermissionType.Editor);
     }
 
     #endregion
