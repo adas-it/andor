@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Data;
 
+namespace Andor.Identity.RestApi.Controllers;
+
 [ApiController]
 [Route("api/auth")]
 public class AuthController : ControllerBase
