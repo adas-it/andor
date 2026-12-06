@@ -1,9 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
     <PackageReference Include="Microsoft.OpenApi" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\..\Common\Andor.ComponentTests.Common\Andor.ComponentTests.Common.csproj" />
     <ProjectReference Include="..\..\..\..\Src\Administrations\Identity\Andor.Identity.Infrastructure\Andor.Identity.Infrastructure.csproj" />
     <ProjectReference Include="..\..\..\..\Src\Administrations\Identity\Andor.Identity.Service\Andor.Identity.Service.csproj" />
   </ItemGroup>
