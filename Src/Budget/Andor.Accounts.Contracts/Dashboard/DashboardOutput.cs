@@ -97,7 +97,12 @@ public record DashboardInvoiceOutput(
     decimal? StatementAmount,
     IReadOnlyList<DashboardPurchaseOutput> Purchases);
 
-public record DashboardPurchaseOutput(string MovementId, string Date, string Name, string? Category, decimal Amount);
+public record DashboardPurchaseOutput(string MovementId, string Date, string Name, string? Category, decimal Amount)
+{
+    /// <summary><c>cash_advance</c> for a card cash advance (no category); left out for a purchase.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Kind { get; init; }
+}
 
 /// <summary><c>PATCH .../financial-movement/{id}/status</c>: "Marcar paga". <c>Date</c> optional (today when the planned date is future).</summary>
 public record ChangeMovementStatusInput(string Status, DateTime? Date);

@@ -83,7 +83,7 @@ public sealed record DashboardMovement(
     IReadOnlyList<DashboardMovementLine> Lines)
 {
     /// <inheritdoc cref="FinancialMovement.IsCreditPurchase"/>
-    public bool IsCreditPurchase => PaymentMethodKind == PaymentMethodKind.Credit;
+    public bool IsCreditPurchase => PaymentMethodKind == PaymentMethodKind.Credit && Type != MovementType.Transfer;
 
     /// <inheritdoc cref="FinancialMovement.IsInvoicePayment"/>
     public bool IsInvoicePayment => PaymentMethodKind == PaymentMethodKind.InvoicePayment;

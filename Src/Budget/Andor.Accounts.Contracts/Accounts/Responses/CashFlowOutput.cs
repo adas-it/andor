@@ -14,4 +14,7 @@ public record CashFlowOutput
     public decimal ForecastExpenses { get; set; }
     public decimal BalanceForecast { get; set; }
     public decimal MonthlyDeficitSurplus { get; set; }
+
+    /// <summary>Transfers of the month that entered the balance (card cash advances): neither revenue nor expense.</summary>
+    public decimal Transfers { get; set; }
 }

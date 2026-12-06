@@ -215,7 +215,10 @@ public sealed class DashboardService(
                     i.Purchases.Where(IsRealized).OrderByDescending(p => p.Date)
                         .Select(p => new DashboardPurchaseOutput(p.Id.ToString(), Day(DateOnly.FromDateTime(p.Date)), p.Name,
                             p.SubCategory?.Category?.Name ?? p.Lines.FirstOrDefault()?.SubCategory.Category?.Name,
-                            p.Type == MovementType.MoneyDeposit ? -p.Value : p.Value))
+                            p.Type == MovementType.MoneyDeposit ? -p.Value : p.Value)
+                        {
+                            Kind = p.Type == MovementType.Transfer ? "cash_advance" : null,
+                        })
                         .ToList()))
                 .ToList());
     }

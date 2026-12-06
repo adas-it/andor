@@ -97,6 +97,11 @@ public class FinancialMovementCommandsService(
         var account = await accounts.GetPartialAsync(command.Id, AccountParts.Classification, command.CancellationToken);
         var files = await attachments.ListAsync([movement.Id.Value], command.CancellationToken);
         var output = (await builder.BuildAsync(account!, [movement], files, command.CancellationToken))[0];
+        if (command is AddFinancialMovementCommand && output.Transfer?.FeeMovementId is { } fee)
+        {
+            output.FeeId = Guid.Parse(fee);
+        }
+
         return response.SetData(output);
     }
 }

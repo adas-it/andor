@@ -18,6 +18,9 @@ public record ListFinancialMovementsQuery : SearchInput
     /// <summary><c>all</c> | <c>realized</c> | <c>planned</c>.</summary>
     public string? Status { get; set; }
 
+    /// <summary><c>all</c> | <c>expense</c> | <c>income</c> | <c>transfer</c>.</summary>
+    public string? Type { get; set; }
+
     /// <summary><c>none</c> | <c>edited_by_others</c> | <c>deleted</c>.</summary>
     public string? Audit { get; set; }
 

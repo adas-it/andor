@@ -238,6 +238,11 @@ namespace Andor.Accounts.Application.Import
             {
                 errors.Add(Error(ImportColumns.Type, "invalid_type", "Unknown type: " + raw.Cell(ImportColumns.Type).Text.Trim()));
             }
+            else if (type == "transfer")
+            {
+                errors.Add(Error(ImportColumns.Type, "transfer_not_importable", "A card cash advance is added from the movement dialog."));
+                type = null;
+            }
 
             var kind = type ?? "expense";
             var history = context.History.GetValueOrDefault(MovementNames.Normalize(name));

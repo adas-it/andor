@@ -16,8 +16,34 @@ public interface IMovementOutputBuilder
         IReadOnlyDictionary<Guid, List<MovementAttachmentOutput>>? attachments, CancellationToken cancellationToken);
 }
 
-public class MovementOutputBuilder(IMemberProfileRepository members) : IMovementOutputBuilder
+public class MovementOutputBuilder(IMemberProfileRepository members,
+    Domain.FinancialMovements.Repositories.IFinancialMovementQueriesRepository queries) : IMovementOutputBuilder
 {
+    /// <summary>The <c>kind</c> of a movement: <c>transfer</c> (neither income nor expense), <c>income</c> or <c>expense</c>.</summary>
+    public static string KindCode(MovementType type)
+    {
+        if (type == MovementType.Transfer)
+        {
+            return "transfer";
+        }
+
+        return type == MovementType.MoneyDeposit ? "income" : "expense";
+    }
+
+    /// <summary>A card cash advance with its live fee, or the fee of one; null otherwise.</summary>
+    public static MovementTransferOutput? TransferOf(FinancialMovement m, IReadOnlyDictionary<Guid, Guid> fees)
+    {
+        if (m.TransferKind is { } kind)
+        {
+            return new MovementTransferOutput(MovementState.TransferKindCode(kind),
+                fees.TryGetValue(m.Id.Value, out var fee) ? fee.ToString() : null, null);
+        }
+
+        return m.ParentMovementId is { } parent
+            ? new MovementTransferOutput(MovementState.TransferKindCode(TransferKind.CardCashAdvance), null, parent.Value.ToString())
+            : null;
+    }
+
     public static string OriginCode(MovementOrigin origin) => origin switch
     {
         MovementOrigin.Mobile => "mobile",
@@ -46,11 +72,16 @@ public class MovementOutputBuilder(IMemberProfileRepository members) : IMovement
         var ids = movements.SelectMany(m => new[] { m.CreatedByUserId, m.UpdatedByUserId ?? Guid.Empty, m.DeletedByUserId ?? Guid.Empty })
             .Where(x => x != Guid.Empty).Distinct().ToList();
         var profiles = await members.GetManyAsync(ids, cancellationToken);
-        return movements.Select(m => Map(account, m, profiles, attachments?.GetValueOrDefault(m.Id.Value))).ToList();
+        // the fees are read only when there are card cash advances in the list
+        var advances = movements.Where(m => m.IsCardCashAdvance).Select(m => m.Id.Value).ToList();
+        IReadOnlyDictionary<Guid, Guid> fees = advances.Count == 0
+            ? new Dictionary<Guid, Guid>()
+            : await queries.LiveChildrenAsync(advances, cancellationToken);
+        return movements.Select(m => Map(account, m, profiles, attachments?.GetValueOrDefault(m.Id.Value), fees)).ToList();
     }
 
     private static FinancialMovementOutput Map(Account account, FinancialMovement m, IReadOnlyDictionary<Guid, MemberProfile> profiles,
-        List<MovementAttachmentOutput>? attachments)
+        List<MovementAttachmentOutput>? attachments, IReadOnlyDictionary<Guid, Guid> fees)
     {
         string NameOfSub(Andor.Accounts.Domain.SubCategories.SubCategory s)
             => account.SubCategories.FirstOrDefault(x => x.SubCategoryId == s.Id)?.EffectiveName ?? s.Name?.Value ?? string.Empty;
@@ -112,7 +143,8 @@ public class MovementOutputBuilder(IMemberProfileRepository members) : IMovement
             Value = m.Value,
             SubCategory = subOutput,
             Type = new MovementTypeOutput(m.Type.Key, m.Type.Name),
-            Kind = m.Type == MovementType.MoneyDeposit ? "income" : "expense",
+            Kind = KindCode(m.Type),
+            Transfer = TransferOf(m, fees),
             Status = new FinancialMovementStatusOutput(m.Status.Key, m.Status.Name),
             StatusCode = m.Status == MovementStatus.Accomplished ? "realized" : "planned",
             PaymentMethod = paymentMethod,

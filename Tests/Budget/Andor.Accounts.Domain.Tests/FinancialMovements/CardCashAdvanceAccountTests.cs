@@ -156,6 +156,20 @@ public class CardCashAdvanceAccountTests
     }
 
     [Fact]
+    public async Task Delete_ByANonMember_IsRefused_AndTouchesNoChild()
+    {
+        var f = await MovementFixture.CreateAsync();
+        var (advance, fee) = AddedWithFee(f);
+
+        var (result, children) = f.Account.RemoveFinancialMovementWithChildren(advance, Guid.NewGuid(), [fee]);
+
+        result.IsFailure.Should().BeTrue();
+        children.Should().BeEmpty();
+        advance.IsDeleted.Should().BeFalse();
+        fee.IsDeleted.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Restore_BringsBackTheFeeDeletedWithIt_NotOneDeletedBefore()
     {
         var f = await MovementFixture.CreateAsync();

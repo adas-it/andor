@@ -21,8 +21,17 @@ public record FinancialMovementOutput
 
     public string Name { get; set; } = string.Empty;
 
-    /// <summary><c>expense</c> | <c>income</c>.</summary>
+    /// <summary><c>expense</c> | <c>income</c> | <c>transfer</c>.</summary>
     public string Kind { get; set; } = "expense";
+
+    /// <summary>
+    /// A card cash advance (<c>kind: card_cash_advance</c>, with its live fee) or the fee of one (<c>parentId</c>); null
+    /// otherwise.
+    /// </summary>
+    public MovementTransferOutput? Transfer { get; set; }
+
+    /// <summary>Response of the creation of a card cash advance only: the fee created with it.</summary>
+    public Guid? FeeId { get; set; }
 
     /// <summary><c>realized</c> | <c>planned</c>.</summary>
     public string StatusCode { get; set; } = "planned";
@@ -64,6 +73,9 @@ public record MovementSplitOutput(int Count, List<MovementSplitLineOutput> Lines
 
 public record MovementInvoiceOutput(string CardId, int Year, int Month);
 
+/// <summary>The transfer side of a movement: the kind, the advance's live fee, or (on the fee) the advance.</summary>
+public record MovementTransferOutput(string Kind, string? FeeMovementId, string? ParentId);
+
 public record MovementInstallmentOutput(int Number, int Total);
 
 public record MovementMemberOutput(string UserId, string Name, string Initials);
@@ -73,7 +85,13 @@ public record MovementAttachmentOutput(string Id, string Kind, string FileName, 
 /// <summary>Totals of the list (§3.4): <c>month</c> ignores the filters, <c>filtered</c> follows them; deleted ones never count.</summary>
 public record MovementsSummaryOutput(MovementsMonthSummary Month, MovementsFilteredSummary Filtered, MovementsAuditCounts AuditCounts);
 
-public record MovementsMonthSummary(decimal Expenses, decimal Income, int Count, List<MovementsMemberTotal> ByMember);
+public record MovementsMonthSummary(decimal Expenses, decimal Income, int Count, List<MovementsMemberTotal> ByMember)
+{
+    /// <summary>Transfers of the month (card cash advances): neither expenses nor income.</summary>
+    public MovementsTransfersTotal Transfers { get; init; } = new(0, 0);
+}
+
+public record MovementsTransfersTotal(int Count, decimal Total);
 
 public record MovementsMemberTotal(string UserId, string Name, decimal Expenses);
 
@@ -81,9 +99,13 @@ public record MovementsFilteredSummary(int Count, decimal Balance, decimal Invoi
 
 public record MovementsAuditCounts(int EditedByOthers, int Deleted);
 
-/// <summary>One purchase of the invoice an invoice payment pays.</summary>
+/// <summary>One purchase (or cash advance) of the invoice an invoice payment pays.</summary>
 public record InvoicePurchaseOutput(string Id, DateTime Date, string Name, string? Category, string? SubCategory, MovementMemberOutput? Member,
-    decimal Value, string? SubCategoryIcon, string? SubCategoryColor);
+    decimal Value, string? SubCategoryIcon, string? SubCategoryColor)
+{
+    /// <summary><c>purchase</c> | <c>cash_advance</c> (no category).</summary>
+    public string Kind { get; init; } = "purchase";
+}
 
 public record MovementHistoryDiffOutput(string Field, string? From, string? To, string? FromId, string? ToId);
 

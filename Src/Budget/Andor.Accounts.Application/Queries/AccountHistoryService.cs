@@ -176,9 +176,14 @@ public sealed class AccountHistoryService(
         var restoreUntil = e.Action == MovementEventAction.Deleted ? e.OccurredAt.AddDays(FinancialMovement.TrashDays) : (DateTime?)null;
         var restorable = canRestore && e.Action == MovementEventAction.Deleted && row.StillDeleted && restoreUntil > now;
         var date = row.Date ?? e.Before?.Date;
+        // the creation of a card cash advance names the card ("lançou um saque no cartão Nubank (R$ 500,00)")
+        var diffs = e.Action == MovementEventAction.Created ? e.Diffs : [];
+        var text = diffs.Any(d => d is { Field: "type", To: "transfer" })
+            ? HistoryTexts.CardCashAdvance(lang, diffs.FirstOrDefault(d => d.Field == "paymentMethod")?.To ?? name, amount)
+            : HistoryTexts.Movement(lang, e.Action, name, amount);
         return new AccountHistoryItemOutput(e.Id.ToString(), "movement", e.OccurredAt, actor, "movements", action,
             e.Action == MovementEventAction.Deleted ? "deleted" : "movement",
-            HistoryTexts.Movement(lang, e.Action, name, amount),
+            text,
             e.Action == MovementEventAction.Edited
                 ? e.Diffs.Select(d => new HistoryDiffOutput(d.Field, d.From, d.To)).ToList()
                 : [],
@@ -259,6 +264,13 @@ public static class HistoryTexts
             MovementEventAction.Deleted => Pick(lang, $"excluiu o movimento {tail}", $"deleted the movement {tail}", $"eliminó el movimiento {tail}"),
             _ => Pick(lang, $"restaurou o movimento {tail}", $"restored the movement {tail}", $"restauró el movimiento {tail}"),
         };
+    }
+
+    public static string CardCashAdvance(string lang, string card, string? amount)
+    {
+        var tail = amount is null ? card : $"{card} ({amount})";
+        return Pick(lang, $"lançou um saque no cartão {tail}", $"added a cash advance on the card {tail}",
+            $"registró un retiro de efectivo con la tarjeta {tail}");
     }
 
     public static string Account(string lang, string action, string? subject, string? target)

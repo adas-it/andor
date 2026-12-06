@@ -104,16 +104,21 @@ public sealed class DashboardQueries(AccountsContext context) : IDashboardQuerie
         return [new DateWindow(from, to)];
     }
 
+    /// <summary>
+    /// The realized balance before a date: income and transfers in (a card cash advance enters the balance), expenses out,
+    /// except the card purchases (they leave it through their invoice payment).
+    /// </summary>
     public async Task<decimal> BalanceBeforeAsync(Guid accountId, DateTime before, CancellationToken cancellationToken)
     {
         var realized = MovementStatus.Accomplished;
+        var transfer = MovementType.Transfer;
         var rows = await Movements(accountId)
             .Where(x => x.Date < before && x.Status == realized)
-            .Where(x => x.PaymentMethod != null && x.PaymentMethod.Kind != PaymentMethodKind.Credit)
+            .Where(x => x.PaymentMethod != null && (x.PaymentMethod.Kind != PaymentMethodKind.Credit || x.Type == transfer))
             .GroupBy(x => x.Type)
             .Select(g => new { g.Key, Total = g.Sum(x => x.Value) })
             .ToListAsync(cancellationToken);
-        return rows.Sum(r => r.Key == MovementType.MoneyDeposit ? r.Total : -r.Total);
+        return rows.Sum(r => r.Key == MovementType.MoneyDeposit || r.Key == MovementType.Transfer ? r.Total : -r.Total);
     }
 
     public async Task<List<DashboardInvoice>> PaidInvoicesAsync(Guid accountId, IReadOnlyCollection<Guid> cardIds, int fromIndex, int toIndex,

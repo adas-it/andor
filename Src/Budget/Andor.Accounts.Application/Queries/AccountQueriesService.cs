@@ -135,7 +135,8 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
                 AccountBalance = current.AccountBalance,
                 ForecastExpenses = current.ForecastExpenses,
                 BalanceForecast = current.BalanceForecast,
-                MonthlyDeficitSurplus = current.MonthlyDeficitSurplus
+                MonthlyDeficitSurplus = current.MonthlyDeficitSurplus,
+                Transfers = current.Transfers,
             });
 
         }

@@ -108,11 +108,20 @@ public class AccountFinancialMovementsQueriesService(
                                        x.Lines.Any(l => l.SubCategory?.CategoryId.Value == categoryId));
         }
 
+        // a card cash advance is on the card (its invoice), like a purchase
         source = query.Payment switch
         {
-            "card" => source.Where(x => x.IsCreditPurchase),
+            "card" => source.Where(x => x.IsOnCardInvoice),
             "invoice_payment" => source.Where(x => x.IsInvoicePayment),
-            "account" => source.Where(x => !x.IsCreditPurchase && !x.IsInvoicePayment),
+            "account" => source.Where(x => !x.IsOnCardInvoice && !x.IsInvoicePayment),
+            _ => source,
+        };
+
+        source = query.Type switch
+        {
+            "expense" => source.Where(x => x.Type == MovementType.MoneySpending),
+            "income" => source.Where(x => x.Type == MovementType.MoneyDeposit),
+            "transfer" => source.Where(x => x.Type == MovementType.Transfer),
             _ => source,
         };
 
@@ -127,17 +136,19 @@ public class AccountFinancialMovementsQueriesService(
     }
 
     /// <summary>
-    /// <c>month</c>: expenses without invoice payments (the card purchases are already there), income, count and
-    /// expenses by member, ignoring filters. <c>filtered</c>: balance effect (realized), card purchases, planned effect.
+    /// <c>month</c>: expenses and income that count in the result (no invoice payment, its card purchases are already
+    /// there; no transfer), count, expenses by member and the transfers apart, ignoring filters. <c>filtered</c>: balance
+    /// effect (realized; a cash advance enters it), what lands on card invoices (purchases and cash advances), planned effect.
     /// </summary>
     private async Task<MovementsSummaryOutput> SummaryAsync(List<FinancialMovement> live, List<FinancialMovement> deleted,
         List<FinancialMovement> filtered, CancellationToken cancellationToken)
     {
         var expenses = live.Where(x => x.Type == MovementType.MoneySpending && x.CountsInResult).ToList();
+        var transfers = live.Where(x => x.IsTransfer).ToList();
         var byMember = expenses.GroupBy(x => x.CreatedByUserId).ToList();
         var profiles = await members.GetManyAsync(byMember.Select(g => g.Key).ToList(), cancellationToken);
 
-        static decimal Signed(FinancialMovement m) => m.Type == MovementType.MoneyDeposit ? m.Value : -m.Value;
+        static decimal Signed(FinancialMovement m) => m.Type == MovementType.MoneyDeposit || m.IsTransfer ? m.Value : -m.Value;
 
         return new MovementsSummaryOutput(
             new MovementsMonthSummary(
@@ -146,11 +157,14 @@ public class AccountFinancialMovementsQueriesService(
                 live.Count,
                 byMember.Select(g => new MovementsMemberTotal(g.Key.ToString(),
                         profiles.GetValueOrDefault(g.Key)?.Name ?? MemberProfile.Unknown, g.Sum(x => x.Value)))
-                    .OrderByDescending(x => x.Expenses).ToList()),
+                    .OrderByDescending(x => x.Expenses).ToList())
+            {
+                Transfers = new MovementsTransfersTotal(transfers.Count, transfers.Sum(x => x.Value)),
+            },
             new MovementsFilteredSummary(
                 filtered.Count,
                 filtered.Where(x => x.AffectsBalance && x.Status == MovementStatus.Accomplished).Sum(Signed),
-                filtered.Where(x => x.IsCreditPurchase).Sum(x => x.Value),
+                filtered.Where(x => x.IsOnCardInvoice).Sum(x => x.Value),
                 filtered.Where(x => x.AffectsBalance && x.Status != MovementStatus.Accomplished).Sum(Signed)),
             new MovementsAuditCounts(live.Count(x => x.EditedByOther), deleted.Count));
     }
@@ -214,7 +228,10 @@ public class AccountFinancialMovementsQueriesService(
 
         return ApplicationResult<List<InvoicePurchaseOutput>?>.Success().SetData(items.Select((x, i) => new InvoicePurchaseOutput(
             x.Id.ToString(), x.Date, x.Name, x.Category?.Name, x.SubCategory?.Name,
-            MovementOutputBuilder.Member(purchases[i].CreatedByUserId, profiles), x.Value, x.Category?.Icon, x.Category?.Color)).ToList());
+            MovementOutputBuilder.Member(purchases[i].CreatedByUserId, profiles), x.Value, x.Category?.Icon, x.Category?.Color)
+        {
+            Kind = purchases[i].IsCardCashAdvance ? "cash_advance" : "purchase",
+        }).ToList());
     }
 
     /// <summary>

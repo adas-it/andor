@@ -16,7 +16,10 @@ public interface IFinancialMovementQueriesRepository :
     /// <summary>A movement with lines, including a deleted one.</summary>
     Task<FinancialMovement?> GetAnyAsync(AccountId accountId, FinancialMovementId id, CancellationToken cancellationToken);
 
-    /// <summary>Credit purchases (not deleted) of a card in the invoice of year/month.</summary>
+    /// <summary>The live child (the fee) of each given movement that has one: parent id → child id.</summary>
+    Task<Dictionary<Guid, Guid>> LiveChildrenAsync(IReadOnlyCollection<Guid> parentIds, CancellationToken cancellationToken);
+
+    /// <summary>Movements (not deleted) on a card's invoice of year/month: purchases and cash advances.</summary>
     Task<List<FinancialMovement>> GetInvoicePurchasesAsync(AccountId accountId, Andor.Accounts.Domain.PaymentMethods.ValueObjects.PaymentMethodId cardId,
         int year, int month, CancellationToken cancellationToken);
 
