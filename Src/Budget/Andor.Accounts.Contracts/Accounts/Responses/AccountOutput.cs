@@ -5,7 +5,7 @@ public record AccountOutput
     public string Id { get; set; } = string.Empty;
     public string Name { get; set; } = "";
     public string Description { get; set; } = "";
-    public required CurrencyOutput Currency { get; set; }
+    public CurrencyOutput Currency { get; set; } = new(string.Empty, string.Empty, string.Empty);
     public bool Deleted { get; set; }
     public DateTime? FirstMovement { get; set; }
     public DateTime? LastMovement { get; set; }
@@ -39,7 +39,7 @@ public record CurrencyOutput(
 public record ParticipantOutput
 {
     public string Id { get; set; } = string.Empty;
-    public required PermissionTypeOutput PermissionType { get; set; }
+    public PermissionTypeOutput PermissionType { get; set; } = new(0, string.Empty);
 
     /// <summary>From the member profile read model (filled by the queries).</summary>
     public string? Name { get; set; }
