@@ -50,9 +50,10 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
     {
         var UserId = _currentUser.GetCurrentUser().UserId;
 
-        var result = await _accountQueriesRepository.GetByIdAsync(id, cancellationToken);
+        var result = await _accountQueriesRepository.GetPartialForMemberAsync(id, UserId,
+            AccountParts.Currency | AccountParts.Members | AccountParts.Invites, cancellationToken);
 
-        if (result is null || !result.Members.Any(x => x.UserId == UserId))
+        if (result is null)
         {
             return ApplicationResult<AccountOutput?>.Failure();
         }
@@ -72,9 +73,9 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
     {
         var userId = _currentUser.GetCurrentUser().UserId;
 
-        var result = await _accountQueriesRepository.GetByIdAsync(id, cancellationToken);
+        var result = await _accountQueriesRepository.GetPartialForMemberAsync(id, userId, AccountParts.Invites, cancellationToken);
 
-        if (result is null || !result.Members.Any(x => x.UserId == userId))
+        if (result is null)
         {
             return ApplicationResult<ListInviteOutput>.Failure();
         }
@@ -110,9 +111,7 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
     {
         var userId = _currentUser.GetCurrentUser().UserId;
 
-        var result = await _accountQueriesRepository.GetByIdAsync(accountId, cancellationToken);
-
-        if (result is null || !result.Members.Any(x => x.UserId == userId))
+        if (!await _accountQueriesRepository.IsMemberOfAccountAsync(accountId, userId, cancellationToken))
         {
             return ApplicationResult<CashFlowOutput>.Failure();
         }
@@ -184,9 +183,7 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
     {
         var userId = _currentUser.GetCurrentUser().UserId;
 
-        var result = await _accountQueriesRepository.GetByIdAsync(accountId, cancellationToken);
-
-        if (result is null || !result.Members.Any(x => x.UserId == userId))
+        if (!await _accountQueriesRepository.IsMemberOfAccountAsync(accountId, userId, cancellationToken))
         {
             return ApplicationResult<List<FinancialSummariesOutput>>.Failure();
         }
@@ -235,9 +232,7 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
     {
         var userId = _currentUser.GetCurrentUser().UserId;
 
-        var result = await _accountQueriesRepository.GetByIdAsync(accountId, cancellationToken);
-
-        if (result is null || !result.Members.Any(x => x.UserId == userId))
+        if (!await _accountQueriesRepository.IsMemberOfAccountAsync(accountId, userId, cancellationToken))
         {
             return ApplicationResult<List<CategorySummariesOutput>>.Failure();
         }

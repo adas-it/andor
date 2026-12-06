@@ -31,17 +31,15 @@ public class AccountFinancialMovementsQueriesService(
     private static ErrorModel NotFound(FinancialMovementId id)
         => new(ApplicationErrorCode.New(12229), $"Financial movement with ID '{id}' not found.");
 
-    private async Task<Account?> AccountOfMemberAsync(AccountId accountId, CancellationToken cancellationToken)
-    {
-        var user = currentUserService.GetCurrentUser();
-        var account = await accountQueriesRepository.GetByIdAsync(accountId, cancellationToken);
-        return account != null && account.Members.Any(x => x.UserId == user.UserId) ? account : null;
-    }
+    /// <summary>The account when the user is a member of it, with only the asked parts loaded; null otherwise.</summary>
+    private async Task<Account?> AccountOfMemberAsync(AccountId accountId, AccountParts parts, CancellationToken cancellationToken)
+        => await accountQueriesRepository.GetPartialForMemberAsync(accountId, currentUserService.GetCurrentUser().UserId, parts,
+            cancellationToken);
 
     public async Task<ApplicationResult<ListFinancialMovementsOutput?>> GetByAccountIdAndFinancialMovementAsync(ListFinancialMovementsQuery query,
         CancellationToken cancellationToken)
     {
-        var account = await AccountOfMemberAsync(query.AccountId, cancellationToken);
+        var account = await AccountOfMemberAsync(query.AccountId, AccountParts.Classification, cancellationToken);
         if (account == null)
         {
             return ApplicationResult<ListFinancialMovementsOutput?>.Failure([NoAccess(query.AccountId)]);
@@ -178,7 +176,7 @@ public class AccountFinancialMovementsQueriesService(
     public async Task<ApplicationResult<FinancialMovementOutput?>> GetByAccountIdAndFinancialMovementIdAsync(AccountId accountId,
         FinancialMovementId financialMovementId, CancellationToken cancellationToken)
     {
-        var account = await AccountOfMemberAsync(accountId, cancellationToken);
+        var account = await AccountOfMemberAsync(accountId, AccountParts.Classification, cancellationToken);
         if (account == null)
         {
             return ApplicationResult<FinancialMovementOutput?>.Failure([NoAccess(accountId)]);
@@ -198,7 +196,7 @@ public class AccountFinancialMovementsQueriesService(
     public async Task<ApplicationResult<List<InvoicePurchaseOutput>?>> GetInvoicePurchasesAsync(AccountId accountId,
         FinancialMovementId financialMovementId, CancellationToken cancellationToken)
     {
-        var account = await AccountOfMemberAsync(accountId, cancellationToken);
+        var account = await AccountOfMemberAsync(accountId, AccountParts.Classification, cancellationToken);
         if (account == null)
         {
             return ApplicationResult<List<InvoicePurchaseOutput>?>.Failure([NoAccess(accountId)]);
@@ -226,7 +224,7 @@ public class AccountFinancialMovementsQueriesService(
     public async Task<ApplicationResult<List<NameSuggestionOutput>?>> NameSuggestionsAsync(AccountId accountId, string? term,
         CancellationToken cancellationToken)
     {
-        var account = await AccountOfMemberAsync(accountId, cancellationToken);
+        var account = await AccountOfMemberAsync(accountId, AccountParts.Classification, cancellationToken);
         if (account == null)
         {
             return ApplicationResult<List<NameSuggestionOutput>?>.Failure([NoAccess(accountId)]);
@@ -258,7 +256,7 @@ public class AccountFinancialMovementsQueriesService(
     public async Task<ApplicationResult<List<MovementHistoryEventOutput>?>> GetHistoryAsync(AccountId accountId,
         FinancialMovementId financialMovementId, bool canEdit, CancellationToken cancellationToken)
     {
-        var account = await AccountOfMemberAsync(accountId, cancellationToken);
+        var account = await AccountOfMemberAsync(accountId, AccountParts.None, cancellationToken);
         if (account == null)
         {
             return ApplicationResult<List<MovementHistoryEventOutput>?>.Failure([NoAccess(accountId)]);

@@ -16,9 +16,10 @@ public class AccountSubCategoriesQueriesService(IAccountQueriesRepository accoun
     public async Task<ApplicationResult<ListSubCategoriesOutput?>> GetByAccountIdAndSubCategoryAsync(ListSubCategoriesQuery query, CancellationToken cancellationToken)
     {
         var user = currentUserService.GetCurrentUser();
-        var account = await accountQueriesRepository.GetByIdAsync(query.AccountId, cancellationToken);
+        var account = await accountQueriesRepository.GetPartialForMemberAsync(query.AccountId, user.UserId,
+            AccountParts.Classification, cancellationToken);
 
-        if (account == null || !account.Members.Any(x => x.UserId == user.UserId))
+        if (account == null)
         {
             return ApplicationResult<ListSubCategoriesOutput?>.Failure([new ErrorModel(ApplicationErrorCode.New(12222),
                 $"Account with ID '{query.AccountId}' not found or user does not have access.")]);
@@ -48,9 +49,10 @@ public class AccountSubCategoriesQueriesService(IAccountQueriesRepository accoun
     public async Task<ApplicationResult<SubCategoryOutput?>> GetByAccountIdAndSubCategoryIdAsync(AccountId accountId, SubCategoryId subCategoryId, CancellationToken cancellationToken)
     {
         var user = currentUserService.GetCurrentUser();
-        var account = await accountQueriesRepository.GetByIdAsync(accountId, cancellationToken);
+        var account = await accountQueriesRepository.GetPartialForMemberAsync(accountId, user.UserId,
+            AccountParts.Classification, cancellationToken);
 
-        if (account == null || !account.Members.Any(x => x.UserId == user.UserId))
+        if (account == null)
         {
             return ApplicationResult<SubCategoryOutput?>.Failure([new ErrorModel(ApplicationErrorCode.New(12222),
                 $"Account with ID '{accountId}' not found or user does not have access.")]);
