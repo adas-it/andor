@@ -37,8 +37,7 @@ public sealed class VaultCatalog
                 problems.Add($"invalid secret name '{secret.Name}'");
             if (!VaultSecretKinds.All.Contains(secret.Kind))
                 problems.Add($"secret '{secret.Name}' has unknown kind '{secret.Kind}'");
-            if (secret.CertificateUsage is not null && (secret.Kind != VaultSecretKinds.Certificate
-                    || secret.CertificateUsage is not (VaultCertificates.Signing or VaultCertificates.Encryption)))
+            if (!HasValidCertificateUsage(secret))
                 problems.Add($"secret '{secret.Name}' has an invalid certificate usage");
             if (secret.Grants.Select(g => g.Service).Distinct(StringComparer.Ordinal).Count() != secret.Grants.Count)
                 problems.Add($"secret '{secret.Name}' assigns a service twice");
@@ -54,6 +53,10 @@ public sealed class VaultCatalog
         if (problems.Count > 0)
             throw new InvalidOperationException("Invalid ConfigVault catalog: " + string.Join("; ", problems) + ".");
     }
+
+    private static bool HasValidCertificateUsage(VaultSecretDefinition secret)
+        => secret.CertificateUsage is null || (secret.Kind == VaultSecretKinds.Certificate
+            && secret.CertificateUsage is VaultCertificates.Signing or VaultCertificates.Encryption);
 
     /// <summary>Checks a value against its kind. Values are never logged or echoed back.</summary>
     public static bool IsValidValue(string kind, string? value)

@@ -1,4 +1,5 @@
-using Andor.ConfigVault.Application;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Andor.Identity.Binder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,6 +10,16 @@ namespace Andor.Identity.Tests;
 
 public class ServerCertificatesTests
 {
+    // The same shape ConfigVault generates: base64 of a PKCS#12 file without password.
+    private static string Certificate(X509KeyUsageFlags usage)
+    {
+        using var key = RSA.Create(2048);
+        var request = new CertificateRequest("CN=test", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(usage, critical: true));
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1));
+        return Convert.ToBase64String(certificate.Export(X509ContentType.Pkcs12));
+    }
+
     private static OpenIddictServerOptions Configure(Dictionary<string, string?> settings)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
@@ -22,14 +33,12 @@ public class ServerCertificatesTests
     }
 
     [Fact]
-    public void TheCertificatesGeneratedByTheVault_SignAndEncryptTheTokens()
+    public void TheConfiguredCertificates_SignAndEncryptTheTokens()
     {
         var options = Configure(new()
         {
-            [ServerCertificates.SigningKey] =
-                VaultCertificates.Create("signing", VaultCertificates.Signing, DateTimeOffset.UtcNow),
-            [ServerCertificates.EncryptionKey] =
-                VaultCertificates.Create("encryption", VaultCertificates.Encryption, DateTimeOffset.UtcNow),
+            [ServerCertificates.SigningKey] = Certificate(X509KeyUsageFlags.DigitalSignature),
+            [ServerCertificates.EncryptionKey] = Certificate(X509KeyUsageFlags.KeyEncipherment),
         });
 
         Assert.Single(options.SigningCredentials);
@@ -41,8 +50,7 @@ public class ServerCertificatesTests
     {
         var onlySigning = new Dictionary<string, string?>
         {
-            [ServerCertificates.SigningKey] =
-                VaultCertificates.Create("signing", VaultCertificates.Signing, DateTimeOffset.UtcNow),
+            [ServerCertificates.SigningKey] = Certificate(X509KeyUsageFlags.DigitalSignature),
         };
 
         Assert.Throws<InvalidOperationException>(() => Configure(onlySigning));
