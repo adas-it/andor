@@ -12,6 +12,7 @@ public static class ApplicationExtensions
         services.AddScoped<IVaultBootstrapService, VaultBootstrapService>();
         services.AddScoped<IVaultProvisioningService, VaultProvisioningService>();
         services.AddScoped<IVaultOperatorService, VaultOperatorService>();
+        services.AddScoped<VaultExpiryAlertService>();
         return services;
     }
 }

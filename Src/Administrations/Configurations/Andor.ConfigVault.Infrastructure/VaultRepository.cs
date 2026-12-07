@@ -52,6 +52,13 @@ internal sealed partial class VaultRepository(VaultContext context, ILogger<Vaul
 
     public void AddAudit(VaultAuditEvent auditEvent) => context.EnqueueAudit(auditEvent);
 
+    public async Task<IReadOnlySet<string>> ListSentAlertsAsync(CancellationToken cancellationToken)
+        => (await context.SentAlerts.AsNoTracking().Select(a => a.Key).ToListAsync(cancellationToken).ConfigureAwait(false))
+            .ToHashSet(StringComparer.Ordinal);
+
+    public void AddSentAlerts(IEnumerable<string> keys, DateTime sentAt)
+        => context.SentAlerts.AddRange(keys.Select(key => new VaultSentAlert { Key = key, SentAt = sentAt }));
+
     public async Task<bool> SaveAsync(CancellationToken cancellationToken)
     {
         try

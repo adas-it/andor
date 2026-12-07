@@ -12,6 +12,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\Shared\Andor.Foundation.Infrastructure\Andor.Foundation.Infrastructure.csproj" />
     <ProjectReference Include="..\Andor.ConfigVault.Application\Andor.ConfigVault.Application.csproj" />
+    <ProjectReference Include="..\..\..\Communications\Andor.Communications.Contracts\Andor.Communications.Contracts.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Andor.ConfigVault.Tests" />

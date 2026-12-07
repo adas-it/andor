@@ -125,6 +125,20 @@ namespace Andor.ConfigVault.Infrastructure.Migrations
                     b.ToTable("SecretVersions", "ConfigVault");
                 });
 
+            modelBuilder.Entity("Andor.ConfigVault.Infrastructure.VaultSentAlert", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<DateTime>("SentAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("SentAlerts", "ConfigVault");
+                });
+
             modelBuilder.Entity("Andor.ConfigVault.Infrastructure.VaultState", b =>
                 {
                     b.Property<int>("Id")
