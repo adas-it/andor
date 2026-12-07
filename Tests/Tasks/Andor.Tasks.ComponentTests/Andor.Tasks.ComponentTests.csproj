@@ -5,7 +5,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\Src\Tasks\Andor.Tasks.Service\Andor.Tasks.Service.csproj" />
+    <ProjectReference Include="../../../Src/Tasks/Andor.Tasks.Service/Andor.Tasks.Service.csproj" />
   </ItemGroup>
 
 </Project>

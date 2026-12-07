@@ -29,7 +29,7 @@ var accountsApi = WithVault(builder.AddProject<Projects.Andor_Accounts_Service>(
 var communicationsApi = WithVault(builder.AddProject<Projects.Andor_Communications_Service>("communications-api"), "communications")
     .WithHttpHealthCheck("/health");
 
-// Plans, subscriptions and entitlements (ADR-0010). Budget, Goals and Tasks read entitlements from it.
+// Plans, subscriptions and entitlements (ADR-0010). Budget reads entitlements from it.
 var subscriptionsApi = WithVault(builder.AddProject<Projects.Andor_Subscriptions_Service>("subscriptions-api"), "subscriptions")
     .WithHttpHealthCheck("/health");
 

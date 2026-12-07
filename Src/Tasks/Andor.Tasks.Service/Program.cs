@@ -1,17 +1,14 @@
+using Andor.ServiceDefaults;
+
+// Placeholder service (hello world). The previous implementation is in git history.
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
-
-builder.Services.AddControllers();
+builder.AddServiceDefaults();
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
+app.MapDefaultEndpoints();
 
-app.UseHttpsRedirection();
-
-app.UseAuthorization();
-
-app.MapControllers();
+app.MapGet("/", () => Results.Ok(new { service = "tasks", status = "ok" }));
 
 await app.RunAsync();

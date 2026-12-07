@@ -1,5 +1,9 @@
 # Investing Domain
 
+!!! info "Placeholder service (hello world)"
+    `Src/Assets` holds only `Andor.Assets.Service`, which answers `GET /` and `/health`. The Domain, Application, Contracts, Infrastructure, Binder and RestApi projects and the `InvestmentContext` migrations were removed; the `investments` tables stay in the database untouched.
+    The previous implementation is in git history before this commit. The content below describes that implementation or the intended design, not the current code.
+
 <details>
   <summary>Diagrama UML - Controle de Investimentos</summary>
 
