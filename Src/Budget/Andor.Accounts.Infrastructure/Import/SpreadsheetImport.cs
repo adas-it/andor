@@ -313,7 +313,7 @@ public sealed class ImportTemplateWriter : IImportTemplateWriter
         {
             var header = string.Join(texts.CsvSeparator, ImportTexts.ColumnOrder.Select(texts.Column));
             var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(header + "\r\n")).ToArray();
-            return new ImportTemplateFile(bytes, "text/csv", $"berry-modelo-{slug}-{lang}.csv");
+            return new ImportTemplateFile(bytes, "text/csv", $"lareo-modelo-{slug}-{lang}.csv");
         }
 
         using var input = new MemoryStream(BaseTemplate(lang), false);
@@ -408,7 +408,7 @@ public sealed class ImportTemplateWriter : IImportTemplateWriter
         using var output = new MemoryStream();
         workbook.SaveAs(output);
         return new ImportTemplateFile(output.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            $"berry-modelo-{slug}-{lang}.xlsx");
+            $"lareo-modelo-{slug}-{lang}.xlsx");
     }
 }
 

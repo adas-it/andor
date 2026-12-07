@@ -94,7 +94,9 @@ WithVault(builder.AddProject<Projects.Andor_Admin_Web>("admin-web", launchProfil
 builder.AddProject<Projects.Andor_Goals_Service>("goals-service")
     .WithHttpHealthCheck("/health");
 
-builder.AddAzureFunctionsProject<Projects.Andor_Communications_External>("andor-communications-external");
+// Links in e-mails (<app_url> in the templates) point to the local web app.
+builder.AddAzureFunctionsProject<Projects.Andor_Communications_External>("andor-communications-external")
+    .WithEnvironment("App__PublicUrl", "http://localhost:3000");
 
 // Test-only endpoints for the e2e suite (`v1/test-support`, see TestSupportAttribute): on for local runs only, never in a
 // published deployment. The services also refuse them in the Production environment.

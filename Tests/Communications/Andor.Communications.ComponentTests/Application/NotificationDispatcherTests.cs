@@ -7,6 +7,7 @@ using Andor.Communications.Domain.Repositories;
 using Andor.Communications.Domain.Users.ValueObjects;
 using Andor.Communications.Domain.ValueObjects;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Moq;
 
 namespace Andor.Communications.ComponentTests.Application;
@@ -34,8 +35,11 @@ public class NotificationDispatcherTests
         return sender;
     }
 
+    private const string AppUrl = "https://app.example.com";
+
     private NotificationDispatcher Dispatcher(params INotificationChannelSender[] senders)
         => new(_notifications.Object, _types.Object, senders, new ManualClock(Now),
+            Options.Create(new AppLinksOptions { PublicUrl = AppUrl + "/" }),
             NullLogger<NotificationDispatcher>.Instance);
 
     private static async Task<NotificationType> PublishedTypeAsync()
@@ -92,6 +96,48 @@ public class NotificationDispatcherTests
         Assert.All(notification.Deliveries, d => Assert.Equal(DeliveryStatus.Sent, d.Status));
         Assert.Equal(Now.UtcDateTime, Delivery(notification, NotificationChannel.Email).SentAt);
         _notifications.Verify(r => r.PersistAsync(notification, It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task Dispatch_FillsAppUrl_WithTheWebAppAddress_WithoutPassingItOnAsData()
+    {
+        var (_, type) = await NotificationType.NewAsync(NotificationTypeId.New(), "privacy", "Privacy",
+            NotificationCategory.Information, [NotificationChannel.Email], false, Guid.NewGuid(),
+            new NotificationTypeValidator(), TestContext.Current.CancellationToken);
+        _ = type!.AddTemplate(NotificationChannel.Email, "default", "en", "Hi {{name}}",
+            "<a href=\"<app_url>/privacy-policy\">Privacy</a>", true);
+        var notification = Stored(type, NotificationChannel.Email);
+        _email.Setup(s => s.SendAsync(It.IsAny<ChannelMessage>(), It.IsAny<CancellationToken>()))
+            .Callback<ChannelMessage, CancellationToken>((m, _) => _emailMessages.Add(m))
+            .ReturnsAsync(ChannelSendResult.Sent());
+
+        await Dispatcher(_email.Object).DispatchAsync(notification.Id.Value, TestContext.Current.CancellationToken);
+
+        var sent = Assert.Single(_emailMessages);
+        Assert.Equal($"<a href=\"{AppUrl}/privacy-policy\">Privacy</a>", sent.Body);
+        Assert.DoesNotContain(AppLinksOptions.AppUrlKey, sent.Values!.Keys);
+    }
+
+    [Fact]
+    public async Task Dispatch_KeepsAnAppUrlTheNotificationCarries()
+    {
+        var (_, type) = await NotificationType.NewAsync(NotificationTypeId.New(), "custom", "Custom",
+            NotificationCategory.Information, [NotificationChannel.Email], false, Guid.NewGuid(),
+            new NotificationTypeValidator(), TestContext.Current.CancellationToken);
+        _ = type!.AddTemplate(NotificationChannel.Email, "default", "en", "Hi", "<app_url>/x", true);
+        var (result, notification) = Notification.New(type, [NotificationChannel.Email], RecipientId.New(),
+            "ana@example.com", "en", new Dictionary<string, string> { ["<app_url>"] = "https://other.example" }, null,
+            Guid.NewGuid().ToString(), "signup", Now.UtcDateTime);
+        Assert.True(result.IsSuccess);
+        _notifications.Setup(r => r.GetByIdAsync(notification!.Id, It.IsAny<CancellationToken>())).ReturnsAsync(notification);
+        _types.Setup(r => r.GetByIdAsync(type.Id, It.IsAny<CancellationToken>())).ReturnsAsync(type);
+        _email.Setup(s => s.SendAsync(It.IsAny<ChannelMessage>(), It.IsAny<CancellationToken>()))
+            .Callback<ChannelMessage, CancellationToken>((m, _) => _emailMessages.Add(m))
+            .ReturnsAsync(ChannelSendResult.Sent());
+
+        await Dispatcher(_email.Object).DispatchAsync(notification!.Id.Value, TestContext.Current.CancellationToken);
+
+        Assert.Equal("https://other.example/x", Assert.Single(_emailMessages).Body);
     }
 
     [Fact]

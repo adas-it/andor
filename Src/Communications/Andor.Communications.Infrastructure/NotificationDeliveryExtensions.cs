@@ -23,6 +23,7 @@ public static class NotificationDeliveryExtensions
         services.AddScoped<INotificationChannelSender, EmailChannelSender>();
         services.AddScoped<INotificationChannelSender, PushChannelSender>();
         services.AddScoped<INotificationChannelSender, InAppChannelSender>();
+        services.AddOptions<AppLinksOptions>().BindConfiguration(AppLinksOptions.Section);
         services.AddScoped<INotificationDispatcher, NotificationDispatcher>();
 
         return services;
