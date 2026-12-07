@@ -83,7 +83,7 @@ public sealed class ClassificationEndpointsTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Viewer_CannotEditOrDelete_EditorOnlyCreatesByDefault()
+    public async Task Viewer_CannotEditOrDelete_EditorCreatesAndEditsButDoesNotDelete()
     {
         var (accountId, owner, _) = await Api.CreateBudgetAsync();
         var category = await CreateCategoryAsync(owner, accountId, "Lazer");
@@ -94,9 +94,10 @@ public sealed class ClassificationEndpointsTests : IAsyncLifetime
         (await viewer.PutAsJsonAsync($"v1/account/{accountId}/category/{category.Id}", body, ComponentTestJson.Options, TestContext.Current.CancellationToken))
             .StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await viewer.DeleteAsync($"v1/account/{accountId}/category/{category.Id}", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        // Default role matrix: editors create categories but don't edit or delete them (configurable in the Admin Portal).
+        // Default role matrix: editors create and edit categories, only owners delete (configurable in the Admin Portal).
         (await editor.PutAsJsonAsync($"v1/account/{accountId}/category/{category.Id}", body, ComponentTestJson.Options, TestContext.Current.CancellationToken))
-            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        (await editor.DeleteAsync($"v1/account/{accountId}/category/{category.Id}", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await editor.PostAsJsonAsync($"v1/account/{accountId}/category",
             new CreateCategoryInput { Name = "Do editor", TypeId = MovementType.MoneySpending.Key }, ComponentTestJson.Options, TestContext.Current.CancellationToken))
             .StatusCode.Should().Be(HttpStatusCode.OK);
