@@ -85,6 +85,24 @@ public class FinancialMovementQueriesRepository :
             .OrderBy(x => x.Date)
             .ToListAsync(cancellationToken);
 
+    public async Task<Dictionary<Guid, Guid>> LiveChildrenAsync(IReadOnlyCollection<Guid> parentIds, CancellationToken cancellationToken)
+    {
+        if (parentIds.Count == 0)
+        {
+            return [];
+        }
+
+        var parents = parentIds.Select(id => (FinancialMovementId?)FinancialMovementId.Load(id)).ToList();
+        var rows = await DbSet.AsNoTracking()
+            .Where(x => !x.IsDeleted && parents.Contains(x.ParentMovementId))
+            .Select(x => new { x.ParentMovementId, x.Id, x.CreatedAt })
+            .ToListAsync(cancellationToken);
+        return rows
+            .Where(x => x.ParentMovementId is not null)
+            .GroupBy(x => x.ParentMovementId.GetValueOrDefault().Value)
+            .ToDictionary(g => g.Key, g => g.OrderBy(x => x.CreatedAt).First().Id.Value);
+    }
+
     public async Task<Dictionary<(Guid CardId, int Year, int Month), int>> CountInvoicePurchasesAsync(AccountId accountId,
         IReadOnlyCollection<(Guid CardId, int Year, int Month)> invoices, CancellationToken cancellationToken)
     {

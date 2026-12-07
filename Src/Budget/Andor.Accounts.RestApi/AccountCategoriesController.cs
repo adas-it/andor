@@ -56,6 +56,11 @@ public class AccountCategoriesController(IAccountCategoriesQueriesService servic
             return UnprocessableEntity();
         }
 
+        if (!type.IsCategoryType)
+        {
+            return UnprocessableEntity();
+        }
+
         var command = new CreateCustomCategoryCommand(
             AccountId.Load(accountId),
             new Name(input.Name),

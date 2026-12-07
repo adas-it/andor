@@ -13,7 +13,8 @@ namespace Andor.Accounts.Infrastructure.Import;
 
 /// <summary>
 /// The account's data as .xlsx (spec avisos-limite §1d): sheet "Movimentos" with the columns of the import template (one
-/// row per movement, one per line of a split movement, invoice payments marked), "Categorias", "Orçamentos" and a note.
+/// row per movement, one per line of a split movement, invoice payments marked), "Transferências" (card cash advances, which
+/// the import ignores), "Categorias", "Orçamentos" and a note.
 /// Split rows and invoice payments do not import back (the import accepts neither); the note says so.
 /// </summary>
 public sealed class AccountExporter(AccountsContext context) : IAccountExporter
@@ -50,7 +51,7 @@ public sealed class AccountExporter(AccountsContext context) : IAccountExporter
         }
 
         var row = 2;
-        foreach (var m in movements)
+        foreach (var m in movements.Where(x => !x.IsTransfer))
         {
             var type = texts.Types[m.Type == MovementType.MoneyDeposit ? "income" : "expense"];
             var status = texts.Statuses[m.Status == MovementStatus.Accomplished ? "realized" : "planned"];
@@ -77,6 +78,8 @@ public sealed class AccountExporter(AccountsContext context) : IAccountExporter
         }
 
         sheet.Columns().AdjustToContents(1, Math.Min(row, 200));
+
+        AddTransfers(book, movements.Where(x => x.IsTransfer).ToList());
 
         var categories = book.AddWorksheet("Categorias");
         categories.Cell(1, 1).Value = "Categoria";
@@ -122,9 +125,41 @@ public sealed class AccountExporter(AccountsContext context) : IAccountExporter
         note.Cell(2, 1).Value = "Todos os movimentos da conta, inclusive os fora do histórico do plano.";
         note.Cell(3, 1).Value = "Movimentos divididos saem com uma linha por divisão e pagamentos de fatura saem marcados na coluna Observação: " +
                                 "essas linhas não podem ser importadas de volta (a importação não aceita divisão nem pagamento de fatura).";
+        note.Cell(4, 1).Value = "Saques no cartão (transferências) ficam na aba Transferências, que a importação ignora.";
 
         using var output = new MemoryStream();
         book.SaveAs(output);
         return output.ToArray();
+    }
+
+    /// <summary>
+    /// Sheet "Transferências" (spec transferencias §5): the card cash advances, neither income nor expense, apart from the
+    /// movements the import reads.
+    /// </summary>
+    private static void AddTransfers(XLWorkbook book, IReadOnlyList<FinancialMovement> transfers)
+    {
+        var sheet = book.AddWorksheet("Transferências");
+        string[] headers = ["Data", "Nome", "Valor", "Tipo", "Cartão", "Fatura", "Descrição"];
+        for (var c = 0; c < headers.Length; c++)
+        {
+            sheet.Cell(1, c + 1).Value = headers[c];
+            sheet.Cell(1, c + 1).Style.Font.Bold = true;
+        }
+
+        var row = 2;
+        foreach (var m in transfers)
+        {
+            sheet.Cell(row, 1).Value = m.Date.Date;
+            sheet.Cell(row, 1).Style.DateFormat.Format = "dd/mm/yyyy";
+            sheet.Cell(row, 2).Value = m.Name;
+            sheet.Cell(row, 3).Value = m.Value;
+            sheet.Cell(row, 4).Value = "Saque no cartão";
+            sheet.Cell(row, 5).Value = m.PaymentMethod?.Name?.Value ?? string.Empty;
+            sheet.Cell(row, 6).Value = m.InvoiceYear is { } y && m.InvoiceMonth is { } mo ? $"{y:0000}-{mo:00}" : string.Empty;
+            sheet.Cell(row, 7).Value = m.Description ?? string.Empty;
+            row++;
+        }
+
+        sheet.Columns().AdjustToContents(1, Math.Min(row, 200));
     }
 }

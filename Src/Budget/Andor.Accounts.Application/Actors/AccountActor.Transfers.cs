@@ -1,0 +1,149 @@
+using Akka.Actor;
+using Andor.Accounts.Application.Commands.Contracts;
+using Andor.Accounts.Application.Entitlements;
+using Andor.Accounts.Domain.Accounts.Repositories;
+using Andor.Accounts.Domain.FinancialMovements;
+using Andor.Accounts.Domain.FinancialMovements.Errors;
+using Andor.Accounts.Domain.FinancialMovements.ValueObjects;
+using Andor.Accounts.Domain.MovementStatuses;
+using Andor.Accounts.Domain.PaymentMethods;
+using Andor.Authorizations.Domain.Entitlements;
+using Andor.Foundation.Domain.ValuesObjects;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Andor.Accounts.Application.Actors;
+
+/// <summary>
+/// Card cash advances (spec transferencias): the advance and its optional fee (an expense, child of the advance) are
+/// created in the same unit of work, each with its history event; a fee can also be launched later for an advance.
+/// </summary>
+public partial class AccountActor
+{
+    private static DomainResult Refused(string field, string message, Andor.Domain.Common.ValuesObjects.DomainErrorCode code)
+        => DomainResult.Failure(errors: [new Notification(field, message, code)]);
+
+    private async Task AddTransferAsync(AddFinancialMovementCommand cmd, MovementDetails details)
+    {
+        if (cmd.FeeValue is { } feeValue && (details.Type != Andor.Accounts.Domain.MovementTypes.MovementType.Transfer || feeValue <= 0 ||
+                                             decimal.Round(feeValue, 2) != feeValue))
+        {
+            Sender.Tell((Refused("fee", FinancialMovementErrorMessages.TransferFeeInvalid, FinancialMovementErrorCode.TransferFeeInvalid),
+                (FinancialMovement?)null));
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        // a transfer is never repeated: asking for it is refused by the transfer's own rules
+        var (created, advance) = FinancialMovement.Create(cmd.FinancialMovementId,
+            cmd.RepeatMonthly ? details with { RecurrenceId = Guid.NewGuid() } : details,
+            _account!, cmd.CurrentUser.UserId, now, cmd.Origin, cmd.OriginDetail);
+        if (advance == null)
+        {
+            Sender.Tell((created, (FinancialMovement?)null));
+            return;
+        }
+
+        FinancialMovement? fee = null;
+        if (cmd.FeeValue is { } value)
+        {
+            var (feeResult, feeMovement) = CreateFee(advance, value, cmd, now);
+            if (feeMovement == null)
+            {
+                Sender.Tell((feeResult, (FinancialMovement?)null));
+                return;
+            }
+
+            fee = feeMovement;
+        }
+
+        using var scope = _serviceProvider.CreateScope();
+        var monthlyLimit = await LimitAsync(scope.ServiceProvider, _account!.BillingOwnerUserId,
+            EntitlementCatalog.Limits.MonthlyTransactionsMax, cmd.CancellationToken);
+        var inMonth = await scope.ServiceProvider.GetRequiredService<IAccountUsageQueries>()
+            .CountTransactionsInMonthAsync(_account.Id.Value, advance.Date, cmd.CancellationToken);
+
+        var result = _account.AddCardCashAdvance(advance, fee, cmd.CurrentUser.UserId, monthlyLimit, inMonth);
+        if (result.IsSuccess)
+        {
+            var repo = scope.ServiceProvider.GetRequiredService<ICommandsAccountRepository>();
+            var origin = FinancialMovementEvent.OriginOf(cmd.Origin);
+            await repo.UpsertFinancialMovement(advance, cmd.CancellationToken);
+            var diffs = MovementState.Diff(null, MovementState.Of(advance)).ToList();
+            if (fee is not null)
+            {
+                diffs.Add(MovementState.FeeDiff(fee.Value));
+            }
+
+            repo.AddMovementEvent(FinancialMovementEvent.New(advance, MovementEventAction.Created, cmd.CurrentUser.UserId, origin, now, diffs,
+                cmd.OriginDetail));
+            if (fee is not null)
+            {
+                await repo.UpsertFinancialMovement(fee, cmd.CancellationToken);
+                repo.AddMovementEvent(FinancialMovementEvent.New(fee, MovementEventAction.Created, cmd.CurrentUser.UserId, origin, now,
+                    MovementState.Diff(null, MovementState.Of(fee)), cmd.OriginDetail));
+            }
+
+            await repo.PersistAsync(_account, cmd.CancellationToken);
+        }
+
+        Sender.Tell((result, result.IsSuccess ? advance : null));
+    }
+
+    /// <summary>The fee of an advance: an expense in the bank fees template subcategory, same card, date and invoice.</summary>
+    private (DomainResult, FinancialMovement?) CreateFee(FinancialMovement advance, decimal value, AddFinancialMovementCommand cmd, DateTime now)
+    {
+        var subCategory = _account!.TransferFeeSubCategory();
+        if (subCategory == null)
+        {
+            return (Refused("fee", FinancialMovementErrorMessages.TransferFeeSubCategoryUnavailable,
+                FinancialMovementErrorCode.TransferFeeSubCategoryUnavailable), null);
+        }
+
+        InvoicePeriod.Invoice? invoice = advance.InvoiceYear is { } year && advance.InvoiceMonth is { } month ? new InvoicePeriod.Invoice(year, month) : null;
+        var details = new MovementDetails(advance.Date, cmd.FeeName, null, value, advance.RequiredPaymentMethod, MovementStatus.Accomplished,
+            SubCategory: subCategory, Invoice: invoice);
+        return FinancialMovement.Create(FinancialMovementId.New(), details, _account, cmd.CurrentUser.UserId, now, cmd.Origin,
+            cmd.OriginDetail);
+    }
+
+    /// <summary>"Lançar taxa": an expense launched later as the fee of a live card cash advance that has none.</summary>
+    private async Task AddFeeOfAdvanceAsync(AddFinancialMovementCommand cmd, MovementDetails details, FinancialMovementId parentId)
+    {
+        var now = DateTime.UtcNow;
+        var (created, fee) = FinancialMovement.Create(cmd.FinancialMovementId,
+            cmd.RepeatMonthly ? details with { RecurrenceId = Guid.NewGuid() } : details,
+            _account!, cmd.CurrentUser.UserId, now, cmd.Origin, cmd.OriginDetail);
+        if (fee == null)
+        {
+            Sender.Tell((created, (FinancialMovement?)null));
+            return;
+        }
+
+        var (repo, parent, scope) = await LoadMovementAsync(parentId, cmd.CancellationToken);
+        using var _ = scope;
+        var children = parent is null ? [] : await repo.GetChildMovementsAsync(parent.Id, cmd.CancellationToken);
+        var attached = _account!.AttachFee(fee, parent, children);
+        if (attached.IsFailure || fee.RecurrenceId is not null)
+        {
+            Sender.Tell((attached.IsFailure ? attached : Refused("parentMovementId", FinancialMovementErrorMessages.TransferParentInvalid,
+                FinancialMovementErrorCode.TransferParentInvalid), (FinancialMovement?)null));
+            return;
+        }
+
+        var monthlyLimit = await LimitAsync(scope.ServiceProvider, _account.BillingOwnerUserId,
+            EntitlementCatalog.Limits.MonthlyTransactionsMax, cmd.CancellationToken);
+        var inMonth = await scope.ServiceProvider.GetRequiredService<IAccountUsageQueries>()
+            .CountTransactionsInMonthAsync(_account.Id.Value, fee.Date, cmd.CancellationToken);
+
+        var result = _account.AddFinancialMovement(fee, cmd.CurrentUser.UserId, monthlyLimit, inMonth);
+        if (result.IsSuccess)
+        {
+            await repo.UpsertFinancialMovement(fee, cmd.CancellationToken);
+            repo.AddMovementEvent(FinancialMovementEvent.New(fee, MovementEventAction.Created, cmd.CurrentUser.UserId,
+                FinancialMovementEvent.OriginOf(cmd.Origin), now, MovementState.Diff(null, MovementState.Of(fee)), cmd.OriginDetail));
+            await repo.PersistAsync(_account, cmd.CancellationToken);
+        }
+
+        Sender.Tell((result, result.IsSuccess ? fee : null));
+    }
+}

@@ -27,10 +27,16 @@ public class CashFlow : Entity<CashFlowId>
     public decimal ForecastExpenses { get; private set; }
     public decimal AccountBalance { get; private set; }
 
+    /// <summary>
+    /// Transfers that entered the balance this month (card cash advances, always realized). Neither revenue nor expense:
+    /// they move the balance but not the month's result (<see cref="MonthlyDeficitSurplus"/>).
+    /// </summary>
+    public decimal Transfers { get; private set; }
+
     public decimal RevenuesBalance => MonthRevenues + FinalBalancePreviousMonth;
 
     public decimal BalanceForecast =>
-        (RevenuesBalance + ForecastUpcomingRevenues) - (Expenses + ForecastExpenses);
+        (RevenuesBalance + Transfers + ForecastUpcomingRevenues) - (Expenses + ForecastExpenses);
 
     public decimal MonthlyDeficitSurplus =>
         (MonthRevenues + ForecastUpcomingRevenues) - (Expenses + ForecastExpenses);
@@ -96,6 +102,11 @@ public class CashFlow : Entity<CashFlowId>
                 ForecastExpenses += value;
         }
 
+        if (type == MovementType.Transfer && status == MovementStatus.Accomplished)
+        {
+            Transfers += value;
+        }
+
         RecomputeAccountBalance();
     }
 
@@ -111,6 +122,6 @@ public class CashFlow : Entity<CashFlowId>
 
     private void RecomputeAccountBalance()
     {
-        AccountBalance = RevenuesBalance - Expenses;
+        AccountBalance = RevenuesBalance + Transfers - Expenses;
     }
 }

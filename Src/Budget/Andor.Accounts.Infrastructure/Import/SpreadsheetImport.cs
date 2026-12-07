@@ -23,6 +23,12 @@ public static class ImportLanguages
     private static ImportVocabulary BuildVocabulary()
     {
         var types = new Dictionary<string, string>(StringComparer.Ordinal) { ["EXPENSE"] = "expense", ["INCOME"] = "income" };
+        // recognized only to be refused with its own message: a card cash advance is added from the movement dialog
+        foreach (var transfer in new[] { "Transfer", "Transferência", "Transferencia" })
+        {
+            types[MovementNames.Fold(transfer)] = "transfer";
+        }
+
         var statuses = new Dictionary<string, string>(StringComparer.Ordinal) { ["REALIZED"] = "realized", ["PLANNED"] = "planned" };
         var prefixes = new List<string>();
         var examples = new HashSet<string>(StringComparer.Ordinal);

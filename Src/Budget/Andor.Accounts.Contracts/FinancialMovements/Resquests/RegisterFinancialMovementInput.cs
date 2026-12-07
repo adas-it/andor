@@ -35,6 +35,15 @@ public record MovementFieldsInput
 
     /// <summary>Edit of a recurring movement: "este e os próximos" (true) or "só este" (false).</summary>
     public bool ApplyToFuture { get; set; }
+
+    /// <summary>
+    /// <c>expense</c> | <c>income</c> | <c>transfer</c>. Optional: without it the type comes from the subcategory or lines.
+    /// <c>transfer</c> needs <see cref="TransferKind"/>. On an edit the type cannot change (sent different: refused).
+    /// </summary>
+    public string? Type { get; set; }
+
+    /// <summary><c>card_cash_advance</c> (with <c>type: transfer</c>). Cannot change on an edit.</summary>
+    public string? TransferKind { get; set; }
 }
 
 public record MovementLineInput(Guid SubCategoryId, decimal Value, string? Description = null);
@@ -47,4 +56,12 @@ public record RegisterFinancialMovementInput : MovementFieldsInput
 {
     /// <summary>From "Importar de PDF": the file becomes the attachment and the origin is <c>pdf_import_ai</c>.</summary>
     public Guid? DraftId { get; init; }
+
+    /// <summary>Card cash advance only: its fee, created as a second movement (an expense in "Bank fees").</summary>
+    public MovementFeeInput? Fee { get; init; }
+
+    /// <summary>"Lançar taxa": the card cash advance this expense is the fee of.</summary>
+    public Guid? ParentMovementId { get; init; }
 }
+
+public record MovementFeeInput(decimal Value);

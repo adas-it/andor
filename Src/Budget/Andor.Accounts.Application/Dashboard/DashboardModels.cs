@@ -83,13 +83,16 @@ public sealed record DashboardMovement(
     IReadOnlyList<DashboardMovementLine> Lines)
 {
     /// <inheritdoc cref="FinancialMovement.IsCreditPurchase"/>
-    public bool IsCreditPurchase => PaymentMethodKind == PaymentMethodKind.Credit;
+    public bool IsCreditPurchase => PaymentMethodKind == PaymentMethodKind.Credit && Type != MovementType.Transfer;
 
     /// <inheritdoc cref="FinancialMovement.IsInvoicePayment"/>
     public bool IsInvoicePayment => PaymentMethodKind == PaymentMethodKind.InvoicePayment;
 
     /// <inheritdoc cref="FinancialMovement.IsSplit"/>
     public bool IsSplit => Lines.Count > 0;
+
+    /// <inheritdoc cref="FinancialMovement.CountsInResult"/>
+    public bool CountsInResult => MovementResult.Counts(Type, PaymentMethodKind);
 }
 
 /// <summary>Month index used to compare invoices: <c>year * 12 + (month − 1)</c>.</summary>

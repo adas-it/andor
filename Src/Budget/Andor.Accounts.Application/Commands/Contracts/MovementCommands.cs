@@ -25,7 +25,17 @@ public sealed record MovementData(
     InvoicePeriod.Invoice? Invoice = null,
     PaymentMethodId? InvoiceCardId = null,
     MovementInstallment? Installment = null,
-    Guid? RecurrenceId = null);
+    Guid? RecurrenceId = null)
+{
+    /// <summary>
+    /// <see cref="Domain.MovementTypes.MovementType.Transfer"/> for a transfer; null derives it from the subcategory or
+    /// lines. On an edit, null keeps the movement's own type (it never changes).
+    /// </summary>
+    public Andor.Accounts.Domain.MovementTypes.MovementType? Type { get; init; }
+
+    /// <summary>The kind of a transfer; on an edit, null keeps the movement's own.</summary>
+    public TransferKind? TransferKind { get; init; }
+}
 
 public record AddFinancialMovementCommand(
     AccountId Id,
@@ -39,6 +49,15 @@ public record AddFinancialMovementCommand(
 
     /// <summary>"Repetir todo mês": creates the recurrence and links this movement to it.</summary>
     public bool RepeatMonthly { get; init; }
+
+    /// <summary>Card cash advance: its fee, created as a second movement (an expense) in the same unit of work.</summary>
+    public decimal? FeeValue { get; init; }
+
+    /// <summary>The fee's name, in the language of the request.</summary>
+    public string FeeName { get; init; } = "Cash advance fee";
+
+    /// <summary>The fee launched later for a card cash advance ("Lançar taxa"): the advance it belongs to.</summary>
+    public FinancialMovementId? ParentMovementId { get; init; }
 }
 
 public record EditFinancialMovementCommand(

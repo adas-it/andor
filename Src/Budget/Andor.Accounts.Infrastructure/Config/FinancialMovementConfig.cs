@@ -112,10 +112,31 @@ public class FinancialMovementConfig : IEntityTypeConfiguration<FinancialMovemen
 
         _ = entity.Property(k => k.IsDeleted);
 
+        _ = entity.Property(k => k.TransferKind).HasConversion<int?>();
+
+        // The fee of a card cash advance points to the advance. No cascade in the database: deleting, restoring and
+        // purging the parent takes its children along in the domain (and in the purge job).
+        _ = entity.Property(k => k.ParentMovementId)
+            .HasConversion(
+                id => id == null ? (Guid?)null : id.Value.Value,
+                value => value == null ? (FinancialMovementId?)null : FinancialMovementId.Load(value.Value));
+
+        _ = entity.HasOne<FinancialMovement>()
+            .WithMany()
+            .HasForeignKey(x => x.ParentMovementId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        _ = entity.HasIndex(x => x.ParentMovementId);
+
+        _ = entity.Ignore(x => x.IsTransfer);
+        _ = entity.Ignore(x => x.IsCardCashAdvance);
+        _ = entity.Ignore(x => x.IsOnCardInvoice);
         _ = entity.Ignore(x => x.IsCreditPurchase);
         _ = entity.Ignore(x => x.IsInvoicePayment);
         _ = entity.Ignore(x => x.AffectsBalance);
         _ = entity.Ignore(x => x.CountsInCategories);
+        _ = entity.Ignore(x => x.CountsInResult);
         _ = entity.Ignore(x => x.IsSplit);
         _ = entity.Ignore(x => x.EditedByOther);
         _ = entity.Ignore(x => x.PurgeAt);

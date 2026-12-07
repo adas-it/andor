@@ -37,6 +37,7 @@ public class CashFlowConfig : IEntityTypeConfiguration<CashFlow>
         _ = entity.Property(k => k.Expenses).HasColumnType("decimal(18,2)");
         _ = entity.Property(k => k.ForecastExpenses).HasColumnType("decimal(18,2)");
         _ = entity.Property(k => k.AccountBalance).HasColumnType("decimal(18,2)");
+        _ = entity.Property(k => k.Transfers).HasColumnType("decimal(18,2)");
 
         _ = entity.Ignore(x => x.RevenuesBalance);
         _ = entity.Ignore(x => x.BalanceForecast);

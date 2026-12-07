@@ -25,18 +25,23 @@ public sealed record MovementDetails(
     MovementStatus? Status,
     SubCategory? SubCategory = null,
     IReadOnlyList<MovementLineValues>? Lines = null,
-    /// <summary>Only needed without subcategory/lines; an invoice payment is always an expense.</summary>
+    /// <summary>
+    /// Only needed without subcategory/lines; an invoice payment is always an expense. <see cref="MovementType.Transfer"/>
+    /// makes a transfer (with <see cref="TransferKind"/>).
+    /// </summary>
     MovementType? Type = null,
-    /// <summary>Credit purchase (computed from the closing day when null) or the month an invoice payment pays.</summary>
+    /// <summary>Credit purchase or cash advance (computed from the closing day when null), or the month an invoice payment pays.</summary>
     InvoicePeriod.Invoice? Invoice = null,
     /// <summary>The card an invoice payment pays.</summary>
     PaymentMethod? InvoiceCard = null,
     MovementInstallment? Installment = null,
-    Guid? RecurrenceId = null);
+    Guid? RecurrenceId = null,
+    TransferKind? TransferKind = null);
 
 /// <summary>
 /// An income or expense of an account. Simple (one subcategory) or split in lines; a credit card purchase lands in an
-/// invoice and does not leave the balance; an invoice payment leaves the balance and has no category.
+/// invoice and does not leave the balance; an invoice payment leaves the balance and has no category. A transfer (card
+/// cash advance) is neither: it enters the balance and the card's invoice, with no category.
 /// </summary>
 public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEntity
 {
@@ -107,15 +112,35 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
 
     public bool IsDeleted { get; private set; }
 
-    public bool IsCreditPurchase => PaymentMethod?.Kind == PaymentMethodKind.Credit;
+    /// <summary>Transfers only (set on creation, never changed).</summary>
+    public TransferKind? TransferKind { get; private set; }
+
+    /// <summary>
+    /// The movement this one belongs to: the fee of a card cash advance points to the advance. Deleting or restoring
+    /// the parent does the same to its children.
+    /// </summary>
+    public FinancialMovementId? ParentMovementId { get; private set; }
+
+    public bool IsTransfer => Type == MovementType.Transfer;
+
+    public bool IsCardCashAdvance => IsTransfer && TransferKind == FinancialMovements.TransferKind.CardCashAdvance;
+
+    /// <summary>Paid with a credit card, so it lands in an invoice: a card purchase or a card cash advance.</summary>
+    public bool IsOnCardInvoice => PaymentMethod?.Kind == PaymentMethodKind.Credit;
+
+    /// <summary>A purchase with a credit card (not a cash advance, which is a transfer).</summary>
+    public bool IsCreditPurchase => IsOnCardInvoice && !IsTransfer;
 
     public bool IsInvoicePayment => PaymentMethod?.Kind == PaymentMethodKind.InvoicePayment;
 
-    /// <summary>A card purchase does not leave the balance (its invoice payment does).</summary>
+    /// <summary>A card purchase does not leave the balance (its invoice payment does); a cash advance enters it.</summary>
     public bool AffectsBalance => !IsCreditPurchase;
 
-    /// <summary>An invoice payment does not count in the categories (its purchases already do).</summary>
-    public bool CountsInCategories => !IsInvoicePayment;
+    /// <inheritdoc cref="MovementResult"/>
+    public bool CountsInResult => MovementResult.Counts(Type, PaymentMethod?.Kind);
+
+    /// <summary>The categories follow <see cref="CountsInResult"/>: no invoice payment (its purchases already count), no transfer.</summary>
+    public bool CountsInCategories => CountsInResult;
 
     public bool IsSplit => _lines.Count > 0;
 
@@ -126,11 +151,11 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
 
     /// <summary>
     /// What the movement adds to each subcategory in the category reports: the lines of a split movement, the single
-    /// subcategory otherwise, nothing for an invoice payment (its purchases already count).
+    /// subcategory otherwise, nothing when it does not count in the result (<see cref="CountsInResult"/>).
     /// </summary>
     public IEnumerable<(SubCategory SubCategory, decimal Value)> CategoryParts()
     {
-        if (!CountsInCategories)
+        if (!CountsInResult)
         {
             yield break;
         }
@@ -179,16 +204,28 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
             OriginDetail = string.IsNullOrWhiteSpace(originDetail) ? null : originDetail.Trim()[..Math.Min(originDetail.Trim().Length, 260)],
         };
         entity.Apply(details, utcNow);
+        entity.TransferKind = entity.IsTransfer ? details.TransferKind : null;
+        entity.ValidateTransferDate(utcNow);
         var result = entity.Validate();
 
         return result.IsFailure ? (result, null) : (result, entity);
     }
 
-    /// <summary>Replaces the movement's fields, keeping its identity and origin. Fields stay as they were when invalid.</summary>
+    /// <summary>
+    /// Replaces the movement's fields, keeping its identity and origin. Fields stay as they were when invalid. The type
+    /// and the transfer kind do not change: a transfer stays a transfer of the same kind, and nothing becomes one.
+    /// </summary>
     public DomainResult Update(MovementDetails details, Guid userId, DateTime utcNow)
     {
+        if (IsTransfer != (details.Type == MovementType.Transfer) || (IsTransfer && details.TransferKind != TransferKind))
+        {
+            AddNotification(nameof(Type), FinancialMovementErrorMessages.TransferTypeImmutable, FinancialMovementErrorCode.TransferTypeImmutable);
+            return Validate();
+        }
+
         var snapshot = Snapshot();
         Apply(details, utcNow);
+        ValidateTransferDate(utcNow);
         var result = Validate();
         if (result.IsFailure)
         {
@@ -266,6 +303,18 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
         return DomainResult.Success();
     }
 
+    /// <summary>Makes this movement a child of <paramref name="parent"/> (the fee of a card cash advance).</summary>
+    public void AttachTo(FinancialMovement parent) => ParentMovementId = parent.Id;
+
+    /// <summary>A transfer is always realized: it cannot be dated after today.</summary>
+    private void ValidateTransferDate(DateTime utcNow)
+    {
+        if (IsTransfer && DateOnly.FromDateTime(Date) > DateOnly.FromDateTime(utcNow))
+        {
+            AddNotification(nameof(Date), FinancialMovementErrorMessages.TransferDateInFuture, FinancialMovementErrorCode.TransferDateInFuture);
+        }
+    }
+
     private void Apply(MovementDetails details, DateTime utcNow)
     {
         Date = details.Date;
@@ -290,14 +339,21 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
             SubCategoryId = details.SubCategory?.Id;
         }
 
-        Type = IsInvoicePayment
-            ? MovementType.MoneySpending
-            : details.SubCategory?.Type ?? details.Lines?.FirstOrDefault()?.SubCategory.Type ?? details.Type ?? MovementType.Undefined;
+        if (details.Type == MovementType.Transfer)
+        {
+            Type = MovementType.Transfer;
+        }
+        else
+        {
+            Type = IsInvoicePayment
+                ? MovementType.MoneySpending
+                : details.SubCategory?.Type ?? details.Lines?.FirstOrDefault()?.SubCategory.Type ?? details.Type ?? MovementType.Undefined;
+        }
 
         InvoiceCardId = null;
         InvoiceYear = null;
         InvoiceMonth = null;
-        if (IsCreditPurchase && PaymentMethod.ClosingDay is { } closing)
+        if (IsOnCardInvoice && PaymentMethod.ClosingDay is { } closing)
         {
             var invoice = details.Invoice ?? InvoicePeriod.ForPurchase(details.Date, closing);
             InvoiceYear = invoice.Year;
@@ -310,8 +366,13 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
             InvoiceMonth = paid.Month;
         }
 
+        // A transfer is always realized (its date cannot be in the future).
+        if (IsTransfer)
+        {
+            Status = MovementStatus.Accomplished;
+        }
         // A card purchase is realized once its date arrives; only recurrences/imports create future ones.
-        if (IsCreditPurchase)
+        else if (IsCreditPurchase)
         {
             Status = DateOnly.FromDateTime(details.Date) <= DateOnly.FromDateTime(utcNow) ? MovementStatus.Accomplished : MovementStatus.Expected;
         }
@@ -364,7 +425,11 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
                 FinancialMovementErrorCode.DateCannotBeTooFarInFuture);
         }
 
-        if (IsInvoicePayment)
+        if (IsTransfer)
+        {
+            ValidateTransfer();
+        }
+        else if (IsInvoicePayment)
         {
             if (SubCategory != null || _lines.Count > 0 || InvoiceCardId is null || InvoiceYear is null || InvoiceMonth is not (>= 1 and <= 12))
             {
@@ -394,7 +459,7 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
             }
         }
 
-        if (IsCreditPurchase && (InvoiceYear is null || InvoiceMonth is not (>= 1 and <= 12)))
+        if (IsOnCardInvoice && (InvoiceYear is null || InvoiceMonth is not (>= 1 and <= 12)))
         {
             AddNotification(nameof(InvoiceMonth), FinancialMovementErrorMessages.InvoiceRequired, FinancialMovementErrorCode.InvoiceRequired);
         }
@@ -405,5 +470,19 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
         }
 
         return base.Validate();
+    }
+
+    /// <summary>A card cash advance: with a credit card, its kind, and no category, lines, installments or recurrence.</summary>
+    private void ValidateTransfer()
+    {
+        if (PaymentMethod is { Kind: not PaymentMethodKind.Credit })
+        {
+            AddNotification(nameof(PaymentMethod), FinancialMovementErrorMessages.TransferCardRequired, FinancialMovementErrorCode.TransferCardRequired);
+        }
+
+        if (TransferKind is null || SubCategory != null || _lines.Count > 0 || Installment != null || RecurrenceId != null)
+        {
+            AddNotification(nameof(TransferKind), FinancialMovementErrorMessages.TransferShape, FinancialMovementErrorCode.TransferShape);
+        }
     }
 }

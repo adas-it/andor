@@ -2,7 +2,6 @@ using Andor.Accounts.Application.Budgets;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
 using Andor.Accounts.Domain.FinancialMovements;
 using Andor.Accounts.Domain.MovementStatuses;
-using Andor.Accounts.Domain.PaymentMethods;
 using Andor.Accounts.Infrastructure.Context;
 using Microsoft.EntityFrameworkCore;
 
@@ -20,7 +19,8 @@ public sealed class BudgetActualsQueries(AccountsContext context) : IBudgetActua
 
         var movements = context.Set<FinancialMovement>().AsNoTracking()
             .Where(x => x.AccountId == account && !x.IsDeleted && x.Date >= start && x.Date < end)
-            .Where(x => x.Status == realized && x.PaymentMethod != null && x.PaymentMethod.Kind != PaymentMethodKind.InvoicePayment);
+            .Where(x => x.Status == realized && x.PaymentMethod != null)
+            .CountsInResult();
 
         var simple = await movements
             .Where(x => x.SubCategoryId != null)

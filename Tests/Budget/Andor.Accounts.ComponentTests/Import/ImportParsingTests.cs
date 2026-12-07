@@ -149,6 +149,8 @@ public sealed class ImportParsingTests
         One(Row(payment: "Bitcoin")).Errors.Should().Contain(e => e.Code == "payment_not_found");
         One(Row(value: "0")).Errors.Should().Contain(e => e.Code == "invalid_value");
         One(Row(type: "")).Errors.Should().Contain(e => e.Code == "type_required");
+        One(Row(type: "Transferência")).Errors.Should().Contain(e => e.Code == "transfer_not_importable");
+        One(Row(type: "Transfer")).Type.Should().Be("expense", "the row keeps a valid type for the review page");
         One(Row(name: "")).Errors.Should().Contain(e => e.Code == "name_required");
     }
 

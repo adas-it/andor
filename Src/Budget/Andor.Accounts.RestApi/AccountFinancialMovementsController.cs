@@ -55,7 +55,34 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
             input.Invoice is { } invoice ? new InvoicePeriod.Invoice(invoice.Year, invoice.Month) : null,
             input.InvoiceCardId is { } card ? PaymentMethodId.Load(card) : null,
             input.Installment is { } i ? new MovementInstallment(i.Number, i.Total, i.GroupId ?? Guid.NewGuid()) : null,
-            input.RecurrenceId);
+            input.RecurrenceId)
+        {
+            Type = TypeOf(input.Type),
+            TransferKind = TransferKindOf(input.TransferKind),
+        };
+
+    /// <summary>The <c>type</c> of the body; unknown or absent: derived from the subcategory or lines.</summary>
+    internal static Andor.Accounts.Domain.MovementTypes.MovementType? TypeOf(string? type) => type?.Trim().ToLowerInvariant() switch
+    {
+        "transfer" => Andor.Accounts.Domain.MovementTypes.MovementType.Transfer,
+        "expense" => Andor.Accounts.Domain.MovementTypes.MovementType.MoneySpending,
+        "income" => Andor.Accounts.Domain.MovementTypes.MovementType.MoneyDeposit,
+        _ => null,
+    };
+
+    internal static TransferKind? TransferKindOf(string? kind) => kind?.Trim().ToLowerInvariant() switch
+    {
+        "card_cash_advance" => Andor.Accounts.Domain.FinancialMovements.TransferKind.CardCashAdvance,
+        _ => null,
+    };
+
+    /// <summary>The name of the fee created with a card cash advance, in the language of the request.</summary>
+    internal static string FeeName(string? acceptLanguage) => Andor.Accounts.Application.Queries.HistoryTexts.Language(acceptLanguage) switch
+    {
+        "en" => "Cash advance fee",
+        "es" => "Comisión del retiro con tarjeta",
+        _ => "Taxa do saque",
+    };
 
     [HttpPost("{accountId:guid}/financial-movement")]
     [Authorize(Policy = AccountOperations.TransactionsCreate)]
@@ -72,6 +99,9 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
         {
             Origin = FromMobile ? MovementOrigin.Mobile : MovementOrigin.Manual,
             RepeatMonthly = input.RepeatMonthly == true,
+            FeeValue = input.Fee?.Value,
+            FeeName = FeeName(Request.Headers.AcceptLanguage.ToString()),
+            ParentMovementId = input.ParentMovementId is { } parent && parent != Guid.Empty ? FinancialMovementId.Load(parent) : null,
         };
 
         return Result(input.DraftId is { } draftId
@@ -191,7 +221,7 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
         => Result(await service.GetByAccountIdAndFinancialMovementIdAsync(accountId, financialMovementId, cancellationToken));
 
     /// <summary>
-    /// The month's movements with filters (<c>memberId</c>, <c>payment</c>, <c>status</c>, <c>audit</c>, <c>search</c> on
+    /// The month's movements with filters (<c>memberId</c>, <c>payment</c>, <c>status</c>, <c>type</c>, <c>audit</c>, <c>search</c> on
     /// name + description, <c>category</c>, <c>subCategory</c> (also by split lines), <c>card</c>) and the <c>summary</c>.
     /// <c>card</c> + <c>invoice=YYYY-MM</c> lists the purchases of that card invoice, whatever their date ("Ver fatura").
     /// </summary>
@@ -216,7 +246,8 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
         [FromQuery] Guid? category = null,
         [FromQuery] Guid? subCategory = null,
         [FromQuery] Guid? card = null,
-        [FromQuery] string? invoice = null)
+        [FromQuery] string? invoice = null,
+        [FromQuery] string? type = null)
     {
         var input = new ListFinancialMovementsQuery();
         if (page is not null)
@@ -235,6 +266,7 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
         input.MemberId = memberId;
         input.Payment = payment;
         input.Status = status;
+        input.Type = type?.Trim().ToLowerInvariant();
         input.Audit = audit;
         input.CategoryId = category;
         input.SubCategoryId = subCategory;
