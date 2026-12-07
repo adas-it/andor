@@ -196,6 +196,19 @@ public sealed class SignInScreenTests : SharedUiTestContext
     }
 
     [Fact]
+    public async Task TypingInTheFields_KeepsTheValuesAcrossRenders()
+    {
+        var cut = RenderProviderForm();
+
+        await TypeAsync(cut, 0, "bob");
+        await TypeAsync(cut, 1, "s3cret");
+        cut.Find("button[aria-controls=sign-in-password]").Click();
+
+        cut.Find("#sign-in-username").GetAttribute("value").Should().Be("bob");
+        cut.Find("#sign-in-password").GetAttribute("value").Should().Be("s3cret");
+    }
+
+    [Fact]
     public void PasswordToggle_RevealsAndHidesThePassword()
     {
         var cut = RenderProviderForm();

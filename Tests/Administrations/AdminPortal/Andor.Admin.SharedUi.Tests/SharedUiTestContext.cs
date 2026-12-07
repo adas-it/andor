@@ -1,8 +1,10 @@
 using Andor.Admin.SharedUi.Localization;
 using Andor.Admin.SharedUi.SignIn;
 using BlazorBlueprint.Components;
+using System.Reflection;
 using Bunit;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
@@ -76,5 +78,22 @@ public abstract class SharedUiTestContext : BunitContext
             .ReturnsAsync(module.Object);
         Services.AddSingleton(runtime.Object);
         return module;
+    }
+
+    /// <summary>
+    /// Types into the n-th <c>BbInput</c> of the page, in render order. The component reads keystrokes through a
+    /// JS callback instead of a Blazor <c>oninput</c> handler, so the test calls the same <c>[JSInvokable]</c>
+    /// method the browser script calls.
+    /// </summary>
+    protected async Task TypeAsync<TComponent>(IRenderedComponent<TComponent> cut, int inputIndex, string value)
+        where TComponent : IComponent
+    {
+        var registration = JSInterop.Invocations
+            .Where(i => i.Identifier == "textInput.initialize")
+            .ElementAt(inputIndex);
+        var reference = registration.Arguments[1]!;
+        var target = reference.GetType().GetProperty("Value")!.GetValue(reference)!;
+        var onInput = target.GetType().GetMethod("JsOnInput", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!;
+        await cut.InvokeAsync(() => (Task)onInput.Invoke(target, [value])!);
     }
 }
