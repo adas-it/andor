@@ -7,6 +7,7 @@ using Andor.Communications.Domain.Repositories;
 using Andor.Communications.Domain.ValueObjects;
 using Andor.Foundation.Contracts.Results;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Andor.Communications.Application.Notifications;
 
@@ -14,12 +15,17 @@ namespace Andor.Communications.Application.Notifications;
 /// Delivers a stored notification channel by channel. Only deliveries that are Pending or Failed are
 /// attempted and the notification is saved after each one, so re-running the dispatch (queue redelivery,
 /// Function retry or an admin retry) never repeats a channel that was already delivered.
+/// <para>
+/// Templates are rendered with the notification's values plus <c>&lt;app_url&gt;</c> (the web app address, see
+/// <see cref="AppLinksOptions"/>); a value the notification carries with the same key wins.
+/// </para>
 /// </summary>
 public class NotificationDispatcher(
     ICommandsNotificationRepository notificationRepository,
     ICommandsNotificationTypeRepository typeRepository,
     IEnumerable<INotificationChannelSender> senders,
     TimeProvider timeProvider,
+    IOptions<AppLinksOptions> appLinks,
     ILogger<NotificationDispatcher> logger) : INotificationDispatcher
 {
     private readonly Dictionary<NotificationChannel, INotificationChannelSender> _senders =
@@ -102,7 +108,7 @@ public class NotificationDispatcher(
             return;
         }
 
-        var values = notification.Values;
+        var values = RenderValues(notification.Values);
         var message = new ChannelMessage(
             notification.Id.Value,
             notification.TypeKey,
@@ -140,13 +146,14 @@ public class NotificationDispatcher(
         CancellationToken cancellationToken)
     {
         var values = notification.Values;
+        var renderValues = RenderValues(values);
         var message = new ChannelMessage(
             notification.Id.Value,
             notification.TypeKey,
             notification.RecipientId,
             notification.RecipientEmail,
-            TemplateRendering.Render(template.Subject, values),
-            TemplateRendering.Render(template.Body, values),
+            TemplateRendering.Render(template.Subject, renderValues),
+            TemplateRendering.Render(template.Body, renderValues),
             values);
 
         try
@@ -168,5 +175,13 @@ public class NotificationDispatcher(
                 notification.Id.Value, delivery.Channel.Name);
             notification.MarkDeliveryFailed(delivery, ex.Message, template, timeProvider.GetUtcNow().UtcDateTime);
         }
+    }
+
+    /// <summary>The notification's values plus <c>&lt;app_url&gt;</c>, unless the notification sets it.</summary>
+    private Dictionary<string, string> RenderValues(IReadOnlyDictionary<string, string> values)
+    {
+        var all = new Dictionary<string, string>(values);
+        all.TryAdd(AppLinksOptions.AppUrlKey, appLinks.Value.PublicUrl.TrimEnd('/'));
+        return all;
     }
 }
