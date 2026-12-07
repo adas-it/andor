@@ -36,7 +36,7 @@ We will model groups in the identity context with native EF Core / ASP.NET Core 
   deleted: `Admin` is the only administrator group, in Identity, the Admin Portal, ConfigVault, Communications,
   Subscriptions and Accounts). Concurrent starts at worst leave work for
   the next start.
-- **Automatic membership.** Local creation (admin API, bootstrap, `api/auth/register`, provisioning consumer) and first
+- **Automatic membership.** Local creation (admin API, bootstrap, provisioning consumer) and first
   external sign-in add `Users`.
 - **Who may change membership.** `PUT/DELETE v1/users/{id}/groups/{group}` require the administration policy *and*
   `UserGroupService` re-checks in the database that the caller is an enabled, unlocked administrator now (not from

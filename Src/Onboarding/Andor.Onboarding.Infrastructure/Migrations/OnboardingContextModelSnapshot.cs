@@ -70,6 +70,15 @@ namespace Andor.Onboarding.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("CodeExpiresAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("CodeWindowStartedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CodesInWindow")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -77,6 +86,9 @@ namespace Andor.Onboarding.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("nvarchar(255)");
+
+                    b.Property<int>("FailedAttempts")
+                        .HasColumnType("int");
 
                     b.Property<Guid?>("InviteId")
                         .HasColumnType("uniqueidentifier");

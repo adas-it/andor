@@ -18,6 +18,9 @@ internal sealed record SignupErrorCodes : ApplicationErrorCode
     public static readonly SignupErrorCodes InvitesUnavailable = new(13_008);
     public static readonly SignupErrorCodes InvalidName = new(13_009);
     public static readonly SignupErrorCodes ConsentsRequired = new(13_010);
+    public static readonly SignupErrorCodes CodeExpired = new(13_011);
+    public static readonly SignupErrorCodes TooManyAttempts = new(13_012);
+    public static readonly SignupErrorCodes TooManyCodes = new(13_013);
 }
 
 public record SignupErrors
@@ -33,6 +36,10 @@ public record SignupErrors
     public static ErrorModel InvitesUnavailable() => new(SignupErrorCodes.InvitesUnavailable,
         "The invite could not be checked right now. Try again in a moment.");
     public static ErrorModel InvalidName() => new(SignupErrorCodes.InvalidName, "The name must have between 3 and 70 characters.");
+
+    public static ErrorModel CodeExpired() => new(SignupErrorCodes.CodeExpired, "The verification code has expired. Request a new one.");
+    public static ErrorModel TooManyAttempts() => new(SignupErrorCodes.TooManyAttempts, "Too many wrong attempts. Request a new code.");
+    public static ErrorModel TooManyCodes() => new(SignupErrorCodes.TooManyCodes, "Too many codes were requested. Try again later.");
 
     /// <summary>The terms of use and the privacy policy must be accepted; marketing is optional.</summary>
     public static ErrorModel ConsentsRequired() => new(SignupErrorCodes.ConsentsRequired, "The terms of use and the privacy policy must be accepted.");

@@ -111,6 +111,7 @@ public class SignupActor : ReceiveActor, IWithUnboundedStash
         }
         else
         {
+            _signupRequest.ResetNotifications();
             result = await _signupRequest.VerifyFromInviteAsync(cmd.Name, cmd.PreferredLanguage, cmd.Invite, validator,
                 cmd.CancellationToken);
         }
@@ -135,7 +136,8 @@ public class SignupActor : ReceiveActor, IWithUnboundedStash
         var validator = scope.ServiceProvider.GetRequiredService<IOnboardingValidator>();
         var repo = scope.ServiceProvider.GetRequiredService<ICommandsSignupRequestRepository>();
 
-        var result = await _signupRequest!.RestartAsync(cmd.Name, cmd.PreferredLanguage, validator, cmd.CancellationToken);
+        _signupRequest!.ResetNotifications();
+        var result = await _signupRequest.RestartAsync(cmd.Name, cmd.PreferredLanguage, validator, cmd.CancellationToken);
 
         if (result.IsSuccess && _signupRequest.Events.Count > 0)
             await repo.PersistAsync(_signupRequest, cmd.CancellationToken);
@@ -163,14 +165,13 @@ public class SignupActor : ReceiveActor, IWithUnboundedStash
         // happens out-of-band, triggered by consumers reacting to the SignupVerifiedDomainEvent
         // raised below. The user id comes from SignupCommandsService so it can also be returned to
         // the browser, and Users.Service creates its User row with this same id.
+        _signupRequest.ResetNotifications();
         var result = _signupRequest.Verify(cmd.Code, cmd.UserId, cmd.PasswordSetupTicketHash,
             cmd.PasswordSetupTicketExpiresAt, cmd.PreferredLanguage, cmd.MarketingOptIn, cmd.TermsAndConditionsAccepted,
             cmd.PrivacyPolicyAccepted);
 
-        if (result.IsSuccess)
-        {
-            await repo.PersistAsync(_signupRequest, cmd.CancellationToken);
-        }
+        // also after a failure: the wrong attempt was counted
+        await repo.PersistAsync(_signupRequest, cmd.CancellationToken);
 
         Sender.Tell((result, _signupRequest));
     }

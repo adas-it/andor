@@ -10,13 +10,16 @@ using Microsoft.Extensions.Hosting;
 namespace Andor.Onboarding.RestApi;
 
 /// <summary>
-/// Limit of the anonymous sign-up from an invite link: one fixed window for all callers. The per-client limit is at the
+/// Limit of the anonymous sign-up endpoints: one fixed window for all callers of each. The per-client limit is at the
 /// edge (the reverse proxy, which sees the client IP); behind it every caller has the proxy's address, so this is only a
 /// cap against abuse and overload of whoever calls the service directly.
 /// </summary>
 public static class SignupRateLimits
 {
     public const string FromInvitePolicy = "signup-from-invite-global";
+
+    /// <summary>Start and verify. The limit per e-mail is in the sign-up itself.</summary>
+    public const string CodePolicy = "signup-code-global";
     public const int PermitLimit = 300;
     public static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
 
@@ -39,6 +42,7 @@ public static class SignupRateLimits
         {
             var testSupport = TestSupportAttribute.IsEnabled(configuration, environment);
             options.AddPolicy(FromInvitePolicy, _ => GlobalPartition(testSupport));
+            options.AddPolicy(CodePolicy, _ => GlobalPartition(testSupport));
         });
         return services;
     }
