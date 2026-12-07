@@ -10,6 +10,7 @@ using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Andor.Onboarding.RestApi;
 
@@ -47,6 +48,25 @@ public class OnboardingController(ISignupCommandsService commandsService,
         var output = await commandsService.VerifySignupAsync(input.Email, input.Code,
             input.PreferredLanguage, input.OptIn.Marketing, input.OptIn.TermsAndConditions,
             input.OptIn.PrivacyPolicy, currentUserService.GetCurrentUser(), cancellationToken);
+
+        Response.Headers.CacheControl = "no-store";
+        return Result(output);
+    }
+
+    /// <summary>
+    /// Sign-up from an invite link (Epic #278): the token proves the invited e-mail, so there is no code step. Answers the
+    /// same one-time password ticket as <c>verify</c>. Limited per client IP; the token is never logged.
+    /// </summary>
+    [HttpPost("from-invite")]
+    [MapToApiVersion("1.0")]
+    [EnableRateLimiting(SignupRateLimits.FromInvitePolicy)]
+    [RequestSizeLimit(8_192)]
+    [ProducesResponseType(typeof(DefaultResponse<VerifySignupOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> FromInviteAsync([FromBody] InviteSignupInput input, CancellationToken cancellationToken)
+    {
+        var output = await commandsService.SignupFromInviteAsync(input, currentUserService.GetCurrentUser(), cancellationToken);
 
         Response.Headers.CacheControl = "no-store";
         return Result(output);

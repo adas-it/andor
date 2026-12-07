@@ -14,6 +14,12 @@ namespace Andor.Onboarding.Domain;
 /// </summary>
 public class SignupRequest : AggregateRoot<SignupRequestId>
 {
+    /// <summary>Started on the landing page and confirmed by the e-mail code.</summary>
+    public const string OriginSelf = "self";
+
+    /// <summary>Created from an invite link: the invite proves the e-mail (Epic #278).</summary>
+    public const string OriginInvite = "invite";
+
     public Name Name { get; private set; }
     public Email Email { get; private set; }
     public VerificationCode VerificationCode { get; private set; }
@@ -21,6 +27,12 @@ public class SignupRequest : AggregateRoot<SignupRequestId>
     public Guid PreferredLanguageId => Language.GetByISO(PreferredLanguage).Id;
     public bool IsVerified { get; private set; }
     public DateTime CreatedAt { get; private set; }
+
+    /// <summary><see cref="OriginSelf"/> or <see cref="OriginInvite"/>.</summary>
+    public string Origin { get; private set; } = OriginSelf;
+
+    /// <summary>The invite of a sign-up from an invite link; null for a self sign-up.</summary>
+    public Guid? InviteId { get; private set; }
 
     /// <summary>
     /// Default parameter less constructor for ORM usage.
@@ -81,6 +93,70 @@ public class SignupRequest : AggregateRoot<SignupRequestId>
         }
 
         return (result, result.IsSuccess ? entity : null);
+    }
+
+    /// <summary>
+    /// Creates the sign-up of an invite link, already verified: the invite proved the e-mail, so no code is generated or
+    /// sent. On success raises <see cref="SignupVerifiedDomainEvent"/> with the invite and without a personal account.
+    /// </summary>
+    public static async Task<(DomainResult, SignupRequest?)> NewFromInviteAsync(
+        SignupRequestId id,
+        Name name,
+        Email email,
+        string preferredLanguage,
+        InviteSignup invite,
+        IOnboardingValidator validator,
+        DateTime utcNow,
+        CancellationToken cancellationToken)
+    {
+        var entity = new SignupRequest(id, name, email, VerificationCode.Empty, preferredLanguage, utcNow);
+
+        var result = await entity.ValidateAsync(validator, cancellationToken);
+        if (result.IsFailure)
+        {
+            return (result, null);
+        }
+
+        entity.MarkVerifiedFromInvite(invite);
+        return (result, entity);
+    }
+
+    /// <summary>
+    /// Completes a pending (unverified) sign-up of the same e-mail through an invite link instead of the code: the name and
+    /// language are refreshed and it is verified as in <see cref="NewFromInviteAsync"/>.
+    /// </summary>
+    public async Task<DomainResult> VerifyFromInviteAsync(Name name, string preferredLanguage, InviteSignup invite,
+        IOnboardingValidator validator, CancellationToken cancellationToken)
+    {
+        if (IsVerified)
+        {
+            AddNotification(nameof(IsVerified), "This sign-up request was already verified.", SignupErrorCodes.AlreadyVerified);
+            return Validate();
+        }
+
+        Name = name;
+        if (!string.IsNullOrWhiteSpace(preferredLanguage))
+        {
+            PreferredLanguage = preferredLanguage;
+        }
+
+        var result = await ValidateAsync(validator, cancellationToken);
+        if (result.IsSuccess)
+        {
+            MarkVerifiedFromInvite(invite);
+        }
+
+        return result;
+    }
+
+    private void MarkVerifiedFromInvite(InviteSignup invite)
+    {
+        Origin = OriginInvite;
+        InviteId = invite.InviteId;
+        IsVerified = true;
+        RaiseDomainEvent(SignupVerifiedDomainEvent.FromSignupRequest(this, invite.UserId, invite.PasswordSetupTicketHash,
+            invite.PasswordSetupTicketExpiresAt, invite.MarketingOptIn, invite.TermsAndConditionsAccepted,
+            invite.PrivacyPolicyAccepted));
     }
 
     /// <summary>

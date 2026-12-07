@@ -3,6 +3,7 @@ using Andor.Authorizations.Application;
 using Andor.Documentation.Swagger;
 using Andor.Foundation.Binder;
 using Andor.Onboarding.Binder;
+using Andor.Onboarding.RestApi;
 using Andor.Onboarding.Service.Consumers;
 using Andor.ServiceDefaults;
 using Asp.Versioning.ApiExplorer;
@@ -34,6 +35,9 @@ builder.UseOnboarding(builder.Configuration);
 
 builder.Services.UseAuthorizations();
 
+// Anonymous sign-up from an invite link (Epic #278): limited per client IP.
+builder.Services.AddSignupRateLimits();
+
 builder.Services.Configure<UserVerifiedSubscriptionOptions>(
     builder.Configuration.GetSection(UserVerifiedSubscriptionOptions.SectionName));
 
@@ -63,6 +67,8 @@ app.MapDefaultEndpoints();
 app.UseAuthentication();
 
 app.UseAuthorization();
+
+app.UseRateLimiter();
 
 app.MapControllers();
 

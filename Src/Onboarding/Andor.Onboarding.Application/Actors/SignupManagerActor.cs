@@ -18,6 +18,11 @@ public class SignupManagerActor : ReceiveActor
         {
             Handler(serviceProvider, cmd);
         });
+
+        Receive<InviteSignupCommand>(cmd =>
+        {
+            Handler(serviceProvider, cmd);
+        });
     }
 
     private static void Handler(IServiceProvider serviceProvider, ICommands<SignupRequestId> cmd)

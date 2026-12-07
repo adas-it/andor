@@ -26,6 +26,11 @@ internal static class InfrastructureIoc
 
         services.AddScoped<ICommunicationRequestClient, CommunicationRequestClient>();
 
+        // Invite link tokens are checked with Accounts (anonymous preview) through service discovery
+        // (Aspire: "https+http://accounts-api"); no credential is involved.
+        services.AddHttpClient<IInviteLinkClient, AccountsInviteLinkClient>(client =>
+            client.BaseAddress = new Uri(configuration["Accounts:BaseUrl"] ?? "https+http://accounts-api"));
+
         return services;
     }
 }

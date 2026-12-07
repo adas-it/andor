@@ -49,6 +49,8 @@ var onboardingApi = WithVault(builder.AddProject<Projects.Andor_Onboarding_Servi
     .WithReference(userServiceApi)
     .WithReference(userIdentityApi)
     .WithReference(communicationsApi)
+    // Sign-up from an invite link checks the link token with Accounts' anonymous invite preview (Epic #278).
+    .WithReference(accountsApi)
     .WaitFor(userServiceApi)
     .WaitFor(userIdentityApi)
     .WaitFor(communicationsApi);
