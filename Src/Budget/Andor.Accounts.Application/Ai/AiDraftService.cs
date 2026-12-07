@@ -76,7 +76,8 @@ public interface IAiDraftService
     /// origin <c>pdf_import_ai</c>; the file becomes the attachment of the first movement.
     /// </summary>
     Task<ApplicationResult<Contracts.FinancialMovements.Import.ImportResultOutput?>> AddManyFromDraftAsync(AccountId accountId, Guid draftId,
-        IReadOnlyList<MovementData> rows, ApplicationUser user, CancellationToken cancellationToken);
+        IReadOnlyList<MovementData> rows, ApplicationUser user, CancellationToken cancellationToken,
+        IReadOnlySet<int>? repeatingRows = null);
 }
 
 /// <summary>A statement read by the AI, before it is resolved against the account by the import preview.</summary>
@@ -339,7 +340,8 @@ public partial class AiDraftService(
     public const int MaxDraftMovements = 30;
 
     public async Task<ApplicationResult<Contracts.FinancialMovements.Import.ImportResultOutput?>> AddManyFromDraftAsync(AccountId accountId,
-        Guid draftId, IReadOnlyList<MovementData> rows, ApplicationUser user, CancellationToken cancellationToken)
+        Guid draftId, IReadOnlyList<MovementData> rows, ApplicationUser user, CancellationToken cancellationToken,
+        IReadOnlySet<int>? repeatingRows = null)
     {
         var draft = await drafts.GetAsync(accountId.Value, draftId, cancellationToken);
         if (draft is null || draft.IsExpired(DateTime.UtcNow))
@@ -354,7 +356,7 @@ public partial class AiDraftService(
 
         // the draft id is the idempotency key: saving twice never doubles the payslip
         var command = new Import.ImportFinancialMovementsCommand(accountId, $"ai-draft:{draftId:N}", draft.FileName,
-            rows.Select((m, i) => new Import.ImportRowData(i + 1, m)).ToList(), user, cancellationToken)
+            rows.Select((m, i) => new Import.ImportRowData(i + 1, m, repeatingRows?.Contains(i) == true)).ToList(), user, cancellationToken)
         {
             Origin = MovementOrigin.PdfImportAi,
             AnnounceImport = false,
