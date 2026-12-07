@@ -126,3 +126,14 @@ Per project: with scoping (option 1), each project ends near its "own coverage a
 2. Per-project scoping (option 1 in section 3). Recommended.
 3. AdminPortal: bUnit tests or exclusion E4.
 4. Order of the waves (section 5). Until a decision, the agent follows the order in the table, without exclusions or scoping. Those need the owner's approval, so the waves are planned to be worth it either way.
+
+### Decisions taken (2026-12-06)
+
+1. **E1 and E2 are approved.** `sonar.coverage.exclusions` = `**/Migrations/**`, `**/wwwroot/**/*.js`, `build/**`, `**/*.ps1`, set in `.github/workflows/build.yml` for every entry. E3 and E4 are not applied.
+2. **Per-project scoping, excluding only the shared code.**
+   - Every module entry in `ci-matrix.json` sets `sonarExclusions: "**/Src/Shared/**"`.
+   - A new `shared` entry (Sonar project `adas-it_andor-shared`) builds `Andor.Shared.slnf`, which contains all of `Src/Shared` plus the `Tests/Common` test projects, and runs those test projects. It has no image.
+   - The module entries no longer run the `Tests/Common` test projects.
+   - `Tests/Common/` and `Andor.Shared.slnf` join the matrix `shared` list, so a change there still builds every module.
+   - `Andor.TestsUtil` already references `Andor.Foundation.Domain` instead of the Accounts domain (#29).
+3. **AdminPortal: bUnit tests** (a follow-up PR).
