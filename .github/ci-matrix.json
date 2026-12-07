@@ -57,12 +57,14 @@
       "key": "userIdentity",
       "paths": [
         "Src/Administrations/Identity/",
-        "Tests/Administrations/Identity/"
+        "Tests/Administrations/Identity/",
+        "Src/Administrations/AdminPortal/Andor.Admin.SharedUi/",
+        "Tests/Administrations/AdminPortal/"
       ],
       "build": {
         "name": "Andor User Identity",
         "projectName": "Src/Administrations/Identity/Andor.Identity.Service/Andor.Identity.Service.csproj",
-        "projectTestNames": "Tests/Administrations/Identity/Andor.Identity.Tests/Andor.Identity.Tests.csproj",
+        "projectTestNames": "Tests/Administrations/Identity/Andor.Identity.Tests/Andor.Identity.Tests.csproj\nTests/Administrations/AdminPortal/Andor.Admin.SharedUi.Tests/Andor.Admin.SharedUi.Tests.csproj",
         "sonarProjectKey": "adas-it_andor-users-identity",
         "coverageFile": "coverage-andor-users-identity.xml",
         "sonarExclusions": "**/Src/Shared/**"
