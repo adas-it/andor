@@ -54,8 +54,8 @@ public interface IInviteService
     Task<IReadOnlyList<MyInviteOutput>> MineAsync(Guid userId, string? email, CancellationToken cancellationToken);
 
     /// <summary>
-    /// The invite of an e-mail link, by its secret token (anonymous). Fails with <c>16108</c> for an unknown token or a
-    /// declined/cancelled invite, <c>16109</c> for an expired one and <c>16110</c> for one already accepted.
+    /// The invite of an e-mail link, by its secret token (anonymous). Fails with <c>16113</c> for an unknown token or a
+    /// declined/cancelled invite, <c>16114</c> for an expired one and <c>16115</c> for one already accepted.
     /// </summary>
     Task<ApplicationResult<InvitePreviewOutput?>> PreviewAsync(string? token, CancellationToken cancellationToken);
 }

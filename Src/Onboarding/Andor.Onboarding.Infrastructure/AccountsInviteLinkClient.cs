@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 namespace Andor.Onboarding.Infrastructure;
 
 /// <summary>
-/// Asks Accounts (<c>POST v1/invites/preview</c>, anonymous) about an invite link token. Its error codes 16108/16109/16110
+/// Asks Accounts (<c>POST v1/invites/preview</c>, anonymous) about an invite link token. Its error codes 16113/16114/16115
 /// mean invalid/expired/used; anything else (non-JSON, 429, 5xx, timeout) is "unavailable". The token is never logged.
 /// </summary>
 public sealed class AccountsInviteLinkClient(HttpClient http, ILogger<AccountsInviteLinkClient> logger) : IInviteLinkClient
@@ -16,9 +16,9 @@ public sealed class AccountsInviteLinkClient(HttpClient http, ILogger<AccountsIn
 
     /// <summary>Base URL of Accounts (appsettings: the Aspire service discovery name).</summary>
     public const string BaseUrlSetting = "Accounts:BaseUrl";
-    public const int TokenInvalidCode = 16_108;
-    public const int TokenExpiredCode = 16_109;
-    public const int TokenUsedCode = 16_110;
+    public const int TokenInvalidCode = 16_113;
+    public const int TokenExpiredCode = 16_114;
+    public const int TokenUsedCode = 16_115;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 

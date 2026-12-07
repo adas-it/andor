@@ -59,12 +59,12 @@ public class AccountsInviteLinkClientTests
     }
 
     [Theory]
-    [InlineData("""{"errors":[{"code":{"value":16108},"message":"x"}]}""", InviteLinkStatus.Invalid)]
-    [InlineData("""{"errors":[{"code":{"value":16109},"message":"x"}]}""", InviteLinkStatus.Expired)]
-    [InlineData("""{"errors":[{"code":16110,"message":"x"}]}""", InviteLinkStatus.Used)]
+    [InlineData("""{"errors":[{"code":{"value":16113},"message":"x"}]}""", InviteLinkStatus.Invalid)]
+    [InlineData("""{"errors":[{"code":{"value":16114},"message":"x"}]}""", InviteLinkStatus.Expired)]
+    [InlineData("""{"errors":[{"code":16115,"message":"x"}]}""", InviteLinkStatus.Used)]
     [InlineData("""{"errors":[{"code":{"value":1},"message":"x"}]}""", InviteLinkStatus.Unavailable)]
     [InlineData("""{"errors":[{"message":"x"}]}""", InviteLinkStatus.Unavailable)]
-    [InlineData("""{"errors":[{"code":"16108"}]}""", InviteLinkStatus.Unavailable)]
+    [InlineData("""{"errors":[{"code":"16113"}]}""", InviteLinkStatus.Unavailable)]
     [InlineData("""{}""", InviteLinkStatus.Unavailable)]
     public async Task Refused_MapsTheErrorCode(string body, InviteLinkStatus expected)
     {

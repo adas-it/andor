@@ -84,26 +84,26 @@ public sealed partial class InviteLinkTests(InviteLinkFixture fixture) : IClassF
     [InlineData(null)]
     [InlineData("")]
     [InlineData("not-a-token")]
-    public async Task Preview_WithAnUnknownToken_Fails16108(string? token)
-        => (await PreviewErrorAsync(token)).Should().Be(16108);
+    public async Task Preview_WithAnUnknownToken_Fails16113(string? token)
+        => (await PreviewErrorAsync(token)).Should().Be(16113);
 
     [Fact]
-    public async Task Preview_WithAnOverlongToken_Fails16108()
-        => (await PreviewErrorAsync(new string('a', 500))).Should().Be(16108);
+    public async Task Preview_WithAnOverlongToken_Fails16113()
+        => (await PreviewErrorAsync(new string('a', 500))).Should().Be(16113);
 
     [Fact]
-    public async Task Preview_OfACancelledInvite_Fails16108()
+    public async Task Preview_OfACancelledInvite_Fails16113()
     {
         var (accountId, owner) = await CreateAccountAsync();
         var invite = await InviteAsync(owner, accountId, NewEmail(), PermissionType.Viewer);
         var token = await TokenOfAsync(invite.Id);
         (await owner.DeleteAsync($"v1/account/{accountId}/invites/{invite.Id}", Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
 
-        (await PreviewErrorAsync(token)).Should().Be(16108);
+        (await PreviewErrorAsync(token)).Should().Be(16113);
     }
 
     [Fact]
-    public async Task Preview_OfAnAcceptedInvite_Fails16110()
+    public async Task Preview_OfAnAcceptedInvite_Fails16115()
     {
         var (accountId, owner) = await CreateAccountAsync();
         var email = NewEmail();
@@ -114,7 +114,7 @@ public sealed partial class InviteLinkTests(InviteLinkFixture fixture) : IClassF
         (await invitee.PostAsJsonAsync($"v1/account/{accountId}/invites/{invite.Id}/answer", new AnswerInviteInput(true),
             ComponentTestJson.Options, Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
 
-        (await PreviewErrorAsync(token)).Should().Be(16110);
+        (await PreviewErrorAsync(token)).Should().Be(16115);
     }
 
     [Fact]
@@ -135,12 +135,12 @@ public sealed partial class InviteLinkTests(InviteLinkFixture fixture) : IClassF
         {
             (await ListAsync(owner, accountId)).Single(i => i.Id == invite.Id).Status.Should().Be("expired");
             (await MineAsync(invitee)).Should().NotContain(i => i.Id == Guid.Parse(invite.Id));
-            (await PreviewErrorAsync(oldToken)).Should().Be(16109);
+            (await PreviewErrorAsync(oldToken)).Should().Be(16114);
 
             var answer = await invitee.PostAsJsonAsync($"v1/account/{accountId}/invites/{invite.Id}/answer", new AnswerInviteInput(true),
                 ComponentTestJson.Options, Ct);
             answer.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-            (await answer.Content.ReadAsStringAsync(Ct)).Should().Contain("16107");
+            (await answer.Content.ReadAsStringAsync(Ct)).Should().Contain("16112");
 
             var resend = await owner.PostAsync($"v1/account/{accountId}/invites/{invite.Id}/resend", null, Ct);
             resend.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -150,7 +150,7 @@ public sealed partial class InviteLinkTests(InviteLinkFixture fixture) : IClassF
 
             var newToken = await TokenOfAsync(invite.Id);
             newToken.Should().NotBe(oldToken);
-            (await PreviewErrorAsync(oldToken)).Should().Be(16108);
+            (await PreviewErrorAsync(oldToken)).Should().Be(16113);
             (await PreviewErrorAsync(newToken)).Should().Be(0);
             (await MineAsync(invitee)).Should().Contain(i => i.Id == Guid.Parse(invite.Id));
         }
@@ -161,14 +161,29 @@ public sealed partial class InviteLinkTests(InviteLinkFixture fixture) : IClassF
     }
 
     [Fact]
-    public async Task Resend_OfAnUnknownInvite_Fails16111()
+    public async Task Resend_OfAnUnknownInvite_Fails16116()
     {
         var (accountId, owner) = await CreateAccountAsync();
 
         var response = await owner.PostAsync($"v1/account/{accountId}/invites/{Guid.NewGuid()}/resend", null, Ct);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await response.Content.ReadAsStringAsync(Ct)).Should().Contain("16111");
+        (await response.Content.ReadAsStringAsync(Ct)).Should().Contain("16116");
+    }
+
+    [Fact]
+    public async Task Answer_ByAnotherEmail_Fails16117()
+    {
+        var (accountId, owner) = await CreateAccountAsync();
+        var invite = await InviteAsync(owner, accountId, NewEmail(), PermissionType.Editor);
+        using var other = _factory.CreateAuthenticatedClient(new TestUser(Guid.NewGuid(), "Group"));
+        other.SetTestEmail(NewEmail());
+
+        var answer = await other.PostAsJsonAsync($"v1/account/{accountId}/invites/{invite.Id}/answer", new AnswerInviteInput(true),
+            ComponentTestJson.Options, Ct);
+
+        answer.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await answer.Content.ReadAsStringAsync(Ct)).Should().Contain("16117");
     }
 
     [Fact]
