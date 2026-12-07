@@ -82,7 +82,9 @@ public sealed class UserProvisioningRequestedConsumer : BackgroundService
             PrivacyPolicyAccepted: message.PrivacyPolicyAccepted,
             PasswordSetupTicketHash: message.PasswordSetupTicketHash,
             PasswordSetupTicketExpiresAt: message.PasswordSetupTicketExpiresAt,
-            CancellationToken: args.CancellationToken);
+            CancellationToken: args.CancellationToken,
+            InviteId: message.InviteId,
+            SkipPersonalAccount: message.SkipPersonalAccount);
 
         var result = await userCommands.CreateUserAsync(command);
 

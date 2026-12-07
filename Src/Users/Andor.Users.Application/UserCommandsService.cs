@@ -125,7 +125,7 @@ public class UserCommandsService(
 
         await messageSender.QueueSendAsync(
             "AccountProvisioning",
-            new AccountProvisioningRequested(user.Id, user.Email, name),
+            new AccountProvisioningRequested(user.Id, user.Email, name, command.InviteId, command.SkipPersonalAccount),
             $"account-{user.Id:N}",
             command.CancellationToken);
     }

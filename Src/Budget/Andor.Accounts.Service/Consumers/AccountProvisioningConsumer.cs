@@ -4,7 +4,13 @@ using Microsoft.Extensions.Options;
 
 namespace Andor.Accounts.Service.Consumers;
 
-internal sealed record AccountProvisioningRequestedMessage(Guid UserId, string Email, string Name);
+/// <summary>
+/// "request-account-creation" payload. For a sign-up from an invite link (Epic #278) <paramref name="InviteId"/> is the
+/// invite to accept for the new user and <paramref name="SkipPersonalAccount"/> leaves out the personal account; an older
+/// sender omits both and gets the personal account only.
+/// </summary>
+internal sealed record AccountProvisioningRequestedMessage(Guid UserId, string Email, string Name, Guid? InviteId = null,
+    bool SkipPersonalAccount = false);
 
 /// <summary>
 /// Deliberately its own connection, separate from any other Service Bus config in this app: this
