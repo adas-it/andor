@@ -78,9 +78,6 @@ public sealed class DashboardTests : IAsyncLifetime
         d.Locked.Should().BeFalse();
         d.Currency.Should().Be("EUR");
         d.Balance!.Current.Should().Be(970, "income − debit expenses; card purchases leave only through invoice payments");
-        d.Balance.ForecastBreakdown.Invoices.Should().ContainSingle().Which.Amount.Should().Be(100);
-        d.Balance.ForecastBreakdown.Notes.Should().ContainSingle().Which.Amount.Should().Be(50);
-        d.Balance.Forecast.Should().Be(970 - 100 - 40 + 200);
         d.Spending!.Month.Should().Be(180);
         d.Spending.OnCard.Should().Be(150);
         d.Spending.AccountOutflows.Should().Be(30);
@@ -105,11 +102,64 @@ public sealed class DashboardTests : IAsyncLifetime
 
         var paid = await GetAsync(b, LastYear, 3);
         paid.Balance!.Current.Should().Be(870);
-        paid.Balance.ForecastBreakdown.Invoices.Should().BeEmpty();
+        paid.Kpis!.PlannedExpenses.Should().Be(40, "the paid invoice is no longer to be paid");
         paid.Spending!.Month.Should().Be(180, "invoice payments never count as spending");
         paid.Spending.AccountOutflows.Should().Be(130);
         paid.Cards.Single(c => c.CardId == b.Card).Invoices.First().Status.Should().Be("paid");
         paid.OpenCardsTotal.Should().Be(50);
+    }
+
+    [Fact]
+    public async Task CurrentMonthForecast_DiscountsTheBillsAndPlanned_AndNotesTheNextInvoice()
+    {
+        var b = await CreateAsync();
+        var (year, month) = (Today.Year, Today.Month);
+        _ = await AddAsync(b, "SALARIO", b.Salary, 1000, Today);
+        // bought today with the invoice chosen, so the scenario does not depend on the day the test runs
+        var next = Today.AddMonths(1);
+        foreach (var (name, value, invoice) in new[]
+                 {
+                     ("CONTINENTE", 100m, new MovementInvoiceInput(year, month)), ("LIDL", 50m, new MovementInvoiceInput(next.Year, next.Month)),
+                 })
+        {
+            (await b.Owner.PostAsJsonAsync($"v1/account/{b.AccountId}/financial-movement", new RegisterFinancialMovementInput
+            {
+                Date = Today, Name = name, Value = value, SubCategoryId = Guid.Parse(b.Market), PaymentMethodId = Guid.Parse(b.Card), StatusId = 1,
+                Invoice = invoice,
+            }, ComponentTestJson.Options, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+        }
+
+        _ = await AddAsync(b, "ALUGUEL", b.Market, 40, On(year, month, 25), status: 2);
+        _ = await AddAsync(b, "REEMBOLSO", b.Salary, 200, On(year, month, 28), status: 2);
+
+        var d = await GetAsync(b, year, month);
+
+        d.Balance!.Closed.Should().BeFalse();
+        d.Balance.Current.Should().Be(1000);
+        d.Balance.ForecastBreakdown.Invoices.Should().ContainSingle().Which.Amount.Should().Be(100);
+        d.Balance.ForecastBreakdown.Notes.Should().ContainSingle().Which.Amount.Should().Be(50);
+        d.Balance.Forecast.Should().Be(1000 - 100 - 40 + 200);
+    }
+
+    [Fact]
+    public async Task PastMonth_ClosesWithItsBalance_AndWhatWasLeftPlanned()
+    {
+        var b = await CreateAsync();
+        _ = await AddAsync(b, "SALARIO", b.Salary, 1000, On(LastYear, 3, 1));
+        _ = await AddAsync(b, "CONTINENTE", b.Market, 100, On(LastYear, 3, 5), b.Card);
+        _ = await AddAsync(b, "ALUGUEL", b.Market, 40, On(LastYear, 3, 25), status: 2);
+        _ = await AddAsync(b, "DEPOIS", b.Salary, 500, On(LastYear, 4, 1));
+
+        var march = await GetAsync(b, LastYear, 3);
+        var before = await GetAsync(b, LastYear, 2);
+
+        march.Balance!.Closed.Should().BeTrue();
+        march.Balance.Current.Should().Be(1000, "what came after the month is not part of it");
+        march.Balance.Forecast.Should().Be(1000 - 100 - 40, "the unpaid invoice and the expense left planned still count");
+        march.Balance.ForecastBreakdown.PlannedExpenses.Should().Be(40);
+        march.Balance.ForecastBreakdown.Invoices.Should().ContainSingle().Which.Amount.Should().Be(100);
+        march.Balance.ForecastBreakdown.Notes.Should().BeEmpty();
+        before.Balance!.Current.Should().Be(0, "nothing had happened yet");
     }
 
     [Fact]
