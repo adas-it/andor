@@ -113,11 +113,11 @@ public sealed class InviteSignupTests(InviteSignupApiFactory factory) : IClassFi
     }
 
     [Fact]
-    public async Task FromInvite_WithoutOptIn_DefaultsToFalse()
+    public async Task FromInvite_WithoutTheMarketingOptIn_Succeeds()
     {
         var (token, _, _) = Invite();
 
-        var response = await SignupAsync(new { token, name = "Bia", preferredLanguage = "en" });
+        var response = await SignupAsync(new { token, name = "Bia", preferredLanguage = "en", optIn = new { termsAndConditions = true, privacyPolicy = true } });
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
@@ -131,7 +131,7 @@ public sealed class InviteSignupTests(InviteSignupApiFactory factory) : IClassFi
     {
         var (token, _, email) = Invite(status);
 
-        var response = await SignupAsync(new InviteSignupInput(token, "Bia", "en"));
+        var response = await SignupAsync(new InviteSignupInput(token, "Bia", "en", new OptIn(false, true, true)));
 
         (await ErrorCodeAsync(response)).Should().Be(code);
         using var scope = factory.Services.CreateScope();
@@ -145,7 +145,7 @@ public sealed class InviteSignupTests(InviteSignupApiFactory factory) : IClassFi
     {
         var asked = factory.Links.Asked.Count;
 
-        var response = await SignupAsync(new InviteSignupInput(token, "Bia", "en"));
+        var response = await SignupAsync(new InviteSignupInput(token, "Bia", "en", new OptIn(false, true, true)));
 
         (await ErrorCodeAsync(response)).Should().Be(13004);
         factory.Links.Asked.Count.Should().Be(asked);
@@ -156,7 +156,7 @@ public sealed class InviteSignupTests(InviteSignupApiFactory factory) : IClassFi
     {
         var (token, _, _) = Invite(withEmail: false);
 
-        (await ErrorCodeAsync(await SignupAsync(new InviteSignupInput(token, "Bia", "en")))).Should().Be(13007);
+        (await ErrorCodeAsync(await SignupAsync(new InviteSignupInput(token, "Bia", "en", new OptIn(false, true, true))))).Should().Be(13007);
     }
 
     [Fact]
@@ -175,16 +175,16 @@ public sealed class InviteSignupTests(InviteSignupApiFactory factory) : IClassFi
         (await client.PostAsJsonAsync("v1/Onboarding/verify", new VerifySignupInput(email, code, "en", new OptIn(true, true, true)),
             ComponentTestJson.Options, Ct)).EnsureSuccessStatusCode();
 
-        (await ErrorCodeAsync(await SignupAsync(new InviteSignupInput(token, "Bia", "en")))).Should().Be(13007);
+        (await ErrorCodeAsync(await SignupAsync(new InviteSignupInput(token, "Bia", "en", new OptIn(false, true, true))))).Should().Be(13007);
     }
 
     [Fact]
     public async Task FromInvite_Twice_TheSecondIs13007()
     {
         var (token, _, _) = Invite();
-        (await SignupAsync(new InviteSignupInput(token, "Bia", "en"))).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await SignupAsync(new InviteSignupInput(token, "Bia", "en", new OptIn(false, true, true)))).StatusCode.Should().Be(HttpStatusCode.OK);
 
-        (await ErrorCodeAsync(await SignupAsync(new InviteSignupInput(token, "Bia", "en")))).Should().Be(13007);
+        (await ErrorCodeAsync(await SignupAsync(new InviteSignupInput(token, "Bia", "en", new OptIn(false, true, true))))).Should().Be(13007);
     }
 
     [Fact]
@@ -199,7 +199,7 @@ public sealed class InviteSignupTests(InviteSignupApiFactory factory) : IClassFi
             pendingId = (await scope.ServiceProvider.GetRequiredService<ICommandsSignupRequestRepository>().GetByEmailAsync(email, Ct))!.Id;
         }
 
-        var response = await SignupAsync(new InviteSignupInput(token, "Bia Souza", "es"));
+        var response = await SignupAsync(new InviteSignupInput(token, "Bia Souza", "es", new OptIn(false, true, true)));
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         using var after = factory.Services.CreateScope();
@@ -220,9 +220,30 @@ public sealed class InviteSignupTests(InviteSignupApiFactory factory) : IClassFi
     {
         var (token, _, email) = Invite();
 
-        var response = await SignupAsync(new InviteSignupInput(token, name, "en"));
+        var response = await SignupAsync(new InviteSignupInput(token, name, "en", new OptIn(false, true, true)));
 
         (await ErrorCodeAsync(response)).Should().Be(13009);
+        using var scope = factory.Services.CreateScope();
+        (await scope.ServiceProvider.GetRequiredService<ICommandsSignupRequestRepository>().HasVerifiedAsync(email, Ct)).Should().BeFalse();
+    }
+
+    public static TheoryData<OptIn?> MissingConsents => new()
+    {
+        null,
+        new OptIn(true, false, true),
+        new OptIn(true, true, false),
+        new OptIn(false, false, false),
+    };
+
+    [Theory]
+    [MemberData(nameof(MissingConsents))]
+    public async Task FromInvite_WithoutTermsAndPrivacy_Answers13010(OptIn? optIn)
+    {
+        var (token, _, email) = Invite();
+
+        var response = await SignupAsync(new InviteSignupInput(token, "Bia Souza", "en", optIn));
+
+        (await ErrorCodeAsync(response)).Should().Be(13010);
         using var scope = factory.Services.CreateScope();
         (await scope.ServiceProvider.GetRequiredService<ICommandsSignupRequestRepository>().HasVerifiedAsync(email, Ct)).Should().BeFalse();
     }
@@ -240,7 +261,7 @@ public sealed class InviteSignupRateLimitTests : IDisposable
         var statuses = new List<HttpStatusCode>();
         for (var i = 0; i <= Andor.Onboarding.RestApi.SignupRateLimits.PermitLimit; i++)
         {
-            var response = await client.PostAsJsonAsync("v1/Onboarding/from-invite", new InviteSignupInput("unknown", "Bia", "en"),
+            var response = await client.PostAsJsonAsync("v1/Onboarding/from-invite", new InviteSignupInput("unknown", "Bia", "en", new OptIn(false, true, true)),
                 ComponentTestJson.Options, CancellationToken.None);
             statuses.Add(response.StatusCode);
         }

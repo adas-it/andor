@@ -86,6 +86,11 @@ public class SignupCommandsService(ActorRegistry registry, ICommandsSignupReques
             return response.AddError(SignupErrors.InvalidName());
         }
 
+        if (input.OptIn is not { TermsAndConditions: true, PrivacyPolicy: true })
+        {
+            return response.AddError(SignupErrors.ConsentsRequired());
+        }
+
         var link = await inviteLinks.CheckAsync(input.Token.Trim(), cancellationToken);
         var linkError = link.Status switch
         {
@@ -121,7 +126,7 @@ public class SignupCommandsService(ActorRegistry registry, ICommandsSignupReques
         var expiresAt = now.Add(PasswordSetupTicketLifetime);
         var optIn = input.OptIn;
         var invite = new InviteSignup(link.InviteId, userId, HashPasswordSetupTicket(ticket), expiresAt,
-            optIn?.Marketing ?? false, optIn?.TermsAndConditions ?? false, optIn?.PrivacyPolicy ?? false);
+            optIn?.Marketing ?? false, true, true);
 
         var command = new InviteSignupCommand(existing?.Id ?? SignupRequestId.New(), new Name(name), link.Email,
             input.PreferredLanguage ?? string.Empty, invite, now, currentUser, cancellationToken);

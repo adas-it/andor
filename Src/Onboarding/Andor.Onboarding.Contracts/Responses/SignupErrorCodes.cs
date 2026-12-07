@@ -17,6 +17,7 @@ internal sealed record SignupErrorCodes : ApplicationErrorCode
     public static readonly SignupErrorCodes EmailAlreadyRegistered = new(13_007);
     public static readonly SignupErrorCodes InvitesUnavailable = new(13_008);
     public static readonly SignupErrorCodes InvalidName = new(13_009);
+    public static readonly SignupErrorCodes ConsentsRequired = new(13_010);
 }
 
 public record SignupErrors
@@ -32,4 +33,7 @@ public record SignupErrors
     public static ErrorModel InvitesUnavailable() => new(SignupErrorCodes.InvitesUnavailable,
         "The invite could not be checked right now. Try again in a moment.");
     public static ErrorModel InvalidName() => new(SignupErrorCodes.InvalidName, "The name must have between 3 and 70 characters.");
+
+    /// <summary>The terms of use and the privacy policy must be accepted; marketing is optional.</summary>
+    public static ErrorModel ConsentsRequired() => new(SignupErrorCodes.ConsentsRequired, "The terms of use and the privacy policy must be accepted.");
 }
