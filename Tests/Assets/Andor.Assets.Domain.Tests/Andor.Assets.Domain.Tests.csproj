@@ -1,5 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <ItemGroup>
-    <ProjectReference Include="..\..\..\Src\Assets\Andor.Assets.Domain\Andor.Assets.Domain.csproj" />
-  </ItemGroup>
-</Project>

@@ -2,18 +2,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\Administrations\Aspire\Andor.ServiceDefaults\Andor.ServiceDefaults.csproj" />
-    <ProjectReference Include="..\..\Shared\Andor.Authentication.Jwt\Andor.Authentication.Jwt.csproj" />
-    <ProjectReference Include="..\..\Shared\Andor.Documentation.Swagger\Andor.Documentation.Swagger.csproj" />
-    <ProjectReference Include="..\..\Shared\AuthorizationDomain\Andor.Authorizations.Application\Andor.Authorizations.Application.csproj" />
-    <ProjectReference Include="..\Andor.Assets.Binder\Andor.Assets.Binder.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="Andor.Assets.ComponentTests" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="..\..\Administrations\Configurations\Andor.ConfigVault.Client\Andor.ConfigVault.Client.csproj" />
   </ItemGroup>
 
 </Project>
