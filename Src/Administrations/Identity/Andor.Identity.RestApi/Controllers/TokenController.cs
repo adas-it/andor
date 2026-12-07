@@ -82,8 +82,15 @@ public class TokenController : ControllerBase
             claim.SetDestinations(Destinations.AccessToken);
         }
 
+        // Without a destination, so it travels only inside the refresh token: renewing fails once the stamp changes
+        // (password change or reset, sessions revoked).
+        identity.AddClaim(new Claim(AccountAuthentication.SecurityStampClaim, user.SecurityStamp));
+
         var principal = new ClaimsPrincipal(identity);
         principal.SetScopes(Scopes.OpenId, Scopes.Email, Scopes.Profile);
+        // A refresh token only for the client that asks for it (and is permitted to: OpenIddict checks that first).
+        if (request.HasScope(Scopes.OfflineAccess))
+            principal.SetScopes(Scopes.OpenId, Scopes.Email, Scopes.Profile, Scopes.OfflineAccess);
 
         return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }
@@ -104,6 +111,10 @@ public class TokenController : ControllerBase
             : null;
         if (user is null || !user.Enabled || user.IsLockedOut(DateTime.UtcNow))
             return BadRequest(new { error = "invalid_grant", error_description = "The account is no longer active." });
+
+        if (principal.GetClaim(AccountAuthentication.SecurityStampClaim) is { } stamp
+            && !string.Equals(stamp, user.SecurityStamp, StringComparison.Ordinal))
+            return BadRequest(new { error = "invalid_grant", error_description = "The session was ended. Sign in again." });
 
         // Authorization code and refresh token redemption re-read the groups, so renewing a token picks up changes.
         if (principal.Identity is ClaimsIdentity ticketIdentity)
