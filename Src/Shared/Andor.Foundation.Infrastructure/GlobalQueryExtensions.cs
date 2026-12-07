@@ -7,6 +7,8 @@ namespace Andor.Foundation.Infrastructure;
 
 public static class GlobalQueryExtensions
 {
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Sonar", "S3011",
+        Justification = "The class reflects over its own private generic method.")]
     public static void AddSoftDeleteQueryFilter(this IMutableEntityType entityType)
     {
         var method = typeof(GlobalQueryExtensions)

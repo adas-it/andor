@@ -17,7 +17,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Andor.Accounts.RestApi;
 
 /// <summary><c>PUT .../members/{userId}</c>: the new role key (1 Viewer, 2 Editor, 3 Owner).</summary>
-public record ChangeMemberRoleInput(int PermissionKey);
+public record ChangeMemberRoleInput(int? PermissionKey);
 
 /// <summary>Members of the account settings modal (spec configuracoes-conta; BACKEND-PENDINGS §10/§11). Each change writes the history.</summary>
 [ApiController]
@@ -58,7 +58,7 @@ public class MembersController(IAccountCommandsService commands, Andor.Accounts.
     public async Task<IActionResult> ChangeRole([FromRoute] Guid accountId, [FromRoute] Guid userId, [FromBody] ChangeMemberRoleInput input,
         CancellationToken cancellationToken)
     {
-        var role = input.PermissionKey switch
+        var role = (input.PermissionKey ?? 0) switch
         {
             1 => PermissionType.Viewer,
             2 => PermissionType.Editor,

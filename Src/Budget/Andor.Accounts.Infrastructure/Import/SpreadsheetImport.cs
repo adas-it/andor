@@ -218,64 +218,64 @@ public sealed class SpreadsheetReader : ISpreadsheetReader
         return rows;
     }
 
-    private static SpreadsheetContent FromTable(List<(int Line, List<SpreadsheetCell> Cells)> table, ImportVocabulary vocabulary)
+    private sealed record Header(int Index, Dictionary<int, string> Columns, Dictionary<string, int> LanguageVotes);
+
+    /// <summary>The first of the first rows that names at least 3 known columns.</summary>
+    private static Header? FindHeader(List<(int Line, List<SpreadsheetCell> Cells)> table)
+        => Enumerable.Range(0, Math.Min(HeaderSearchRows, table.Count))
+            .Select(i => ReadHeader(i, table[i].Cells))
+            .FirstOrDefault(h => h.Columns.Count >= 3);
+
+    private static Header ReadHeader(int index, List<SpreadsheetCell> cells)
     {
-        // header: the first of the first rows that names at least 3 known columns
-        Dictionary<int, string>? columns = null;
-        var headerIndex = -1;
+        var columns = new Dictionary<int, string>();
         var votes = new Dictionary<string, int>();
-        for (var i = 0; i < Math.Min(HeaderSearchRows, table.Count); i++)
+        for (var c = 0; c < cells.Count; c++)
         {
-            var map = new Dictionary<int, string>();
-            var languageVotes = new Dictionary<string, int>();
-            for (var c = 0; c < table[i].Cells.Count; c++)
+            if (!ImportLanguages.Headers.TryGetValue(MovementNames.Fold(cells[c].Text), out var header) || columns.ContainsValue(header.Key))
             {
-                if (ImportLanguages.Headers.TryGetValue(MovementNames.Fold(table[i].Cells[c].Text), out var header) && !map.ContainsValue(header.Key))
-                {
-                    map[c] = header.Key;
-                    if (header.Lang.Length > 0)
-                    {
-                        languageVotes[header.Lang] = languageVotes.GetValueOrDefault(header.Lang) + 1;
-                    }
-                }
+                continue;
             }
 
-            if (map.Count >= 3)
+            columns[c] = header.Key;
+            if (header.Lang.Length > 0)
             {
-                columns = map;
-                headerIndex = i;
-                votes = languageVotes;
-                break;
+                votes[header.Lang] = votes.GetValueOrDefault(header.Lang) + 1;
             }
         }
 
-        if (columns is null)
+        return new Header(index, columns, votes);
+    }
+
+    private static SpreadsheetRow ToRow(int line, List<SpreadsheetCell> cells, Dictionary<int, string> columns)
+    {
+        var byKey = new Dictionary<string, SpreadsheetCell>(StringComparer.Ordinal);
+        foreach (var (index, key) in columns)
+        {
+            byKey[key] = index < cells.Count ? cells[index] : new SpreadsheetCell(string.Empty);
+        }
+
+        return new SpreadsheetRow(line, byKey);
+    }
+
+    private static SpreadsheetContent FromTable(List<(int Line, List<SpreadsheetCell> Cells)> table, ImportVocabulary vocabulary)
+    {
+        if (FindHeader(table) is not { } header)
         {
             return SpreadsheetContent.Failed(SpreadsheetError.MissingColumns, vocabulary, ImportTexts.RequiredColumns);
         }
 
+        var (headerIndex, columns, votes) = header;
         var missing = ImportTexts.RequiredColumns.Where(k => !columns.ContainsValue(k)).ToList();
         if (missing.Count > 0)
         {
             return SpreadsheetContent.Failed(SpreadsheetError.MissingColumns, vocabulary, missing);
         }
 
-        var rows = new List<SpreadsheetRow>();
-        foreach (var (line, cells) in table.Skip(headerIndex + 1))
-        {
-            if (cells.All(c => c.IsEmpty))
-            {
-                continue;
-            }
-
-            var byKey = new Dictionary<string, SpreadsheetCell>(StringComparer.Ordinal);
-            foreach (var (index, key) in columns)
-            {
-                byKey[key] = index < cells.Count ? cells[index] : new SpreadsheetCell(string.Empty);
-            }
-
-            rows.Add(new SpreadsheetRow(line, byKey));
-        }
+        var rows = table.Skip(headerIndex + 1)
+            .Where(x => !x.Cells.All(c => c.IsEmpty))
+            .Select(x => ToRow(x.Line, x.Cells, columns))
+            .ToList();
 
         if (rows.Count > ISpreadsheetReader.MaxRows)
         {

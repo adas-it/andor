@@ -109,7 +109,7 @@ public partial class AccountActor : ReceiveActor, IWithUnboundedStash
 
         var domainResult = _account!.SetStartMonth(cmd.Year, cmd.Month, cmd.CurrentUser.UserId);
 
-        if (_account?.Events.Count > 0)
+        if (_account.Events.Count > 0)
             await repo.PersistAsync(_account, cmd.CancellationToken);
 
         Sender.Tell((domainResult, _account));
@@ -245,6 +245,18 @@ public partial class AccountActor : ReceiveActor, IWithUnboundedStash
     private const int DefaultCardClosingDay = 30;
     private const int DefaultCardDueDay = 10;
 
+    /// <summary>Attaches the templates one by one and stops at the first failure.</summary>
+    private static DomainResult AttachEach<T>(DomainResult previous, IEnumerable<T> templates, Func<T, DomainResult> attach)
+    {
+        var result = previous;
+        foreach (var template in templates.TakeWhile(_ => result.IsSuccess))
+        {
+            result = attach(template);
+        }
+
+        return result;
+    }
+
     private async Task HandleSeedDefaultsAsync(SeedAccountDefaultsCommand cmd)
     {
         using var scope = _serviceProvider.CreateScope();
@@ -258,39 +270,11 @@ public partial class AccountActor : ReceiveActor, IWithUnboundedStash
         var paymentMethods = await paymentMethodRepo.GetTemplatesAsync(cmd.CancellationToken);
         var subCategories = await subCategoryRepo.GetTemplatesAsync(cmd.CancellationToken);
 
-        var result = DomainResult.Success();
-
         // Categories and payment methods must be attached before subcategories: Account.AddTemplateSubCategory
         // validates that both the subcategory's category and its default payment method already belong to the account.
-        foreach (var category in categories)
-        {
-            result = _account!.AddTemplateCategory(category, cmd.CurrentUser.UserId);
-
-            if (result.IsFailure)
-                break;
-        }
-
-        if (result.IsSuccess)
-        {
-            foreach (var paymentMethod in paymentMethods)
-            {
-                result = _account!.AddTemplatePaymentMethod(paymentMethod, cmd.CurrentUser.UserId);
-
-                if (result.IsFailure)
-                    break;
-            }
-        }
-
-        if (result.IsSuccess)
-        {
-            foreach (var subCategory in subCategories)
-            {
-                result = _account!.AddTemplateSubCategory(subCategory, cmd.CurrentUser.UserId);
-
-                if (result.IsFailure)
-                    break;
-            }
-        }
+        var result = AttachEach(DomainResult.Success(), categories, x => _account!.AddTemplateCategory(x, cmd.CurrentUser.UserId));
+        result = AttachEach(result, paymentMethods, x => _account!.AddTemplatePaymentMethod(x, cmd.CurrentUser.UserId));
+        result = AttachEach(result, subCategories, x => _account!.AddTemplateSubCategory(x, cmd.CurrentUser.UserId));
 
         // Every account starts with a card of its own, to be adjusted by the user.
         if (result.IsSuccess)

@@ -29,3 +29,15 @@ dotnet_naming_symbols.private_fields.required_modifiers =
 
 dotnet_naming_style.begins_with_underscore.required_prefix = _
 dotnet_naming_style.begins_with_underscore.capitalization = camel_case
+
+# Rules turned off on purpose
+[*.cs]
+# S107: constructors receive their dependencies and domain factories receive every field of what they create
+dotnet_diagnostic.S107.severity = none
+# S2365: collection properties return a snapshot on purpose (callers read the events and then clear them)
+dotnet_diagnostic.S2365.severity = none
+
+# EF Core migrations are generated, and the applied ones must not change
+[**/Migrations/*.cs]
+generated_code = true
+dotnet_diagnostic.S4581.severity = none

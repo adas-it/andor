@@ -47,7 +47,7 @@ public record AddFinancialMovementCommand(
     public MovementOrigin Origin { get; init; } = MovementOrigin.Manual;
     public string? OriginDetail { get; init; }
 
-    /// <summary>"Repetir todo mês": creates the recurrence and links this movement to it.</summary>
+    /// <summary>"Repeat every month": creates the recurrence and links this movement to it.</summary>
     public bool RepeatMonthly { get; init; }
 
     /// <summary>Card cash advance: its fee, created as a second movement (an expense) in the same unit of work.</summary>

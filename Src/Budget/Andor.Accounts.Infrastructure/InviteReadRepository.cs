@@ -58,11 +58,13 @@ public sealed class InviteReadRepository(AccountsContext context) : IInviteReadR
         return exists ? accountId.Value.Value : null;
     }
 
-    public async Task<IReadOnlyList<PendingInvite>> PendingForAsync(Guid userId, string? email, DateTime utcNow,
-        CancellationToken cancellationToken)
+    /// <summary>
+    /// Pending = active, not accepted and not expired (an expired invite cannot be accepted any more). An invite to an
+    /// account the caller already belongs to cannot be accepted either: not shown.
+    /// </summary>
+    private async Task<List<Invite>> OpenInvitesAsync(Guid userId, string? email, DateTime utcNow, CancellationToken cancellationToken)
     {
         var user = UserId.Load(userId);
-        // Pending = active, not accepted and not expired (an expired invite cannot be accepted any more).
         var query = context.Set<Invite>().AsNoTracking().Where(x => x.IsActive && !x.IsAccepted && x.ExpiresAt > utcNow);
 
         var mail = TryEmail(email);
@@ -73,24 +75,29 @@ public sealed class InviteReadRepository(AccountsContext context) : IInviteReadR
         var invites = await query.ToListAsync(cancellationToken);
         if (invites.Count == 0)
         {
-            return [];
+            return invites;
         }
 
         var accountIds = invites.Select(x => x.AccountId).Distinct().ToList();
-
-        // An invite to an account the caller already belongs to cannot be accepted: not shown.
         var memberOf = (await context.Set<AccountUser>().AsNoTracking()
                 .Where(x => x.UserId == userId && accountIds.Contains(x.AccountId))
                 .Select(x => x.AccountId)
                 .ToListAsync(cancellationToken))
             .Select(x => x.Value)
             .ToHashSet();
-        invites = invites.Where(x => !memberOf.Contains(x.AccountId.Value)).ToList();
-        accountIds = accountIds.Where(x => !memberOf.Contains(x.Value)).ToList();
+        return invites.Where(x => !memberOf.Contains(x.AccountId.Value)).ToList();
+    }
+
+    public async Task<IReadOnlyList<PendingInvite>> PendingForAsync(Guid userId, string? email, DateTime utcNow,
+        CancellationToken cancellationToken)
+    {
+        var invites = await OpenInvitesAsync(userId, email, utcNow, cancellationToken);
         if (invites.Count == 0)
         {
             return [];
         }
+
+        var accountIds = invites.Select(x => x.AccountId).Distinct().ToList();
         var accounts = (await context.Account.AsNoTracking()
                 .Where(x => accountIds.Contains(x.Id) && !x.IsDeleted)
                 .Select(x => new { x.Id, x.Name })

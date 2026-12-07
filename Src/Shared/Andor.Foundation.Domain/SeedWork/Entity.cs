@@ -82,8 +82,8 @@ public abstract class Entity<TEntityId> where TEntityId : IEquatable<TEntityId>,
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (this is not TREntity entity)
-            throw new InvalidOperationException($"Entity is not of type {typeof(TREntity).Name}");
+        var entity = this as TREntity
+            ?? throw new InvalidOperationException($"Entity is not of type {typeof(TREntity).Name}");
 
         var notifications = await validator.ValidateCreationAsync(entity, cancellationToken);
 

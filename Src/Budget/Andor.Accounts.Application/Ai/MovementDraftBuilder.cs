@@ -33,226 +33,54 @@ public static class MovementDraftBuilder
         public bool IsUnreadable => Draft.Value is null && Draft.Date is null;
     }
 
+    private const string Income = "income";
+    private const string Expense = "expense";
+    private const string Invoice = "invoice";
+    private const string Payslip = "payslip";
+    private const string Planned = "planned";
+    private const string Realized = "realized";
+
     private static bool Sure(double? confidence) => confidence is null || confidence >= MinConfidence;
+
+    private static decimal Cents(decimal amount) => Math.Round(amount, 2, MidpointRounding.AwayFromZero);
+
+    /// <summary>What is being read: the proposal, the account and what was said about the fields so far.</summary>
+    private sealed record Reading(ProposedMovement Proposal, ExtractionContext Context, ProposedConfidence Confidence)
+    {
+        public List<string> Raised { get; } = [];
+        public List<string> AiFields { get; } = [];
+    }
+
+    private sealed record When(DateOnly? Date, string Status, DraftInvoiceOutput? Bill);
+
+    private sealed record Classification(ContextSubCategory? SubCategory, List<DraftLineOutput>? Lines);
+
+    private sealed record PayslipTotals(List<DraftWithholdingOutput>? Withholdings, decimal? NetValue, DraftPaymentMethodOutput? Method);
 
     public static Result Build(ProposedMovement proposal, ExtractionContext context)
     {
-        var warnings = new List<string>();
-        var aiFields = new List<string>();
-        var confidence = proposal.Confidence ?? new ProposedConfidence();
-        var kind = string.Equals(proposal.Type, "income", StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(proposal.DocumentType, "payslip", StringComparison.OrdinalIgnoreCase)
-            ? "income"
-            : "expense";
-        var documentType = proposal.DocumentType?.ToLowerInvariant() switch
-        {
-            "invoice" => "invoice",
-            "receipt" => "receipt",
-            "payment_proof" => "payment_proof",
-            "payslip" => "payslip",
-            _ => "other",
-        };
+        var reading = new Reading(proposal, context, proposal.Confidence ?? new ProposedConfidence());
+        var kind = string.Equals(proposal.Type, Income, StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(proposal.DocumentType, Payslip, StringComparison.OrdinalIgnoreCase)
+            ? Income
+            : Expense;
+        var documentType = DocumentTypeOf(proposal.DocumentType);
 
-        // value
-        decimal? value = proposal.Amount is > 0 ? Math.Round(proposal.Amount.Value, 2, MidpointRounding.AwayFromZero) : null;
-        if (value is not null && !Sure(confidence.Amount))
-        {
-            value = null;
-            warnings.Add(Warnings.LowConfidenceAmount);
-        }
-
-        if (value is not null)
-        {
-            aiFields.Add("value");
-        }
-
-        // name (kept as written; upper case is only for display)
-        var name = proposal.Name?.Trim();
-        if (string.IsNullOrEmpty(name))
-        {
-            name = null;
-        }
-        else if (!Sure(confidence.Name))
-        {
-            name = null;
-            warnings.Add(Warnings.LowConfidenceName);
-        }
-        else
-        {
-            name = name.Length > 120 ? name[..120] : name;
-            aiFields.Add("name");
-        }
-
-        var description = string.IsNullOrWhiteSpace(proposal.Description) ? null : proposal.Description.Trim();
-        if (description is { Length: > 500 })
-        {
-            description = description[..500];
-        }
-
-        if (description is not null)
-        {
-            aiFields.Add("description");
-        }
-
-        if (!string.IsNullOrWhiteSpace(proposal.Currency) &&
-            !string.Equals(proposal.Currency.Trim(), context.Currency, StringComparison.OrdinalIgnoreCase))
-        {
-            warnings.Add(Warnings.CurrencyMismatch);
-        }
-
-        // payment method (only active ones of this account are in the context)
-        var paymentMethod = Find(context.PaymentMethods, proposal.PaymentMethodId, x => x.Id);
-        if (paymentMethod is { Kind: (int)PaymentMethodKind.InvoicePayment })
-        {
-            paymentMethod = null; // an invoice payment needs card + month: the person picks it
-        }
-
-        if (paymentMethod is not null && !Sure(confidence.PaymentMethod))
-        {
-            paymentMethod = null;
-            warnings.Add(Warnings.LowConfidencePaymentMethod);
-        }
-
-        if (paymentMethod is not null)
-        {
-            aiFields.Add("paymentMethod");
-        }
-
-        // date + status: invoice due in the future → planned on the due date; otherwise realized on the payment/issue date
-        var issue = ParseDate(proposal.IssueDate, context.Today, warnings);
-        var due = ParseDate(proposal.DueDate, context.Today, warnings);
-        var paid = ParseDate(proposal.PaidDate, context.Today, warnings);
-        DateOnly? date;
-        string status;
-        if (documentType == "invoice" && paid is null && due is { } dueDate && dueDate > context.Today)
-        {
-            date = dueDate;
-            status = "planned";
-        }
-        else
-        {
-            date = paid ?? issue ?? due;
-            status = "realized";
-        }
-
-        if (date is not null && !Sure(confidence.Date))
-        {
-            date = null;
-            warnings.Add(Warnings.LowConfidenceDate);
-        }
-
-        DraftInvoiceOutput? invoice = null;
-        var isCredit = paymentMethod is { Kind: (int)PaymentMethodKind.Credit };
-        if (isCredit)
-        {
-            // status comes from the date (rule of the list), not from the AI
-            status = date is { } d && d > context.Today ? "planned" : "realized";
-            if (date is { } purchase && paymentMethod!.ClosingDay is { } closingDay)
-            {
-                var period = InvoicePeriod.ForPurchase(purchase, closingDay);
-                invoice = new DraftInvoiceOutput(period.Year, period.Month);
-                aiFields.Add("invoice");
-            }
-        }
-
-        if (date is not null)
-        {
-            aiFields.Add("date");
-            if (!isCredit)
-            {
-                aiFields.Add("status");
-            }
-        }
-
-        // category: one subcategory of the right type, or lines that add up
-        var subCategory = Find(context.SubCategories, proposal.SubCategoryId, x => x.Id);
-        if (subCategory is not null && subCategory.Type != kind)
-        {
-            subCategory = null;
-        }
-
-        List<DraftLineOutput>? lines = null;
-        if (proposal.Lines is { Count: > 0 } proposedLines)
-        {
-            var resolved = proposedLines
-                .Select(l => (Line: l, Sub: Find(context.SubCategories, l.SubCategoryId, x => x.Id)))
-                .ToList();
-            // a payslip keeps its income items even without a subcategory (the person picks it in the review)
-            var payslip = documentType == "payslip";
-            var valid = resolved.Count is >= 2 and <= 20
-                        && value is not null
-                        && resolved.All(r => r.Line.Amount > 0 && (payslip ? r.Sub is null || r.Sub.Type == kind : r.Sub is not null && r.Sub.Type == kind))
-                        && resolved.Sum(r => Math.Round(r.Line.Amount, 2, MidpointRounding.AwayFromZero)) == value;
-            if (valid)
-            {
-                lines = resolved.Select(r => new DraftLineOutput(r.Line.Label?.Trim(), r.Sub is null ? null : Output(r.Sub),
-                    Math.Round(r.Line.Amount, 2, MidpointRounding.AwayFromZero))).ToList();
-            }
-            else
-            {
-                warnings.Add(Warnings.LinesDiscarded);
-                subCategory ??= resolved.Select(r => r.Sub).FirstOrDefault(s => s is not null && s.Type == kind);
-            }
-        }
-
-        if (!Sure(confidence.Category) && (subCategory is not null || lines is not null))
-        {
-            subCategory = null;
-            lines = null;
-            warnings.Add(Warnings.LowConfidenceCategory);
-        }
-
-        if (lines is not null)
-        {
-            subCategory = null;
-            aiFields.Add("lines");
-        }
-        else if (subCategory is not null)
-        {
-            aiFields.Add("subCategory");
-        }
+        var value = ReadValue(reading);
+        var name = ReadName(reading);
+        var description = ReadDescription(reading);
+        CheckCurrency(reading);
+        var paymentMethod = ReadPaymentMethod(reading);
+        var when = ReadWhen(reading, documentType, paymentMethod);
+        var classification = ReadClassification(reading, kind, documentType, value);
 
         var repeat = proposal.RepeatMonthly == true;
         if (repeat)
         {
-            aiFields.Add("repeatMonthly");
+            reading.AiFields.Add("repeatMonthly");
         }
 
-        // payslip: gross (value + income lines) and the deductions, each one an expense "withheld at source"
-        List<DraftWithholdingOutput>? withholdings = null;
-        decimal? netValue = null;
-        DraftPaymentMethodOutput? withheldMethod = null;
-        if (documentType == "payslip" && proposal.Withholdings is { Count: > 0 } proposedWithholdings)
-        {
-            withholdings = proposedWithholdings
-                .Where(w => w.Amount > 0)
-                .Select(w =>
-                {
-                    var sub = Find(context.SubCategories, w.SubCategoryId, x => x.Id);
-                    return new DraftWithholdingOutput(
-                        string.IsNullOrWhiteSpace(w.Label) ? "—" : w.Label.Trim(),
-                        sub is { Type: "expense" } ? Output(sub) : null,
-                        Math.Round(w.Amount, 2, MidpointRounding.AwayFromZero));
-                })
-                .ToList();
-            netValue = proposal.NetAmount is > 0 ? Math.Round(proposal.NetAmount.Value, 2, MidpointRounding.AwayFromZero) : null;
-            if (value is null || netValue is null || value - withholdings.Sum(w => w.Value) != netValue)
-            {
-                warnings.Add(Warnings.PayslipTotalsMismatch);
-            }
-
-            var withheld = context.PaymentMethods.FirstOrDefault(m => m.Kind == (int)PaymentMethodKind.WithheldAtSource);
-            if (withheld is null)
-            {
-                warnings.Add(Warnings.NoWithheldMethod);
-            }
-            else
-            {
-                withheldMethod = new DraftPaymentMethodOutput(withheld.Id.ToString(), withheld.Name, withheld.Kind);
-            }
-
-            aiFields.Add("withholdings");
-        }
+        var payslip = ReadPayslip(reading, documentType, value);
 
         var draft = new MovementDraftOutput(
             documentType,
@@ -260,21 +88,265 @@ public static class MovementDraftBuilder
             name,
             value,
             context.Currency,
-            date?.ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc),
-            status,
+            when.Date?.ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc),
+            when.Status,
             description,
-            subCategory is null ? null : Output(subCategory),
+            classification.SubCategory is null ? null : Output(classification.SubCategory),
             paymentMethod is null ? null : new DraftPaymentMethodOutput(paymentMethod.Id.ToString(), paymentMethod.Name, paymentMethod.Kind),
-            invoice,
-            lines,
+            when.Bill,
+            classification.Lines,
             repeat,
-            aiFields)
+            reading.AiFields)
         {
-            Withholdings = withholdings,
-            NetValue = netValue,
-            WithholdingPaymentMethod = withheldMethod,
+            Withholdings = payslip.Withholdings,
+            NetValue = payslip.NetValue,
+            WithholdingPaymentMethod = payslip.Method,
         };
-        return new Result(draft, warnings.Distinct().ToList());
+        return new Result(draft, reading.Raised.Distinct().ToList());
+    }
+
+    private static string DocumentTypeOf(string? proposed) => proposed?.ToLowerInvariant() switch
+    {
+        Invoice => Invoice,
+        "receipt" => "receipt",
+        "payment_proof" => "payment_proof",
+        Payslip => Payslip,
+        _ => "other",
+    };
+
+    private static decimal? ReadValue(Reading reading)
+    {
+        decimal? value = reading.Proposal.Amount is > 0 ? Cents(reading.Proposal.Amount.Value) : null;
+        if (value is null)
+        {
+            return null;
+        }
+
+        if (!Sure(reading.Confidence.Amount))
+        {
+            reading.Raised.Add(Warnings.LowConfidenceAmount);
+            return null;
+        }
+
+        reading.AiFields.Add("value");
+        return value;
+    }
+
+    /// <summary>Kept as written; upper case is only for display.</summary>
+    private static string? ReadName(Reading reading)
+    {
+        var name = reading.Proposal.Name?.Trim();
+        if (string.IsNullOrEmpty(name))
+        {
+            return null;
+        }
+
+        if (!Sure(reading.Confidence.Name))
+        {
+            reading.Raised.Add(Warnings.LowConfidenceName);
+            return null;
+        }
+
+        reading.AiFields.Add("name");
+        return name.Length > 120 ? name[..120] : name;
+    }
+
+    private static string? ReadDescription(Reading reading)
+    {
+        if (string.IsNullOrWhiteSpace(reading.Proposal.Description))
+        {
+            return null;
+        }
+
+        var description = reading.Proposal.Description.Trim();
+        reading.AiFields.Add("description");
+        return description.Length > 500 ? description[..500] : description;
+    }
+
+    private static void CheckCurrency(Reading reading)
+    {
+        var currency = reading.Proposal.Currency;
+        if (!string.IsNullOrWhiteSpace(currency) && !string.Equals(currency.Trim(), reading.Context.Currency, StringComparison.OrdinalIgnoreCase))
+        {
+            reading.Raised.Add(Warnings.CurrencyMismatch);
+        }
+    }
+
+    /// <summary>Only the active methods of this account are in the context.</summary>
+    private static ContextPaymentMethod? ReadPaymentMethod(Reading reading)
+    {
+        var paymentMethod = Find(reading.Context.PaymentMethods, reading.Proposal.PaymentMethodId, x => x.Id);
+
+        // an invoice payment needs card + month: the person picks it
+        if (paymentMethod is null or { Kind: (int)PaymentMethodKind.InvoicePayment })
+        {
+            return null;
+        }
+
+        if (!Sure(reading.Confidence.PaymentMethod))
+        {
+            reading.Raised.Add(Warnings.LowConfidencePaymentMethod);
+            return null;
+        }
+
+        reading.AiFields.Add("paymentMethod");
+        return paymentMethod;
+    }
+
+    /// <summary>
+    /// Date and status: an invoice due in the future is planned on the due date; otherwise realized on the payment or
+    /// issue date.
+    /// </summary>
+    private static When ReadWhen(Reading reading, string documentType, ContextPaymentMethod? paymentMethod)
+    {
+        var today = reading.Context.Today;
+        var issue = ParseDate(reading.Proposal.IssueDate, today, reading.Raised);
+        var due = ParseDate(reading.Proposal.DueDate, today, reading.Raised);
+        var paid = ParseDate(reading.Proposal.PaidDate, today, reading.Raised);
+
+        var planned = documentType == Invoice && paid is null && due > today;
+        var date = planned ? due : paid ?? issue ?? due;
+        var status = planned ? Planned : Realized;
+        if (date is not null && !Sure(reading.Confidence.Date))
+        {
+            date = null;
+            reading.Raised.Add(Warnings.LowConfidenceDate);
+        }
+
+        DraftInvoiceOutput? invoice = null;
+        var isCredit = paymentMethod is { Kind: (int)PaymentMethodKind.Credit };
+        if (isCredit)
+        {
+            // status comes from the date (rule of the list), not from the AI
+            status = date > today ? Planned : Realized;
+            invoice = InvoiceOf(reading, date, paymentMethod!.ClosingDay);
+        }
+
+        if (date is not null)
+        {
+            reading.AiFields.Add("date");
+            if (!isCredit)
+            {
+                reading.AiFields.Add("status");
+            }
+        }
+
+        return new When(date, status, invoice);
+    }
+
+    private static DraftInvoiceOutput? InvoiceOf(Reading reading, DateOnly? date, int? closingDay)
+    {
+        if (date is not { } purchase || closingDay is not { } closing)
+        {
+            return null;
+        }
+
+        var period = InvoicePeriod.ForPurchase(purchase, closing);
+        reading.AiFields.Add("invoice");
+        return new DraftInvoiceOutput(period.Year, period.Month);
+    }
+
+    /// <summary>One subcategory of the right type, or lines that add up.</summary>
+    private static Classification ReadClassification(Reading reading, string kind, string documentType, decimal? value)
+    {
+        var subCategory = Find(reading.Context.SubCategories, reading.Proposal.SubCategoryId, x => x.Id);
+        if (subCategory is not null && subCategory.Type != kind)
+        {
+            subCategory = null;
+        }
+
+        var lines = ReadLines(reading, kind, documentType, value, ref subCategory);
+
+        if (!Sure(reading.Confidence.Category) && (subCategory is not null || lines is not null))
+        {
+            reading.Raised.Add(Warnings.LowConfidenceCategory);
+            return new Classification(null, null);
+        }
+
+        if (lines is not null)
+        {
+            reading.AiFields.Add("lines");
+            return new Classification(null, lines);
+        }
+
+        if (subCategory is not null)
+        {
+            reading.AiFields.Add("subCategory");
+        }
+
+        return new Classification(subCategory, null);
+    }
+
+    /// <summary>The proposed lines when they add up; otherwise they are dropped and one of their subcategories is kept.</summary>
+    private static List<DraftLineOutput>? ReadLines(Reading reading, string kind, string documentType, decimal? value,
+        ref ContextSubCategory? subCategory)
+    {
+        if (reading.Proposal.Lines is not { Count: > 0 } proposed)
+        {
+            return null;
+        }
+
+        var resolved = proposed
+            .Select(l => (Line: l, Sub: Find(reading.Context.SubCategories, l.SubCategoryId, x => x.Id)))
+            .ToList();
+        if (LinesAddUp(resolved, kind, documentType, value))
+        {
+            return resolved.Select(r => new DraftLineOutput(r.Line.Label?.Trim(), r.Sub is null ? null : Output(r.Sub), Cents(r.Line.Amount)))
+                .ToList();
+        }
+
+        reading.Raised.Add(Warnings.LinesDiscarded);
+        subCategory ??= resolved.Select(r => r.Sub).FirstOrDefault(s => s is not null && s.Type == kind);
+        return null;
+    }
+
+    private static bool LinesAddUp(List<(ProposedLine Line, ContextSubCategory? Sub)> lines, string kind, string documentType, decimal? value)
+    {
+        // a payslip keeps its income items even without a subcategory (the person picks it in the review)
+        var payslip = documentType == Payslip;
+        return lines.Count is >= 2 and <= 20
+               && value is not null
+               && lines.All(r => r.Line.Amount > 0 && (r.Sub is null ? payslip : r.Sub.Type == kind))
+               && lines.Sum(r => Cents(r.Line.Amount)) == value;
+    }
+
+    /// <summary>Gross (value + income lines) and the deductions, each one an expense "withheld at source".</summary>
+    private static PayslipTotals ReadPayslip(Reading reading, string documentType, decimal? value)
+    {
+        if (documentType != Payslip || reading.Proposal.Withholdings is not { Count: > 0 } proposed)
+        {
+            return new PayslipTotals(null, null, null);
+        }
+
+        var withholdings = proposed.Where(w => w.Amount > 0).Select(w => WithholdingOf(reading.Context, w)).ToList();
+        decimal? netValue = reading.Proposal.NetAmount is > 0 ? Cents(reading.Proposal.NetAmount.Value) : null;
+        if (value is null || netValue is null || value - withholdings.Sum(w => w.Value) != netValue)
+        {
+            reading.Raised.Add(Warnings.PayslipTotalsMismatch);
+        }
+
+        DraftPaymentMethodOutput? method = null;
+        var withheld = reading.Context.PaymentMethods.FirstOrDefault(m => m.Kind == (int)PaymentMethodKind.WithheldAtSource);
+        if (withheld is null)
+        {
+            reading.Raised.Add(Warnings.NoWithheldMethod);
+        }
+        else
+        {
+            method = new DraftPaymentMethodOutput(withheld.Id.ToString(), withheld.Name, withheld.Kind);
+        }
+
+        reading.AiFields.Add("withholdings");
+        return new PayslipTotals(withholdings, netValue, method);
+    }
+
+    private static DraftWithholdingOutput WithholdingOf(ExtractionContext context, ProposedWithholding withholding)
+    {
+        var sub = Find(context.SubCategories, withholding.SubCategoryId, x => x.Id);
+        return new DraftWithholdingOutput(
+            string.IsNullOrWhiteSpace(withholding.Label) ? "—" : withholding.Label.Trim(),
+            sub is { Type: Expense } ? Output(sub) : null,
+            Cents(withholding.Amount));
     }
 
     private static DraftSubCategoryOutput Output(ContextSubCategory s)

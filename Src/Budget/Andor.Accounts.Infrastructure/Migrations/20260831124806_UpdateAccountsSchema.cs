@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+﻿#pragma warning disable S8747 // already applied, so it is not rewritten
+using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 

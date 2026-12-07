@@ -8,7 +8,7 @@ public class MyJpifTests
     [Fact]
     public void GetJsonPatchInputFormatter_ReturnsTheNewtonsoftPatchFormatterThatReadsJsonPatch()
     {
-        var formatter = MyJPIF.GetJsonPatchInputFormatter();
+        var formatter = MyJpif.GetJsonPatchInputFormatter();
 
         formatter.Should().BeOfType<NewtonsoftJsonPatchInputFormatter>();
         formatter.SupportedMediaTypes.Should().Contain("application/json-patch+json");

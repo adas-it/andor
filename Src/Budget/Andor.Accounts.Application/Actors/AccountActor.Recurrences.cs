@@ -13,7 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Andor.Accounts.Application.Actors;
 
 /// <summary>
-/// "Repetir todo mês": generation of the planned movements of each recurrence (idempotent per recurrence + month),
+/// "Repeat every month": generation of the planned movements of each recurrence (idempotent per recurrence + month),
 /// realization of the card purchases whose day arrived, "este e os próximos" and stopping.
 /// </summary>
 public partial class AccountActor
@@ -47,44 +47,17 @@ public partial class AccountActor
 
             foreach (var month in recurrence.MonthsDue(today).Where(m => !existing.Contains(m)))
             {
-                var data = new MovementData(recurrence.DateIn(month), recurrence.Name, recurrence.Description, recurrence.Value,
-                    MovementStatus.Expected,
-                    recurrence.SubCategoryId is { } sub ? SubCategoryId.Load(sub) : null,
-                    recurrence.Lines.Count > 0
-                        ? recurrence.Lines.Select(l => new MovementLineData(SubCategoryId.Load(l.SubCategoryId), l.Value, l.Description)).ToList()
-                        : null,
-                    PaymentMethodId.Load(recurrence.PaymentMethodId), null,
-                    recurrence.InvoiceCardId is { } card ? PaymentMethodId.Load(card) : null, null, recurrence.Id);
-                var (_, details) = Resolve(data);
-                if (details == null)
+                if (await CreatePlannedAsync(repo, recurrence, recurrence.DateIn(month), now, cancellationToken))
                 {
-                    continue; // a subcategory or method left the account: the person sees the gap and adds it by hand
+                    changed++;
                 }
-
-                var (_, movement) = FinancialMovement.Create(FinancialMovementId.New(), details, _account, recurrence.CreatedByUserId, now,
-                    MovementOrigin.Recurrence);
-                if (movement == null || _account.AddFinancialMovement(movement, recurrence.CreatedByUserId).IsFailure)
-                {
-                    continue;
-                }
-
-                await repo.UpsertFinancialMovement(movement, cancellationToken);
-                repo.AddMovementEvent(FinancialMovementEvent.New(movement, MovementEventAction.Created, recurrence.CreatedByUserId,
-                    MovementEventOrigin.Recurrence, now, MovementState.Diff(null, MovementState.Of(movement))));
-                changed++;
             }
 
             // a planned card purchase becomes realized on its day
             foreach (var due in movements.Where(m => !m.IsDeleted && m.IsCreditPurchase && m.Status != MovementStatus.Accomplished &&
                                                      DateOnly.FromDateTime(m.Date) <= today))
             {
-                var before = MovementState.Of(due);
-                var previous = due.Status;
-                _ = due.MarkRealized(null, now);
-                _account.RecordStatusChange(due, previous, recurrence.CreatedByUserId);
-                await repo.UpsertFinancialMovement(due, cancellationToken);
-                repo.AddMovementEvent(FinancialMovementEvent.New(due, MovementEventAction.StatusChanged, null, MovementEventOrigin.System, now,
-                    MovementState.Diff(before, MovementState.Of(due)), "recurrence"));
+                await RealizeAsync(repo, due, recurrence.CreatedByUserId, now, cancellationToken);
                 changed++;
             }
         }
@@ -95,6 +68,49 @@ public partial class AccountActor
         }
 
         return changed;
+    }
+
+    /// <summary>False when the movement could not be created: the person sees the gap and adds it by hand.</summary>
+    private async Task<bool> CreatePlannedAsync(ICommandsAccountRepository repo, RecurringMovement recurrence, DateTime date, DateTime now,
+        CancellationToken cancellationToken)
+    {
+        var data = new MovementData(date, recurrence.Name, recurrence.Description, recurrence.Value,
+            MovementStatus.Expected,
+            recurrence.SubCategoryId is { } sub ? SubCategoryId.Load(sub) : null,
+            recurrence.Lines.Count > 0
+                ? recurrence.Lines.Select(l => new MovementLineData(SubCategoryId.Load(l.SubCategoryId), l.Value, l.Description)).ToList()
+                : null,
+            PaymentMethodId.Load(recurrence.PaymentMethodId), null,
+            recurrence.InvoiceCardId is { } card ? PaymentMethodId.Load(card) : null, null, recurrence.Id);
+        var (_, details) = Resolve(data);
+        if (details == null)
+        {
+            return false; // a subcategory or method left the account
+        }
+
+        var (_, movement) = FinancialMovement.Create(FinancialMovementId.New(), details, _account!, recurrence.CreatedByUserId, now,
+            MovementOrigin.Recurrence);
+        if (movement == null || _account!.AddFinancialMovement(movement, recurrence.CreatedByUserId).IsFailure)
+        {
+            return false;
+        }
+
+        await repo.UpsertFinancialMovement(movement, cancellationToken);
+        repo.AddMovementEvent(FinancialMovementEvent.New(movement, MovementEventAction.Created, recurrence.CreatedByUserId,
+            MovementEventOrigin.Recurrence, now, MovementState.Diff(null, MovementState.Of(movement))));
+        return true;
+    }
+
+    private async Task RealizeAsync(ICommandsAccountRepository repo, FinancialMovement due, Guid userId, DateTime now,
+        CancellationToken cancellationToken)
+    {
+        var before = MovementState.Of(due);
+        var previous = due.Status;
+        _ = due.MarkRealized(null, now);
+        _account!.RecordStatusChange(due, previous, userId);
+        await repo.UpsertFinancialMovement(due, cancellationToken);
+        repo.AddMovementEvent(FinancialMovementEvent.New(due, MovementEventAction.StatusChanged, null, MovementEventOrigin.System, now,
+            MovementState.Diff(before, MovementState.Of(due)), "recurrence"));
     }
 
     /// <summary>Stops after the month of <paramref name="lastDate"/> and deletes the later planned ones nobody edited.</summary>

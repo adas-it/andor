@@ -37,8 +37,7 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
     IPermissionService permissions,
     ICurrentUserService currentUserService) : BaseController
 {
-    /// <summary><c>X-Client: mobile|web</c> (default web): the origin written in the movement and its history.</summary>
-    private bool FromMobile => string.Equals(Request.Headers["X-Client"].ToString(), "mobile", StringComparison.OrdinalIgnoreCase);
+    private bool FromMobile => Request.IsFromMobile();
 
     internal static MovementData DataOf(MovementFieldsInput input)
         => new(

@@ -37,6 +37,8 @@ public sealed record EntitlementDefinition(
     LimitWindow Window = LimitWindow.Lifetime);
 
 /// <summary>Typed value of an entitlement for a plan. No free-form strings.</summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Sonar", "S1694",
+    Justification = "Closed base of the entitlement value records.")]
 public abstract record EntitlementValue
 {
     public abstract EntitlementKind Kind { get; }
@@ -85,19 +87,21 @@ public static class EntitlementCatalog
         public const string AiImportsMonthly = "ai.imports.monthly";
     }
 
+    private const string CountUnit = "count";
+
     public static IReadOnlyList<EntitlementDefinition> All { get; } =
     [
         new(Features.ReportsExport, EntitlementKind.Feature, EntitlementScope.Budget),
         new(Features.ReportsAdvanced, EntitlementKind.Feature, EntitlementScope.Budget),
         new(Features.BankingAutoImport, EntitlementKind.Feature, EntitlementScope.Budget),
         new(Features.SupportPriority, EntitlementKind.Feature, EntitlementScope.BillingOwner),
-        new(Limits.BudgetsMax, EntitlementKind.Limit, EntitlementScope.BillingOwner, "count"),
-        new(Limits.MembersMax, EntitlementKind.Limit, EntitlementScope.Budget, "count"),
-        new(Limits.CustomCategoriesMax, EntitlementKind.Limit, EntitlementScope.Budget, "count"),
-        new(Limits.MonthlyTransactionsMax, EntitlementKind.Limit, EntitlementScope.Budget, "count", LimitWindow.Monthly),
+        new(Limits.BudgetsMax, EntitlementKind.Limit, EntitlementScope.BillingOwner, CountUnit),
+        new(Limits.MembersMax, EntitlementKind.Limit, EntitlementScope.Budget, CountUnit),
+        new(Limits.CustomCategoriesMax, EntitlementKind.Limit, EntitlementScope.Budget, CountUnit),
+        new(Limits.MonthlyTransactionsMax, EntitlementKind.Limit, EntitlementScope.Budget, CountUnit, LimitWindow.Monthly),
         new(Limits.HistoryMonths, EntitlementKind.Limit, EntitlementScope.Budget, "months"),
         new(Limits.AttachmentsStorageMb, EntitlementKind.Limit, EntitlementScope.BillingOwner, "mb"),
-        new(Limits.AiImportsMonthly, EntitlementKind.Limit, EntitlementScope.BillingOwner, "count", LimitWindow.Monthly),
+        new(Limits.AiImportsMonthly, EntitlementKind.Limit, EntitlementScope.BillingOwner, CountUnit, LimitWindow.Monthly),
     ];
 
     private static readonly Dictionary<string, EntitlementDefinition> ByKey =

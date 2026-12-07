@@ -80,55 +80,64 @@ public class MovementOutputBuilder(IMemberProfileRepository members,
         return movements.Select(m => Map(account, m, profiles, attachments?.GetValueOrDefault(m.Id.Value), fees)).ToList();
     }
 
+    private static string NameOfSub(Account account, Andor.Accounts.Domain.SubCategories.SubCategory s)
+        => account.SubCategories.FirstOrDefault(x => x.SubCategoryId == s.Id)?.EffectiveName ?? s.Name?.Value ?? string.Empty;
+
+    private static MovementCategoryOutput? CategoryOf(Account account, Andor.Accounts.Domain.SubCategories.SubCategory s)
+    {
+        var link = account.Categories.FirstOrDefault(x => x.CategoryId == s.CategoryId);
+        var category = link?.Category ?? s.Category;
+        return category is null
+            ? null
+            : new MovementCategoryOutput(category.Id.ToString(), link?.EffectiveName ?? category.Name?.Value ?? string.Empty,
+                link?.EffectiveAvatar ?? category.Avatar, link?.EffectiveColor ?? category.Color);
+    }
+
+    private static MovementSplitOutput SplitOf(Account account, FinancialMovement m)
+    {
+        var lines = m.Lines.OrderBy(x => x.Order).ToList();
+        return new MovementSplitOutput(lines.Count, lines.Select(l =>
+        {
+            var category = CategoryOf(account, l.SubCategory);
+            return new MovementSplitLineOutput(l.SubCategoryId.ToString(), NameOfSub(account, l.SubCategory), category?.Id ?? string.Empty,
+                category?.Name ?? string.Empty, l.Value, l.Description);
+        }).ToList());
+    }
+
+    /// <summary>The category of the movement; of a split, only when every line has the same one.</summary>
+    private static MovementCategoryOutput? CommonCategoryOf(Account account, FinancialMovement m)
+    {
+        if (!m.IsSplit)
+        {
+            return m.SubCategory is { } sub ? CategoryOf(account, sub) : null;
+        }
+
+        var lines = m.Lines.OrderBy(x => x.Order).ToList();
+        return lines.Select(l => l.SubCategory.CategoryId).Distinct().Count() == 1 ? CategoryOf(account, lines[0].SubCategory) : null;
+    }
+
+    private static MovementInvoiceOutput? InvoiceOf(FinancialMovement m)
+    {
+        if (m.InvoiceYear is not { } year || m.InvoiceMonth is not { } month)
+        {
+            return null;
+        }
+
+        var cardId = m.IsInvoicePayment ? m.InvoiceCardId?.ToString() : m.PaymentMethodId.ToString();
+        return cardId is null ? null : new MovementInvoiceOutput(cardId, year, month);
+    }
+
     private static FinancialMovementOutput Map(Account account, FinancialMovement m, IReadOnlyDictionary<Guid, MemberProfile> profiles,
         List<MovementAttachmentOutput>? attachments, IReadOnlyDictionary<Guid, Guid> fees)
     {
-        string NameOfSub(Andor.Accounts.Domain.SubCategories.SubCategory s)
-            => account.SubCategories.FirstOrDefault(x => x.SubCategoryId == s.Id)?.EffectiveName ?? s.Name?.Value ?? string.Empty;
-
-        MovementCategoryOutput? CategoryOf(Andor.Accounts.Domain.SubCategories.SubCategory s)
-        {
-            var link = account.Categories.FirstOrDefault(x => x.CategoryId == s.CategoryId);
-            var category = link?.Category ?? s.Category;
-            return category is null
-                ? null
-                : new MovementCategoryOutput(category.Id.ToString(), link?.EffectiveName ?? category.Name?.Value ?? string.Empty,
-                    link?.EffectiveAvatar ?? category.Avatar, link?.EffectiveColor ?? category.Color);
-        }
-
         var pmLink = account.PaymentMethods.FirstOrDefault(x => x.PaymentMethodId == m.PaymentMethodId);
         var paymentMethod = pmLink is not null
             ? pmLink.ToPaymentMethodOutput(account)
             : m.PaymentMethod.ToPaymentMethodOutput(null)!;
 
-        MovementSplitOutput? split = null;
-        MovementCategoryOutput? commonCategory = null;
-        if (m.IsSplit)
-        {
-            var lines = m.Lines.OrderBy(x => x.Order).ToList();
-            split = new MovementSplitOutput(lines.Count, lines.Select(l =>
-            {
-                var cat = CategoryOf(l.SubCategory);
-                return new MovementSplitLineOutput(l.SubCategoryId.ToString(), NameOfSub(l.SubCategory), cat?.Id ?? string.Empty,
-                    cat?.Name ?? string.Empty, l.Value, l.Description);
-            }).ToList());
-            var categories = lines.Select(l => l.SubCategory.CategoryId).Distinct().ToList();
-            commonCategory = categories.Count == 1 ? CategoryOf(lines[0].SubCategory) : null;
-        }
-        else if (m.SubCategory is { } sub)
-        {
-            commonCategory = CategoryOf(sub);
-        }
-
-        MovementInvoiceOutput? invoice = null;
-        if (m.InvoiceYear is { } y && m.InvoiceMonth is { } mo)
-        {
-            var cardId = m.IsInvoicePayment ? m.InvoiceCardId?.ToString() : m.PaymentMethodId.ToString();
-            if (cardId != null)
-            {
-                invoice = new MovementInvoiceOutput(cardId, y, mo);
-            }
-        }
+        var split = m.IsSplit ? SplitOf(account, m) : null;
+        var commonCategory = CommonCategoryOf(account, m);
+        var invoice = InvoiceOf(m);
 
         var subOutput = m.SubCategory is { } s
             ? account.SubCategories.FirstOrDefault(x => x.SubCategoryId == s.Id)?.ToSubCategoryOutput(account) ?? s.ToSubCategoryOutput(0)

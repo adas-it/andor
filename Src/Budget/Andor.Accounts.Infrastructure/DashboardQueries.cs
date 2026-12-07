@@ -69,8 +69,8 @@ public sealed class DashboardQueries(AccountsContext context) : IDashboardQuerie
 
     private IQueryable<FinancialMovement> Full(Guid accountId)
         => Movements(accountId)
-            .Include(x => x.SubCategory).ThenInclude(x => x!.Category)
-            .Include(x => x.Lines).ThenInclude(x => x.SubCategory).ThenInclude(x => x.Category)
+            .Include(x => x.SubCategory!.Category)
+            .Include(x => x.Lines).ThenInclude(x => x.SubCategory.Category)
             .Include(x => x.PaymentMethod)
             .AsSplitQuery();
 
