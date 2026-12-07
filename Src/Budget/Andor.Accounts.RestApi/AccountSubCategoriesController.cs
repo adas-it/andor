@@ -1,4 +1,5 @@
 ﻿using Andor.Authorizations.Domain.Permissions;
+using Andor.Accounts.Contracts.Accounts.Requests;
 using System.Net.Mime;
 using Andor.Accounts.Application.Commands.Contracts;
 using Andor.Accounts.Application.Commands.Interfaces;
@@ -76,6 +77,19 @@ public class AccountSubCategoriesController(IAccountSubCategoriesQueriesService 
             SubCategoryId.Load(subCategoryId), input.IsActive, currentUserService.GetCurrentUser(), cancellationToken)));
 
     /// <summary>Edits a subcategory (a custom one may move to another category of the same type with room).</summary>
+    /// <summary>Saves the order in which they show.</summary>
+    [HttpPut("{accountId:guid}/sub-category/order")]
+    [Authorize(Policy = AccountOperations.CategoriesEdit)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<AccountOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Reorder(
+        [FromRoute] Guid accountId,
+        [FromBody] ClassificationOrderInput input,
+        CancellationToken cancellationToken)
+        => Result(await commandsService.ReorderAsync(new ReorderClassificationCommand(AccountId.Load(accountId), true, input.Ids ?? [],
+            currentUserService.GetCurrentUser(), cancellationToken)));
+
     [HttpPut("{accountId:guid}/sub-category/{subCategoryId:guid}")]
     [Authorize(Policy = AccountOperations.CategoriesEdit)]
     [MapToApiVersion("1.0")]

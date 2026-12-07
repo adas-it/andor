@@ -1,3 +1,5 @@
+using Andor.Accounts.Domain.Categories.ValueObjects;
+using Andor.Accounts.Domain.SubCategories.ValueObjects;
 using Akka.Actor;
 using Andor.Accounts.Application.Commands.Contracts;
 using Andor.Accounts.Domain.Accounts.Repositories;
@@ -11,6 +13,11 @@ public partial class AccountActor
 {
     private void ReadyClassification()
     {
+        ReceiveAsync<ReorderClassificationCommand>(cmd => RunAsync(cmd.CancellationToken, _ =>
+            Task.FromResult(cmd.SubCategories
+                ? _account!.ReorderSubCategories(cmd.Ids.Select(SubCategoryId.Load).ToList(), cmd.CurrentUser.UserId)
+                : _account!.ReorderCategories(cmd.Ids.Select(CategoryId.Load).ToList(), cmd.CurrentUser.UserId))));
+
         ReceiveAsync<UpdateCategoryCommand>(cmd => RunAsync(cmd.CancellationToken, _ =>
             Task.FromResult(_account!.UpdateCategory(cmd.CategoryId, cmd.Name, cmd.Description, cmd.Avatar, cmd.Color,
                 cmd.CurrentUser.UserId))));

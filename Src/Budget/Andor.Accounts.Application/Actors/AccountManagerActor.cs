@@ -69,6 +69,7 @@ public class AccountManagerActor : ReceiveActor
             Handler(serviceProvider, cmd);
         });
 
+        Receive<ReorderClassificationCommand>(cmd => Handler(serviceProvider, cmd));
         Receive<SetAccountOpeningBalanceCommand>(cmd => Handler(serviceProvider, cmd));
         Receive<SetAccountStartMonthCommand>(cmd =>
         {
