@@ -142,7 +142,7 @@ public sealed class TotpMfaService(IDataProtectionProvider dataProtectionProvide
         Span<byte> counter = stackalloc byte[8];
         BinaryPrimitives.WriteInt64BigEndian(counter, step);
 #pragma warning disable CA5350 // RFC 6238 interoperability requires SHA-1 for standard authenticator apps.
-        var hash = HMACSHA1.HashData(key, counter);
+        var hash = HMACSHA1.HashData(key, counter); // NOSONAR S4790: the algorithm RFC 6238 and authenticator apps use
 #pragma warning restore CA5350
         var offset = hash[^1] & 0x0f;
         var binary = ((hash[offset] & 0x7f) << 24)

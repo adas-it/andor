@@ -121,6 +121,7 @@ public static class UseIdentityExtensions
 
         // Anonymous first-password endpoint used by the Kenobi signup (origins come from Cors:AllowedOrigins below).
         builder.Services.AddInitialPasswordRateLimits();
+        builder.Services.AddSignInRateLimits();
 
         builder.Services.AddCors(options =>
         {

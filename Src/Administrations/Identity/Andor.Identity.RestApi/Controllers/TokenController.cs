@@ -18,9 +18,12 @@ public class TokenController : ControllerBase
     private readonly AccountService _accounts;
     private readonly UserGroupService _groups;
     private readonly IOpenIddictApplicationManager _applicationManager;
+    private readonly SignInIpLimiter? _signInLimiter;
 
-    public TokenController(AccountService accounts, UserGroupService groups, IOpenIddictApplicationManager applicationManager)
+    public TokenController(AccountService accounts, UserGroupService groups, IOpenIddictApplicationManager applicationManager,
+        SignInIpLimiter? signInLimiter = null)
     {
+        _signInLimiter = signInLimiter;
         _accounts = accounts;
         _groups = groups;
         _applicationManager = applicationManager;
@@ -46,6 +49,9 @@ public class TokenController : ControllerBase
 
     private async Task<IActionResult> HandlePasswordFlow(OpenIddictRequest request)
     {
+        if (_signInLimiter?.TryAcquire(HttpContext) == false)
+            return StatusCode(StatusCodes.Status429TooManyRequests);
+
         var (status, user) = await _accounts.CheckPasswordAsync(request.Username, request.Password, HttpContext.RequestAborted);
         if (status != PasswordCheckStatus.Succeeded || user is null)
             return BadRequest(new { error = "invalid_grant", error_description = "The user name or password is invalid." });
