@@ -26,6 +26,9 @@ public sealed class OutboxMessage
     /// <summary>Number of publish attempts made so far.</summary>
     public int Attempts { get; set; }
 
+    /// <summary>After a failure, the message is not tried again before this (UTC). Null until the first failure.</summary>
+    public DateTimeOffset? NextAttemptOn { get; set; }
+
     /// <summary>Last error message captured on a failed publish attempt.</summary>
     public string? Error { get; set; }
 

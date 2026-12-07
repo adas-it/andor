@@ -62,7 +62,8 @@ flowchart LR
 - Producers **never** call Service Bus inline. They persist an `OutboxMessage` transactionally
   with the aggregate (see `CommunicationOutboxContextProvider` for the per-module wiring).
 - The shared `OutboxDispatcher` is module-agnostic: it discovers every registered
-  `IOutboxContextProvider` and relays pending messages.
+  `IOutboxContextProvider` and relays pending messages: as soon as a save wakes it
+  (`OutboxSignal`), and every 5 seconds for what is left.
 - Consumers are idempotent and use explicit `Complete`/`Abandon` so Service Bus owns retry and
   dead-lettering.
 - Transport is abstracted behind `IMessageSenderInterface`

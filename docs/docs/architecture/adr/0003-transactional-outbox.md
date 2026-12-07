@@ -26,6 +26,15 @@ We will use the **Transactional Outbox** pattern:
 - A shared, module-agnostic **`OutboxDispatcher`** (`BackgroundService`) polls **every** registered
   `IOutboxContextProvider` and relays pending messages through **`IMessageSenderInterface`**
   (Azure Service Bus in production, configured by `ServiceBusIoc.WithAzureServiceBusMessaging`).
+- A save that adds Outbox rows **wakes the dispatcher** of that process (`OutboxSignal`), so the
+  events go out right away. The save does not wait for the publishing. The 5-second poll is the
+  safety net: retries, rows of other processes and saves inside an explicit transaction.
+- A failed publish is retried with a **growing wait** (`NextAttemptOn`: 5 s, 30 s, 2 min, 10 min,
+  30 min, 1 h, 2 h, 4 h, 8 h) and given up after 10 attempts, about 16 hours later. Newer messages
+  do not wait for a failed one, so consumers must not rely on ordering.
+- A **circuit breaker** (`OutboxCircuitBreaker`) pauses publishing for 10 seconds after 3 failures
+  in a row to reach the broker, then tries a single message. Failures that open it spend no attempt.
+  Each publish is limited to 10 seconds. Saves are not affected: the rows wait in the database.
 - **Consumers** are per-service `BackgroundService`s. On success they `CompleteMessageAsync`; on a
   handled failure they `AbandonMessageAsync`, letting Service Bus retry and eventually
   dead-letter.
@@ -55,9 +64,8 @@ We will use the **Transactional Outbox** pattern:
 - Modules are **eventually consistent** with each other; UIs/consumers must tolerate lag.
 - **At-least-once** delivery ⇒ every consumer needs an idempotency strategy; not all have one yet
   ([arc42 §11, R-2](../11-risks-and-technical-debt.md)).
-- Dispatcher poll interval is a latency/throughput knob to tune.
+- The poll interval only bounds the latency of retries and of rows no signal announced.
 
 ### Follow-up
 
 - Give each consumer an explicit dedupe key / upsert.
-- Consider push-based outbox relay (e.g. triggered flush on write) if poll latency matters.

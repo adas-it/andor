@@ -22,7 +22,7 @@ internal static class InfrastructureIoc
 
         services.AddScoped<IOutboxContextProvider, OnboardingOutboxContextProvider>();
 
-        services.AddHostedService<OutboxDispatcher>();
+        services.AddOutboxDispatcher();
 
         services.AddScoped<ICommunicationRequestClient, CommunicationRequestClient>();
 

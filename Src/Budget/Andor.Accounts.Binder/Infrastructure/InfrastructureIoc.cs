@@ -89,7 +89,7 @@ internal static class InfrastructureIoc
 
         _ = services.AddScoped<IOutboxContextProvider, AccountsOutboxContextProvider>();
 
-        _ = services.AddHostedService<OutboxDispatcher>();
+        _ = services.AddOutboxDispatcher();
 
         // Plans, roles and entitlements (ADR-0010).
         _ = services.AddMemoryCache();

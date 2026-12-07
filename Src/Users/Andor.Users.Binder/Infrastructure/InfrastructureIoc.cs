@@ -24,7 +24,7 @@ internal static class InfrastructureIoc
 
         services.AddScoped<IOutboxContextProvider, UserOutboxContextProvider>();
 
-        services.AddHostedService<OutboxDispatcher>();
+        services.AddOutboxDispatcher();
 
         return services;
     }

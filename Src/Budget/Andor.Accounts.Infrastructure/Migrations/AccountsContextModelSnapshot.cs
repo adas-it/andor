@@ -1380,6 +1380,9 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         .HasMaxLength(2048)
                         .HasColumnType("nvarchar(2048)");
 
+                    b.Property<DateTimeOffset?>("NextAttemptOn")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<DateTimeOffset>("OccurredOn")
                         .HasColumnType("datetimeoffset");
 

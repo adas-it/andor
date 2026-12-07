@@ -31,6 +31,8 @@ public sealed class OutboxMessageConfig(string schema) : IEntityTypeConfiguratio
         _ = entity.Property(k => k.Attempts)
             .IsRequired();
 
+        _ = entity.Property(k => k.NextAttemptOn);
+
         _ = entity.Property(k => k.Error)
             .HasMaxLength(2048);
 

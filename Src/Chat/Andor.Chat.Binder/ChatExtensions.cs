@@ -79,7 +79,7 @@ public static class ChatExtensions
 
         services.WithAzureServiceBusMessaging(configuration);
         services.AddScoped<IOutboxContextProvider, ChatOutboxContextProvider>();
-        services.AddHostedService<OutboxDispatcher>();
+        services.AddOutboxDispatcher();
         services.Configure<ChatAccountsSubscriptionOptions>(configuration.GetSection(ChatAccountsSubscriptionOptions.SectionName));
         services.AddHostedService<AccountsEventsConsumer>();
 

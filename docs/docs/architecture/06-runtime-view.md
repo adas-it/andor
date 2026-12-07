@@ -158,6 +158,6 @@ See the [Communications domain page](../domains/communications.md) for notificat
 |---|---|
 | Domain rule violated | `Notification` / `DomainErrorCode` → `ApplicationResult` errors → `400/404` with `TraceId`. No exception, no partial write. |
 | Unexpected exception | `GlobalExceptionHandlerMiddleware` → `500` `DefaultResponse` with `TraceId`; details logged, not leaked. |
-| Outbox message send fails | Row stays pending; `OutboxDispatcher` retries on its next poll. |
+| Outbox message send fails | Row stays pending; `OutboxDispatcher` retries it after a growing wait (5 s up to 8 h), 10 attempts in all. When the broker cannot be reached, publishing pauses 10 s at a time (circuit breaker). |
 | Consumer processing fails | Message abandoned → Service Bus redelivers, then dead-letters per its policy. |
 | Service restart | Actors are re-created lazily and reload from the repository on first command; EF migrations are applied on start. |
