@@ -51,6 +51,7 @@ public partial class AccountActor
         var usage = scope.ServiceProvider.GetRequiredService<IAccountUsageQueries>();
         var inMonth = new Dictionary<(int, int), long>();
         var movements = new List<FinancialMovement>();
+        var repeating = new List<(Guid RecurrenceId, FinancialMovement Movement)>();
         var errors = new List<ImportLineErrorOutput>();
 
         static IEnumerable<ImportLineErrorOutput> Errors(int line, DomainResult result)
@@ -63,6 +64,12 @@ public partial class AccountActor
             {
                 errors.AddRange(Errors(row.Line, resolved));
                 continue;
+            }
+
+            Guid? recurrenceId = row.RepeatMonthly ? Guid.NewGuid() : null;
+            if (recurrenceId is not null)
+            {
+                details = details with { RecurrenceId = recurrenceId };
             }
 
             var (created, movement) = FinancialMovement.Create(FinancialMovementId.New(), details, _account, cmd.CurrentUser.UserId, now,
@@ -89,6 +96,10 @@ public partial class AccountActor
             inMonth[month] = count + 1;
             movement.MarkImported(batchId);
             movements.Add(movement);
+            if (recurrenceId is { } rid)
+            {
+                repeating.Add((rid, movement));
+            }
         }
 
         if (errors.Count > 0)
@@ -103,6 +114,12 @@ public partial class AccountActor
             await repo.UpsertFinancialMovement(movement, cmd.CancellationToken);
             repo.AddMovementEvent(FinancialMovementEvent.New(movement, MovementEventAction.Created, cmd.CurrentUser.UserId,
                 FinancialMovementEvent.OriginOf(cmd.Origin), now, MovementState.Diff(null, MovementState.Of(movement)), Path.GetFileName(cmd.FileName)));
+        }
+
+        foreach (var (recurrenceId, movement) in repeating)
+        {
+            repo.AddRecurrence(Andor.Accounts.Domain.RecurringMovements.RecurringMovement.FromMovement(recurrenceId, movement,
+                cmd.CurrentUser.UserId, now));
         }
 
         var invoices = movements.Where(m => m.IsCreditPurchase && m.InvoiceYear is not null && m.InvoiceMonth is not null)
@@ -123,6 +140,11 @@ public partial class AccountActor
         repo.AddImportBatch(ImportBatch.New(batchId, _account.Id.Value, cmd.IdempotencyKey, cmd.FileName, movements.Count,
             cmd.CurrentUser.UserId, now, JsonSerializer.Serialize(output, ImportJson)));
         await repo.PersistAsync(_account, cmd.CancellationToken);
+        if (repeating.Count > 0)
+        {
+            await GenerateRecurrencesAsync(DateOnly.FromDateTime(now), cmd.CancellationToken);
+        }
+
         Sender.Tell((DomainResult.Success(), (ImportResultOutput?)output));
     }
 }

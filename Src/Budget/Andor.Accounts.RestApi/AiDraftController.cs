@@ -47,7 +47,8 @@ public class AiDraftController(IAiDraftService drafts, ICurrentUserService curre
     public async Task<IActionResult> SaveMovements([FromRoute] Guid accountId, [FromRoute] Guid draftId, [FromBody] AiDraftMovementsInput input,
         CancellationToken cancellationToken)
         => Result(await drafts.AddManyFromDraftAsync(AccountId.Load(accountId), draftId,
-            input.Movements.Select(AccountFinancialMovementsController.DataOf).ToList(), currentUserService.GetCurrentUser(), cancellationToken));
+            input.Movements.Select(AccountFinancialMovementsController.DataOf).ToList(), currentUserService.GetCurrentUser(), cancellationToken,
+            input.Movements.Select((m, i) => (m, i)).Where(x => x.m.RepeatMonthly == true).Select(x => x.i).ToHashSet()));
 
     [HttpDelete("{draftId:guid}")]
     [Authorize(Policy = AccountOperations.TransactionsCreate)]

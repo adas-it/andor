@@ -1027,6 +1027,8 @@ namespace Andor.Accounts.Infrastructure.Migrations
 
                     b.HasIndex("FinancialMovementId", "OccurredAt");
 
+                    b.HasIndex("AccountId", "Action", "OccurredAt");
+
                     b.ToTable("FinancialMovementEvent", "Accounts");
                 });
 

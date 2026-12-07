@@ -38,6 +38,7 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
             {
                 participant.Name = profile.Name;
                 participant.Initials = profile.Initials;
+                participant.Email = profile.Email;
             }
         }
     }
@@ -59,13 +60,14 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
             return ApplicationResult<AccountOutput?>.Failure();
         }
 
-        var firstMovementDate = await _commandsCashFlowRepository.GetFirstMovementDateAsync(id, cancellationToken);
+        var ranges = await _accountQueriesRepository.GetMovementDateRangesAsync([id], cancellationToken);
+        var range = ranges.GetValueOrDefault(id);
 
         var resultAccount = result.ToAccountOutput(UserId)!;
         await NameMembersAsync([resultAccount], cancellationToken);
 
-        resultAccount.FirstMovement = firstMovementDate;
-        resultAccount.LastMovement = firstMovementDate;
+        resultAccount.FirstMovement = range?.First;
+        resultAccount.LastMovement = range?.Last;
 
         return ApplicationResult<AccountOutput?>.Success(Data: resultAccount);
     }

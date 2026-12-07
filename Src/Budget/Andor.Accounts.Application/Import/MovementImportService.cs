@@ -22,7 +22,7 @@ using Andor.Foundation.Domain.ValuesObjects;
 namespace Andor.Accounts.Application.Import;
 
 /// <summary>One row to save, already resolved to ids (validated again by the actor).</summary>
-public sealed record ImportRowData(int Line, MovementData Data);
+public sealed record ImportRowData(int Line, MovementData Data, bool RepeatMonthly = false);
 
 /// <summary>All-or-nothing: every row is validated; one invalid row and nothing is saved.</summary>
 public record ImportFinancialMovementsCommand(

@@ -161,6 +161,7 @@ public sealed class UsersControllerTests : IClassFixture<UsersApiFactory>
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var body = await response.Content.ReadFromJsonAsync<DefaultResponse<List<CurrencyOutput>>>(ComponentTestJson.Options, Ct);
         body!.Data!.Select(c => c.Id).Should().BeEquivalentTo(Currency.GetAll().Select(c => c.Id.ToString()));
+        body.Data!.Select(c => c.Iso).Should().BeEquivalentTo("USD", "BRL", "EUR");
     }
 
     [Fact]

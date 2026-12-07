@@ -167,6 +167,7 @@ public sealed class PayslipDraftTests : IAsyncLifetime
             {
                 Date = date, Name = d.Name, Value = d.Value!.Value, PaymentMethodId = Guid.Parse(d.PaymentMethod!.Id), StatusId = 1,
                 Lines = d.Lines!.Select(l => new MovementLineInput(Guid.Parse(l.SubCategory!.Id), l.Value)).ToList(),
+                RepeatMonthly = true,
             },
         };
         movements.AddRange(d.Withholdings!.Select(w => new RegisterFinancialMovementInput
@@ -193,6 +194,8 @@ public sealed class PayslipDraftTests : IAsyncLifetime
         gross.Value.Should().Be(3500);
         gross.Split!.Count.Should().Be(2);
         gross.Attachments.Should().ContainSingle();
+        // "repeat every month" on the salary: the months from now on already have it
+        (await MonthAsync(owner, accountId, DateTime.UtcNow > date.AddMonths(1) ? DateTime.UtcNow : date.AddMonths(1))).Should().ContainSingle(x => x.Kind == "income" && x.Value == 3500);
         items.Where(x => x.Kind == "expense").Sum(x => x.Value).Should().Be(888.86m);
 
         // the draft is gone: saving again is refused, nothing doubled

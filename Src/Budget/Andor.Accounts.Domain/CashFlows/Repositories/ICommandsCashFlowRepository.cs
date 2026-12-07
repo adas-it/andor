@@ -20,5 +20,4 @@ public interface ICommandsCashFlowRepository : ICommandRepository<CashFlow, Cash
     Task<IReadOnlyList<CashFlow>> GetAfterAsync(AccountId accountId, int periodKey, CancellationToken cancellationToken);
 
     Task<DateTime?> GetLatestPeriodDateAsync(AccountId accountId, CancellationToken cancellationToken);
-    Task<DateTime?> GetFirstMovementDateAsync(AccountId accountId, CancellationToken cancellationToken);
 }

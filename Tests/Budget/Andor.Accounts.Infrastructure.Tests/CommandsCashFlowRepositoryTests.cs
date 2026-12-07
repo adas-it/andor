@@ -97,12 +97,10 @@ public class CommandsCashFlowRepositoryTests
     }
 
     [Fact]
-    public async Task MovementDates_OfAnAccountWithoutMovements_AreNull()
+    public async Task LatestMovementDate_OfAnAccountWithoutMovements_IsNull()
     {
-        var first = await Repository().GetFirstMovementDateAsync(_account, TestContext.Current.CancellationToken);
         var latest = await Repository().GetLatestPeriodDateAsync(_account, TestContext.Current.CancellationToken);
 
-        Assert.Null(first);
         Assert.Null(latest);
     }
 }

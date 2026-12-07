@@ -48,6 +48,9 @@ public record ParticipantOutput
     public string? Name { get; set; }
 
     public string? Initials { get; set; }
+
+    /// <summary>Known once the member used the app.</summary>
+    public string? Email { get; set; }
 }
 
 public record PermissionTypeOutput(int Key, string Name);

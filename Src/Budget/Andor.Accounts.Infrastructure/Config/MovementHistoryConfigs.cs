@@ -19,6 +19,8 @@ public class FinancialMovementEventConfig : IEntityTypeConfiguration<FinancialMo
         _ = entity.Ignore(x => x.Diffs);
         _ = entity.Ignore(x => x.Before);
         _ = entity.HasIndex(x => new { x.FinancialMovementId, x.OccurredAt });
+        // The account's recent changes of one kind (usage and notices).
+        _ = entity.HasIndex(x => new { x.AccountId, x.Action, x.OccurredAt });
     }
 }
 
