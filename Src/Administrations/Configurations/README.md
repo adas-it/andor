@@ -36,7 +36,8 @@ and each service's reader token.
 #    ConnectionStrings:configvault, ServiceBus (TopicName andor-audit), ConfigVault:Encryption paths (..\.local\...),
 #    ConfigVault:ProvisioningFile = ..\.local\provision.json  (JSON object: secret name -> value, one per catalog secret)
 
-# 3. Create the schema, then provision (prints one token per service, once)
+# 3. Create the schema (the service also applies pending migrations on every start), then provision
+#    (prints one token per service, once)
 dotnet run --project Src\Administrations\Configurations\Andor.ConfigVault.Service -- --vault-migrate
 dotnet run --project Src\Administrations\Configurations\Andor.ConfigVault.Service -- --vault-provision
 
