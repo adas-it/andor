@@ -74,7 +74,7 @@ When adding a new aggregate command, follow this Manager→Actor→Stash pattern
 
 ### Messaging: Outbox + Service Bus
 
-Aggregates that need to publish integration events persist an `OutboxMessage` transactionally alongside the aggregate (see `Andor.Communications.Binder/Outbox/CommunicationOutboxContextProvider.cs` for the per-module wiring). The shared `OutboxDispatcher` background service polls all registered `IOutboxContextProvider`s and relays pending messages through `IMessageSenderInterface` (Azure Service Bus in production, configured via `ServiceBusIoc`). Don't publish to Service Bus directly from application code inside a request — write to the Outbox instead so publish is transactionally consistent with the DB write.
+Aggregates that need to publish integration events persist an `OutboxMessage` transactionally alongside the aggregate (see `Andor.Communications.Binder/Outbox/CommunicationOutboxContextProvider.cs` for the per-module wiring). The shared `OutboxDispatcher` background service (woken by the save through `OutboxSignal`, polling every 5 seconds as a safety net, registered with `AddOutboxDispatcher()`) reads all registered `IOutboxContextProvider`s and relays pending messages through `IMessageSenderInterface` (Azure Service Bus in production, configured via `ServiceBusIoc`). Don't publish to Service Bus directly from application code inside a request — write to the Outbox instead so publish is transactionally consistent with the DB write.
 
 ### Local orchestration
 

@@ -38,7 +38,7 @@ public class OutboxDispatcherTelemetryTests
             .AddSingleton(sender.Object)
             .BuildServiceProvider();
         using var dispatcher = new OutboxDispatcher(services.GetRequiredService<IServiceScopeFactory>(),
-            NullLogger<OutboxDispatcher>.Instance);
+            new OutboxSignal(), new OutboxCircuitBreaker(), NullLogger<OutboxDispatcher>.Instance);
 
         await dispatcher.StartAsync(CancellationToken.None);
         var publishedWhileSuppressed = await published.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);

@@ -90,7 +90,7 @@ Writes to aggregates go through Akka.NET:
 
 ### Messaging
 
-Aggregates that publish integration events persist an `OutboxMessage` in the same transaction as the aggregate. The shared `OutboxDispatcher` background service polls every registered `IOutboxContextProvider` and relays pending messages through Azure Service Bus — so publishing stays consistent with the database write.
+Aggregates that publish integration events persist an `OutboxMessage` in the same transaction as the aggregate. The shared `OutboxDispatcher` background service, woken by the save and also polling every 5 seconds, reads every registered `IOutboxContextProvider` and relays pending messages through Azure Service Bus — so publishing stays consistent with the database write.
 
 ## Project Structure
 

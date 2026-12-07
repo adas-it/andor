@@ -5,7 +5,9 @@ using Andor.Foundation.Domain.SeedWork;
 using Andor.Foundation.Domain.ValuesObjects;
 using Andor.Foundation.Infrastructure.Outbox;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Andor.Foundation.Infrastructure;
 
@@ -25,6 +27,8 @@ public static class DbContextOptionsFactory
 public abstract class PrincipalContext(DbContextOptions options)
     : DbContext(options)
 {
+    private readonly DbContextOptions _options = options;
+
     /// <summary>
     /// Schema that owns this module's Outbox table. Each module must supply its own, since
     /// modules can share the same physical database.
@@ -90,16 +94,40 @@ public abstract class PrincipalContext(DbContextOptions options)
     public override int SaveChanges()
     {
         EnqueueDomainEventsToOutbox();
+        var publishes = AddsOutboxMessages();
 
-        return base.SaveChanges();
+        var saved = base.SaveChanges();
+        if (publishes)
+        {
+            WakeOutboxDispatcher();
+        }
+
+        return saved;
     }
 
     public async override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         EnqueueDomainEventsToOutbox();
+        var publishes = AddsOutboxMessages();
 
-        return await base.SaveChangesAsync(cancellationToken);
+        var saved = await base.SaveChangesAsync(cancellationToken);
+        if (publishes)
+        {
+            WakeOutboxDispatcher();
+        }
+
+        return saved;
     }
+
+    /// <summary>The rows of the domain events and the ones a module adds by itself.</summary>
+    private bool AddsOutboxMessages() => ChangeTracker.Entries<OutboxMessage>().Any(x => x.State == EntityState.Added);
+
+    /// <summary>
+    /// Contexts registered in DI reach the signal of the application; the ones the dispatcher builds by hand, and hosts
+    /// without a dispatcher, have none.
+    /// </summary>
+    private void WakeOutboxDispatcher()
+        => _options.FindExtension<CoreOptionsExtension>()?.ApplicationServiceProvider?.GetService<OutboxSignal>()?.Notify();
 
     /// <summary>
     /// Collects the domain events raised by tracked aggregates and persists them as

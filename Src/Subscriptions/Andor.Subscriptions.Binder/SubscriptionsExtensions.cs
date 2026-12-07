@@ -57,7 +57,7 @@ public static class SubscriptionsExtensions
         services.AddScoped<IPlanCatalogRepository, PlanCatalogRepository>();
         services.AddScoped<ISubscriptionRepository, SubscriptionRepository>();
         services.AddScoped<IOutboxContextProvider, SubscriptionsOutboxContextProvider>();
-        services.AddHostedService<OutboxDispatcher>();
+        services.AddOutboxDispatcher();
 
         return builder;
     }

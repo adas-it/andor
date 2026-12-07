@@ -1,5 +1,7 @@
+using System.Net.Sockets;
 using Andor.Foundation.Application;
 using Andor.Foundation.Infrastructure.Outbox;
+using Azure.Messaging.ServiceBus;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,6 +30,15 @@ public class OutboxDispatcherTests
         }
     }
 
+    private sealed class ManualClock : TimeProvider
+    {
+        private DateTimeOffset _now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => _now;
+
+        public void Advance(TimeSpan by) => _now += by;
+    }
+
     private sealed class Rig : IAsyncDisposable
     {
         private readonly ServiceProvider _services;
@@ -36,6 +47,9 @@ public class OutboxDispatcherTests
         public Mock<IMessageSenderInterface> Sender { get; } = new();
         public CapturingLogger<OutboxDispatcher> Logger { get; } = new();
         public OutboxDispatcher Dispatcher { get; }
+        public OutboxSignal Signal { get; } = new();
+        public ManualClock Clock { get; } = new();
+        public OutboxCircuitBreaker Breaker { get; }
 
         public Rig(Func<IReadOnlyCollection<PrincipalContext>>? contexts = null)
         {
@@ -49,7 +63,8 @@ public class OutboxDispatcherTests
                 .AddSingleton(provider.Object)
                 .AddSingleton(Sender.Object)
                 .BuildServiceProvider();
-            Dispatcher = new OutboxDispatcher(_services.GetRequiredService<IServiceScopeFactory>(), Logger);
+            Breaker = new OutboxCircuitBreaker(Clock);
+            Dispatcher = new OutboxDispatcher(_services.GetRequiredService<IServiceScopeFactory>(), Signal, Breaker, Logger);
         }
 
         public void UseDatabase(string database) => Database = database;
@@ -158,6 +173,7 @@ public class OutboxDispatcherTests
         stored.ProcessedOn.Should().BeNull();
         stored.Attempts.Should().Be(1);
         stored.Error.Should().Be("broker down");
+        stored.NextAttemptOn.Should().BeCloseTo(DateTimeOffset.UtcNow + OutboxDispatcher.RetryDelayAfter(1), TimeSpan.FromSeconds(10));
         rig.Logger.Entries.Should().Contain(e => e.Level == LogLevel.Error && e.Message.Contains("(attempt 1)"));
     }
 
@@ -202,6 +218,204 @@ public class OutboxDispatcherTests
         rig.Sender.Verify(s => s.PubSubSendAsync(It.IsAny<object>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
         var stored = await rig.ReadAsync();
         stored.Single(m => m.Attempts == 10).ProcessedOn.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task AFailedMessage_WaitsForItsNextAttempt()
+    {
+        await using var rig = new Rig();
+        var waiting = Pending(attempts: 1);
+        waiting.NextAttemptOn = DateTimeOffset.UtcNow.AddHours(1);
+        var due = Pending(attempts: 1, occurredOn: new DateTimeOffset(2024, 1, 2, 0, 0, 0, TimeSpan.Zero));
+        due.NextAttemptOn = DateTimeOffset.UtcNow.AddSeconds(-1);
+        await rig.SeedAsync(waiting, due);
+
+        await rig.RunUntilAsync(async r => (await r.ReadAsync()).Any(m => m.Id == due.Id && m.ProcessedOn is not null));
+
+        (await rig.ReadAsync()).Single(m => m.Id == waiting.Id).ProcessedOn.Should().BeNull();
+        rig.Sender.Verify(s => s.PubSubSendAsync(It.IsAny<object>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(1, 5)]
+    [InlineData(2, 30)]
+    [InlineData(3, 120)]
+    [InlineData(9, 28800)]
+    [InlineData(20, 28800)]
+    public void TheWaitGrowsWithEachFailure(int attempts, int seconds)
+        => OutboxDispatcher.RetryDelayAfter(attempts).Should().Be(TimeSpan.FromSeconds(seconds));
+
+    [Fact]
+    public async Task MoreThanABatch_IsDrainedWithoutWaitingForThePoll()
+    {
+        await using var rig = new Rig();
+        await rig.SeedAsync(Enumerable.Range(0, 45).Select(_ => Pending()).ToArray());
+        var started = DateTime.UtcNow;
+
+        await rig.RunUntilAsync(AllHandledAsync);
+
+        (DateTime.UtcNow - started).Should().BeLessThan(TimeSpan.FromSeconds(4), "the poll interval is 5 seconds");
+    }
+
+    [Fact]
+    public async Task ASaveThatAddsMessages_WakesTheDispatcher_ThroughTheApplicationServices()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var signal = new OutboxSignal();
+        var database = Guid.NewGuid().ToString();
+        await using var services = new ServiceCollection()
+            .AddSingleton(signal)
+            .AddDbContext<SignalingContext>(options => options.UseInMemoryDatabase(database, Root))
+            .BuildServiceProvider();
+        await using var scope = services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<SignalingContext>();
+
+        await context.SaveChangesAsync(token);
+        (await signal.WaitAsync(TimeSpan.Zero, token)).Should().BeFalse("nothing was added to publish");
+
+        context.OutboxMessages.AddRange(Pending(), Pending());
+        await context.SaveChangesAsync(token);
+        context.OutboxMessages.Add(Pending());
+        await context.SaveChangesAsync(token);
+
+        (await signal.WaitAsync(TimeSpan.Zero, token)).Should().BeTrue();
+        (await signal.WaitAsync(TimeSpan.Zero, token)).Should().BeFalse("signals collapse into one cycle");
+    }
+
+    private sealed class SignalingContext(DbContextOptions<SignalingContext> options) : PrincipalContext(options)
+    {
+        protected override string OutboxSchema => "Test";
+    }
+
+    [Fact]
+    public async Task ManySimultaneousSignals_BecomeASingleExtraCycle()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var signal = new OutboxSignal();
+
+        await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => Task.Run(signal.Notify, token)));
+
+        (await signal.WaitAsync(TimeSpan.Zero, token)).Should().BeTrue();
+        (await signal.WaitAsync(TimeSpan.FromMilliseconds(50), token)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ASignal_PublishesBeforeTheNextPoll()
+    {
+        var database = Guid.NewGuid().ToString();
+        var first = new OutboxContext(database);
+        var cycles = 0;
+        await using var rig = new Rig(() => [Interlocked.Increment(ref cycles) == 1 ? first : new OutboxContext(database)]);
+        rig.UseDatabase(database);
+        var token = TestContext.Current.CancellationToken;
+        await rig.Dispatcher.StartAsync(token);
+        try
+        {
+            while (!first.Disposed)
+            {
+                await Task.Delay(10, token);
+            }
+
+            await rig.SeedAsync(Pending());
+            var signaled = DateTime.UtcNow;
+            rig.Signal.Notify();
+            while ((await rig.ReadAsync()).Single().ProcessedOn is null && DateTime.UtcNow - signaled < TimeSpan.FromSeconds(4))
+            {
+                await Task.Delay(10, token);
+            }
+
+            (await rig.ReadAsync()).Single().ProcessedOn.Should().NotBeNull("the signal does not wait for the 5 second poll");
+        }
+        finally
+        {
+            await rig.Dispatcher.StopAsync(token);
+        }
+    }
+
+    private static void BrokerDown(Rig rig)
+        => rig.Sender.Setup(s => s.PubSubSendAsync(It.IsAny<object>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ServiceBusException("unreachable", ServiceBusFailureReason.ServiceCommunicationProblem));
+
+    [Fact]
+    public async Task WhenTheBrokerCannotBeReached_TheCircuitOpensAndTheRestOfTheQueueIsNotTried()
+    {
+        await using var rig = new Rig();
+        BrokerDown(rig);
+        await rig.SeedAsync(Enumerable.Range(1, 5).Select(day => Pending(occurredOn: new DateTimeOffset(2024, 1, day, 0, 0, 0, TimeSpan.Zero))).ToArray());
+
+        await rig.RunUntilAsync(r => Task.FromResult(r.Logger.Entries.Any(e => e.Level == LogLevel.Warning)));
+
+        rig.Breaker.IsOpen.Should().BeTrue();
+        rig.Sender.Verify(s => s.PubSubSendAsync(It.IsAny<object>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(OutboxCircuitBreaker.FailuresToOpen));
+        var stored = await rig.ReadAsync();
+        stored.Should().OnlyContain(m => m.ProcessedOn == null);
+        stored.Select(m => m.Attempts).Should().Equal([1, 1, 0, 0, 0], "the failure that opens the circuit is not the message's fault");
+    }
+
+    [Fact]
+    public async Task AfterTheOpenTime_OneSuccessfulMessageResumesTheQueue()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var rig = new Rig();
+        for (var i = 0; i < OutboxCircuitBreaker.FailuresToOpen; i++)
+        {
+            rig.Breaker.ConnectionFailed();
+        }
+
+        await rig.SeedAsync(Pending(), Pending(), Pending());
+        await rig.Dispatcher.StartAsync(token);
+        try
+        {
+            await Task.Delay(100, token);
+            rig.Sender.VerifyNoOtherCalls();
+
+            rig.Clock.Advance(OutboxCircuitBreaker.OpenFor);
+            var deadline = DateTime.UtcNow.AddSeconds(20);
+            while (!(await rig.ReadAsync()).All(m => m.ProcessedOn is not null) && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(50, token);
+            }
+        }
+        finally
+        {
+            await rig.Dispatcher.StopAsync(token);
+        }
+
+        (await rig.ReadAsync()).Should().OnlyContain(m => m.ProcessedOn != null);
+        rig.Logger.Entries.Select(e => e.Message).Should().Contain("The message broker is back: outbox publishing resumed.");
+    }
+
+    [Fact]
+    public void TheCircuit_OpensAgainWhenTheProbeFails_AndClosesWhenItSucceeds()
+    {
+        var clock = new ManualClock();
+        var breaker = new OutboxCircuitBreaker(clock);
+        breaker.ConnectionFailed().Should().BeFalse();
+        breaker.ConnectionFailed().Should().BeFalse();
+        breaker.ConnectionFailed().Should().BeTrue();
+
+        clock.Advance(OutboxCircuitBreaker.OpenFor);
+        breaker.IsOpen.Should().BeFalse();
+        breaker.IsProbing.Should().BeTrue();
+        breaker.ConnectionFailed().Should().BeTrue();
+        breaker.IsOpen.Should().BeTrue();
+
+        clock.Advance(OutboxCircuitBreaker.OpenFor);
+        breaker.Succeeded();
+        breaker.IsProbing.Should().BeFalse();
+        breaker.ConnectionFailed().Should().BeFalse("the count starts over");
+    }
+
+    [Fact]
+    public void OnlyFailuresToReachTheBroker_CountForTheCircuit()
+    {
+        OutboxCircuitBreaker.IsConnectionFailure(new TimeoutException()).Should().BeTrue();
+        OutboxCircuitBreaker.IsConnectionFailure(new TaskCanceledException()).Should().BeTrue();
+        OutboxCircuitBreaker.IsConnectionFailure(new InvalidOperationException("x", new SocketException())).Should().BeTrue();
+        OutboxCircuitBreaker.IsConnectionFailure(new ServiceBusException("busy", ServiceBusFailureReason.ServiceBusy)).Should().BeTrue();
+        OutboxCircuitBreaker.IsConnectionFailure(new ServiceBusException("gone", ServiceBusFailureReason.MessagingEntityNotFound)).Should().BeFalse();
+        OutboxCircuitBreaker.IsConnectionFailure(new InvalidOperationException("unknown type")).Should().BeFalse();
     }
 
     [Fact]

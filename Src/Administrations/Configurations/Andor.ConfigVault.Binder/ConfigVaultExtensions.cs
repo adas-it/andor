@@ -58,7 +58,7 @@ public static class ConfigVaultExtensions
 
         // Audit events go Outbox -> Azure Service Bus topic (ServiceBus:TopicName), never through Akka.
         builder.Services.WithAzureServiceBusMessaging(builder.Configuration);
-        builder.Services.AddHostedService<OutboxDispatcher>();
+        builder.Services.AddOutboxDispatcher();
 
         builder.Services.AddApiVersioning(options =>
         {
