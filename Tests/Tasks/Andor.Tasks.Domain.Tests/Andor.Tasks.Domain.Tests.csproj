@@ -1,5 +1,0 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
-  <ItemGroup>
-    <ProjectReference Include="..\..\..\Src\Tasks\Andor.Tasks.Service\Andor.Tasks.Service.csproj" />
-  </ItemGroup>
-</Project>

@@ -7,6 +7,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\Administrations\Aspire\Andor.ServiceDefaults\Andor.ServiceDefaults.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Andor.Tasks.ComponentTests" />
   </ItemGroup>
 
