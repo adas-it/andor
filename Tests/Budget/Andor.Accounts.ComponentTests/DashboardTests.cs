@@ -142,6 +142,34 @@ public sealed class DashboardTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FutureMonthForecast_AddsUpEverythingFromTheCurrentMonth()
+    {
+        var b = await CreateAsync();
+        var first = new DateTime(Today.Year, Today.Month, 1, 12, 0, 0, DateTimeKind.Utc);
+        var second = first.AddMonths(2);
+        _ = await AddAsync(b, "SALARIO", b.Salary, 1000, Today);
+        _ = await AddAsync(b, "ESTE MES", b.Market, 10, first.AddDays(27), status: 2);
+        _ = await AddAsync(b, "PROXIMO", b.Market, 20, first.AddMonths(1), status: 2);
+        _ = await AddAsync(b, "ESCOLHIDO", b.Market, 40, second, status: 2);
+        _ = await AddAsync(b, "REEMBOLSO", b.Salary, 200, first.AddMonths(1), status: 2);
+        _ = await AddAsync(b, "DEPOIS", b.Market, 80, first.AddMonths(3), status: 2);
+        (await b.Owner.PostAsJsonAsync($"v1/account/{b.AccountId}/financial-movement", new RegisterFinancialMovementInput
+        {
+            Date = Today, Name = "CONTINENTE", Value = 100, SubCategoryId = Guid.Parse(b.Market), PaymentMethodId = Guid.Parse(b.Card), StatusId = 1,
+            Invoice = new MovementInvoiceInput(first.AddMonths(1).Year, first.AddMonths(1).Month),
+        }, ComponentTestJson.Options, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+
+        var d = await GetAsync(b, second.Year, second.Month);
+
+        d.Balance!.ForecastBreakdown.PlannedExpenses.Should().Be(70);
+        d.Balance.ForecastBreakdown.PlannedIncome.Should().Be(200);
+        d.Balance.ForecastBreakdown.Invoices.Should().ContainSingle("the invoice of the month in between still has to be paid").Which.Amount.Should().Be(100);
+        d.Balance.Forecast.Should().Be(1000 - 100 - 70 + 200);
+        d.Kpis!.PlannedExpenses.Should().Be(40, "the month's own numbers stay about the month");
+        (await GetAsync(b, Today.Year, Today.Month)).Balance!.Forecast.Should().Be(1000 - 10);
+    }
+
+    [Fact]
     public async Task PastMonth_ClosesWithItsBalance_AndWhatWasLeftPlanned()
     {
         var b = await CreateAsync();

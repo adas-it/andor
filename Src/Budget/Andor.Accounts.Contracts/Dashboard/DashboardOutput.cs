@@ -28,7 +28,8 @@ public record DashboardOutput(string? Currency, bool Locked)
 
 /// <summary>
 /// <c>Current</c> is the balance of the selected period: up to today, or at the end of the month when it is over.
-/// <c>Forecast</c> is <c>Current</c> with what is still unpaid or planned in the month. <c>Closed</c>: the month is over
+/// <c>Forecast</c> is <c>Current</c> with what is still unpaid or planned in the month (for a
+/// month ahead, from the current month up to it). <c>Closed</c>: the month is over
 /// (the card is the closing balance and there are no notes about later invoices).
 /// </summary>
 public record DashboardBalanceOutput(decimal Current, decimal Forecast, DashboardForecastBreakdownOutput ForecastBreakdown)
