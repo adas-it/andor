@@ -11,6 +11,14 @@ public class User : AggregateRoot<UserId>
     public Name FirstName { get; private set; }
     public Name LastName { get; private set; }
     public Email Email { get; private set; }
+    public const int PhoneMaxLength = 32;
+    private static readonly DateOnly OldestBirthday = new(1900, 1, 1);
+
+    /// <summary>Optional personal data: only the person reads it, and it is not published in domain events.</summary>
+    public string? Phone { get; private set; }
+
+    public DateOnly? Birthday { get; private set; }
+
     public Guid PreferredCurrencyId { get; private set; }
     public Guid PreferredLanguageId { get; private set; }
     public bool MarketingOptIn { get; private set; }
@@ -106,7 +114,8 @@ public class User : AggregateRoot<UserId>
     /// Raises <see cref="UserUpdatedDomainEvent"/> (same shape as the creation event) only when something changed, so
     /// Communications and Accounts refresh their copies of the name and language.
     /// </summary>
-    public DomainResult Update(string firstName, string lastName, Guid preferredCurrencyId, Guid preferredLanguageId)
+    public DomainResult Update(string firstName, string lastName, Guid preferredCurrencyId, Guid preferredLanguageId,
+        string? phone = null, DateOnly? birthday = null)
     {
         var first = firstName?.Trim() ?? string.Empty;
         var last = lastName?.Trim() ?? string.Empty;
@@ -122,10 +131,24 @@ public class User : AggregateRoot<UserId>
             notifications.Add(new Notification(nameof(LastName), "Last name is required.", UserErrorCode.InvalidProfile));
         }
 
+        var number = string.IsNullOrWhiteSpace(phone) ? null : phone.Trim();
+        if (number is not null && !IsPhone(number))
+        {
+            notifications.Add(new Notification(nameof(Phone), "Invalid phone number.", UserErrorCode.InvalidProfile));
+        }
+
+        if (birthday is { } date && (date < OldestBirthday || date > DateOnly.FromDateTime(DateTime.UtcNow)))
+        {
+            notifications.Add(new Notification(nameof(Birthday), "Invalid birthday.", UserErrorCode.InvalidProfile));
+        }
+
         if (notifications.Count != 0)
         {
             return DomainResult.Failure(errors: notifications);
         }
+
+        Phone = number;
+        Birthday = birthday;
 
         var changed = first != FirstName.Value
             || last != LastName.Value
@@ -144,4 +167,8 @@ public class User : AggregateRoot<UserId>
 
         return DomainResult.Success();
     }
+
+    private static bool IsPhone(string value)
+        => value.Length <= PhoneMaxLength && value.Any(char.IsAsciiDigit)
+            && value.All(c => char.IsAsciiDigit(c) || c is ' ' or '+' or '-' or '(' or ')' or '.');
 }

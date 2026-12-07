@@ -28,6 +28,11 @@ public class UserConfig : IEntityTypeConfiguration<User>
             .HasConversion(Converters.GetEmailConverter())
             .HasMaxLength(Email.MaxLength);
 
+        _ = entity.Property(k => k.Phone)
+            .HasMaxLength(User.PhoneMaxLength);
+
+        _ = entity.Property(k => k.Birthday);
+
         _ = entity.Property(k => k.PreferredCurrencyId);
 
         _ = entity.Property(k => k.PreferredLanguageId);

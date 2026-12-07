@@ -78,6 +78,9 @@ namespace Andor.Users.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<DateOnly?>("Birthday")
+                        .HasColumnType("date");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -95,6 +98,10 @@ namespace Andor.Users.Infrastructure.Migrations
 
                     b.Property<bool>("MarketingOptIn")
                         .HasColumnType("bit");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
 
                     b.Property<Guid>("PreferredCurrencyId")
                         .HasColumnType("uniqueidentifier");
