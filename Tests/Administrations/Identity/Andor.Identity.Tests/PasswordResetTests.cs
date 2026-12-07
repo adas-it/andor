@@ -27,10 +27,10 @@ public class PasswordResetTests
 
         request.Should().NotBeNull();
         user.PasswordResetTicketHash.Should().NotBe(request!.Value.Ticket);
-        (await accounts.ResetPasswordAsync(user.Id, request.Value.Ticket, NewPassword, Ct)).Succeeded.Should().BeTrue();
+        (await accounts.RecoverPasswordAsync(user.Id, request.Value.Ticket, NewPassword, Ct)).Succeeded.Should().BeTrue();
         user.SecurityStamp.Should().NotBe(stamp);
         (await accounts.CheckPasswordAsync("ana", NewPassword, Ct)).Status.Should().Be(PasswordCheckStatus.Succeeded);
-        (await accounts.ResetPasswordAsync(user.Id, request.Value.Ticket, "Third-Passw0rd!", Ct)).Outcome.Should().Be(AccountOutcome.NotFound);
+        (await accounts.RecoverPasswordAsync(user.Id, request.Value.Ticket, "Third-Passw0rd!", Ct)).Outcome.Should().Be(AccountOutcome.NotFound);
         db.AuditEntries.Should().Contain(entry => entry.Action == AuditActions.UserPasswordRecovered);
     }
 
@@ -64,10 +64,10 @@ public class PasswordResetTests
         var user = await AccountFixture.CreateAsync(accounts, "ana");
         var ticket = (await accounts.CreatePasswordResetAsync("ana", Ct))!.Value.Ticket;
 
-        (await accounts.ResetPasswordAsync(user.Id, "wrong", NewPassword, Ct)).Outcome.Should().Be(AccountOutcome.NotFound);
-        (await accounts.ResetPasswordAsync(user.Id, ticket, "weak", Ct)).Outcome.Should().Be(AccountOutcome.Invalid);
+        (await accounts.RecoverPasswordAsync(user.Id, "wrong", NewPassword, Ct)).Outcome.Should().Be(AccountOutcome.NotFound);
+        (await accounts.RecoverPasswordAsync(user.Id, ticket, "weak", Ct)).Outcome.Should().Be(AccountOutcome.Invalid);
         clock.Advance(AccountService.PasswordResetLifetime);
-        (await accounts.ResetPasswordAsync(user.Id, ticket, NewPassword, Ct)).Outcome.Should().Be(AccountOutcome.NotFound);
+        (await accounts.RecoverPasswordAsync(user.Id, ticket, NewPassword, Ct)).Outcome.Should().Be(AccountOutcome.NotFound);
     }
 
     [Fact]

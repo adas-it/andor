@@ -64,10 +64,7 @@ builder.Services.AddHttpClient<UsersDirectory>(client =>
 // "Deactivate my user": Identity is the issuer of the tokens this service already accepts.
 builder.Services.AddHttpClient<Andor.Accounts.Application.IIdentityDeactivation, IdentityDeactivation>(client =>
 {
-    if (Uri.TryCreate(builder.Configuration["IdentityProvider:Authority"]?.TrimEnd('/') + "/", UriKind.Absolute, out var authority))
-    {
-        client.BaseAddress = authority;
-    }
+    client.BaseAddress = IdentityDeactivation.BaseAddress(builder.Configuration["IdentityProvider:Authority"]);
 });
 
 builder.Services.AddScoped<AccountProvisioningHandler>();
