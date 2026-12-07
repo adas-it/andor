@@ -76,7 +76,7 @@ public class UsersController(
         CancellationToken cancellationToken
     )
     {
-        var list = Andor.Shared.Lookups.Currency.GetAll().Select(c => new CurrencyOutput(c.Id.ToString(), c.Name, c.Symbol)).ToList();
+        var list = Andor.Shared.Lookups.Currency.GetAll().Select(c => new CurrencyOutput(c.Id.ToString(), c.Name, c.ISO)).ToList();
 
         var output = ApplicationResult<List<CurrencyOutput>>.Success(Data: list);
 
