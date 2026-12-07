@@ -32,14 +32,11 @@ var probe = app.Services.GetRequiredService<IDataProtectionProvider>().CreatePro
 if (probe.Unprotect(probe.Protect("startup")) != "startup")
     throw new InvalidOperationException("ConfigVault encryption validation failed.");
 
-if (args.Contains("--vault-migrate", StringComparer.Ordinal))
-{
-    await app.Services.MigrateConfigVaultAsync();
-    return;
-}
+// Like every other service, the vault brings its schema up to date before it serves or runs its Outbox.
+await app.Services.MigrateConfigVaultAsync();
 
-if (app.Environment.IsDevelopment())
-    await app.Services.MigrateConfigVaultAsync();
+if (args.Contains("--vault-migrate", StringComparer.Ordinal))
+    return;
 
 if (operatorArgs.Length > 0)
 {

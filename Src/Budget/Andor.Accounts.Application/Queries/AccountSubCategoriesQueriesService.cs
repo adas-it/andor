@@ -39,7 +39,7 @@ public class AccountSubCategoriesQueriesService(IAccountQueriesRepository accoun
 
         items = query.Order == SearchOrder.Desc
             ? items.OrderByDescending(x => x.Name)
-            : items.OrderBy(x => x.Name);
+            : items.OrderBy(x => x.Order ?? int.MaxValue).ThenBy(x => x.Name);
 
         var subCategories = items.ToList();
         var output = new ListSubCategoriesOutput(query.Page, query.PerPage, subCategories.Count,

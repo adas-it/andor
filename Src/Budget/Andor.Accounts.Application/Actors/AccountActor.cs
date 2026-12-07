@@ -266,9 +266,11 @@ public partial class AccountActor : ReceiveActor, IWithUnboundedStash
         var paymentMethodRepo = scope.ServiceProvider.GetRequiredService<ICommandsPaymentMethodRepository>();
         var subCategoryRepo = scope.ServiceProvider.GetRequiredService<ICommandsSubCategoryRepository>();
 
-        var categories = await categoryRepo.GetTemplatesAsync(cmd.CancellationToken);
+        var categories = (await categoryRepo.GetTemplatesAsync(cmd.CancellationToken))
+            .OrderBy(x => DefaultClassificationOrder.OfCategory(x.Id.Value)).ToList();
         var paymentMethods = await paymentMethodRepo.GetTemplatesAsync(cmd.CancellationToken);
-        var subCategories = await subCategoryRepo.GetTemplatesAsync(cmd.CancellationToken);
+        var subCategories = (await subCategoryRepo.GetTemplatesAsync(cmd.CancellationToken))
+            .OrderBy(x => DefaultClassificationOrder.OfSubCategory(x.Id.Value)).ToList();
 
         // Categories and payment methods must be attached before subcategories: Account.AddTemplateSubCategory
         // validates that both the subcategory's category and its default payment method already belong to the account.
