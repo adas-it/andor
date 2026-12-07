@@ -19,6 +19,10 @@ public class RecipientConfig : IEntityTypeConfiguration<Recipient>
         _ = entity.Property(x => x.PreferredLanguageId);
         _ = entity.Property(x => x.Active);
         _ = entity.Property(x => x.MarketingOptIn);
+        _ = entity.Property(x => x.MarketingPreference);
+        _ = entity.Ignore(x => x.AcceptsMarketing);
+        _ = entity.Property(x => x.UnsubscribeToken).HasMaxLength(64).IsUnicode(false);
+        _ = entity.HasIndex(x => x.UnsubscribeToken).IsUnique();
         _ = entity.Property(x => x.TermsAndConditionsAccepted);
         _ = entity.Property(x => x.PrivacyPolicyAccepted);
     }

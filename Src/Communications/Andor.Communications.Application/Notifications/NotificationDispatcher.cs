@@ -182,6 +182,7 @@ public class NotificationDispatcher(
     {
         var all = new Dictionary<string, string>(values);
         all.TryAdd(AppLinksOptions.AppUrlKey, appLinks.Value.PublicUrl.TrimEnd('/'));
+        all.TryAdd(AppLinksOptions.UnsubscribeTokenKey, string.Empty);
         return all;
     }
 }

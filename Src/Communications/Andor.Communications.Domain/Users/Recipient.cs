@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Andor.Communications.Domain.Users.ValueObjects;
 using Andor.Foundation.Domain.SeedWork;
 using Andor.Foundation.Domain.Validation;
@@ -20,6 +21,18 @@ public class Recipient : Entity<RecipientId>
     public Guid PreferredLanguageId { get; private set; }
     public bool Active { get; private set; }
     public bool MarketingOptIn { get; private set; }
+
+    /// <summary>What the person chose here (profile or unsubscribe link); it wins over the sign-up consent.</summary>
+    public bool? MarketingPreference { get; private set; }
+
+    public bool AcceptsMarketing => MarketingPreference ?? MarketingOptIn;
+
+    /// <summary>Random secret of the unsubscribe link, so it works without signing in.</summary>
+    public string UnsubscribeToken { get; private set; } = NewToken();
+
+    private static string NewToken() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
+
+    public void SetMarketingPreference(bool accepts) => MarketingPreference = accepts;
     public bool TermsAndConditionsAccepted { get; private set; }
     public bool PrivacyPolicyAccepted { get; private set; }
 
