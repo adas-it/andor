@@ -74,8 +74,12 @@ public sealed class DashboardService(
         var monthEnd = monthStart.AddMonths(1).AddDays(-1);
         var upcomingEnd = today.AddDays(upcomingDays);
 
-        // the movements of the selected month and of the upcoming window (card invoices are read by invoice below)
-        var loaded = await queries.BetweenAsync(account.Id.Value, new DateWindow(At(monthStart), At(monthEnd.AddDays(1))),
+        // the forecast of a month ahead adds up everything from the current month to it
+        var currentMonthStart = new DateOnly(today.Year, today.Month, 1);
+        var forecastStart = monthStart < currentMonthStart ? monthStart : currentMonthStart;
+
+        // the movements from there to the selected month and of the upcoming window (card invoices are read by invoice below)
+        var loaded = await queries.BetweenAsync(account.Id.Value, new DateWindow(At(forecastStart), At(monthEnd.AddDays(1))),
             new DateWindow(At(today), At(upcomingEnd.AddDays(1))), cancellationToken);
         var inMonth = loaded.Where(m => DateOnly.FromDateTime(m.Date) >= monthStart && DateOnly.FromDateTime(m.Date) <= monthEnd).ToList();
 
@@ -92,8 +96,12 @@ public sealed class DashboardService(
         var closed = monthEnd < today;
         var current = await queries.BalanceBeforeAsync(account.Id.Value, At((closed ? monthEnd : today).AddDays(1)), cancellationToken);
         var dueInMonth = invoices.Where(i => !i.Paid && i.Due >= monthStart && i.Due <= monthEnd && i.Total > 0).ToList();
-        var plannedOut = inMonth.Where(m => !IsRealized(m) && IsExpense(m) && !m.IsCreditPurchase && m.CountsInResult).Sum(m => m.Value);
-        var plannedIn = inMonth.Where(m => !IsRealized(m) && m.Type == MovementType.MoneyDeposit).Sum(m => m.Value);
+        var plannedOut = PlannedOut(inMonth);
+        var untilMonthEnd = loaded.Where(m => DateOnly.FromDateTime(m.Date) >= forecastStart && DateOnly.FromDateTime(m.Date) <= monthEnd).ToList();
+        var dueUntilMonthEnd = invoices.Where(i => !i.Paid && i.Due >= forecastStart && i.Due <= monthEnd && i.Total > 0)
+            .OrderBy(i => i.Due)
+            .ToList();
+
         // spending
         var realizedExpenses = inMonth.Where(m => IsRealized(m) && IsExpense(m) && m.CountsInResult).ToList();
         // "Saídas da conta" (spec dashboard §1): expenses that leave the balance, invoice payments included by design; a
@@ -110,7 +118,7 @@ public sealed class DashboardService(
 
         var output = new DashboardOutput(currency, false)
         {
-            Balance = Forecast(current, invoices, dueInMonth, monthEnd, plannedOut, plannedIn, closed),
+            Balance = Forecast(current, invoices, dueUntilMonthEnd, monthEnd, PlannedOut(untilMonthEnd), PlannedIn(untilMonthEnd), closed),
             Spending = new DashboardSpendingOutput(realizedExpenses.Sum(m => m.Value), realizedExpenses.Where(m => m.IsCreditPurchase).Sum(m => m.Value),
                 outflows, plannedExpenses),
             Kpis = new DashboardKpisOutput(plannedOut + dueInMonth.Sum(i => i.Total), plannedIncomeAhead, previousMonthBalance,
@@ -215,7 +223,14 @@ public sealed class DashboardService(
                 .ToList());
     }
 
-    private static DashboardBalanceOutput Forecast(decimal current, List<InvoiceState> invoices, List<InvoiceState> dueInMonth,
+    /// <summary>Planned expenses that will leave the balance: card purchases leave through their invoice.</summary>
+    private static decimal PlannedOut(List<DashboardMovement> movements)
+        => movements.Where(m => !IsRealized(m) && IsExpense(m) && !m.IsCreditPurchase && m.CountsInResult).Sum(m => m.Value);
+
+    private static decimal PlannedIn(List<DashboardMovement> movements)
+        => movements.Where(m => !IsRealized(m) && m.Type == MovementType.MoneyDeposit).Sum(m => m.Value);
+
+    private static DashboardBalanceOutput Forecast(decimal current, List<InvoiceState> invoices, List<InvoiceState> due,
         DateOnly monthEnd, decimal plannedOut, decimal plannedIn, bool closed)
     {
         // "it only enters the forecast of month X" says nothing about a month that is over
@@ -225,10 +240,10 @@ public sealed class DashboardService(
             .Select(g => g.OrderBy(i => i.Due).First())
             .Select(i => new DashboardForecastNoteOutput(i.Card.Id.ToString(), i.Card.Name, i.Total, i.Due.Month, i.Due.Year))
             .ToList();
-        var due = dueInMonth.Select(i => new DashboardForecastInvoiceOutput(i.Card.Id.ToString(), i.Card.Name, Day(i.Due), i.Total)).ToList();
+        var bills = due.Select(i => new DashboardForecastInvoiceOutput(i.Card.Id.ToString(), i.Card.Name, Day(i.Due), i.Total)).ToList();
 
-        return new DashboardBalanceOutput(current, current - dueInMonth.Sum(i => i.Total) - plannedOut + plannedIn,
-            new DashboardForecastBreakdownOutput(due, plannedOut, plannedIn, notes))
+        return new DashboardBalanceOutput(current, current - due.Sum(i => i.Total) - plannedOut + plannedIn,
+            new DashboardForecastBreakdownOutput(bills, plannedOut, plannedIn, notes))
         { Closed = closed };
     }
 
