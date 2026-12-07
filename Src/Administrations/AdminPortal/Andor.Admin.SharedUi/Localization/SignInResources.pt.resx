@@ -102,4 +102,11 @@
   <data name="Mfa.RecoveryDescription" xml:space="preserve"><value>Cada código pode ser usado uma vez se você perder o acesso ao autenticador. Guarde-os em um local seguro; eles não serão exibidos novamente.</value></data>
   <data name="Mfa.Continue" xml:space="preserve"><value>Continuar</value></data>
   <data name="SignIn.ExternalFailed" xml:space="preserve"><value>O acesso externo falhou. Sua conta pode não ter permissão ou o provedor recusou a solicitação.</value></data>
+  <data name="ForgotPassword.Title" xml:space="preserve"><value>Esqueceu a senha?</value></data>
+  <data name="ForgotPassword.Description" xml:space="preserve"><value>Informe seu e-mail ou nome de usuário e enviaremos um link para criar uma nova senha.</value></data>
+  <data name="ForgotPassword.Submit" xml:space="preserve"><value>Enviar o link</value></data>
+  <data name="ForgotPassword.Sent" xml:space="preserve"><value>Se existir uma conta, um e-mail com o link está a caminho. O link vale por uma hora.</value></data>
+  <data name="ForgotPassword.Back" xml:space="preserve"><value>Voltar para o login</value></data>
+  <data name="ResetPassword.Description" xml:space="preserve"><value>Escolha uma nova senha. As sessões abertas serão encerradas.</value></data>
+  <data name="ResetPassword.InvalidLink" xml:space="preserve"><value>Este link não é mais válido. Peça um novo na tela de login.</value></data>
 </root>

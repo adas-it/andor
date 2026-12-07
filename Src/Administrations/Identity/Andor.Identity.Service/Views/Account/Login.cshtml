@@ -26,7 +26,8 @@
                param-InitialUsername="@Model.Username"
                param-ExternalSignInFailed="@Model.ExternalSignInFailed"
                param-ExternalSubmitUrl="@Url.Content("~/account/external")"
-               param-ExternalProviders="@Model.ExternalProviders" />
+               param-ExternalProviders="@Model.ExternalProviders"
+               param-ForgotPasswordUrl="@(Model.CanResetPassword ? Url.Content("~/account/forgot-password") : null)" />
     <partial name="_ComponentProviders" />
     <script src="@Url.Content("~/_framework/blazor.server.js")"></script>
 </body>

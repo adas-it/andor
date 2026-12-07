@@ -124,8 +124,15 @@
                         <div class="space-y-1.5">
                             <div class="flex flex-wrap items-center justify-between gap-2">
                                 <BbLabel For="sign-in-password">@T["SignIn.Password"]</BbLabel>
-                                <BbButton Variant="ButtonVariant.Link" Disabled="true" Class="h-auto p-0 text-xs"
-                                          title="@T["SignIn.PasswordResetUnavailable"]">@T["SignIn.ForgotPassword"]</BbButton>
+                                @if (ForgotPasswordUrl is null)
+                                {
+                                    <BbButton Variant="ButtonVariant.Link" Disabled="true" Class="h-auto p-0 text-xs"
+                                              title="@T["SignIn.PasswordResetUnavailable"]">@T["SignIn.ForgotPassword"]</BbButton>
+                                }
+                                else
+                                {
+                                    <a href="@ForgotPasswordUrl" class="text-xs text-brand underline-offset-4 hover:underline">@T["SignIn.ForgotPassword"]</a>
+                                }
                             </div>
                             <div class="relative">
                                 <BbInput Id="sign-in-password" name="password" @bind-Value="password"
@@ -239,6 +246,7 @@
     [Parameter] public bool ExternalSignInFailed { get; set; }
     [Parameter] public string? ExternalSubmitUrl { get; set; }
     [Parameter] public IReadOnlyList<SignInProvider>? ExternalProviders { get; set; }
+    [Parameter] public string? ForgotPasswordUrl { get; set; }
 
     protected override void OnInitialized()
     {

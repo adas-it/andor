@@ -36,6 +36,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             user.Property(u => u.SecurityStamp).HasMaxLength(64);
             user.Property(u => u.PasswordHash).IsRequired(false);
             user.Property(u => u.PasswordSetupTicketHash).HasMaxLength(64);
+            user.Property(u => u.PasswordResetTicketHash).HasMaxLength(64);
             user.Property(u => u.MfaSecret).HasMaxLength(1024);
             user.Property(u => u.MfaPendingSecret).HasMaxLength(1024);
             user.Property(u => u.ExternalProvider).HasMaxLength(64);

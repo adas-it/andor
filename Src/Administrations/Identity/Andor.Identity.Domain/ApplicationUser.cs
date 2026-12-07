@@ -15,6 +15,11 @@ public class ApplicationUser
 
     public DateTime? PasswordSetupTicketExpiresAt { get; set; }
 
+    /// <summary>Lowercase hex SHA-256 of the one-time link of "forgot password". Only the hash is stored.</summary>
+    public string? PasswordResetTicketHash { get; set; }
+
+    public DateTime? PasswordResetTicketExpiresAt { get; set; }
+
     /// <summary>
     /// The primary group, kept for the screens and APIs that show a single group. The complete set of groups is
     /// <see cref="Memberships"/>; the primary group is always one of them.

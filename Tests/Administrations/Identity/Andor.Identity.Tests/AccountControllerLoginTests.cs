@@ -33,7 +33,7 @@ public sealed class AccountControllerLoginTests
 
         return new AccountController(
             accounts, AccountFixture.Totp(clock), antiforgery.Object, Mock.Of<IOpenIddictApplicationManager>(),
-            new ExternalSignInService(db, clock), registry, new ConfigurationBuilder().Build());
+            new ExternalSignInService(db, clock), registry, new ConfigurationBuilder().Build(), Mock.Of<IPasswordResetSender>());
     }
 
     [Fact]

@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Andor.Identity.Application\Andor.Identity.Application.csproj" />
+    <ProjectReference Include="..\..\..\Communications\Andor.Communications.Contracts\Andor.Communications.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

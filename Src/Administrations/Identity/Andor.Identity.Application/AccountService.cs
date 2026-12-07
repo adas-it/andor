@@ -241,6 +241,87 @@ public sealed class AccountService(
         return InitialPasswordResult.Succeeded;
     }
 
+    /// <summary>How long the link of "forgot password" works.</summary>
+    public static readonly TimeSpan PasswordResetLifetime = TimeSpan.FromHours(1);
+
+    /// <summary>A second request inside this time sends nothing, so the form cannot flood someone's inbox.</summary>
+    public static readonly TimeSpan PasswordResetCooldown = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// A one-time reset ticket for the account of this user name or e-mail. Null when there is nothing to send
+    /// (unknown, disabled, external or asked a moment ago): the screen answers the same in every case.
+    /// </summary>
+    public async Task<(ApplicationUser User, string Ticket)?> CreatePasswordResetAsync(
+        string? userNameOrEmail, CancellationToken cancellationToken)
+    {
+        var value = userNameOrEmail?.Trim();
+        if (string.IsNullOrEmpty(value) || value.Length > 256)
+            return null;
+
+        var user = await db.Users.SingleOrDefaultAsync(u => u.UserName == value, cancellationToken);
+        if (user is null)
+        {
+            var byEmail = await db.Users.Where(u => u.Email == value).Take(2).ToListAsync(cancellationToken);
+            user = byEmail.Count == 1 ? byEmail[0] : null;
+        }
+
+        if (user is null || !user.Enabled || user.IsExternal || string.IsNullOrWhiteSpace(user.Email))
+            return null;
+
+        if (user.PasswordResetTicketExpiresAt is { } previous && previous - PasswordResetLifetime + PasswordResetCooldown > UtcNow)
+            return null;
+
+        var ticket = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
+        user.PasswordResetTicketHash = PasswordSetupTicket.Hash(ticket);
+        user.PasswordResetTicketExpiresAt = UtcNow + PasswordResetLifetime;
+        await db.SaveChangesAsync(cancellationToken);
+        await RecordPasswordEventAsync(user, AuditActions.UserPasswordResetRequested, cancellationToken);
+
+        return (user, ticket);
+    }
+
+    /// <summary>
+    /// Sets a new password with the ticket of the e-mail. Ends every session and clears a lockout; a second factor
+    /// stays required at the next sign-in.
+    /// </summary>
+    public async Task<AccountResult> ResetPasswordAsync(
+        Guid userId, string? ticket, string? newPassword, CancellationToken cancellationToken)
+    {
+        var user = await FindByIdAsync(userId, cancellationToken);
+        if (user is null
+            || !user.Enabled
+            || user.IsExternal
+            || user.PasswordResetTicketExpiresAt is not { } expiresAt
+            || expiresAt <= UtcNow
+            || !PasswordSetupTicket.Matches(ticket, user.PasswordResetTicketHash))
+            return AccountResult.NotFound;
+
+        var errors = ValidateNewPassword(user, newPassword);
+        if (errors.Count > 0)
+            return AccountResult.Invalid(errors);
+
+        SetPassword(user, newPassword!, mustChangePassword: false);
+        user.PasswordResetTicketHash = null;
+        user.PasswordResetTicketExpiresAt = null;
+        user.PasswordSetupTicketHash = null;
+        user.PasswordSetupTicketExpiresAt = null;
+        user.AccessFailedCount = 0;
+        user.LockoutEnd = null;
+        await db.SaveChangesAsync(cancellationToken);
+        await RecordPasswordEventAsync(user, AuditActions.UserPasswordRecovered, cancellationToken);
+
+        return AccountResult.Ok;
+    }
+
+    private Task RecordPasswordEventAsync(ApplicationUser user, string action, CancellationToken cancellationToken)
+        => audit is null
+            ? Task.CompletedTask
+            : audit.RecordAsync(
+                new AuditRecord(
+                    AuditCategories.Account, action, AuditOutcomes.Success, user.Id, user.UserName,
+                    AuditTargets.User, user.Id.ToString("D"), user.UserName),
+                cancellationToken);
+
     public IReadOnlyList<string> ValidateNewPassword(ApplicationUser user, string? newPassword)
     {
         var errors = PasswordPolicy.Validate(newPassword, Options.PasswordPolicy);
