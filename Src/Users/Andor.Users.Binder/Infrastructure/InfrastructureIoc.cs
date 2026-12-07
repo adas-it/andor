@@ -1,3 +1,4 @@
+using Andor.Users.Application;
 using Andor.Users.Application.Interfaces;
 using Andor.Users.Binder.Outbox;
 using Andor.Users.Infrastructure;
@@ -26,6 +27,30 @@ internal static class InfrastructureIoc
 
         services.AddOutboxDispatcher();
 
+        services.WithAvatars(configuration);
+
         return services;
+    }
+
+    /// <summary>From the <c>avatars-blob-connection</c> secret (ConfigVault).</summary>
+    private static void WithAvatars(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddScoped<IAvatarService, AvatarService>();
+        services.AddSingleton<IAvatarImageProcessor, AvatarImageProcessor>();
+
+        var connectionString = configuration["Avatars:ConnectionString"];
+        if (!string.IsNullOrWhiteSpace(connectionString))
+        {
+            services.AddSingleton<IAvatarStorage>(new AzureBlobAvatarStorage(connectionString,
+                configuration["Avatars:ContainerName"] ?? "avatars"));
+        }
+        else if (string.Equals(configuration["environment"], "Production", StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddSingleton<IAvatarStorage, UnavailableAvatarStorage>();
+        }
+        else
+        {
+            services.AddSingleton<IAvatarStorage, InMemoryAvatarStorage>();
+        }
     }
 }
