@@ -1,6 +1,7 @@
 {
   "shared": [
     "Src/Shared/",
+    "Src/Administrations/Aspire/Andor.ServiceDefaults/",
     "Directory.Build.props",
     "Directory.Packages.props",
     "Andor.slnx",
