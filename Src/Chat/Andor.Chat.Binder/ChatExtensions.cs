@@ -50,6 +50,7 @@ public static class ChatExtensions
         services.AddScoped<ChatCallerContext>();
         services.AddScoped<IChatService, ChatService>();
         services.AddScoped<IMovementChangedHandler, MovementChangedHandler>();
+        services.AddScoped<IChatDataEraser, Andor.Chat.Infrastructure.ChatDataEraser>();
         services.AddScoped<IChatRepository, ChatRepository>();
         services.AddSingleton<IChatNotifier, SignalRChatNotifier>();
 

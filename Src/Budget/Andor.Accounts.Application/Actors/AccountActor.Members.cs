@@ -21,7 +21,7 @@ public partial class AccountActor
             using var limitScope = _serviceProvider.CreateScope();
             var memberLimit = await LimitAsync(limitScope.ServiceProvider, _account!.BillingOwnerUserId,
                 EntitlementCatalog.Limits.MembersMax, cmd.CancellationToken);
-            return _account.ResendInvite(cmd.InviteId, cmd.CurrentUser.UserId, memberLimit, cmd.Notice, UtcNow());
+            return _account.ResendInvite(cmd.InviteId, cmd.CurrentUser.UserId, memberLimit, cmd.Notice, UtcNow(), cmd.TokenIssued);
         }));
 
         ReceiveAsync<AcceptInviteOnSignupCommand>(cmd => RunAsync(cmd.CancellationToken, _ =>

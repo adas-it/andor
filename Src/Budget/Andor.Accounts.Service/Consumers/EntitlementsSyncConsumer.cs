@@ -2,6 +2,8 @@ using Andor.Accounts.Application.Entitlements;
 using Azure.Messaging.ServiceBus;
 using Microsoft.Extensions.Options;
 
+using Andor.Foundation.Application;
+
 namespace Andor.Accounts.Service.Consumers;
 
 // Consumer-owned shapes of the Subscriptions events (ADR-0006): only the fields this module reads.
@@ -102,6 +104,14 @@ public sealed class EntitlementsSyncConsumer : BackgroundService
             ?? throw new InvalidOperationException("The service bus message body is empty.");
                     await projection.ApplySubscriptionAsync(subscription.BillingOwnerId, subscription.PlanCode,
                         subscription.Status, subscription.CurrentPeriodEnd, subscription.EventDate, args.CancellationToken);
+                    break;
+
+                case "SubscriptionTrialWillEnd":
+                    var trial = args.Message.Body.ToObjectFromJson<TrialWillEndMessage>()
+                        ?? throw new InvalidOperationException("The service bus message body is empty.");
+                    await scope.ServiceProvider.GetRequiredService<IMessageSenderInterface>().QueueSendAsync(
+                        "RequestNotification", TrialEndingNotice.For(trial), $"trial-ending-{args.Message.MessageId}",
+                        args.CancellationToken);
                     break;
             }
 

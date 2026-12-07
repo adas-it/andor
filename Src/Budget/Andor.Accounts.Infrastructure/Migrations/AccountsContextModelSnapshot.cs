@@ -1149,6 +1149,10 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.Property<Guid>("UserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("nvarchar(254)");
+
                     b.Property<string>("Initials")
                         .IsRequired()
                         .HasMaxLength(4)

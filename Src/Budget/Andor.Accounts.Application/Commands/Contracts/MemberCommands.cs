@@ -13,7 +13,7 @@ public record CancelInviteCommand(AccountId Id, InviteId InviteId, ApplicationUs
 
 /// <summary>"Reenviar" (Epic #278): new token and validity, notice sent again; an expired invite needs a free seat again.</summary>
 public record ResendInviteCommand(AccountId Id, InviteId InviteId, ApplicationUser CurrentUser, CancellationToken CancellationToken,
-    InviteNotice? Notice = null) : ICommands<AccountId>;
+    InviteNotice? Notice = null, Action<string>? TokenIssued = null) : ICommands<AccountId>;
 
 /// <summary>
 /// Accepts the invite of a user created from its link, during provisioning (no signed-in caller: <c>CurrentUser</c> is the

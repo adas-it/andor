@@ -10,7 +10,7 @@ namespace Andor.Accounts.Domain.Accounts;
 /// <see cref="JoinUrl"/> the public page that opens an invite by its token, e.g. https://app/convite.
 /// </summary>
 public sealed record InviteNotice(string InviterName, string InviterInitials, string? InviterEmail, string InvitesUrl,
-    string? JoinUrl = null);
+    string? JoinUrl = null, string? Message = null);
 
 /// <summary>
 /// Goes to Communications' "request-notification" queue (key <c>ServiceBus:Queues:RequestNotification</c>; shape of its
@@ -56,6 +56,8 @@ public partial class Account
         var sending = $"account-invite:{invite.Id.Value:N}:{invite.ExpiresAt.Ticks}";
 
         var email = NoticeValues(invite, notice, answerUrl);
+        // What the inviter wrote: only in the e-mail, which encodes it. Empty when there is none.
+        email["<personal_message>"] = notice.Message ?? string.Empty;
         if (token is not null && !string.IsNullOrWhiteSpace(notice.JoinUrl))
         {
             email["<accept_url>"] = $"{notice.JoinUrl.TrimEnd('/')}?token={token}";
@@ -84,7 +86,10 @@ public partial class Account
         ["<inviter_initials>"] = notice.InviterInitials,
         ["<inviter_email>"] = notice.InviterEmail ?? string.Empty,
         ["<account_name>"] = Name?.Value ?? string.Empty,
-        ["<access_level>"] = AccessLevelName(invite.Permission),
+        // One per template language: the invitee's language is only known when the message is rendered.
+        ["<access_level>"] = AccessLevelName(invite.Permission, "br"),
+        ["<access_level_en>"] = AccessLevelName(invite.Permission, "en"),
+        ["<access_level_es>"] = AccessLevelName(invite.Permission, "es"),
         // Ids for the In-app message: the bell answers the invite right there.
         ["<invite_id>"] = invite.Id.Value.ToString("D"),
         ["<account_id>"] = Id.Value.ToString("D"),
@@ -125,12 +130,15 @@ public partial class Account
         return parts.Length == 0 ? name : parts[0];
     }
 
-    /// <summary>The access level in the e-mail (the invitee's language is unknown here; Portuguese like the app).</summary>
-    private static string AccessLevelName(PermissionType permission) => permission.Key switch
+    private static string AccessLevelName(PermissionType permission, string language) => (permission.Key, language) switch
     {
-        3 => "Proprietário",
-        2 => "Editor",
-        1 => "Leitor",
+        (3, "br") => "Proprietário",
+        (3, "es") => "Propietario",
+        (3, _) => "Owner",
+        (2, _) => "Editor",
+        (1, "br") => "Leitor",
+        (1, "es") => "Lector",
+        (1, _) => "Viewer",
         _ => permission.Name,
     };
 }

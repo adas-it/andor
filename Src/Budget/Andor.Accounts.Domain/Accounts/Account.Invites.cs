@@ -21,7 +21,7 @@ public partial class Account
     /// to the same person retires the expired one, so there is never a second open invite to check against.)
     /// </summary>
     public DomainResult ResendInvite(InviteId inviteId, Guid userId, LimitValue? memberLimit = null, InviteNotice? notice = null,
-        DateTime? utcNow = null)
+        DateTime? utcNow = null, Action<string>? tokenIssued = null)
     {
         var now = utcNow ?? DateTime.UtcNow;
         ValidateMember(userId);
@@ -57,6 +57,8 @@ public partial class Account
         Record(AccountEventKinds.Members, AccountEventActions.InviteResent, userId, InviteSubject(invite), meta: RoleName(invite.Permission),
             refType: byUser ? "user" : "invite", refId: byUser ? invite.UserId!.Value.Value : invite.Id.Value);
         RaiseInviteNotice(invite, notice, token);
+        // "Copy link": no notice, the caller hands the link over themselves.
+        tokenIssued?.Invoke(token);
 
         return result;
     }

@@ -115,7 +115,7 @@ public class NotificationDispatcher(
             notification.RecipientId,
             notification.RecipientEmail,
             TemplateRendering.Render(content.Subject, values),
-            TemplateRendering.Render(content.Body, values));
+            TemplateRendering.Render(content.Body, values, delivery.Channel == NotificationChannel.Email));
 
         try
         {
@@ -153,7 +153,7 @@ public class NotificationDispatcher(
             notification.RecipientId,
             notification.RecipientEmail,
             TemplateRendering.Render(template.Subject, renderValues),
-            TemplateRendering.Render(template.Body, renderValues),
+            TemplateRendering.Render(template.Body, renderValues, delivery.Channel == NotificationChannel.Email),
             values);
 
         try

@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text.Json;
 using Andor.Communications.Contracts.Requests;
 using Andor.Identity.Application;
@@ -53,7 +52,7 @@ public sealed class PasswordResetSender : IPasswordResetSender, IAsyncDisposable
             ContentLanguage: Language(acceptLanguage),
             Values: new Dictionary<string, string>
             {
-                ["<name>"] = WebUtility.HtmlEncode(name ?? string.Empty),
+                ["<name>"] = name ?? string.Empty,
                 ["<link>"] = $"{publicUrl}/account/reset-password?user={userId:D}&ticket={ticket}",
             },
             Trigger: "identity");

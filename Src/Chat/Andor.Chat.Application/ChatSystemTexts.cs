@@ -88,23 +88,45 @@ public static class ChatSystemTexts
 
 public static partial class ChatMentions
 {
-    /// <summary>Members named with "@Nome" (first name or full name, case-insensitive).</summary>
+    /// <summary>
+    /// Members named with "@Name", case-insensitive. A full name, spaces included, wins; without one, the word after
+    /// the "@" matches every member with that first name.
+    /// </summary>
     public static IReadOnlyList<Guid> Find(string text, IReadOnlyList<ChatMember> members)
     {
-        var tokens = MentionRegex().Matches(text).Select(m => m.Groups[1].Value).ToList();
-        if (tokens.Count == 0)
+        var named = members.Where(m => !string.IsNullOrWhiteSpace(m.Name)).ToList();
+        var found = new List<Guid>();
+        foreach (Match mention in MentionRegex().Matches(text))
         {
-            return [];
+            var after = text.AsSpan(mention.Groups[1].Index);
+            var full = new List<ChatMember>();
+            foreach (var member in named)
+            {
+                var name = member.Name.Trim();
+                if (StartsWithName(after, name) && (full.Count == 0 || name.Length >= full[0].Name.Trim().Length))
+                {
+                    if (full.Count > 0 && name.Length > full[0].Name.Trim().Length)
+                    {
+                        full.Clear();
+                    }
+
+                    full.Add(member);
+                }
+            }
+
+            var matched = full.Count > 0
+                ? full
+                : named.Where(m => m.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0]
+                    .Equals(mention.Groups[1].Value, StringComparison.OrdinalIgnoreCase));
+            found.AddRange(matched.Select(m => m.UserId));
         }
 
-        return members
-            .Where(m => !string.IsNullOrWhiteSpace(m.Name) && tokens.Any(t =>
-                m.Name.Equals(t, StringComparison.OrdinalIgnoreCase) ||
-                m.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0].Equals(t, StringComparison.OrdinalIgnoreCase)))
-            .Select(m => m.UserId)
-            .Distinct()
-            .ToList();
+        return found.Distinct().ToList();
     }
+
+    private static bool StartsWithName(ReadOnlySpan<char> text, string name)
+        => text.StartsWith(name, StringComparison.OrdinalIgnoreCase)
+            && (text.Length == name.Length || !char.IsLetterOrDigit(text[name.Length]));
 
     [GeneratedRegex(@"(?<![\w@])@([\p{L}][\p{L}\-']*)", RegexOptions.CultureInvariant)]
     private static partial Regex MentionRegex();

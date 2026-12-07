@@ -87,9 +87,10 @@ public partial class Account
         LastUpdate = DateTime.UtcNow;
     }
 
-    /// <summary>Tells (Outbox → Communications) the person whose edit was reverted.</summary>
+    /// <summary>Publishes the import and tells the other members how many movements came in.</summary>
     public void RaiseFinancialMovementsImported(Guid batchId, int count, string fileName, Guid userId)
-        => RaiseDomainEvent(new AccountFinancialMovementsImportedDomainEvent
+    {
+        RaiseDomainEvent(new AccountFinancialMovementsImportedDomainEvent
         {
             EventName = nameof(AccountFinancialMovementsImportedDomainEvent),
             Id = Id,
@@ -99,8 +100,17 @@ public partial class Account
             FileName = fileName,
         });
 
+        foreach (var member in _members.Where(m => m.UserId != userId).ToList())
+        {
+            RaiseNotice(AccountNoticeDomainEvent.MovementsImported, member.UserId, $"import:{batchId:N}:{member.UserId:N}",
+                new Dictionary<string, string> { ["<count>"] = count.ToString(System.Globalization.CultureInfo.InvariantCulture) });
+        }
+    }
+
+    /// <summary>Publishes the revert and tells the person whose edit was undone.</summary>
     public void RaiseFinancialMovementEditReverted(FinancialMovement movement, Guid? editorUserId, Guid userId, IReadOnlyList<string> fields)
-        => RaiseDomainEvent(new FinancialMovementEditRevertedDomainEvent
+    {
+        RaiseDomainEvent(new FinancialMovementEditRevertedDomainEvent
         {
             EventName = nameof(FinancialMovementEditRevertedDomainEvent),
             Id = Id,
@@ -110,6 +120,13 @@ public partial class Account
             EditorUserId = editorUserId,
             Fields = fields,
         });
+
+        if (editorUserId is { } editor && editor != userId && _members.Any(m => m.UserId == editor))
+        {
+            RaiseNotice(AccountNoticeDomainEvent.EditReverted, editor, $"edit-reverted:{movement.Id.Value:N}:{DateTime.UtcNow.Ticks}",
+                new Dictionary<string, string> { ["<movement>"] = movement.Name });
+        }
+    }
 
     /// <summary>Takes a movement out of the trash (within 30 days); it counts again.</summary>
     public DomainResult RestoreFinancialMovement(FinancialMovement movement, Guid userId, DateTime utcNow)

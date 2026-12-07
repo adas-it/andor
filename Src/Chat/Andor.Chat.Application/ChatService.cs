@@ -521,10 +521,10 @@ public sealed class ChatService(
         Guid? topicId)
         => new()
         {
-            ["author"] = members.FirstOrDefault(m => m.UserId == authorId)?.Name ?? string.Empty,
-            ["movement"] = movementName ?? string.Empty,
-            ["account"] = message.AccountId.ToString(),
-            ["link"] = topicId is { } id ? $"/chat?topic={id}" : "/chat",
+            ["<author>"] = members.FirstOrDefault(m => m.UserId == authorId)?.Name ?? string.Empty,
+            ["<movement>"] = movementName ?? string.Empty,
+            ["<account>"] = message.AccountId.ToString(),
+            ["<link>"] = topicId is { } id ? $"/chat?topic={id}" : "/chat",
         };
 
     private async Task<List<ChatMessageOutput>> OutputsAsync(Guid accountId, IReadOnlyList<ChatMessage> messages, CancellationToken cancellationToken)
