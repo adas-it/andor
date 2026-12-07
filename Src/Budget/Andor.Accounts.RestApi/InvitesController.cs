@@ -6,6 +6,7 @@ using Andor.Accounts.Application.Invites;
 using Andor.Accounts.Application.Interfaces;
 using Andor.Accounts.Contracts.Accounts.Responses;
 using Andor.Accounts.Contracts.Invites;
+using Andor.Accounts.Contracts.Invites.Responses;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
 using Andor.Accounts.Domain.Invites.ValueObjects;
 using Andor.Accounts.Domain.PermissionTypes;
@@ -59,7 +60,24 @@ public class InvitesController(IAccountCommandsService commandsService,
         }
 
         var currentUser = currentUserService.GetCurrentUser();
-        var notice = await inviteService.NoticeAsync(currentUser.UserId, EmailOf(User), cancellationToken);
+        var message = input.Message?.Trim();
+        if (message?.Length > InviteInput.MessageMaxLength)
+        {
+            return UnprocessableEntity();
+        }
+
+        if (!string.IsNullOrWhiteSpace(input.Email)
+            && await inviteService.IsMemberEmailAsync(accountId, input.Email, cancellationToken))
+        {
+            var refused = ApplicationResult<AccountOutput?>.Success();
+            refused.AddError(AccountErrors.InviteExistingMember());
+            return Result(refused);
+        }
+
+        var notice = await inviteService.NoticeAsync(currentUser.UserId, EmailOf(User), cancellationToken) with
+        {
+            Message = string.IsNullOrEmpty(message) ? null : message,
+        };
 
         ApplicationResult<AccountOutput?> output;
 
@@ -135,6 +153,41 @@ public class InvitesController(IAccountCommandsService commandsService,
             notice));
 
         return Result(output);
+    }
+
+    /// <summary>
+    /// "Copy link": a new link for a pending or expired invite, for the inviter to send. Nothing is e-mailed and the
+    /// previous link stops working.
+    /// </summary>
+    [HttpPost("{inviteId:guid}/link")]
+    [Authorize(Policy = AccountOperations.MembersInvite)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<InviteLinkOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> InviteLink(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid inviteId,
+        CancellationToken cancellationToken
+    )
+    {
+        var currentUser = currentUserService.GetCurrentUser();
+        var links = await inviteService.NoticeAsync(currentUser.UserId, EmailOf(User), cancellationToken);
+        string? token = null;
+
+        var output = await commandsService.ResendInviteAsync(new ResendInviteCommand(
+            AccountId.Load(accountId),
+            InviteId.Load(inviteId),
+            currentUser,
+            cancellationToken,
+            TokenIssued: issued => token = issued));
+
+        if (!output.IsSuccess || token is null)
+        {
+            return Result(output);
+        }
+
+        return Result(ApplicationResult<InviteLinkOutput>.Success(
+            Data: new InviteLinkOutput($"{links.JoinUrl!.TrimEnd('/')}?token={token}")));
     }
 
     [HttpPost("{inviteId:guid}/answer")]

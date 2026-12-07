@@ -50,6 +50,9 @@ public interface IInviteService
     /// <summary>What the invite notice says about the inviter and where the invitee answers.</summary>
     Task<InviteNotice> NoticeAsync(Guid inviterId, string? inviterEmail, CancellationToken cancellationToken);
 
+    /// <summary>Whether the address already belongs to a member (known once that member used the app).</summary>
+    Task<bool> IsMemberEmailAsync(Guid accountId, string email, CancellationToken cancellationToken);
+
     /// <summary>"Convites" page: pending invites of the caller.</summary>
     Task<IReadOnlyList<MyInviteOutput>> MineAsync(Guid userId, string? email, CancellationToken cancellationToken);
 
@@ -83,6 +86,9 @@ public sealed class InviteService(
         var joinUrl = $"{options.PublicUrl.TrimEnd('/')}/{options.JoinPath.TrimStart('/')}";
         return new InviteNotice(name, initials, string.IsNullOrWhiteSpace(inviterEmail) ? null : inviterEmail.Trim(), url, joinUrl);
     }
+
+    public Task<bool> IsMemberEmailAsync(Guid accountId, string email, CancellationToken cancellationToken)
+        => profiles.IsMemberEmailAsync(accountId, email, cancellationToken);
 
     /// <summary>Longer input is not a token: refused before it is hashed or looked up.</summary>
     internal const int MaxTokenLength = 128;

@@ -38,6 +38,13 @@ public sealed class MemberProfileFromTokenMiddleware(RequestDelegate next, IMemo
         try
         {
             var profiles = context.RequestServices.GetRequiredService<IMemberProfileRepository>();
+            // The login e-mail, so an invite to a member's own address can be refused.
+            var email = context.User.FindFirst("email")?.Value ?? context.User.FindFirst(ClaimTypes.Email)?.Value;
+            if (!string.IsNullOrWhiteSpace(email))
+            {
+                await profiles.SetEmailAsync(userId, email, cancellationToken);
+            }
+
             var existing = await profiles.GetManyAsync([userId], cancellationToken);
             if (existing.TryGetValue(userId, out var profile) && profile.Name != MemberProfile.Unknown)
             {
