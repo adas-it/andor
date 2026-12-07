@@ -1,8 +1,12 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Andor.ConfigVault.Application;
+using Andor.ConfigVault.Binder;
 using Andor.ConfigVault.Infrastructure;
 using FluentAssertions;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Andor.ConfigVault.Tests.Application;
 
@@ -73,15 +77,55 @@ public sealed class VaultExpiryAlertServiceTests : IDisposable
         var request = VaultExpiryNotifier.Request("ops@example.com", "a\nb");
 
         request.Type.Should().Be("secret_expiry");
-        request.Values["<items>"].Should().Be("a\nb");
+        request.Values!["<items>"].Should().Be("a\nb");
+    }
+
+    [Fact]
+    public async Task TheWorkerKeepsLookingAfterAFailure()
+    {
+        Configure();
+        Add("users-database", "Server=x", VaultFixture.Now.AddDays(1));
+        _notifier.Failures = 1;
+        await using var services = new ServiceCollection().AddScoped(_ => Service()).BuildServiceProvider();
+        using var worker = new VaultExpiryAlertWorker(services.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<VaultExpiryAlertWorker>.Instance)
+        {
+            FirstDelay = TimeSpan.Zero,
+            Interval = TimeSpan.FromMilliseconds(10),
+        };
+
+        await worker.StartAsync(TestContext.Current.CancellationToken);
+        for (var i = 0; i < 500 && _notifier.Sent.Count == 0; i++)
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        await worker.StopAsync(TestContext.Current.CancellationToken);
+
+        _notifier.Sent.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task SendingStopsWhenCancelled()
+    {
+        var notifier = new VaultExpiryNotifier(new ConfigurationBuilder().Build());
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        var send = () => notifier.SendAsync("Endpoint=sb://example.invalid/;SharedAccessKeyName=a;SharedAccessKey=eA==",
+            "ops@example.com", "x", cancelled.Token);
+
+        await send.Should().ThrowAsync<OperationCanceledException>();
     }
 
     private sealed class FakeNotifier : IVaultExpiryNotifier
     {
         public List<(string Email, string Items)> Sent { get; } = [];
 
+        public int Failures { get; set; }
+
         public Task SendAsync(string connectionString, string email, string items, CancellationToken cancellationToken)
         {
+            if (Failures-- > 0)
+                throw new InvalidOperationException("queue unavailable");
+
             Sent.Add((email, items));
             return Task.CompletedTask;
         }
