@@ -325,7 +325,7 @@ public sealed class AccountSignInFlowTests(IdentityApiFactory factory) : IClassF
     {
         var browser = NewBrowser();
 
-        (await browser.GetAsync("/account/change-password")).Headers.Location!.OriginalString.Should().Be("/account/login");
+        (await browser.GetAsync("/account/change-password")).Headers.Location!.OriginalString.Should().Be("/account/login?returnUrl=%2Faccount%2Fchange-password");
         (await browser.PostFormAsync("/account/login", "/account/change-password", ("newPassword", NewPassword), ("confirmPassword", NewPassword)))
             .Headers.Location!.OriginalString.Should().Be("/account/login");
     }

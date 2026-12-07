@@ -96,6 +96,13 @@ namespace Andor.Identity.Infrastructure.Migrations
                     b.Property<string>("PasswordHistoryJson")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<DateTime?>("PasswordResetTicketExpiresAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PasswordResetTicketHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
                     b.Property<DateTime?>("PasswordSetupTicketExpiresAt")
                         .HasColumnType("datetime2");
 

@@ -27,7 +27,8 @@ public sealed class AccountController(
     IOpenIddictApplicationManager applications,
     ExternalSignInService externalSignIn,
     ExternalProviderRegistry providerRegistry,
-    IConfiguration configuration) : Controller
+    IConfiguration configuration,
+    IPasswordResetSender passwordReset) : Controller
 {
     private const int MaximumFormSize = 16_384;
 
@@ -63,6 +64,66 @@ public sealed class AccountController(
         }
 
         return await ContinueSignInAsync(user, returnUrl, mfaVerified: false, cancellationToken);
+    }
+
+    [HttpGet("forgot-password")]
+    public IActionResult ForgotPassword()
+        => passwordReset.IsAvailable
+            ? View(new ProviderForgotPasswordViewModel(AntiForgeryToken(), false))
+            : RedirectToLogin();
+
+    [HttpPost("forgot-password")]
+    [ValidateAntiForgeryToken]
+    [EnableRateLimiting(SignInRateLimits.IpPolicy)]
+    [RequestSizeLimit(MaximumFormSize)]
+    public async Task<IActionResult> ForgotPassword([FromForm] string? username, CancellationToken cancellationToken)
+    {
+        if (!passwordReset.IsAvailable)
+            return RedirectToLogin();
+
+        if (await accounts.CreatePasswordResetAsync(username, cancellationToken) is var (user, ticket))
+            passwordReset.Send(user.Id, user.Email!, user.FullName, ticket, Request.Headers.AcceptLanguage.ToString());
+
+        // The same answer whether or not the account exists.
+        return View(new ProviderForgotPasswordViewModel(AntiForgeryToken(), true));
+    }
+
+    [HttpGet("reset-password")]
+    public IActionResult ResetPassword([FromQuery] Guid user, [FromQuery] string? ticket)
+    {
+        PrivatePage();
+        return View("ChangePassword", CreateResetModel(user, ticket, null));
+    }
+
+    [HttpPost("reset-password")]
+    [ValidateAntiForgeryToken]
+    [EnableRateLimiting(SignInRateLimits.IpPolicy)]
+    [RequestSizeLimit(MaximumFormSize)]
+    public async Task<IActionResult> ResetPassword(
+        [FromForm] Guid user,
+        [FromForm] string? ticket,
+        [FromForm] string? newPassword,
+        [FromForm] string? confirmPassword,
+        CancellationToken cancellationToken)
+    {
+        PrivatePage();
+        string? error = null;
+        if (!string.Equals(newPassword, confirmPassword, StringComparison.Ordinal))
+        {
+            error = ChangePasswordErrors.PasswordMismatch;
+        }
+        else
+        {
+            var result = await accounts.RecoverPasswordAsync(user, ticket, newPassword, cancellationToken);
+            if (!result.Succeeded)
+                error = result.Outcome == AccountOutcome.NotFound ? ChangePasswordErrors.InvalidLink : ChangePasswordErrors.From(result.Errors);
+        }
+
+        if (error is null)
+            return View("ChangePassword", CreateResetModel(user, null, null) with { Succeeded = true, ReturnUrl = Url.Content("~/account/login") });
+
+        Response.StatusCode = StatusCodes.Status400BadRequest;
+        return View("ChangePassword", CreateResetModel(user, ticket, error));
     }
 
     [HttpGet("mfa")]
@@ -157,11 +218,16 @@ public sealed class AccountController(
         if (pending is not null)
             return View(CreateChangePasswordModel(true, ReturnUrlOf(pending), null, false));
 
+        var safeReturnUrl = await SafeVoluntaryReturnUrlAsync(returnUrl, cancellationToken);
         if (User.Identity?.IsAuthenticated != true)
-            return RedirectToLogin();
+        {
+            // Sign in first, then come back here (and still return to the page the person came from).
+            var back = Url.Content("~/account/change-password")
+                + (safeReturnUrl is null ? string.Empty : $"?returnUrl={Uri.EscapeDataString(safeReturnUrl)}");
+            return RedirectToAction(nameof(Login), new { returnUrl = back });
+        }
 
-        return View(CreateChangePasswordModel(
-            false, await SafeVoluntaryReturnUrlAsync(returnUrl, cancellationToken), null, false));
+        return View(CreateChangePasswordModel(false, safeReturnUrl, null, false));
     }
 
     [HttpPost("change-password")]
@@ -304,7 +370,8 @@ public sealed class AccountController(
             .Where(provider => enabled.Contains(provider.Key))
             .Select(provider => new SignInProvider { Key = provider.Key, Name = provider.Name })
             .ToArray();
-        return new ProviderLoginViewModel(returnUrl, AntiForgeryToken(), signInFailed, username, externalSignInFailed, providers);
+        return new ProviderLoginViewModel(
+            returnUrl, AntiForgeryToken(), signInFailed, username, externalSignInFailed, providers, passwordReset.IsAvailable);
     }
 
     private void NoStore() => Response.Headers.CacheControl = "no-store";
@@ -323,6 +390,16 @@ public sealed class AccountController(
             forced, returnUrl, AntiForgeryToken(), policy.MinimumLength, policy.RequireStrongPassword, errorCode, succeeded);
     }
 
+    private ProviderChangePasswordViewModel CreateResetModel(Guid user, string? ticket, string? errorCode)
+        => CreateChangePasswordModel(false, null, errorCode, false) with { ResetUser = user, ResetTicket = ticket ?? string.Empty };
+
+    /// <summary>The address carries the ticket: nothing may cache the page or pass the address on.</summary>
+    private void PrivatePage()
+    {
+        NoStore();
+        Response.Headers["Referrer-Policy"] = "no-referrer";
+    }
+
     private ViewResult ChangePasswordFailed(bool forced, string? returnUrl, string errorCode)
     {
         Response.StatusCode = StatusCodes.Status400BadRequest;
@@ -330,8 +407,8 @@ public sealed class AccountController(
     }
 
     /// <summary>
-    /// The voluntary change is opened from the administration portal, so besides local URLs it may return to the
-    /// portal's registered origin. Anything else gets no continue link.
+    /// The voluntary change is opened from the administration portal and from the app, so besides local URLs it may
+    /// return to their registered origins. Anything else gets no continue link.
     /// </summary>
     private async Task<string?> SafeVoluntaryReturnUrlAsync(string? returnUrl, CancellationToken cancellationToken)
     {
@@ -342,21 +419,29 @@ public sealed class AccountController(
         if (!Uri.TryCreate(returnUrl, UriKind.Absolute, out var target) || target.Scheme != Uri.UriSchemeHttps)
             return null;
 
-        var clientId = configuration["OpenIddictClients:AdminWeb:ClientId"] ?? "andor-admin-web";
-        var portal = await applications.FindByClientIdAsync(clientId, cancellationToken);
-        if (portal is null)
-            return null;
+        string[] clientIds =
+        [
+            configuration["OpenIddictClients:AdminWeb:ClientId"] ?? "andor-admin-web",
+            configuration["OpenIddictClients:Kenobi:ClientId"] ?? "kenobi",
+        ];
+        foreach (var clientId in clientIds)
+        {
+            var client = await applications.FindByClientIdAsync(clientId, cancellationToken);
+            if (client is null)
+                continue;
 
-        var redirectUris = await applications.GetRedirectUrisAsync(portal, cancellationToken);
-        var postLogoutRedirectUris = await applications.GetPostLogoutRedirectUrisAsync(portal, cancellationToken);
-        return redirectUris.Concat(postLogoutRedirectUris)
-            .Select(uri => Uri.TryCreate(uri, UriKind.Absolute, out var allowed) ? allowed : null)
-            .OfType<Uri>()
-            .Any(allowed => Uri.Compare(
-                allowed, target, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0)
-            ? target.AbsoluteUri
-            : null;
+            var redirectUris = await applications.GetRedirectUrisAsync(client, cancellationToken);
+            var postLogoutRedirectUris = await applications.GetPostLogoutRedirectUrisAsync(client, cancellationToken);
+            if (redirectUris.Concat(postLogoutRedirectUris).Any(uri => SameServer(uri, target)))
+                return target.AbsoluteUri;
+        }
+
+        return null;
     }
+
+    private static bool SameServer(string registered, Uri target)
+        => Uri.TryCreate(registered, UriKind.Absolute, out var allowed)
+            && Uri.Compare(allowed, target, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0;
 }
 
 public sealed record ProviderLoginViewModel(
@@ -365,7 +450,10 @@ public sealed record ProviderLoginViewModel(
     bool SignInFailed,
     string? Username,
     bool ExternalSignInFailed,
-    IReadOnlyList<SignInProvider> ExternalProviders);
+    IReadOnlyList<SignInProvider> ExternalProviders,
+    bool CanResetPassword = false);
+
+public sealed record ProviderForgotPasswordViewModel(string AntiForgeryToken, bool Sent);
 
 public sealed record ProviderMfaViewModel(string AntiForgeryToken, string ReturnUrl, string? ErrorCode);
 
@@ -381,7 +469,13 @@ public sealed record ProviderChangePasswordViewModel(
     int MinimumPasswordLength,
     bool RequireStrongPassword,
     string? ErrorCode,
-    bool Succeeded);
+    bool Succeeded)
+{
+    /// <summary>Set when the page is reached from the e-mail of "forgot password": no current password is asked.</summary>
+    public Guid? ResetUser { get; init; }
+
+    public string? ResetTicket { get; init; }
+}
 
 /// <summary>Stable error codes the change-password screen maps to localized messages.</summary>
 public static class ChangePasswordErrors
@@ -393,6 +487,7 @@ public static class ChangePasswordErrors
     public const string PasswordRequired = "PasswordRequired";
     public const string PasswordMismatch = "PasswordMismatch";
     public const string Failed = "Failed";
+    public const string InvalidLink = "InvalidLink";
 
     public static string From(IReadOnlyList<string> errors)
     {

@@ -102,6 +102,8 @@ internal static class InfrastructureIoc
         _ = services.AddScoped<IAccountUsageQueries, AccountUsageQueries>();
         _ = services.AddScoped<IAccountRolesService, AccountRolesService>();
         _ = services.AddScoped<IBudgetQuota, BudgetQuota>();
+        _ = services.AddScoped<Andor.Accounts.Application.ISharedBudgets, SharedBudgets>();
+        _ = services.AddScoped<Andor.Accounts.Application.OwnUserDeactivation>();
         _ = services.AddAccountAuthorization();
 
         _ = services.AddScoped<IAccountQueriesRepository, AccountQueriesRepository>();

@@ -44,6 +44,7 @@ public static class UseIdentityExtensions
             .PersistKeysToDbContext<AppDbContext>();
         builder.Services.AddSingleton<TotpMfaService>();
         builder.Services.AddScoped<AccountService>();
+        builder.Services.AddSingleton<IPasswordResetSender, PasswordResetSender>();
         builder.Services.AddScoped<UserGroupService>();
         builder.Services.AddScoped<AuditTrail>();
         builder.Services.AddScoped<UsersQuery>();
