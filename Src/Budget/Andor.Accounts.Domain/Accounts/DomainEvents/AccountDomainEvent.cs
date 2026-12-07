@@ -164,18 +164,6 @@ public sealed record AccountMemberInviteDeclinedDomainEvent : DomainEvent
             UserId = userId
         };
 }
-public sealed record AccountInviteUserLinkedDomainEvent : DomainEvent
-{
-    public string Name { get; init; } = string.Empty;
-
-    public static AccountInviteUserLinkedDomainEvent FromAggregator(Account entity, Guid userId)
-        => new AccountInviteUserLinkedDomainEvent() with
-        {
-            Id = entity.Id,
-            Name = entity.Name!,
-            UserId = userId
-        };
-}
 public sealed record AccountFinancialMovementAddedDomainEvent : DomainEvent
 {
     public string Name { get; init; } = string.Empty;

@@ -84,17 +84,6 @@ public class AccountMembersAndInvitesRulesTests
     }
 
     [Fact]
-    public async Task LinkingAnEmailThatWasNeverInvited_Fails()
-    {
-        var (_, account) = await AccountFixture.CreateValidAccountAsync(cancellationToken: TestContext.Current.CancellationToken);
-        var ownerId = account!.Members.First().UserId;
-
-        var result = account.LinkUserToInvite(new Email("nobody@example.com"), UserId.New(), ownerId);
-
-        Assert.Contains(result.Errors, e => e.Error.Equals(AccountErrorCode.InviteNotFound));
-    }
-
-    [Fact]
     public async Task RespondingToAnUnknownInvite_Fails()
     {
         var (_, account) = await AccountFixture.CreateValidAccountAsync(cancellationToken: TestContext.Current.CancellationToken);

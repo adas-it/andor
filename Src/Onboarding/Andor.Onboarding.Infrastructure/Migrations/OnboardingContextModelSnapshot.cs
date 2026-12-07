@@ -75,6 +75,9 @@ namespace Andor.Onboarding.Infrastructure.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("nvarchar(255)");
 
+                    b.Property<Guid?>("InviteId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<bool>("IsVerified")
                         .HasColumnType("bit");
 
@@ -82,6 +85,12 @@ namespace Andor.Onboarding.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(70)
                         .HasColumnType("nvarchar(70)");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
 
                     b.Property<string>("PreferredLanguage")
                         .IsRequired()

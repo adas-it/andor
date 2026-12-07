@@ -5,6 +5,7 @@ using Andor.Accounts.Application.Commands.Contracts;
 using Andor.Accounts.Application.Commands.Interfaces;
 using Andor.Accounts.Contracts.Accounts.Responses;
 using Andor.Accounts.Contracts.FinancialMovements.Response;
+using Andor.Accounts.Contracts.Invites.Responses;
 using Andor.Accounts.Contracts.SubCategories.Responses;
 using Andor.Accounts.Contracts.Categories.Response;
 using Andor.Accounts.Contracts.PaymentMethods.Responses;
@@ -38,6 +39,12 @@ public class AccountCommandsService(ActorRegistry registry, ICommandsAccountRepo
         => Handler(command);
 
     public Task<ApplicationResult<AccountOutput?>> CancelInviteAsync(CancelInviteCommand command) => Handler(command);
+
+    public Task<ApplicationResult<InviteOutput?>> ResendInviteAsync(ResendInviteCommand command)
+        => Handler<Account, InviteOutput?>(command, account => account.Invites
+            .FirstOrDefault(x => x.Id == command.InviteId).ToInviteOutput());
+
+    public Task<ApplicationResult<AccountOutput?>> AcceptInviteOnSignupAsync(AcceptInviteOnSignupCommand command) => Handler(command);
 
     public Task<ApplicationResult<AccountOutput?>> ChangeMemberRoleAsync(ChangeMemberRoleCommand command) => Handler(command);
 

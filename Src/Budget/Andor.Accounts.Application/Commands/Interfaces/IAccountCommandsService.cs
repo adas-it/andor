@@ -1,6 +1,7 @@
 using Andor.Accounts.Application.Commands.Contracts;
 using Andor.Accounts.Contracts.Accounts.Responses;
 using Andor.Accounts.Contracts.FinancialMovements.Response;
+using Andor.Accounts.Contracts.Invites.Responses;
 using Andor.Accounts.Contracts.SubCategories.Responses;
 using Andor.Accounts.Contracts.Categories.Response;
 using Andor.Accounts.Contracts.PaymentMethods.Responses;
@@ -25,6 +26,10 @@ public interface IAccountCommandsService
     Task<ApplicationResult<AccountOutput?>> AnswerInviteAsync(AnswerInviteCommand command);
 
     Task<ApplicationResult<AccountOutput?>> CancelInviteAsync(CancelInviteCommand command);
+
+    Task<ApplicationResult<InviteOutput?>> ResendInviteAsync(ResendInviteCommand command);
+
+    Task<ApplicationResult<AccountOutput?>> AcceptInviteOnSignupAsync(AcceptInviteOnSignupCommand command);
 
     Task<ApplicationResult<AccountOutput?>> ChangeMemberRoleAsync(ChangeMemberRoleCommand command);
 

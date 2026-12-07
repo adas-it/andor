@@ -16,6 +16,12 @@ public sealed record SignupVerifiedDomainEvent : DomainEvent
     public required bool TermsAndConditionsAccepted { get; init; }
     public required bool PrivacyPolicyAccepted { get; init; }
 
+    /// <summary>The invite of a sign-up from an invite link, accepted for the new user on provisioning; null otherwise.</summary>
+    public Guid? InviteId { get; init; }
+
+    /// <summary>True for a sign-up from an invite: the user joins the invite's account and gets no personal account.</summary>
+    public bool SkipPersonalAccount { get; init; }
+
     public static SignupVerifiedDomainEvent FromSignupRequest(SignupRequest request, Guid userId,
         string passwordSetupTicketHash, DateTime passwordSetupTicketExpiresAt, bool marketingOptIn,
         bool termsAndConditionsAccepted, bool privacyPolicyAccepted) => new()
@@ -31,5 +37,7 @@ public sealed record SignupVerifiedDomainEvent : DomainEvent
             MarketingOptIn = marketingOptIn,
             TermsAndConditionsAccepted = termsAndConditionsAccepted,
             PrivacyPolicyAccepted = privacyPolicyAccepted,
+            InviteId = request.InviteId,
+            SkipPersonalAccount = request.InviteId.HasValue,
         };
 }

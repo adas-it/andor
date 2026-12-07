@@ -1,8 +1,10 @@
 using Andor.Accounts.Application.Commands.Contracts;
 using Andor.Accounts.Application.Commands.Interfaces;
+using Andor.Accounts.Application.Invites;
 using Andor.Accounts.Domain.Accounts.Repositories;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
 using Andor.Accounts.Domain.Currencies.Repositories;
+using Andor.Accounts.Domain.Invites.ValueObjects;
 using Andor.Accounts.Domain.Members;
 using Andor.Authorizations.Domain;
 using Andor.Foundation.Domain.ValuesObjects;
@@ -12,7 +14,7 @@ namespace Andor.Accounts.Service.Consumers;
 /// <summary>What the consumer must do with the queue message.</summary>
 internal enum AccountProvisioningOutcome
 {
-    /// <summary>The personal account was created: complete the message.</summary>
+    /// <summary>The personal account was created and/or the invite accepted: complete the message.</summary>
     Created,
 
     /// <summary>The user already has an account (redelivery or duplicate): complete the message.</summary>
@@ -29,14 +31,17 @@ internal enum AccountProvisioningOutcome
 internal sealed record AccountProvisioningResult(AccountProvisioningOutcome Outcome, string? Reason = null);
 
 /// <summary>
-/// Creates the personal account of a newly provisioned user. Idempotent: a user that already belongs to an account
-/// gets no second one, so a redelivered message is harmless.
+/// Creates the personal account of a newly provisioned user and, for a sign-up from an invite link, accepts the invite
+/// for that user (binding it to the new user id, not to the e-mail of any token). Idempotent: a user that already belongs
+/// to an account gets no second one and an invite already accepted by the user is a no-op, so a redelivered message is
+/// harmless.
 /// </summary>
 internal sealed class AccountProvisioningHandler(
     ICommandsCurrencyRepository currencies,
     ICommandsAccountRepository accounts,
     IAccountCommandsService commands,
     IMemberProfileRepository profiles,
+    IInviteReadRepository invites,
     ILogger<AccountProvisioningHandler> logger)
 {
     internal const string DefaultCurrencyIso = "BRL";
@@ -51,6 +56,52 @@ internal sealed class AccountProvisioningHandler(
 
         await KeepNameAsync(message, cancellationToken);
 
+        var personal = message.SkipPersonalAccount
+            ? new AccountProvisioningResult(AccountProvisioningOutcome.Created)
+            : await PersonalAccountAsync(message, cancellationToken);
+
+        if (message.InviteId is not { } inviteId || personal.Outcome is AccountProvisioningOutcome.Retry or AccountProvisioningOutcome.DeadLetter)
+        {
+            return personal;
+        }
+
+        return await AcceptInviteAsync(message.UserId, inviteId, cancellationToken);
+    }
+
+    /// <summary>
+    /// The invite of the sign-up link: its account is looked up by the invite id (the actor would wait forever for an
+    /// account that does not exist) and the invite is accepted for the new user. A rejection (invite cancelled since the
+    /// link was opened, user already a member elsewhere in it...) will not change on retry: dead-letter.
+    /// </summary>
+    private async Task<AccountProvisioningResult> AcceptInviteAsync(Guid userId, Guid inviteId, CancellationToken cancellationToken)
+    {
+        var accountId = await invites.AccountOfAsync(inviteId, cancellationToken);
+        if (accountId is null)
+        {
+            logger.LogError("Invite {InviteId} of user {UserId} was not found (or its account was deleted).", inviteId, userId);
+            return new(AccountProvisioningOutcome.DeadLetter, "Invite not found");
+        }
+
+        var result = await commands.AcceptInviteOnSignupAsync(new AcceptInviteOnSignupCommand(
+            AccountId.Load(accountId.Value),
+            InviteId.Load(inviteId),
+            userId,
+            new ApplicationUser(userId, "User", true, "TenantA"),
+            cancellationToken));
+        if (result.IsFailure)
+        {
+            var codes = string.Join(", ", result.Errors.Select(e => $"{e.Code}: {e.Message}"));
+            logger.LogError("Could not accept invite {InviteId} for user {UserId}: {Errors}", inviteId, userId, codes);
+            return new(AccountProvisioningOutcome.DeadLetter, $"Invite acceptance rejected: {codes}");
+        }
+
+        logger.LogInformation("Invite {InviteId} accepted for user {UserId} in account {AccountId}.", inviteId, userId, accountId);
+        return new(AccountProvisioningOutcome.Created);
+    }
+
+    private async Task<AccountProvisioningResult> PersonalAccountAsync(AccountProvisioningRequestedMessage message,
+        CancellationToken cancellationToken)
+    {
         if (await accounts.UserHasAnyAccountAsync(message.UserId, cancellationToken))
         {
             logger.LogInformation("User {UserId} already has an account; nothing to provision.", message.UserId);

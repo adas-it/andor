@@ -15,7 +15,9 @@ internal sealed record SignupVerifiedForProvisioningMessage(
     Guid PreferredLanguageId,
     bool MarketingOptIn,
     bool TermsAndConditionsAccepted,
-    bool PrivacyPolicyAccepted);
+    bool PrivacyPolicyAccepted,
+    Guid? InviteId = null,
+    bool SkipPersonalAccount = false);
 
 /// <summary>
 /// Subscribes to the "user-verified-events" topic and, upon receiving a
@@ -98,7 +100,9 @@ public sealed class UserProvisioningRequestConsumer : BackgroundService
                 message.PreferredLanguageId,
                 message.MarketingOptIn,
                 message.TermsAndConditionsAccepted,
-                message.PrivacyPolicyAccepted),
+                message.PrivacyPolicyAccepted,
+                message.InviteId,
+                message.SkipPersonalAccount),
             $"user-provisioning-{message.UserId:N}",
             args.CancellationToken);
 

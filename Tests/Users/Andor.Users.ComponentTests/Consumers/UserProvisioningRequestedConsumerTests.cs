@@ -89,6 +89,33 @@ public sealed class UserProvisioningRequestedConsumerTests
     }
 
     [Fact]
+    public async Task Message_FromAnInvite_PassesTheInviteAndTheSkip()
+    {
+        var inviteId = Guid.NewGuid();
+        GivenCreateResult(ApplicationResult<UserPreferencesOutput?>.Success());
+
+        await DeliverAsync(NewConsumer(), NewMessage() with { InviteId = inviteId, SkipPersonalAccount = true });
+
+        _received!.InviteId.Should().Be(inviteId);
+        _received.SkipPersonalAccount.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Message_WithoutTheInviteFields_IsASelfSignup()
+    {
+        GivenCreateResult(ApplicationResult<UserPreferencesOutput?>.Success());
+
+        await DeliverAsync(NewConsumer(), new
+        {
+            UserId = Guid.NewGuid(), Name = "Ana", Email = "ana@familybudget.test", PreferredLanguageId = Guid.NewGuid(),
+            MarketingOptIn = false, TermsAndConditionsAccepted = true, PrivacyPolicyAccepted = true,
+        });
+
+        _received!.InviteId.Should().BeNull();
+        _received.SkipPersonalAccount.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Message_WithASingleWordName_UsesItAsFirstAndLastName()
     {
         GivenCreateResult(ApplicationResult<UserPreferencesOutput?>.Success());

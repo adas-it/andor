@@ -49,6 +49,8 @@ var onboardingApi = WithVault(builder.AddProject<Projects.Andor_Onboarding_Servi
     .WithReference(userServiceApi)
     .WithReference(userIdentityApi)
     .WithReference(communicationsApi)
+    // Sign-up from an invite link checks the link token with Accounts' anonymous invite preview (Epic #278).
+    .WithReference(accountsApi)
     .WaitFor(userServiceApi)
     .WaitFor(userIdentityApi)
     .WaitFor(communicationsApi);
@@ -101,6 +103,8 @@ if (!builder.ExecutionContext.IsPublishMode)
     userIdentityApi.WithEnvironment("TestSupport__Enabled", "true");
     onboardingApi.WithEnvironment("TestSupport__Enabled", "true");
     subscriptionsApi.WithEnvironment("TestSupport__Enabled", "true");
+    // Lifts the reverse proxy's per-client limits of the invite endpoints, which the e2e suite calls many times.
+    reverseProxy.WithEnvironment("TestSupport__Enabled", "true");
 }
 
 // Optional external OpenTelemetry backend (for example a local grafana/otel-lgtm container). When

@@ -51,6 +51,7 @@ public class SignupActor : ReceiveActor, IWithUnboundedStash
         });
 
         ReceiveAsync<StartSignupCommand>(HandleStartAsync);
+        ReceiveAsync<InviteSignupCommand>(HandleInviteSignupAsync);
 
         ReceiveAny(_ => Stash!.Stash());
     }
@@ -87,6 +88,45 @@ public class SignupActor : ReceiveActor, IWithUnboundedStash
     {
         ReceiveAsync<VerifySignupCommand>(HandleVerifyAsync);
         ReceiveAsync<StartSignupCommand>(HandleRestartAsync);
+        ReceiveAsync<InviteSignupCommand>(HandleInviteSignupAsync);
+    }
+
+    /// <summary>
+    /// Sign-up from an invite link. The row is read here when the preload has not run yet, so a pending sign-up of the
+    /// same e-mail is completed instead of overwritten.
+    /// </summary>
+    private async Task HandleInviteSignupAsync(InviteSignupCommand cmd)
+    {
+        using var scope = _serviceProvider.CreateScope();
+        var validator = scope.ServiceProvider.GetRequiredService<IOnboardingValidator>();
+        var repo = scope.ServiceProvider.GetRequiredService<ICommandsSignupRequestRepository>();
+
+        _signupRequest ??= await repo.GetByIdAsync(_id, cmd.CancellationToken);
+
+        DomainResult result;
+        if (_signupRequest is null)
+        {
+            (result, _signupRequest) = await SignupRequest.NewFromInviteAsync(_id, cmd.Name, cmd.Email, cmd.PreferredLanguage,
+                cmd.Invite, validator, cmd.UtcNow, cmd.CancellationToken);
+        }
+        else
+        {
+            result = await _signupRequest.VerifyFromInviteAsync(cmd.Name, cmd.PreferredLanguage, cmd.Invite, validator,
+                cmd.CancellationToken);
+        }
+
+        if (result.IsSuccess && _signupRequest is not null)
+        {
+            await repo.PersistAsync(_signupRequest, cmd.CancellationToken);
+        }
+
+        Sender.Tell((result, _signupRequest));
+
+        if (_signupRequest is not null)
+        {
+            Become(Ready);
+            Stash!.UnstashAll();
+        }
     }
 
     private async Task HandleRestartAsync(StartSignupCommand cmd)

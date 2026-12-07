@@ -33,6 +33,12 @@ public class SignupRequestConfig : IEntityTypeConfiguration<SignupRequest>
         _ = entity.Property(x => x.IsVerified);
         _ = entity.Property(x => x.CreatedAt);
 
+        // Existing rows are self sign-ups: the migration back-fills them with "self".
+        _ = entity.Property(x => x.Origin)
+            .HasMaxLength(16)
+            .IsUnicode(false);
+        _ = entity.Property(x => x.InviteId);
+
         _ = entity.Ignore(x => x.Events);
 
         _ = entity.Ignore(x => x.PreferredLanguageId);

@@ -84,6 +84,37 @@ public class UserCommandsServiceTests
     }
 
     [Fact]
+    public async Task CreateUser_FromAnInvite_PassesTheInviteAndTheSkipToAccounts()
+    {
+        var id = UserId.New();
+        var inviteId = Guid.NewGuid();
+        var command = NewCommand(id) with { InviteId = inviteId, SkipPersonalAccount = true };
+
+        var result = await _service.CreateUserAsync(command);
+
+        result.IsSuccess.Should().BeTrue();
+        _sender.Verify(s => s.QueueSendAsync(
+            "AccountProvisioning",
+            It.Is<AccountProvisioningRequested>(m => m.UserId == id.Value && m.InviteId == inviteId && m.SkipPersonalAccount),
+            $"account-{id.Value:N}",
+            command.CancellationToken), Times.Once);
+    }
+
+    [Fact]
+    public async Task CreateUser_SelfSignup_AsksForThePersonalAccountWithoutInvite()
+    {
+        var id = UserId.New();
+
+        _ = await _service.CreateUserAsync(NewCommand(id));
+
+        _sender.Verify(s => s.QueueSendAsync(
+            "AccountProvisioning",
+            It.Is<AccountProvisioningRequested>(m => m.InviteId == null && !m.SkipPersonalAccount),
+            It.IsAny<string>(),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task CreateUser_ForAnExistingUser_DoesNotPersistAgainButRequestsProvisioningAgain()
     {
         var id = UserId.New();

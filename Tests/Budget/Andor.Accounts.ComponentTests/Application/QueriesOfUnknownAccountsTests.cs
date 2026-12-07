@@ -72,7 +72,7 @@ public class QueriesOfUnknownAccountsTests
     public async Task AccountReportsAndInvites_OfAnUnknownAccount_ReturnNoData()
     {
         var service = new AccountQueriesService(_repository.Object, _currentUser.Object, Mock.Of<ICommandsCashFlowRepository>(),
-            Mock.Of<IFinancialMovementQueriesRepository>(), Mock.Of<IMemberProfileRepository>());
+            Mock.Of<IFinancialMovementQueriesRepository>(), Mock.Of<IMemberProfileRepository>(), TimeProvider.System);
         var id = AccountId.New();
 
         var account = await service.GetByIdAsync(id, Token);

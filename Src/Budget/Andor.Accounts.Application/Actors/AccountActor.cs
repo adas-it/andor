@@ -300,7 +300,7 @@ public partial class AccountActor : ReceiveActor, IWithUnboundedStash
         var memberLimit = await LimitAsync(limitScope.ServiceProvider, _account!.BillingOwnerUserId,
             EntitlementCatalog.Limits.MembersMax, cmd.CancellationToken);
         var result = _account.InviteMemberByEmail(cmd.Email, cmd.Permission, cmd.CurrentUser.UserId, memberLimit, cmd.Notice,
-            cmd.Notice?.InviterEmail);
+            cmd.Notice?.InviterEmail, UtcNow());
 
         if (result.IsSuccess && _account.Events.Count > 0)
         {
@@ -317,7 +317,8 @@ public partial class AccountActor : ReceiveActor, IWithUnboundedStash
         using var limitScope = _serviceProvider.CreateScope();
         var memberLimit = await LimitAsync(limitScope.ServiceProvider, _account!.BillingOwnerUserId,
             EntitlementCatalog.Limits.MembersMax, cmd.CancellationToken);
-        var result = _account.InviteMemberByUser(cmd.InvitedUserId, cmd.Permission, cmd.CurrentUser.UserId, memberLimit, cmd.Notice);
+        var result = _account.InviteMemberByUser(cmd.InvitedUserId, cmd.Permission, cmd.CurrentUser.UserId, memberLimit, cmd.Notice,
+            UtcNow());
 
         if (result.IsSuccess && _account.Events.Count > 0)
         {
@@ -332,7 +333,7 @@ public partial class AccountActor : ReceiveActor, IWithUnboundedStash
     private async Task HandleAnswerInviteAsync(AnswerInviteCommand cmd)
     {
         var result = cmd.Accept
-            ? _account!.RespondInvite(cmd.InviteId, cmd.CurrentUser.UserId, cmd.UserEmail)
+            ? _account!.RespondInvite(cmd.InviteId, cmd.CurrentUser.UserId, cmd.UserEmail, UtcNow())
             : _account!.RejectInvite(cmd.InviteId, cmd.CurrentUser.UserId, cmd.UserEmail);
 
         if (result.IsSuccess && _account.Events.Count > 0)

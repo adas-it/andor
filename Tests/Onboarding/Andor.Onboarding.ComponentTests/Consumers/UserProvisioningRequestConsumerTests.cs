@@ -66,6 +66,37 @@ public sealed class UserProvisioningRequestConsumerTests
     }
 
     [Fact]
+    public async Task SignupFromInvite_PassesTheInviteAndTheSkip()
+    {
+        var userId = Guid.NewGuid();
+        var inviteId = Guid.NewGuid();
+        object? sent = null;
+        _sender.Setup(s => s.QueueSendAsync(It.IsAny<string>(), It.IsAny<object>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback<string, object, string, CancellationToken>((_, d, _, _) => sent = d)
+            .Returns(Task.CompletedTask);
+
+        _ = await _bus.DeliverAsync(NewConsumer(), null, ServiceBusHarness.Json(new
+        {
+            EventName = "SignupVerifiedDomainEvent",
+            UserId = userId,
+            Name = "Bia",
+            Email = "bia@familybudget.test",
+            PasswordSetupTicketHash = "hash",
+            PasswordSetupTicketExpiresAt = DateTime.UtcNow,
+            PreferredLanguageId = Guid.NewGuid(),
+            MarketingOptIn = false,
+            TermsAndConditionsAccepted = true,
+            PrivacyPolicyAccepted = true,
+            InviteId = inviteId,
+            SkipPersonalAccount = true,
+        }), TestContext.Current.CancellationToken);
+
+        var request = sent.Should().BeOfType<UserProvisioningRequestMessage>().Subject;
+        request.InviteId.Should().Be(inviteId);
+        request.SkipPersonalAccount.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task OtherEvents_AreCompletedWithoutQueueingAnything()
     {
         var message = await _bus.DeliverAsync(NewConsumer(), null,

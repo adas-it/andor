@@ -21,10 +21,8 @@ public class RespondInviteTests
         _ = account.InviteMemberByEmail(email, PermissionType.Owner, ownerUserId);
 
         var newUserId = UserId.New();
-        _ = account.LinkUserToInvite(email, newUserId, ownerUserId);
-
         var inviteId = account.Invites.First().Id;
-        var result = account.RespondInvite(inviteId, newUserId.Value);
+        var result = account.RespondInvite(inviteId, newUserId.Value, email.Value);
 
         Assert.True(result.IsSuccess);
         Assert.True(account.Invites.First().IsAccepted);
@@ -44,13 +42,11 @@ public class RespondInviteTests
         _ = account.InviteMemberByEmail(email, PermissionType.Editor, ownerUserId);
 
         var newUserId = UserId.New();
-        _ = account.LinkUserToInvite(email, newUserId, ownerUserId);
-
         var inviteId = account.Invites.First().Id;
-        var firstResponse = account.RespondInvite(inviteId, newUserId.Value);
+        var firstResponse = account.RespondInvite(inviteId, newUserId.Value, email.Value);
         Assert.True(firstResponse.IsSuccess);
 
-        var secondResponse = account.RespondInvite(inviteId, newUserId.Value);
+        var secondResponse = account.RespondInvite(inviteId, newUserId.Value, email.Value);
 
         Assert.True(secondResponse.IsFailure);
         Assert.Contains(secondResponse.Errors, e => e.Error == AccountErrorCode.UserAlreadyMember);
@@ -67,10 +63,8 @@ public class RespondInviteTests
         _ = account.InviteMemberByEmail(email, PermissionType.Editor, ownerUserId);
 
         var newUserId = UserId.New();
-        _ = account.LinkUserToInvite(email, newUserId, ownerUserId);
-
         var inviteId = account.Invites.First().Id;
-        var result = account.RespondInvite(inviteId, newUserId.Value);
+        var result = account.RespondInvite(inviteId, newUserId.Value, email.Value);
 
         Assert.True(result.IsSuccess);
         Assert.Contains(account.Events, e => e is AccountMemberAddedDomainEvent);

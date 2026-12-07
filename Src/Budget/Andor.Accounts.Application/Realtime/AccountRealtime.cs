@@ -34,8 +34,7 @@ public static class AccountChangeKinds
         "AccountMemberRemovedDomainEvent" or
         "AccountMemberInvitedDomainEvent" or
         "AccountMemberInviteAcceptedDomainEvent" or
-        "AccountMemberInviteDeclinedDomainEvent" or
-        "AccountInviteUserLinkedDomainEvent" => [Members],
+        "AccountMemberInviteDeclinedDomainEvent" => [Members],
         "AccountDetailsUpdatedDomainEvent" or
         "AccountStartMonthSetDomainEvent" or
         "AccountDeletedDomainEvent" => [Account],

@@ -63,6 +63,7 @@ public sealed record AccountErrorCode
     public static readonly DomainErrorCode CannotInviteExistingMember = DomainErrorCode.New(3_503);
     public static readonly DomainErrorCode InviteNotFound = DomainErrorCode.New(3_504);
     public static readonly DomainErrorCode UserNotInvited = DomainErrorCode.New(3_505);
+    public static readonly DomainErrorCode InviteExpired = DomainErrorCode.New(3_506);
 
     // FinancialMovement errors
     public static readonly DomainErrorCode FinancialMovementCannotBeNull = DomainErrorCode.New(3_600);

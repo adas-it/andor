@@ -80,6 +80,12 @@ internal sealed record AccountErrorCodes : ApplicationErrorCode
     public static readonly AccountErrorCodes InvalidStatementAmount = new(16_104);
     public static readonly AccountErrorCodes InviteExistingMember = new(16_105);
     public static readonly AccountErrorCodes InviteAlreadyExists = new(16_106);
+    public static readonly AccountErrorCodes InviteExpired = new(16_112);
+    public static readonly AccountErrorCodes InviteTokenInvalid = new(16_113);
+    public static readonly AccountErrorCodes InviteTokenExpired = new(16_114);
+    public static readonly AccountErrorCodes InviteTokenUsed = new(16_115);
+    public static readonly AccountErrorCodes InviteNotFound = new(16_116);
+    public static readonly AccountErrorCodes InviteNotForUser = new(16_117);
 }
 
 public record AccountErrors
@@ -98,6 +104,22 @@ public record AccountErrors
     public static ErrorModel InviteExistingMember() => new(AccountErrorCodes.InviteExistingMember, "This person is already a member of the account.");
 
     public static ErrorModel InviteAlreadyExists() => new(AccountErrorCodes.InviteAlreadyExists, "There is already a pending invite for this person.");
+
+    /// <summary>Accepting an invite whose 7 days are over: the inviter can resend it.</summary>
+    public static ErrorModel InviteExpired() => new(AccountErrorCodes.InviteExpired, "The invite has expired. Ask for a new one.");
+
+    /// <summary>The invite link's token is unknown, or its invite was declined or cancelled.</summary>
+    public static ErrorModel InviteTokenInvalid() => new(AccountErrorCodes.InviteTokenInvalid, "The invite link is not valid.");
+
+    public static ErrorModel InviteTokenExpired() => new(AccountErrorCodes.InviteTokenExpired, "The invite link has expired. Ask for a new one.");
+
+    public static ErrorModel InviteTokenUsed() => new(AccountErrorCodes.InviteTokenUsed, "The invite was already accepted.");
+
+    /// <summary>No such invite, or it is no longer open (accepted, declined or cancelled).</summary>
+    public static ErrorModel InviteNotFound() => new(AccountErrorCodes.InviteNotFound, "Invite not found.");
+
+    /// <summary>Answering an invite addressed to another e-mail or user than the signed-in one.</summary>
+    public static ErrorModel InviteNotForUser() => new(AccountErrorCodes.InviteNotForUser, "This invite was sent to another e-mail.");
 
     public static ErrorModel SubCategoryNameTaken() => new(AccountErrorCodes.SubCategoryNameTaken, "This category already has a subcategory with this name.");
 

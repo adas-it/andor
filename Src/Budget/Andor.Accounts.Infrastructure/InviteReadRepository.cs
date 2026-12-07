@@ -11,10 +11,59 @@ namespace Andor.Accounts.Infrastructure;
 
 public sealed class InviteReadRepository(AccountsContext context) : IInviteReadRepository
 {
-    public async Task<IReadOnlyList<PendingInvite>> PendingForAsync(Guid userId, string? email, CancellationToken cancellationToken)
+    public async Task<InviteByToken?> ByTokenHashAsync(string tokenHash, CancellationToken cancellationToken)
+    {
+        var invite = await context.Set<Invite>().AsNoTracking().FirstOrDefaultAsync(x => x.TokenHash == tokenHash, cancellationToken);
+        if (invite is null)
+        {
+            return null;
+        }
+
+        var account = await context.Account.AsNoTracking()
+            .Where(x => x.Id == invite.AccountId && !x.IsDeleted)
+            .Select(x => new { x.Name })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (account is null)
+        {
+            return null;
+        }
+
+        // Who sent it: the latest "invited"/"invite_resent" line (refId = the invite, or the user for user invites).
+        var refId = invite.Email is null && invite.UserId.HasValue ? invite.UserId.Value.Value : invite.Id.Value;
+        var accountId = invite.AccountId.Value;
+        var sentBy = await context.Set<AccountEvent>().AsNoTracking()
+            .Where(x => x.AccountId == accountId && x.Kind == AccountEventKinds.Members && x.RefId == refId
+                        && (x.Action == AccountEventActions.Invited || x.Action == AccountEventActions.InviteResent))
+            .OrderByDescending(x => x.OccurredAt)
+            .Select(x => x.ActorUserId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return new InviteByToken(invite.Id.Value, accountId, account.Name?.Value ?? string.Empty, invite.Email?.Value,
+            invite.Permission, invite.IsActive, invite.IsAccepted, invite.ExpiresAt, sentBy);
+    }
+
+    public async Task<Guid?> AccountOfAsync(Guid inviteId, CancellationToken cancellationToken)
+    {
+        var id = Andor.Accounts.Domain.Invites.ValueObjects.InviteId.Load(inviteId);
+        var accountId = await context.Set<Invite>().AsNoTracking()
+            .Where(x => x.Id == id)
+            .Select(x => (AccountId?)x.AccountId)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (accountId is null)
+        {
+            return null;
+        }
+
+        var exists = await context.Account.AsNoTracking().AnyAsync(x => x.Id == accountId.Value && !x.IsDeleted, cancellationToken);
+        return exists ? accountId.Value.Value : null;
+    }
+
+    public async Task<IReadOnlyList<PendingInvite>> PendingForAsync(Guid userId, string? email, DateTime utcNow,
+        CancellationToken cancellationToken)
     {
         var user = UserId.Load(userId);
-        var query = context.Set<Invite>().AsNoTracking().Where(x => x.IsActive && !x.IsAccepted);
+        // Pending = active, not accepted and not expired (an expired invite cannot be accepted any more).
+        var query = context.Set<Invite>().AsNoTracking().Where(x => x.IsActive && !x.IsAccepted && x.ExpiresAt > utcNow);
 
         var mail = TryEmail(email);
         query = mail is null

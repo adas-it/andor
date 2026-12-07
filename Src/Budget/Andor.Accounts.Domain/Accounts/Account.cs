@@ -634,11 +634,12 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// <param name="userId">The ID of the user performing the action. Must be a member; only an Owner grants or removes the Owner role.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
     public DomainResult InviteMemberByUser(UserId invitedUserId, PermissionType permissionType, Guid userId,
-        LimitValue? memberLimit = null, InviteNotice? notice = null)
+        LimitValue? memberLimit = null, InviteNotice? notice = null, DateTime? utcNow = null)
     {
+        var now = utcNow ?? DateTime.UtcNow;
         ValidateMember(userId);
         ValidateOwnerGrant(permissionType, userId);
-        EnsureWithinPlanLimit(EntitlementCatalog.Limits.MembersMax, memberLimit, MemberSeatCount);
+        EnsureWithinPlanLimit(EntitlementCatalog.Limits.MembersMax, memberLimit, MemberSeatCountAt(now));
 
         if (invitedUserId == default)
         {
@@ -650,7 +651,7 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
             AddNotification(nameof(UserId), AccountErrorMessages.CannotInviteExistingMember, AccountErrorCode.CannotInviteExistingMember);
         }
 
-        if (invitedUserId != default && _invites.Any(x => x.UserId.HasValue && x.UserId.Value == invitedUserId && x.IsActive))
+        if (invitedUserId != default && _invites.Any(x => SameInvitee(x, invitedUserId, null) && x.IsPending(now)))
         {
             AddNotification(nameof(UserId), AccountErrorMessages.InviteAlreadyExists, AccountErrorCode.InviteAlreadyExists);
         }
@@ -662,18 +663,20 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
             return result;
         }
 
-        var (inviteResult, invite) = Invite.NewForUser(Id, invitedUserId, permissionType);
+        var (inviteResult, invite) = Invite.NewForUser(Id, invitedUserId, permissionType, now);
 
         if (inviteResult.IsFailure)
         {
             return inviteResult;
         }
 
-        _invites.Add(invite!);
+        RetireExpiredInvites(invitedUserId, null, now);
+        var token = invite!.IssueToken(now);
+        _invites.Add(invite);
         RaiseDomainEvent(AccountMemberInvitedDomainEvent.FromAggregator(this, userId));
-        Record(AccountEventKinds.Members, AccountEventActions.Invited, userId, InviteSubject(invite!), meta: RoleName(permissionType),
+        Record(AccountEventKinds.Members, AccountEventActions.Invited, userId, InviteSubject(invite), meta: RoleName(permissionType),
             refType: "user", refId: invitedUserId.Value);
-        RaiseInviteNotice(invite!, notice);
+        RaiseInviteNotice(invite, notice, token);
 
         return DomainResult.Success();
     }
@@ -688,11 +691,12 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// <param name="userId">The ID of the user performing the action. Must be a member; only an Owner grants or removes the Owner role.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
     public DomainResult InviteMemberByEmail(Email email, PermissionType permissionType, Guid userId,
-        LimitValue? memberLimit = null, InviteNotice? notice = null, string? inviterEmail = null)
+        LimitValue? memberLimit = null, InviteNotice? notice = null, string? inviterEmail = null, DateTime? utcNow = null)
     {
+        var now = utcNow ?? DateTime.UtcNow;
         ValidateMember(userId);
         ValidateOwnerGrant(permissionType, userId);
-        EnsureWithinPlanLimit(EntitlementCatalog.Limits.MembersMax, memberLimit, MemberSeatCount);
+        EnsureWithinPlanLimit(EntitlementCatalog.Limits.MembersMax, memberLimit, MemberSeatCountAt(now));
 
         if (email == null)
         {
@@ -707,7 +711,8 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
             AddNotification(nameof(Email), AccountErrorMessages.CannotInviteExistingMember, AccountErrorCode.CannotInviteExistingMember);
         }
 
-        if (email != null && _invites.Any(x => x.Email != null && x.Email.Value.Equals(email.Value, StringComparison.OrdinalIgnoreCase) && x.IsActive))
+        // An expired invite no longer holds the address: inviting it again replaces the expired one.
+        if (email != null && _invites.Any(x => SameInvitee(x, null, email) && x.IsPending(now)))
         {
             AddNotification(nameof(Email), AccountErrorMessages.InviteAlreadyExists, AccountErrorCode.InviteAlreadyExists);
         }
@@ -719,52 +724,20 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
             return result;
         }
 
-        var (inviteResult, invite) = Invite.NewForEmail(Id, email!, permissionType);
+        var (inviteResult, invite) = Invite.NewForEmail(Id, email!, permissionType, now);
 
         if (inviteResult.IsFailure)
         {
             return inviteResult;
         }
 
-        _invites.Add(invite!);
+        RetireExpiredInvites(null, email, now);
+        var token = invite!.IssueToken(now);
+        _invites.Add(invite);
         RaiseDomainEvent(AccountMemberInvitedDomainEvent.FromAggregator(this, userId));
         Record(AccountEventKinds.Members, AccountEventActions.Invited, userId, email!.Value, meta: RoleName(permissionType),
-            refType: "invite", refId: invite!.Id.Value);
-        RaiseInviteNotice(invite, notice);
-
-        return DomainResult.Success();
-    }
-
-    /// <summary>
-    /// Links a user ID to an invite that was sent by email. This is called when a person
-    /// creates a system account using an email that has a pending invite.
-    /// </summary>
-    /// <param name="email">The email address of the pending invite.</param>
-    /// <param name="newUserId">The user ID of the newly created account to link to the invite.</param>
-    /// <param name="executingUserId">The ID of the user performing the action.</param>
-    /// <returns>A domain result indicating success or failure with validation errors.</returns>
-    public DomainResult LinkUserToInvite(Email email, UserId newUserId, Guid executingUserId)
-    {
-        var invite = _invites.FirstOrDefault(x =>
-            x.Email != null &&
-            x.Email.Value.Equals(email.Value, StringComparison.OrdinalIgnoreCase) &&
-            x.IsActive &&
-            !x.UserId.HasValue);
-
-        if (invite == null)
-        {
-            AddNotification(nameof(Invite), AccountErrorMessages.InviteNotFound, AccountErrorCode.InviteNotFound);
-            return Validate();
-        }
-
-        var result = invite.LinkUser(newUserId);
-
-        if (result.IsFailure)
-        {
-            return result;
-        }
-
-        RaiseDomainEvent(AccountInviteUserLinkedDomainEvent.FromAggregator(this, executingUserId));
+            refType: "invite", refId: invite.Id.Value);
+        RaiseInviteNotice(invite, notice, token);
 
         return DomainResult.Success();
     }
@@ -778,13 +751,20 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// <param name="inviteId">The ID of the invite to accept.</param>
     /// <param name="userId">The ID of the user accepting the invite. Must match the invite's user ID.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
-    public DomainResult RespondInvite(InviteId inviteId, Guid userId, string? userEmail = null)
+    public DomainResult RespondInvite(InviteId inviteId, Guid userId, string? userEmail = null, DateTime? utcNow = null)
     {
         var invite = _invites.FirstOrDefault(x => x.Id == inviteId);
 
         if (invite == null)
         {
             AddNotification(nameof(Invite), AccountErrorMessages.InviteNotFound, AccountErrorCode.InviteNotFound);
+            return Validate();
+        }
+
+        // Checked before the invite is claimed, so an expired invite is never linked to the caller.
+        if (invite.IsOpen && invite.IsExpired(utcNow ?? DateTime.UtcNow))
+        {
+            AddNotification(nameof(Invite), AccountErrorMessages.InviteExpired, AccountErrorCode.InviteExpired);
             return Validate();
         }
 
@@ -992,8 +972,11 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         return result;
     }
 
-    /// <summary>Members plus pending invites: an invite takes a seat as soon as it is sent.</summary>
-    public int MemberSeatCount => _members.Count + _invites.Count(i => i.IsActive && !i.IsAccepted);
+    /// <summary>Members plus pending invites: an invite takes a seat as soon as it is sent, until it expires.</summary>
+    public int MemberSeatCount => MemberSeatCountAt(DateTime.UtcNow);
+
+    /// <summary><see cref="MemberSeatCount"/> at a given time: expired invites free their seat.</summary>
+    public int MemberSeatCountAt(DateTime utcNow) => _members.Count + _invites.Count(i => i.IsPending(utcNow));
 
     /// <summary>Categories created for this account (templates do not count).</summary>
     public int CustomCategoryCount => _categories.Count(c => c.Category is { IsTemplate: false, IsDeleted: false });

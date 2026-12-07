@@ -41,7 +41,7 @@ internal static class AccountMapperExtensions
                 ? new AccountStartMonthOutput(year.Value, month.Value)
                 : null,
             MemberCount = entity.Members.Count,
-            PendingInvites = entity.Invites.Count(i => i.IsActive && !i.IsAccepted),
+            PendingInvites = entity.Invites.Count(i => i.IsPending(DateTime.UtcNow)),
             MyRole = currentUserId is { } me ? entity.Members.FirstOrDefault(m => m.UserId == me)?.PermissionType.Key ?? 0 : 0,
             IsBillingOwner = currentUserId is { } owner && entity.BillingOwnerUserId == owner,
             BillingOwnerUserId = entity.BillingOwnerUserId.ToString(),
@@ -96,13 +96,16 @@ internal static class AccountMapperExtensions
         };
     }
 
-    public static InviteOutput? ToInviteOutput(this Invite? entity)
+    public static InviteOutput? ToInviteOutput(this Invite? entity, DateTime? utcNow = null)
     {
         if (entity == null)
             return null;
 
         return new InviteOutput()
         {
+            Status = entity.StatusAt(utcNow ?? DateTime.UtcNow),
+            CreatedAt = entity.CreatedAt,
+            ExpiresAt = entity.ExpiresAt,
             Id = entity.Id.ToString(),
             AccountId = entity.AccountId.ToString(),
             Email = entity.Email?.Value,

@@ -27,6 +27,9 @@ public class CommandsSignupRequestRepository(OnboardingContext context) : IComma
         return Task.FromResult<SignupRequest?>(entity);
     }
 
+    public Task<bool> HasVerifiedAsync(string email, CancellationToken cancellationToken)
+        => DbSet.AnyAsync(x => x.Email == email && x.IsVerified, cancellationToken);
+
     public async Task PersistAsync(SignupRequest entity, CancellationToken cancellationToken)
     {
         context.Upsert<SignupRequest, SignupRequestId>(entity);

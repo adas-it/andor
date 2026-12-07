@@ -8,6 +8,7 @@ using Andor.Foundation.Domain.ValuesObjects;
 using Andor.Onboarding.Application.Actors;
 using Andor.Onboarding.Application.Commands;
 using Andor.Onboarding.Application.Interfaces;
+using Andor.Onboarding.Contracts.Requests;
 using Andor.Onboarding.Contracts.Responses;
 using Andor.Onboarding.Domain;
 using Andor.Onboarding.Domain.Repositories;
@@ -16,7 +17,7 @@ using Andor.Onboarding.Domain.ValueObjects;
 namespace Andor.Onboarding.Application;
 
 public class SignupCommandsService(ActorRegistry registry, ICommandsSignupRequestRepository repository,
-    TimeProvider? timeProvider = null) : ISignupCommandsService
+    IInviteLinkClient inviteLinks, TimeProvider? timeProvider = null) : ISignupCommandsService
 {
     /// <summary>How long the browser has to create the password after verifying the e-mail.</summary>
     public static readonly TimeSpan PasswordSetupTicketLifetime = TimeSpan.FromMinutes(30);
@@ -58,6 +59,77 @@ public class SignupCommandsService(ActorRegistry registry, ICommandsSignupReques
         var command = new VerifySignupCommand(signupRequest.Id, code, userId, HashPasswordSetupTicket(ticket), expiresAt,
             preferredLanguage, marketingOptIn, termsAndConditionsAccepted, privacyPolicyAccepted, currentUser,
             cancellationToken);
+
+        var result = await Handler(command);
+        if (result.IsFailure)
+        {
+            foreach (var error in result.Errors)
+                _ = response.AddError(error);
+            return response;
+        }
+
+        return response.SetData(new VerifySignupOutput(userId, ticket, expiresAt));
+    }
+
+    public async Task<ApplicationResult<VerifySignupOutput?>> SignupFromInviteAsync(InviteSignupInput input,
+        ApplicationUser currentUser, CancellationToken cancellationToken)
+    {
+        var response = ApplicationResult<VerifySignupOutput?>.Success();
+        if (string.IsNullOrWhiteSpace(input.Token))
+        {
+            return response.AddError(SignupErrors.InviteInvalid());
+        }
+
+        var name = input.Name?.Trim() ?? string.Empty;
+        if (name.Length is < Name.MinLength or > Name.MaxLength)
+        {
+            return response.AddError(SignupErrors.InvalidName());
+        }
+
+        if (input.OptIn is not { TermsAndConditions: true, PrivacyPolicy: true })
+        {
+            return response.AddError(SignupErrors.ConsentsRequired());
+        }
+
+        var link = await inviteLinks.CheckAsync(input.Token.Trim(), cancellationToken);
+        var linkError = link.Status switch
+        {
+            InviteLinkStatus.Valid => null,
+            InviteLinkStatus.Expired => SignupErrors.InviteExpired(),
+            InviteLinkStatus.Used => SignupErrors.InviteUsed(),
+            InviteLinkStatus.Unavailable => SignupErrors.InvitesUnavailable(),
+            _ => SignupErrors.InviteInvalid(),
+        };
+        if (linkError is not null)
+        {
+            return response.AddError(linkError);
+        }
+
+        // An invite that names an existing user (no e-mail) is answered after signing in, never by a new sign-up.
+        if (string.IsNullOrWhiteSpace(link.Email))
+        {
+            return response.AddError(SignupErrors.EmailAlreadyRegistered());
+        }
+
+        // A verified sign-up of that e-mail means it already has a user. A pending one (code never confirmed) is
+        // completed by the invite instead: the invite proves the e-mail as the code would.
+        if (await repository.HasVerifiedAsync(link.Email, cancellationToken))
+        {
+            return response.AddError(SignupErrors.EmailAlreadyRegistered());
+        }
+
+        var existing = await repository.GetByEmailAsync(link.Email, cancellationToken);
+
+        var userId = Guid.NewGuid();
+        var ticket = NewPasswordSetupTicket();
+        var now = _clock.GetUtcNow().UtcDateTime;
+        var expiresAt = now.Add(PasswordSetupTicketLifetime);
+        var optIn = input.OptIn;
+        var invite = new InviteSignup(link.InviteId, userId, HashPasswordSetupTicket(ticket), expiresAt,
+            optIn?.Marketing ?? false, true, true);
+
+        var command = new InviteSignupCommand(existing?.Id ?? SignupRequestId.New(), new Name(name), link.Email,
+            input.PreferredLanguage ?? string.Empty, invite, now, currentUser, cancellationToken);
 
         var result = await Handler(command);
         if (result.IsFailure)
