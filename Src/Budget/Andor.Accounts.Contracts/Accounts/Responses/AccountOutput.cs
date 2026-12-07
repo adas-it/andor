@@ -14,6 +14,9 @@ public record AccountOutput
     /// <summary>First month the budget is planned for; null until chosen at onboarding.</summary>
     public AccountStartMonthOutput? StartMonth { get; set; }
 
+    /// <summary>The money the account had before its first movement.</summary>
+    public decimal OpeningBalance { get; set; }
+
     /// <summary>Spec configuracoes-conta: counts for the "Suas contas" column and the header.</summary>
     public int MemberCount { get; set; }
 

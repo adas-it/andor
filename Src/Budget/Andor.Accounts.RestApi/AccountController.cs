@@ -124,6 +124,24 @@ public class AccountController(IAccountCommandsService commandsService,
         return Result(output);
     }
 
+    /// <summary>The money the account had before its first movement; the dashboard balance starts from it.</summary>
+    [HttpPut("{accountId:guid}/opening-balance")]
+    [Authorize(Policy = AccountOperations.BudgetsEdit)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<AccountOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> SetOpeningBalance(
+        CancellationToken cancellationToken,
+        [FromRoute] Guid accountId,
+        [FromBody] AccountOpeningBalanceInput input
+    )
+    {
+        var output = await commandsService.SetOpeningBalanceAsync(new SetAccountOpeningBalanceCommand(
+            AccountId.Load(accountId), input.OpeningBalance, currentUserService.GetCurrentUser(), cancellationToken));
+
+        return Result(output);
+    }
+
     [HttpGet]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<ListAccountOutput>), StatusCodes.Status200OK)]

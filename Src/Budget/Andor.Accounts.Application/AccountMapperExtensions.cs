@@ -37,6 +37,7 @@ internal static class AccountMapperExtensions
 
                 })
                 .ToList(),
+            OpeningBalance = entity.OpeningBalance,
             StartMonth = entity is { StartYear: { } year, StartMonth: { } month }
                 ? new AccountStartMonthOutput(year.Value, month.Value)
                 : null,

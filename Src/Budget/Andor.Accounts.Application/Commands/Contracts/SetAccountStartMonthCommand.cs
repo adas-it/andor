@@ -6,3 +6,6 @@ namespace Andor.Accounts.Application.Commands.Contracts;
 
 public record SetAccountStartMonthCommand(AccountId Id, int Year, int Month,
     ApplicationUser CurrentUser, CancellationToken CancellationToken) : ICommands<AccountId>;
+
+public record SetAccountOpeningBalanceCommand(AccountId Id, decimal OpeningBalance,
+    ApplicationUser CurrentUser, CancellationToken CancellationToken) : ICommands<AccountId>;

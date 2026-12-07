@@ -93,7 +93,8 @@ public sealed class DashboardService(
 
         // the balance of the period: at the end of a month that is over, up to today otherwise
         var closed = monthEnd < today;
-        var current = await queries.BalanceBeforeAsync(account.Id.Value, At((closed ? monthEnd : today).AddDays(1)), cancellationToken);
+        var current = account.OpeningBalance
+            + await queries.BalanceBeforeAsync(account.Id.Value, At((closed ? monthEnd : today).AddDays(1)), cancellationToken);
         var dueInMonth = DueBetween(invoices, monthStart, monthEnd);
         var plannedOut = PlannedOut(inMonth);
         var untilMonthEnd = loaded.Where(m => DateOnly.FromDateTime(m.Date) >= forecastStart && DateOnly.FromDateTime(m.Date) <= monthEnd).ToList();
@@ -111,7 +112,8 @@ public sealed class DashboardService(
         var plannedIncomeAhead = inMonth
             .Where(m => !IsRealized(m) && m.Type == MovementType.MoneyDeposit && DateOnly.FromDateTime(m.Date) >= aheadFrom)
             .Sum(m => m.Value);
-        var previousMonthBalance = await queries.BalanceBeforeAsync(account.Id.Value, At(monthStart), cancellationToken);
+        var previousMonthBalance = account.OpeningBalance
+            + await queries.BalanceBeforeAsync(account.Id.Value, At(monthStart), cancellationToken);
 
         var output = new DashboardOutput(currency, false)
         {

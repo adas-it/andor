@@ -107,6 +107,9 @@ public class AccountCommandsService(ActorRegistry registry, ICommandsAccountRepo
     public Task<ApplicationResult<AccountOutput?>> SetStartMonthAsync(SetAccountStartMonthCommand command)
         => Handler(command);
 
+    public Task<ApplicationResult<AccountOutput?>> SetOpeningBalanceAsync(SetAccountOpeningBalanceCommand command)
+        => Handler(command);
+
     public async Task<ApplicationResult<AccountOutput?>> GetByIdAsync(AccountId id, CancellationToken cancellationToken)
     {
         var response = ApplicationResult<AccountOutput?>.Success();
