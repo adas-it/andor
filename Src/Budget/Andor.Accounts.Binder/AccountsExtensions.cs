@@ -35,6 +35,16 @@ public static class AccountsExtensions
     /// </summary>
     public const string AzureSignalRKey = "Azure:SignalR:ConnectionString";
 
+    /// <summary>
+    /// A development machine uses Azure SignalR only when asked: a resource shared with a deployed environment hands
+    /// that environment's connections (and their tokens) to the developer's server (#256).
+    /// </summary>
+    public static bool UsesAzureSignalR(IConfiguration configuration)
+        => !string.IsNullOrWhiteSpace(configuration[AzureSignalRKey])
+            && (!string.Equals(configuration["environment"] ?? configuration["ASPNETCORE_ENVIRONMENT"], "Development",
+                    StringComparison.OrdinalIgnoreCase)
+                || string.Equals(configuration["Azure:SignalR:UseInDevelopment"], "true", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>The account hub and the notifier the save interceptor and the cash-flow projection push through.</summary>
     private static void UseAccountsRealtime(this IServiceCollection services, IConfiguration configuration)
     {
@@ -42,7 +52,7 @@ public static class AccountsExtensions
 
         var signalR = services.AddSignalR(options => options.MaximumReceiveMessageSize = 16 * 1024);
         var azureSignalR = configuration[AzureSignalRKey];
-        if (!string.IsNullOrWhiteSpace(azureSignalR))
+        if (UsesAzureSignalR(configuration))
         {
             signalR.AddAzureSignalR(options => options.ConnectionString = azureSignalR);
         }
