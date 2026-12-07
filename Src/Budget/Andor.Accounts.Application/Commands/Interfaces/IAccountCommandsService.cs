@@ -70,5 +70,9 @@ public interface IAccountCommandsService
 
     Task<ApplicationResult<AccountOutput?>> SetStartMonthAsync(SetAccountStartMonthCommand command);
 
+    Task<ApplicationResult<AccountOutput?>> ReorderAsync(ReorderClassificationCommand command);
+
+    Task<ApplicationResult<AccountOutput?>> SetOpeningBalanceAsync(SetAccountOpeningBalanceCommand command);
+
     Task<ApplicationResult<AccountOutput?>> GetByIdAsync(AccountId id, CancellationToken cancellationToken);
 }

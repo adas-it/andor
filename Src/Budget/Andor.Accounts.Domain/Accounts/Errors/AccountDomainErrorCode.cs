@@ -56,6 +56,7 @@ public sealed record AccountErrorCode
     public static readonly DomainErrorCode UserAlreadyMember = DomainErrorCode.New(3_401);
     public static readonly DomainErrorCode OnlyOwnerCanLinkMembers = DomainErrorCode.New(3_402);
     public static readonly DomainErrorCode BillingOwnerCannotLeave = DomainErrorCode.New(3_403);
+    public static readonly DomainErrorCode InvalidOpeningBalance = DomainErrorCode.New(3_404);
 
     // InviteMember errors
     public static readonly DomainErrorCode InviteCannotBeNull = DomainErrorCode.New(3_500);

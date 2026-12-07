@@ -37,6 +37,7 @@ public static class AccountChangeKinds
         "AccountMemberInviteDeclinedDomainEvent" => [Members],
         "AccountDetailsUpdatedDomainEvent" or
         "AccountStartMonthSetDomainEvent" or
+        "AccountOpeningBalanceSetDomainEvent" or
         "AccountDeletedDomainEvent" => [Account],
         _ when eventName.StartsWith("AnnualBudget", StringComparison.Ordinal) => [Budget],
         _ => [],

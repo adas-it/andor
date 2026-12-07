@@ -1,3 +1,4 @@
+using Andor.Accounts.Contracts.Accounts.Requests;
 using Andor.Authorizations.Domain.Permissions;
 using System.Net.Mime;
 using Andor.Accounts.Application.Commands.Contracts;
@@ -93,6 +94,19 @@ public class AccountCategoriesController(IAccountCategoriesQueriesService servic
             CategoryId.Load(categoryId), input.IsActive, currentUserService.GetCurrentUser(), cancellationToken)));
 
     /// <summary>Renames / re-icons a category. A template gets the values as overrides for this account. The type never changes.</summary>
+    /// <summary>Saves the order in which they show.</summary>
+    [HttpPut("{accountId:guid}/category/order")]
+    [Authorize(Policy = AccountOperations.CategoriesEdit)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<AccountOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Reorder(
+        [FromRoute] Guid accountId,
+        [FromBody] ClassificationOrderInput input,
+        CancellationToken cancellationToken)
+        => Result(await commandsService.ReorderAsync(new ReorderClassificationCommand(AccountId.Load(accountId), false, input.Ids ?? [],
+            currentUserService.GetCurrentUser(), cancellationToken)));
+
     [HttpPut("{accountId:guid}/category/{categoryId:guid}")]
     [Authorize(Policy = AccountOperations.CategoriesEdit)]
     [MapToApiVersion("1.0")]

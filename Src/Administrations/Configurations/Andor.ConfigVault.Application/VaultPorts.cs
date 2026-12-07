@@ -20,6 +20,11 @@ public interface IVaultRepository
 
     Task<bool> IsEmptyAsync(CancellationToken cancellationToken);
 
+    /// <summary>The expiry warnings already e-mailed.</summary>
+    Task<IReadOnlySet<string>> ListSentAlertsAsync(CancellationToken cancellationToken);
+
+    void AddSentAlerts(IEnumerable<string> keys, DateTime sentAt);
+
     /// <summary>Optimistic concurrency token of the whole management state.</summary>
     Task<Guid> GetRevisionAsync(CancellationToken cancellationToken);
 

@@ -28,6 +28,8 @@ public sealed class VaultContext(DbContextOptions<VaultContext> options) : Princ
 
     public DbSet<VaultState> State => Set<VaultState>();
 
+    public DbSet<VaultSentAlert> SentAlerts => Set<VaultSentAlert>();
+
     public static void Configure(DbContextOptionsBuilder options, string connectionString)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -102,6 +104,13 @@ public sealed class VaultContext(DbContextOptions<VaultContext> options) : Princ
             b.Ignore(c => c.Events);
         });
 
+        modelBuilder.Entity<VaultSentAlert>(b =>
+        {
+            b.ToTable("SentAlerts", Schema);
+            b.HasKey(a => a.Key);
+            b.Property(a => a.Key).HasMaxLength(300);
+        });
+
         modelBuilder.Entity<VaultState>(b =>
         {
             b.ToTable("State", Schema);
@@ -111,6 +120,14 @@ public sealed class VaultContext(DbContextOptions<VaultContext> options) : Princ
             b.HasData(new VaultState { Id = VaultState.SingletonId, Revision = Guid.Empty });
         });
     }
+}
+
+/// <summary>An expiry warning that was already e-mailed, so it is not sent again.</summary>
+public sealed class VaultSentAlert
+{
+    public string Key { get; set; } = "";
+
+    public DateTime SentAt { get; set; }
 }
 
 /// <summary>Single row holding the optimistic-concurrency revision of the management view.</summary>

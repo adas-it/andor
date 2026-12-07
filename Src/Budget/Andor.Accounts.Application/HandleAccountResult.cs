@@ -17,6 +17,7 @@ public static class HandleAccountResult
         { AccountErrorCode.UserNotMember, AccountErrors.NotMember() },
         { AccountErrorCode.BillingOwnerCannotLeave, AccountErrors.BillingOwnerCannotLeave() },
         { AccountErrorCode.CannotInviteExistingMember, AccountErrors.InviteExistingMember() },
+        { AccountErrorCode.InvalidOpeningBalance, AccountErrors.InvalidOpeningBalance() },
         { AccountErrorCode.InviteAlreadyExists, AccountErrors.InviteAlreadyExists() },
         { AccountErrorCode.InviteExpired, AccountErrors.InviteExpired() },
         { AccountErrorCode.InviteNotFound, AccountErrors.InviteNotFound() },

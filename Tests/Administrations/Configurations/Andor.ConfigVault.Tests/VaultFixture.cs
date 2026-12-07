@@ -84,6 +84,13 @@ internal sealed class FakeRepository : IVaultRepository
     public Task<IReadOnlyList<VaultSecret>> ListSecretsAsync(CancellationToken cancellationToken)
         => Task.FromResult<IReadOnlyList<VaultSecret>>(Secrets.ToList());
 
+    public HashSet<string> SentAlerts { get; } = [];
+
+    public Task<IReadOnlySet<string>> ListSentAlertsAsync(CancellationToken cancellationToken)
+        => Task.FromResult<IReadOnlySet<string>>(SentAlerts.ToHashSet());
+
+    public void AddSentAlerts(IEnumerable<string> keys, DateTime sentAt) => SentAlerts.UnionWith(keys);
+
     public Task<VaultSecretVersion?> FindVersionAsync(Guid id, CancellationToken cancellationToken)
         => Task.FromResult(Versions.Find(v => v.Id == id));
 

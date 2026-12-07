@@ -95,6 +95,8 @@ public partial class AccountActor : ReceiveActor, IWithUnboundedStash
         ReceiveAsync<CreateCustomPaymentMethodCommand>(HandleCreateCustomPaymentMethodAsync);
         ReceiveAsync<UpdateAccountDetailsCommand>(HandleUpdateAccountDetailsAsync);
         ReceiveAsync<SetAccountStartMonthCommand>(HandleSetStartMonthAsync);
+        ReceiveAsync<SetAccountOpeningBalanceCommand>(cmd => RunAsync(cmd.CancellationToken, _ =>
+            Task.FromResult(_account!.SetOpeningBalance(cmd.OpeningBalance, cmd.CurrentUser.UserId))));
         ReadyClassification();
         ReadyMembers();
         ReadyAttachments();

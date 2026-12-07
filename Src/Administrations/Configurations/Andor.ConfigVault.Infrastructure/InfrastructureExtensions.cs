@@ -14,6 +14,7 @@ public static class InfrastructureExtensions
     {
         services.AddDbContext<VaultContext>(options => VaultContext.Configure(options, connectionString));
         services.AddScoped<IVaultRepository, VaultRepository>();
+        services.AddSingleton<IVaultExpiryNotifier, VaultExpiryNotifier>();
         services.AddSingleton<IVaultTokenCodec, VaultTokenCodec>();
         services.AddSingleton<IVaultSecretProtector, VaultSecretProtector>();
         services.AddScoped<IOutboxContextProvider, VaultOutboxContextProvider>();
