@@ -63,42 +63,39 @@ namespace Andor.Accounts.Application.Import
                 return null;
             }
 
-            // the separator that comes last is the decimal one when both appear; a single one followed by up to 2
-            // digits is decimal; otherwise it groups thousands ("1.234" = 1234, "1,234.56" = 1234.56, "1.234,56" = 1234.56)
-            var lastComma = text.LastIndexOf(',');
-            var lastDot = text.LastIndexOf('.');
-            char? decimalSeparator = null;
-            if (lastComma >= 0 && lastDot >= 0)
-            {
-                decimalSeparator = lastComma > lastDot ? ',' : '.';
-            }
-            else if (lastComma >= 0 || lastDot >= 0)
-            {
-                var separator = lastComma >= 0 ? ',' : '.';
-                var position = Math.Max(lastComma, lastDot);
-                if (text.Count(c => c == separator) == 1 && text.Length - position - 1 is > 0 and <= 2)
-                {
-                    decimalSeparator = separator;
-                }
-            }
+            var decimalSeparator = DecimalSeparator(text);
+            var digits = new string(text
+                .Where(c => char.IsDigit(c) || c == '-' || c == decimalSeparator)
+                .Select(c => c == decimalSeparator ? '.' : c)
+                .ToArray());
 
-            var digits = new System.Text.StringBuilder();
-            foreach (var c in text)
-            {
-                if (char.IsDigit(c) || c == '-')
-                {
-                    _ = digits.Append(c);
-                }
-                else if (c == decimalSeparator)
-                {
-                    _ = digits.Append('.');
-                }
-            }
-
-            return decimal.TryParse(digits.ToString(), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture,
+            return decimal.TryParse(digits, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture,
                 out var value)
                 ? Math.Round(value, 2, MidpointRounding.AwayFromZero)
                 : null;
+        }
+
+        /// <summary>
+        /// The separator that comes last is the decimal one when both appear; a single one followed by up to 2 digits is
+        /// decimal; otherwise it groups thousands ("1.234" = 1234, "1,234.56" = 1234.56, "1.234,56" = 1234.56).
+        /// </summary>
+        private static char? DecimalSeparator(string text)
+        {
+            var lastComma = text.LastIndexOf(',');
+            var lastDot = text.LastIndexOf('.');
+            if (lastComma < 0 && lastDot < 0)
+            {
+                return null;
+            }
+
+            var separator = lastComma > lastDot ? ',' : '.';
+            if (lastComma >= 0 && lastDot >= 0)
+            {
+                return separator;
+            }
+
+            var after = text.Length - Math.Max(lastComma, lastDot) - 1;
+            return text.Count(c => c == separator) == 1 && after is > 0 and <= 2 ? separator : null;
         }
 
         public static string StatusByDate(DateOnly date, DateOnly today) => date > today ? "planned" : "realized";
@@ -182,23 +179,60 @@ namespace Andor.Accounts.Application.Import
 
         public static readonly string[] ColumnsInOrder = [Date, Name, Value, ImportColumns.Type, Category, SubCategory, Payment, Status, Description];
 
+        private sealed record RowValues(DateOnly? Date, string Name, string Description, decimal? Value, string? Type);
+
+        private sealed record SubCategoryChoice(ImportSubCategory? SubCategory, bool Auto);
+
+        private sealed record MethodChoice(ImportPaymentMethod? Method, bool Auto);
+
         private static ImportPreviewRowOutput BuildRow(SpreadsheetRow raw, ImportVocabulary vocabulary, ImportContext context, DateOnly today)
         {
             var errors = new List<ImportRowErrorOutput>();
+            var values = ReadValues(raw, vocabulary, errors);
+            var kind = values.Type ?? "expense";
+            var history = context.History.GetValueOrDefault(MovementNames.Normalize(values.Name));
 
-            // date
+            var (sub, subAuto) = ChooseSubCategory(raw, vocabulary, context, history?.SubCategoryId, kind, errors);
+            if (sub is not null && values.Type is not null && sub.Type != values.Type)
+            {
+                errors.Add(Error(SubCategory, "subcategory_wrong_type", $"{sub.Name} is not of this type."));
+            }
+
+            var (method, methodAuto) = ChooseMethod(raw, vocabulary, context, history?.PaymentMethodId, errors);
+            var isCredit = method?.Kind == (int)PaymentMethodKind.Credit;
+            var status = ReadStatus(raw, vocabulary, isCredit, values.Date, today, errors);
+
+            MovementInvoiceOutput? invoice = null;
+            if (isCredit && values.Date is { } purchase && method!.ClosingDay is { } closingDay)
+            {
+                var period = InvoicePeriod.ForPurchase(purchase, closingDay);
+                invoice = new MovementInvoiceOutput(method.Id.ToString(), period.Year, period.Month);
+            }
+
             var dateCell = raw.Cell(Date);
-            var date = ImportParsing.Date(dateCell);
-            if (dateCell.IsEmpty)
-            {
-                errors.Add(Error(Date, "date_required", "Date is required."));
-            }
-            else if (date is null)
-            {
-                errors.Add(Error(Date, "invalid_date", "Invalid date."));
-            }
+            return new ImportPreviewRowOutput(
+                raw.Line,
+                values.Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                dateCell.Date is null ? dateCell.Text.Trim() : null,
+                values.Name,
+                values.Description.Length == 0 ? null : values.Description,
+                values.Value,
+                kind,
+                sub is null ? null : new ImportSubCategoryOutput(sub.Id.ToString(), sub.Name, sub.CategoryId.ToString(), sub.CategoryName),
+                subAuto,
+                method is null ? null : new ImportPaymentMethodOutput(method.Id.ToString(), method.Name, method.KindCode),
+                methodAuto,
+                status,
+                invoice,
+                errors,
+                null);
+        }
 
-            // name
+        /// <summary>The typed columns: date, name, description, value and type.</summary>
+        private static RowValues ReadValues(SpreadsheetRow raw, ImportVocabulary vocabulary, List<ImportRowErrorOutput> errors)
+        {
+            var date = ReadDate(raw.Cell(Date), errors);
+
             var name = raw.Cell(Name).Text.Trim();
             if (name.Length == 0)
             {
@@ -215,13 +249,35 @@ namespace Andor.Accounts.Application.Import
                 errors.Add(Error(Description, "description_too_long", "Up to 500 characters."));
             }
 
-            // value + type (negative with an empty type = expense)
+            var (value, type) = ReadValueAndType(raw, vocabulary, errors);
+            return new RowValues(date, name, description, value, type);
+        }
+
+        private static DateOnly? ReadDate(SpreadsheetCell cell, List<ImportRowErrorOutput> errors)
+        {
+            var date = ImportParsing.Date(cell);
+            if (cell.IsEmpty)
+            {
+                errors.Add(Error(Date, "date_required", "Date is required."));
+            }
+            else if (date is null)
+            {
+                errors.Add(Error(Date, "invalid_date", "Invalid date."));
+            }
+
+            return date;
+        }
+
+        /// <summary>A negative value with an empty type is an expense.</summary>
+        private static (decimal? Value, string? Type) ReadValueAndType(SpreadsheetRow raw, ImportVocabulary vocabulary,
+            List<ImportRowErrorOutput> errors)
+        {
             var value = ImportParsing.Value(raw.Cell(Value));
             var typeText = MovementNames.Fold(raw.Cell(ImportColumns.Type).Text);
             string? type = typeText.Length == 0 ? null : vocabulary.Types.GetValueOrDefault(typeText);
             if (value is < 0)
             {
-                type ??= typeText.Length == 0 ? "expense" : type;
+                type ??= typeText.Length == 0 ? "expense" : null;
                 value = -value;
             }
 
@@ -230,13 +286,11 @@ namespace Andor.Accounts.Application.Import
                 errors.Add(Error(Value, "invalid_value", "Use a value greater than zero."));
             }
 
-            if (typeText.Length == 0 && type is null)
+            if (type is null)
             {
-                errors.Add(Error(ImportColumns.Type, "type_required", "Type is required."));
-            }
-            else if (type is null)
-            {
-                errors.Add(Error(ImportColumns.Type, "invalid_type", "Unknown type: " + raw.Cell(ImportColumns.Type).Text.Trim()));
+                errors.Add(typeText.Length == 0
+                    ? Error(ImportColumns.Type, "type_required", "Type is required.")
+                    : Error(ImportColumns.Type, "invalid_type", "Unknown type: " + raw.Cell(ImportColumns.Type).Text.Trim()));
             }
             else if (type == "transfer")
             {
@@ -244,143 +298,125 @@ namespace Andor.Accounts.Application.Import
                 type = null;
             }
 
-            var kind = type ?? "expense";
-            var history = context.History.GetValueOrDefault(MovementNames.Normalize(name));
+            return (value, type);
+        }
 
-            // category + subcategory
-            ImportSubCategory? sub = null;
-            var subAuto = false;
+        /// <summary>By the category and subcategory columns, or by what the account did with this name before.</summary>
+        private static SubCategoryChoice ChooseSubCategory(SpreadsheetRow raw, ImportVocabulary vocabulary, ImportContext context,
+            Guid? suggested, string kind, List<ImportRowErrorOutput> errors)
+        {
             var categoryText = MovementNames.Fold(raw.Cell(Category).Text);
-            var subText = MovementNames.Fold(raw.Cell(SubCategory).Text);
-            if (categoryText.Length > 0)
+            if (categoryText.Length == 0)
             {
-                var category = context.Categories.FirstOrDefault(c => vocabulary.Matches(c.Name, categoryText));
-                if (category is null)
+                if (suggested is { } id && context.SubCategories.FirstOrDefault(s => s.Id == id) is { } fromHistory && fromHistory.Type == kind)
                 {
-                    errors.Add(Error(Category, "category_not_found", "Category not found: " + raw.Cell(Category).Text.Trim()));
+                    return new SubCategoryChoice(fromHistory, true);
                 }
-                else if (subText.Length > 0)
-                {
-                    var anySub = context.SubCategories.FirstOrDefault(s => vocabulary.Matches(s.Name, subText) && s.CategoryId == category.Id)
-                                 ?? context.SubCategories.FirstOrDefault(s => vocabulary.Matches(s.Name, subText));
-                    if (anySub is null)
-                    {
-                        errors.Add(Error(SubCategory, "subcategory_not_found", "Subcategory not found: " + raw.Cell(SubCategory).Text.Trim()));
-                    }
-                    else if (anySub.CategoryId != category.Id)
-                    {
-                        errors.Add(Error(SubCategory, "subcategory_wrong_category", $"{anySub.Name} is not in {category.Name}."));
-                    }
-                    else
-                    {
-                        sub = anySub;
-                    }
-                }
-                else
-                {
-                    // the most used of the category in the account, else the first by order
-                    sub = context.SubCategories.Where(s => s.CategoryId == category.Id)
-                        .OrderByDescending(s => context.SubCategoryUsage.GetValueOrDefault(s.Id))
-                        .ThenBy(s => s.Order)
-                        .FirstOrDefault();
-                    subAuto = sub is not null;
-                    if (sub is null)
-                    {
-                        errors.Add(Error(SubCategory, "subcategory_not_found", "The category has no subcategory."));
-                    }
-                }
-            }
-            else if (history?.SubCategoryId is { } suggested && context.SubCategories.FirstOrDefault(s => s.Id == suggested) is { } fromHistory &&
-                     fromHistory.Type == kind)
-            {
-                sub = fromHistory;
-                subAuto = true;
-            }
-            else
-            {
+
                 errors.Add(Error(Category, "no_category", "No category."));
+                return new SubCategoryChoice(null, false);
             }
 
-            if (sub is not null && type is not null && sub.Type != type)
+            var category = context.Categories.FirstOrDefault(c => vocabulary.Matches(c.Name, categoryText));
+            if (category is null)
             {
-                errors.Add(Error(SubCategory, "subcategory_wrong_type", $"{sub.Name} is not of this type."));
+                errors.Add(Error(Category, "category_not_found", "Category not found: " + raw.Cell(Category).Text.Trim()));
+                return new SubCategoryChoice(null, false);
             }
 
-            // payment method (active only; "Pagamento de fatura" refused; cards as "Crédito {nome}" or by name)
-            ImportPaymentMethod? method = null;
-            var methodAuto = false;
+            var subText = MovementNames.Fold(raw.Cell(SubCategory).Text);
+            return subText.Length > 0
+                ? new SubCategoryChoice(NamedSubCategory(raw, vocabulary, context, category, subText, errors), false)
+                : MostUsedSubCategory(context, category.Id, errors);
+        }
+
+        private static ImportSubCategory? NamedSubCategory(SpreadsheetRow raw, ImportVocabulary vocabulary, ImportContext context,
+            ImportCategory category, string subText, List<ImportRowErrorOutput> errors)
+        {
+            var found = context.SubCategories.FirstOrDefault(s => vocabulary.Matches(s.Name, subText) && s.CategoryId == category.Id)
+                        ?? context.SubCategories.FirstOrDefault(s => vocabulary.Matches(s.Name, subText));
+            if (found is null)
+            {
+                errors.Add(Error(SubCategory, "subcategory_not_found", "Subcategory not found: " + raw.Cell(SubCategory).Text.Trim()));
+                return null;
+            }
+
+            if (found.CategoryId != category.Id)
+            {
+                errors.Add(Error(SubCategory, "subcategory_wrong_category", $"{found.Name} is not in {category.Name}."));
+                return null;
+            }
+
+            return found;
+        }
+
+        /// <summary>The most used of the category in the account, else the first by order.</summary>
+        private static SubCategoryChoice MostUsedSubCategory(ImportContext context, Guid categoryId, List<ImportRowErrorOutput> errors)
+        {
+            var sub = context.SubCategories.Where(s => s.CategoryId == categoryId)
+                .OrderByDescending(s => context.SubCategoryUsage.GetValueOrDefault(s.Id))
+                .ThenBy(s => s.Order)
+                .FirstOrDefault();
+            if (sub is null)
+            {
+                errors.Add(Error(SubCategory, "subcategory_not_found", "The category has no subcategory."));
+            }
+
+            return new SubCategoryChoice(sub, sub is not null);
+        }
+
+        /// <summary>Active methods only; "Pagamento de fatura" refused; cards as "Crédito {nome}" or by name.</summary>
+        private static MethodChoice ChooseMethod(SpreadsheetRow raw, ImportVocabulary vocabulary, ImportContext context, Guid? suggested,
+            List<ImportRowErrorOutput> errors)
+        {
             var paymentText = MovementNames.Fold(raw.Cell(Payment).Text);
-            if (paymentText.Length > 0)
+            if (paymentText.Length == 0)
             {
-                var candidate = FindMethod(context.PaymentMethods, paymentText, vocabulary);
-                if (candidate is null)
+                if (suggested is { } id && context.UsableMethods.FirstOrDefault(m => m.Id == id) is { } fromHistory)
                 {
-                    errors.Add(Error(Payment, "payment_not_found", "Payment method not found: " + raw.Cell(Payment).Text.Trim()));
+                    return new MethodChoice(fromHistory, true);
                 }
-                else if (candidate.Kind == (int)PaymentMethodKind.InvoicePayment)
-                {
-                    errors.Add(Error(Payment, "invoice_payment_not_allowed", "Use the movement screen for invoice payments."));
-                }
-                else if (!candidate.IsActive)
-                {
-                    errors.Add(Error(Payment, "payment_inactive", "This payment method is deactivated: " + candidate.Name));
-                }
-                else
-                {
-                    method = candidate;
-                }
-            }
-            else if (history?.PaymentMethodId is { } suggestedMethod && context.UsableMethods.FirstOrDefault(m => m.Id == suggestedMethod) is { } fromHistory)
-            {
-                method = fromHistory;
-                methodAuto = true;
-            }
-            else
-            {
+
                 errors.Add(Error(Payment, "no_payment", "No payment method."));
+                return new MethodChoice(null, false);
             }
 
-            // status: credit always from the date; otherwise the column, or the date
-            var isCredit = method?.Kind == (int)PaymentMethodKind.Credit;
+            var candidate = FindMethod(context.PaymentMethods, paymentText, vocabulary);
+            var refusal = candidate switch
+            {
+                null => Error(Payment, "payment_not_found", "Payment method not found: " + raw.Cell(Payment).Text.Trim()),
+                { Kind: (int)PaymentMethodKind.InvoicePayment } =>
+                    Error(Payment, "invoice_payment_not_allowed", "Use the movement screen for invoice payments."),
+                { IsActive: false } => Error(Payment, "payment_inactive", "This payment method is deactivated: " + candidate.Name),
+                _ => null,
+            };
+            if (refusal is not null)
+            {
+                errors.Add(refusal);
+                return new MethodChoice(null, false);
+            }
+
+            return new MethodChoice(candidate, false);
+        }
+
+        /// <summary>A credit purchase is always by the date; otherwise the column, or the date.</summary>
+        private static string ReadStatus(SpreadsheetRow raw, ImportVocabulary vocabulary, bool isCredit, DateOnly? date, DateOnly today,
+            List<ImportRowErrorOutput> errors)
+        {
+            var byDate = date is { } d ? ImportParsing.StatusByDate(d, today) : "realized";
             var statusText = MovementNames.Fold(raw.Cell(Status).Text);
-            string status;
             if (isCredit || statusText.Length == 0)
             {
-                status = date is { } d ? ImportParsing.StatusByDate(d, today) : "realized";
-            }
-            else if (vocabulary.Statuses.TryGetValue(statusText, out var parsedStatus))
-            {
-                status = parsedStatus;
-            }
-            else
-            {
-                status = date is { } d ? ImportParsing.StatusByDate(d, today) : "realized";
-                errors.Add(Error(Status, "invalid_status", "Unknown status: " + raw.Cell(Status).Text.Trim()));
+                return byDate;
             }
 
-            MovementInvoiceOutput? invoice = null;
-            if (isCredit && date is { } purchase && method!.ClosingDay is { } closingDay)
+            if (vocabulary.Statuses.TryGetValue(statusText, out var parsed))
             {
-                var period = InvoicePeriod.ForPurchase(purchase, closingDay);
-                invoice = new MovementInvoiceOutput(method.Id.ToString(), period.Year, period.Month);
+                return parsed;
             }
 
-            return new ImportPreviewRowOutput(
-                raw.Line,
-                date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                dateCell.Date is null ? dateCell.Text.Trim() : null,
-                name,
-                description.Length == 0 ? null : description,
-                value,
-                kind,
-                sub is null ? null : new ImportSubCategoryOutput(sub.Id.ToString(), sub.Name, sub.CategoryId.ToString(), sub.CategoryName),
-                subAuto,
-                method is null ? null : new ImportPaymentMethodOutput(method.Id.ToString(), method.Name, method.KindCode),
-                methodAuto,
-                status,
-                invoice,
-                errors,
-                null);
+            errors.Add(Error(Status, "invalid_status", "Unknown status: " + raw.Cell(Status).Text.Trim()));
+            return byDate;
         }
 
         /// <summary>By the stored name, or the "Crédito {nome}" label of a card (any language).</summary>

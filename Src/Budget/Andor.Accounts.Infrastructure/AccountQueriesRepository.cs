@@ -74,7 +74,7 @@ public class AccountQueriesRepository : QueryHelper<Account, AccountId>, IAccoun
 
         if (parts.HasFlag(AccountParts.SubCategories))
         {
-            query = query.Include(x => x.SubCategories).ThenInclude(x => x.SubCategory).ThenInclude(x => x!.Category);
+            query = query.Include(x => x.SubCategories).ThenInclude(x => x.SubCategory!.Category);
             collections++;
         }
 

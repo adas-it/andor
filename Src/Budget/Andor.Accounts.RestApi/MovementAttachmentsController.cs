@@ -32,7 +32,7 @@ public class MovementAttachmentsController(IMovementAttachmentsService attachmen
         CancellationToken cancellationToken)
     {
         await using var stream = file.OpenReadStream();
-        var mobile = string.Equals(Request.Headers["X-Client"].ToString(), "mobile", StringComparison.OrdinalIgnoreCase);
+        var mobile = Request.IsFromMobile();
         return Result(await attachments.UploadAsync(AccountId.Load(accountId), FinancialMovementId.Load(id), stream, file.FileName,
             file.ContentType, file.Length, kind, currentUserService.GetCurrentUser(), mobile, cancellationToken));
     }

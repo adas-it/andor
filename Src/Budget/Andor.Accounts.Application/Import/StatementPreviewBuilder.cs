@@ -42,6 +42,41 @@ public static class StatementPreviewBuilder
             ? null
             : ImportParsing.Date(new SpreadsheetCell(text.Trim()));
 
+    private static MovementInvoiceOutput? InvoiceOf(ImportPaymentMethod? method, DateOnly? date)
+    {
+        if (method?.Kind != (int)PaymentMethodKind.Credit || date is not { } purchase || method.ClosingDay is not { } closingDay)
+        {
+            return null;
+        }
+
+        var period = InvoicePeriod.ForPurchase(purchase, closingDay);
+        return new MovementInvoiceOutput(method.Id.ToString(), period.Year, period.Month);
+    }
+
+    private static string? Clip(string? text, int max)
+    {
+        var trimmed = text?.Trim();
+        return trimmed is not null && trimmed.Length > max ? trimmed[..max].TrimEnd() : trimmed;
+    }
+
+    /// <summary>The AI's (of the account and of the type), else the history of the name.</summary>
+    private static ImportSubCategory? ChooseSubCategory(ProposedStatementRow proposed, ImportContext context, NameHistory? history, string kind)
+    {
+        var proposedSub = Guid.TryParse(proposed.SubCategoryId, out var subId)
+            ? context.SubCategories.FirstOrDefault(s => s.Id == subId && s.Type == kind)
+            : null;
+        return proposedSub ?? (history?.SubCategoryId is { } suggested
+            ? context.SubCategories.FirstOrDefault(s => s.Id == suggested && s.Type == kind)
+            : null);
+    }
+
+    /// <summary>The card of a card statement, else the AI's per row, else the history of the name.</summary>
+    private static ImportPaymentMethod? ChooseMethod(ProposedStatementRow proposed, ImportPaymentMethod? card, ImportContext context,
+        NameHistory? history)
+        => card ?? Usable(context, proposed.PaymentMethodId) ?? (history?.PaymentMethodId is { } suggested
+            ? context.UsableMethods.FirstOrDefault(m => m.Id == suggested)
+            : null);
+
     private static ImportPreviewRowOutput BuildRow(int line, ProposedStatementRow proposed, ImportPaymentMethod? card, ImportContext context,
         DateOnly today)
     {
@@ -54,22 +89,13 @@ public static class StatementPreviewBuilder
             Error(Date, string.IsNullOrWhiteSpace(proposed.Date) ? "date_required" : "invalid_date", "Invalid date.");
         }
 
-        var name = (proposed.Name ?? string.Empty).Trim();
-        if (name.Length > MaxNameLength)
-        {
-            name = name[..MaxNameLength].TrimEnd();
-        }
-
+        var name = Clip(proposed.Name, MaxNameLength) ?? string.Empty;
         if (name.Length == 0)
         {
             Error(Name, "name_required", "Name is required.");
         }
 
-        var description = proposed.Description?.Trim();
-        if (description is { Length: > MaxDescriptionLength })
-        {
-            description = description[..MaxDescriptionLength].TrimEnd();
-        }
+        var description = Clip(proposed.Description, MaxDescriptionLength);
 
         var value = Math.Round(Math.Abs(proposed.Amount), 2, MidpointRounding.AwayFromZero);
         if (value <= 0)
@@ -80,42 +106,20 @@ public static class StatementPreviewBuilder
         var kind = proposed.Type?.ToLowerInvariant() == "income" ? "income" : "expense";
         var history = context.History.GetValueOrDefault(MovementNames.Normalize(name));
 
-        // subcategory: the AI's (of the account and of the type), else the history of the name
-        ImportSubCategory? sub = null;
-        if (Guid.TryParse(proposed.SubCategoryId, out var subId))
-        {
-            sub = context.SubCategories.FirstOrDefault(s => s.Id == subId && s.Type == kind);
-        }
-
-        if (sub is null && history?.SubCategoryId is { } suggested)
-        {
-            sub = context.SubCategories.FirstOrDefault(s => s.Id == suggested && s.Type == kind);
-        }
-
+        var sub = ChooseSubCategory(proposed, context, history, kind);
         if (sub is null)
         {
             Error(Category, "no_category", "No category.");
         }
 
-        // payment: the card of a card statement, else the AI's per row, else the history of the name
-        var method = card ?? Usable(context, proposed.PaymentMethodId);
-        if (method is null && history?.PaymentMethodId is { } suggestedMethod)
-        {
-            method = context.UsableMethods.FirstOrDefault(m => m.Id == suggestedMethod);
-        }
-
+        var method = ChooseMethod(proposed, card, context, history);
         if (method is null)
         {
             Error(Payment, "no_payment", "No payment method.");
         }
 
         var status = date is { } d ? ImportParsing.StatusByDate(d, today) : "realized";
-        MovementInvoiceOutput? invoice = null;
-        if (method?.Kind == (int)PaymentMethodKind.Credit && date is { } purchase && method.ClosingDay is { } closingDay)
-        {
-            var period = InvoicePeriod.ForPurchase(purchase, closingDay);
-            invoice = new MovementInvoiceOutput(method.Id.ToString(), period.Year, period.Month);
-        }
+        var invoice = InvoiceOf(method, date);
 
         return new ImportPreviewRowOutput(
             line,

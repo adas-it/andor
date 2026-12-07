@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 
 namespace Andor.Foundation.ServerServices;
 
-public static class MyJPIF
+public static class MyJpif
 {
     public static NewtonsoftJsonPatchInputFormatter GetJsonPatchInputFormatter()
     {

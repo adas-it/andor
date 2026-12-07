@@ -1,6 +1,6 @@
 namespace Andor.Accounts.Contracts.FinancialMovements.Response;
 
-/// <summary>A "Repetir todo mês" template. Months as <c>yyyy-MM</c>.</summary>
+/// <summary>A "Repeat every month" template. Months as <c>yyyy-MM</c>.</summary>
 public record RecurringMovementOutput(
     string Id,
     string Name,

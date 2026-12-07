@@ -68,7 +68,7 @@ public sealed class DashboardService(
             return ApplicationResult<DashboardOutput?>.Success(Data: new DashboardOutput(currency, true) { LockedMonths = [month] });
         }
 
-        upcomingDays = upcomingDays is 7 or 15 or 30 ? upcomingDays : 15;
+        upcomingDays = UpcomingWindow(upcomingDays);
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var monthStart = new DateOnly(year, month, 1);
         var monthEnd = monthStart.AddMonths(1).AddDays(-1);
@@ -76,7 +76,7 @@ public sealed class DashboardService(
 
         // the forecast of a month ahead adds up everything from the current month to it
         var currentMonthStart = new DateOnly(today.Year, today.Month, 1);
-        var forecastStart = monthStart < currentMonthStart ? monthStart : currentMonthStart;
+        var forecastStart = Earlier(monthStart, currentMonthStart);
 
         // the movements from there to the selected month and of the upcoming window (card invoices are read by invoice below)
         var loaded = await queries.BetweenAsync(account.Id.Value, new DateWindow(At(forecastStart), At(monthEnd.AddDays(1))),
@@ -91,16 +91,13 @@ public sealed class DashboardService(
 
         var invoices = await InvoicesAsync(account, cards, year, month, today, cancellationToken);
 
-        // balance and forecast
         // the balance of the period: at the end of a month that is over, up to today otherwise
         var closed = monthEnd < today;
         var current = await queries.BalanceBeforeAsync(account.Id.Value, At((closed ? monthEnd : today).AddDays(1)), cancellationToken);
-        var dueInMonth = invoices.Where(i => !i.Paid && i.Due >= monthStart && i.Due <= monthEnd && i.Total > 0).ToList();
+        var dueInMonth = DueBetween(invoices, monthStart, monthEnd);
         var plannedOut = PlannedOut(inMonth);
         var untilMonthEnd = loaded.Where(m => DateOnly.FromDateTime(m.Date) >= forecastStart && DateOnly.FromDateTime(m.Date) <= monthEnd).ToList();
-        var dueUntilMonthEnd = invoices.Where(i => !i.Paid && i.Due >= forecastStart && i.Due <= monthEnd && i.Total > 0)
-            .OrderBy(i => i.Due)
-            .ToList();
+        var dueUntilMonthEnd = DueBetween(invoices, forecastStart, monthEnd);
 
         // spending
         var realizedExpenses = inMonth.Where(m => IsRealized(m) && IsExpense(m) && m.CountsInResult).ToList();
@@ -110,7 +107,7 @@ public sealed class DashboardService(
         var plannedExpenses = inMonth.Where(m => !IsRealized(m) && IsExpense(m) && m.CountsInResult).Sum(m => m.Value);
         var realizedIncome = inMonth.Where(m => IsRealized(m) && m.Type == MovementType.MoneyDeposit).Sum(m => m.Value);
 
-        var aheadFrom = monthStart > today ? monthStart : today;
+        var aheadFrom = Later(monthStart, today);
         var plannedIncomeAhead = inMonth
             .Where(m => !IsRealized(m) && m.Type == MovementType.MoneyDeposit && DateOnly.FromDateTime(m.Date) >= aheadFrom)
             .Sum(m => m.Value);
@@ -222,6 +219,16 @@ public sealed class DashboardService(
                         .ToList()))
                 .ToList());
     }
+
+    private static int UpcomingWindow(int days) => days is 7 or 15 or 30 ? days : 15;
+
+    private static DateOnly Earlier(DateOnly a, DateOnly b) => a < b ? a : b;
+
+    private static DateOnly Later(DateOnly a, DateOnly b) => a > b ? a : b;
+
+    /// <summary>The unpaid invoices with something to pay that are due in the range, by due date.</summary>
+    private static List<InvoiceState> DueBetween(List<InvoiceState> invoices, DateOnly from, DateOnly to)
+        => invoices.Where(i => !i.Paid && i.Due >= from && i.Due <= to && i.Total > 0).OrderBy(i => i.Due).ToList();
 
     /// <summary>Planned expenses that will leave the balance: card purchases leave through their invoice.</summary>
     private static decimal PlannedOut(List<DashboardMovement> movements)

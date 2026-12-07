@@ -14,6 +14,14 @@ namespace Andor.Accounts.Infrastructure.Ai;
 /// </summary>
 public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementExtractor
 {
+    private const string ObjectType = "object";
+    private const string AmountField = "amount";
+    private const string NumberType = "number";
+    private const string LabelField = "label";
+    private const string SubCategoryField = "subCategoryId";
+    private const string StringType = "string";
+    private const string PaymentMethodField = "paymentMethodId";
+
     private readonly AiOptions _options;
     private readonly ILogger<AnthropicDocumentExtractor> _logger;
     private readonly AnthropicClient? _client;
@@ -74,66 +82,66 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
         static object Nullable(string type) => new { type = new[] { type, "null" } };
         var confidence = new
         {
-            type = "object",
+            type = ObjectType,
             additionalProperties = false,
-            required = new[] { "amount", "name", "date", "category", "paymentMethod" },
+            required = new[] { AmountField, "name", "date", "category", "paymentMethod" },
             // plain numbers (0 when the field was left null): the API allows at most 16 union-typed parameters
             properties = new Dictionary<string, object>
             {
-                ["amount"] = new { type = "number" },
-                ["name"] = new { type = "number" },
-                ["date"] = new { type = "number" },
-                ["category"] = new { type = "number" },
-                ["paymentMethod"] = new { type = "number" },
+                [AmountField] = new { type = NumberType },
+                ["name"] = new { type = NumberType },
+                ["date"] = new { type = NumberType },
+                ["category"] = new { type = NumberType },
+                ["paymentMethod"] = new { type = NumberType },
             },
         };
         var line = new
         {
-            type = "object",
+            type = ObjectType,
             additionalProperties = false,
-            required = new[] { "label", "subCategoryId", "amount" },
+            required = new[] { LabelField, SubCategoryField, AmountField },
             properties = new Dictionary<string, object>
             {
-                ["label"] = Nullable("string"),
-                ["subCategoryId"] = Nullable("string"),
-                ["amount"] = new { type = "number" },
+                [LabelField] = Nullable(StringType),
+                [SubCategoryField] = Nullable(StringType),
+                [AmountField] = new { type = NumberType },
             },
         };
         var withholding = new
         {
-            type = "object",
+            type = ObjectType,
             additionalProperties = false,
-            required = new[] { "label", "subCategoryId", "amount" },
+            required = new[] { LabelField, SubCategoryField, AmountField },
             properties = new Dictionary<string, object>
             {
-                ["label"] = new { type = "string" },
-                ["subCategoryId"] = Nullable("string"),
-                ["amount"] = new { type = "number" },
+                [LabelField] = new { type = StringType },
+                [SubCategoryField] = Nullable(StringType),
+                [AmountField] = new { type = NumberType },
             },
         };
         var properties = new Dictionary<string, object>
         {
-            ["documentType"] = new { type = "string", @enum = new[] { "invoice", "receipt", "payment_proof", "payslip", "other" } },
-            ["type"] = new { type = "string", @enum = new[] { "expense", "income" } },
-            ["name"] = Nullable("string"),
-            ["amount"] = Nullable("number"),
-            ["currency"] = Nullable("string"),
-            ["issueDate"] = Nullable("string"),
-            ["dueDate"] = Nullable("string"),
-            ["paidDate"] = Nullable("string"),
-            ["description"] = Nullable("string"),
-            ["paymentMethodId"] = Nullable("string"),
-            ["subCategoryId"] = Nullable("string"),
+            ["documentType"] = new { type = StringType, @enum = new[] { "invoice", "receipt", "payment_proof", "payslip", "other" } },
+            ["type"] = new { type = StringType, @enum = new[] { "expense", "income" } },
+            ["name"] = Nullable(StringType),
+            [AmountField] = Nullable(NumberType),
+            ["currency"] = Nullable(StringType),
+            ["issueDate"] = Nullable(StringType),
+            ["dueDate"] = Nullable(StringType),
+            ["paidDate"] = Nullable(StringType),
+            ["description"] = Nullable(StringType),
+            [PaymentMethodField] = Nullable(StringType),
+            [SubCategoryField] = Nullable(StringType),
             ["lines"] = new { anyOf = new object[] { new { type = "array", items = line }, new { type = "null" } } },
             ["repeatMonthly"] = new { type = "boolean" },
             ["withholdings"] = new { anyOf = new object[] { new { type = "array", items = withholding }, new { type = "null" } } },
-            ["netAmount"] = Nullable("number"),
+            ["netAmount"] = Nullable(NumberType),
             ["confidence"] = confidence,
         };
 
         return new Dictionary<string, JsonElement>
         {
-            ["type"] = JsonSerializer.SerializeToElement("object"),
+            ["type"] = JsonSerializer.SerializeToElement(ObjectType),
             ["additionalProperties"] = JsonSerializer.SerializeToElement(false),
             ["required"] = JsonSerializer.SerializeToElement(properties.Keys.ToArray()),
             ["properties"] = JsonSerializer.SerializeToElement(properties),
@@ -180,31 +188,31 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
         static object Nullable(string type) => new { type = new[] { type, "null" } };
         var row = new
         {
-            type = "object",
+            type = ObjectType,
             additionalProperties = false,
-            required = new[] { "date", "name", "description", "amount", "type", "subCategoryId", "paymentMethodId" },
+            required = new[] { "date", "name", "description", AmountField, "type", SubCategoryField, PaymentMethodField },
             properties = new Dictionary<string, object>
             {
-                ["date"] = new { type = "string" },
-                ["name"] = new { type = "string" },
-                ["description"] = Nullable("string"),
-                ["amount"] = new { type = "number" },
-                ["type"] = new { type = "string", @enum = new[] { "expense", "income" } },
-                ["subCategoryId"] = Nullable("string"),
-                ["paymentMethodId"] = Nullable("string"),
+                ["date"] = new { type = StringType },
+                ["name"] = new { type = StringType },
+                ["description"] = Nullable(StringType),
+                [AmountField] = new { type = NumberType },
+                ["type"] = new { type = StringType, @enum = new[] { "expense", "income" } },
+                [SubCategoryField] = Nullable(StringType),
+                [PaymentMethodField] = Nullable(StringType),
             },
         };
         var properties = new Dictionary<string, object>
         {
-            ["documentType"] = new { type = "string", @enum = new[] { "bank_statement", "card_statement", "other" } },
-            ["currency"] = new { type = "string" },
-            ["paymentMethodId"] = Nullable("string"),
+            ["documentType"] = new { type = StringType, @enum = new[] { "bank_statement", "card_statement", "other" } },
+            ["currency"] = new { type = StringType },
+            [PaymentMethodField] = Nullable(StringType),
             ["rows"] = new { type = "array", items = row },
         };
 
         return new Dictionary<string, JsonElement>
         {
-            ["type"] = JsonSerializer.SerializeToElement("object"),
+            ["type"] = JsonSerializer.SerializeToElement(ObjectType),
             ["additionalProperties"] = JsonSerializer.SerializeToElement(false),
             ["required"] = JsonSerializer.SerializeToElement(properties.Keys.ToArray()),
             ["properties"] = JsonSerializer.SerializeToElement(properties),

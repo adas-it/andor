@@ -326,6 +326,19 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
         Installment = details.Installment;
         RecurrenceId = details.RecurrenceId;
 
+        ApplyClassification(details);
+        ApplyInvoice(details);
+        Status = StatusFor(details, utcNow);
+
+        if (IsInvoicePayment && details.InvoiceCard is { Kind: not PaymentMethodKind.Credit })
+        {
+            InvoiceCardId = null;
+        }
+    }
+
+    /// <summary>One subcategory or lines, and the type that follows from them.</summary>
+    private void ApplyClassification(MovementDetails details)
+    {
         _lines.Clear();
         if (details.Lines is { Count: > 0 } lines)
         {
@@ -349,11 +362,14 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
                 ? MovementType.MoneySpending
                 : details.SubCategory?.Type ?? details.Lines?.FirstOrDefault()?.SubCategory.Type ?? details.Type ?? MovementType.Undefined;
         }
+    }
 
+    private void ApplyInvoice(MovementDetails details)
+    {
         InvoiceCardId = null;
         InvoiceYear = null;
         InvoiceMonth = null;
-        if (IsOnCardInvoice && PaymentMethod.ClosingDay is { } closing)
+        if (IsOnCardInvoice && details.PaymentMethod.ClosingDay is { } closing)
         {
             var invoice = details.Invoice ?? InvoicePeriod.ForPurchase(details.Date, closing);
             InvoiceYear = invoice.Year;
@@ -365,26 +381,23 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
             InvoiceYear = paid.Year;
             InvoiceMonth = paid.Month;
         }
+    }
 
+    private MovementStatus StatusFor(MovementDetails details, DateTime utcNow)
+    {
         // A transfer is always realized (its date cannot be in the future).
         if (IsTransfer)
         {
-            Status = MovementStatus.Accomplished;
-        }
-        // A card purchase is realized once its date arrives; only recurrences/imports create future ones.
-        else if (IsCreditPurchase)
-        {
-            Status = DateOnly.FromDateTime(details.Date) <= DateOnly.FromDateTime(utcNow) ? MovementStatus.Accomplished : MovementStatus.Expected;
-        }
-        else
-        {
-            Status = details.Status ?? MovementStatus.Expected;
+            return MovementStatus.Accomplished;
         }
 
-        if (IsInvoicePayment && details.InvoiceCard is { Kind: not PaymentMethodKind.Credit })
+        // A card purchase is realized once its date arrives; only recurrences/imports create future ones.
+        if (IsCreditPurchase)
         {
-            InvoiceCardId = null;
+            return DateOnly.FromDateTime(details.Date) <= DateOnly.FromDateTime(utcNow) ? MovementStatus.Accomplished : MovementStatus.Expected;
         }
+
+        return details.Status ?? MovementStatus.Expected;
     }
 
     private object Snapshot()
@@ -411,19 +424,7 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
             AddNotification(nameof(Name), FinancialMovementErrorMessages.NameRequired, FinancialMovementErrorCode.NameRequired);
         }
 
-        if (Value <= 0 || decimal.Round(Value, 2) != Value)
-        {
-            AddNotification(nameof(Value),
-                FinancialMovementErrorMessages.ValueMustBeGreaterThanZero,
-                FinancialMovementErrorCode.ValueMustBeGreaterThanZero);
-        }
-
-        if (Date > DateTime.UtcNow.AddYears(5))
-        {
-            AddNotification(nameof(Date),
-                FinancialMovementErrorMessages.DateCannotBeTooFarInFuture,
-                FinancialMovementErrorCode.DateCannotBeTooFarInFuture);
-        }
+        ValidateValueAndDate();
 
         if (IsTransfer)
         {
@@ -431,32 +432,11 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
         }
         else if (IsInvoicePayment)
         {
-            if (SubCategory != null || _lines.Count > 0 || InvoiceCardId is null || InvoiceYear is null || InvoiceMonth is not (>= 1 and <= 12))
-            {
-                AddNotification(nameof(InvoiceCardId), FinancialMovementErrorMessages.InvoicePaymentShape, FinancialMovementErrorCode.InvoicePaymentShape);
-            }
+            ValidateInvoicePayment();
         }
         else
         {
-            var simple = SubCategory != null;
-            var split = _lines.Count > 0;
-            if (simple == split || (split && _lines.Count is < MinLines or > MaxLines))
-            {
-                AddNotification(nameof(Lines), FinancialMovementErrorMessages.CategoryOrLines, FinancialMovementErrorCode.CategoryOrLines);
-            }
-
-            if (split)
-            {
-                if (decimal.Round(_lines.Sum(x => x.Value), 2) != Value || _lines.Any(x => x.Value <= 0 || decimal.Round(x.Value, 2) != x.Value))
-                {
-                    AddNotification(nameof(Lines), FinancialMovementErrorMessages.LinesMustAddUp, FinancialMovementErrorCode.LinesMustAddUp);
-                }
-
-                if (_lines.Any(x => x.SubCategory?.Type != Type))
-                {
-                    AddNotification(nameof(Lines), FinancialMovementErrorMessages.LinesMixTypes, FinancialMovementErrorCode.LinesMixTypes);
-                }
-            }
+            ValidateCategoryOrLines();
         }
 
         if (IsOnCardInvoice && (InvoiceYear is null || InvoiceMonth is not (>= 1 and <= 12)))
@@ -470,6 +450,56 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
         }
 
         return base.Validate();
+    }
+
+    private void ValidateValueAndDate()
+    {
+        if (Value <= 0 || decimal.Round(Value, 2) != Value)
+        {
+            AddNotification(nameof(Value),
+                FinancialMovementErrorMessages.ValueMustBeGreaterThanZero,
+                FinancialMovementErrorCode.ValueMustBeGreaterThanZero);
+        }
+
+        if (Date > DateTime.UtcNow.AddYears(5))
+        {
+            AddNotification(nameof(Date),
+                FinancialMovementErrorMessages.DateCannotBeTooFarInFuture,
+                FinancialMovementErrorCode.DateCannotBeTooFarInFuture);
+        }
+    }
+
+    private void ValidateInvoicePayment()
+    {
+        if (SubCategory != null || _lines.Count > 0 || InvoiceCardId is null || InvoiceYear is null || InvoiceMonth is not (>= 1 and <= 12))
+        {
+            AddNotification(nameof(InvoiceCardId), FinancialMovementErrorMessages.InvoicePaymentShape, FinancialMovementErrorCode.InvoicePaymentShape);
+        }
+    }
+
+    private void ValidateCategoryOrLines()
+    {
+        var simple = SubCategory != null;
+        var split = _lines.Count > 0;
+        if (simple == split || (split && _lines.Count is < MinLines or > MaxLines))
+        {
+            AddNotification(nameof(Lines), FinancialMovementErrorMessages.CategoryOrLines, FinancialMovementErrorCode.CategoryOrLines);
+        }
+
+        if (!split)
+        {
+            return;
+        }
+
+        if (decimal.Round(_lines.Sum(x => x.Value), 2) != Value || _lines.Any(x => x.Value <= 0 || decimal.Round(x.Value, 2) != x.Value))
+        {
+            AddNotification(nameof(Lines), FinancialMovementErrorMessages.LinesMustAddUp, FinancialMovementErrorCode.LinesMustAddUp);
+        }
+
+        if (_lines.Any(x => x.SubCategory?.Type != Type))
+        {
+            AddNotification(nameof(Lines), FinancialMovementErrorMessages.LinesMixTypes, FinancialMovementErrorCode.LinesMixTypes);
+        }
     }
 
     /// <summary>A card cash advance: with a credit card, its kind, and no category, lines, installments or recurrence.</summary>

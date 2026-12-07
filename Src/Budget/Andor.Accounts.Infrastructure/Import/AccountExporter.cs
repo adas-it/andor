@@ -30,8 +30,8 @@ public sealed class AccountExporter(AccountsContext context) : IAccountExporter
             .AsSplitQuery()
             .FirstAsync(a => a.Id == id, cancellationToken);
         var movements = await context.Set<FinancialMovement>().AsNoTracking()
-            .Include(x => x.SubCategory).ThenInclude(x => x!.Category)
-            .Include(x => x.Lines).ThenInclude(x => x.SubCategory).ThenInclude(x => x.Category)
+            .Include(x => x.SubCategory!.Category)
+            .Include(x => x.Lines).ThenInclude(x => x.SubCategory.Category)
             .Include(x => x.PaymentMethod)
             .AsSplitQuery()
             .Where(x => x.AccountId == id && !x.IsDeleted)
@@ -41,6 +41,19 @@ public sealed class AccountExporter(AccountsContext context) : IAccountExporter
             .Where(b => b.AccountId == id).OrderBy(b => b.Year).ToListAsync(cancellationToken);
 
         using var book = new XLWorkbook();
+        AddMovements(book, texts, movements.Where(x => !x.IsTransfer).ToList());
+        AddTransfers(book, movements.Where(x => x.IsTransfer).ToList());
+        AddCategories(book, texts, account);
+        AddBudgets(book, account, budgets);
+        AddReadMe(book, account);
+
+        using var output = new MemoryStream();
+        book.SaveAs(output);
+        return output.ToArray();
+    }
+
+    private static void AddMovements(XLWorkbook book, ImportTexts texts, List<FinancialMovement> movements)
+    {
         var sheet = book.AddWorksheet(texts.Sheets.Data);
         string Col(string key) => texts.Columns.GetValueOrDefault(key, key);
         var headers = ImportTexts.ColumnOrder.Select(Col).Append("Observação").ToArray();
@@ -51,7 +64,7 @@ public sealed class AccountExporter(AccountsContext context) : IAccountExporter
         }
 
         var row = 2;
-        foreach (var m in movements.Where(x => !x.IsTransfer))
+        foreach (var m in movements)
         {
             var type = texts.Types[m.Type == MovementType.MoneyDeposit ? "income" : "expense"];
             var status = texts.Statuses[m.Status == MovementStatus.Accomplished ? "realized" : "planned"];
@@ -78,9 +91,10 @@ public sealed class AccountExporter(AccountsContext context) : IAccountExporter
         }
 
         sheet.Columns().AdjustToContents(1, Math.Min(row, 200));
+    }
 
-        AddTransfers(book, movements.Where(x => x.IsTransfer).ToList());
-
+    private static void AddCategories(XLWorkbook book, ImportTexts texts, Account account)
+    {
         var categories = book.AddWorksheet("Categorias");
         categories.Cell(1, 1).Value = "Categoria";
         categories.Cell(1, 2).Value = "Subcategoria";
@@ -93,7 +107,10 @@ public sealed class AccountExporter(AccountsContext context) : IAccountExporter
             categories.Cell(r, 3).Value = texts.Types[link.RequiredSubCategory.Category?.Type == MovementType.MoneyDeposit ? "income" : "expense"];
             r++;
         }
+    }
 
+    private static void AddBudgets(XLWorkbook book, Account account, List<AnnualBudget> budgets)
+    {
         var names = account.SubCategories.Where(s => s.SubCategory is not null).ToDictionary(s => s.SubCategoryId, s => s.EffectiveName);
         var plan = book.AddWorksheet("Orçamentos");
         plan.Cell(1, 1).Value = "Ano";
@@ -103,7 +120,7 @@ public sealed class AccountExporter(AccountsContext context) : IAccountExporter
             plan.Cell(1, 2 + month).Value = month;
         }
 
-        r = 2;
+        var r = 2;
         foreach (var budget in budgets)
         {
             foreach (var line in budget.Lines)
@@ -119,17 +136,16 @@ public sealed class AccountExporter(AccountsContext context) : IAccountExporter
                 r++;
             }
         }
+    }
 
+    private static void AddReadMe(XLWorkbook book, Account account)
+    {
         var note = book.AddWorksheet("Leia-me");
         note.Cell(1, 1).Value = $"Conta: {account.Name.Value} · Moeda: {account.Currency?.Iso} · Exportado em {DateTime.UtcNow:dd/MM/yyyy HH:mm} UTC";
         note.Cell(2, 1).Value = "Todos os movimentos da conta, inclusive os fora do histórico do plano.";
         note.Cell(3, 1).Value = "Movimentos divididos saem com uma linha por divisão e pagamentos de fatura saem marcados na coluna Observação: " +
                                 "essas linhas não podem ser importadas de volta (a importação não aceita divisão nem pagamento de fatura).";
         note.Cell(4, 1).Value = "Saques no cartão (transferências) ficam na aba Transferências, que a importação ignora.";
-
-        using var output = new MemoryStream();
-        book.SaveAs(output);
-        return output.ToArray();
     }
 
     /// <summary>

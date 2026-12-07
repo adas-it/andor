@@ -218,6 +218,44 @@ public partial class Account
     /// (<see cref="MaxSubCategoriesPerCategory"/>). For a template only the name and the suggested payment method
     /// change, as overrides on the link.
     /// </summary>
+    private void ValidateMove(SubCategory sub, AccountCategory target, CategoryId categoryId)
+    {
+        if (sub.IsTemplate)
+        {
+            AddNotification(nameof(categoryId), AccountErrorMessages.TemplateCannotMove, AccountErrorCode.TemplateCannotBeDeleted);
+        }
+
+        if (target.Category!.Type != sub.Type)
+        {
+            AddNotification(nameof(categoryId), AccountErrorMessages.SubCategoryTypeMismatch, AccountErrorCode.SubCategoryTypeMismatch);
+        }
+
+        if (SubCategoryCount(categoryId) >= MaxSubCategoriesPerCategory)
+        {
+            AddNotification(nameof(categoryId), AccountErrorMessages.SubCategoryLimitReached, AccountErrorCode.SubCategoryLimitReached);
+        }
+    }
+
+    /// <summary>The suggested method: of the account and usable; a deactivated one may only be kept.</summary>
+    private PaymentMethod? SuggestedMethod(AccountSubCategory link, PaymentMethodId? defaultPaymentMethodId)
+    {
+        if (defaultPaymentMethodId is not { } pmId)
+        {
+            return null;
+        }
+
+        var pm = ActivePaymentMethodLink(pmId);
+        var unchanged = link.EffectiveDefaultPaymentMethodId == pmId;
+        if (pm is null || (!pm.IsActive && !unchanged) || pm.RequiredPaymentMethod.IsLocked)
+        {
+            AddNotification(nameof(defaultPaymentMethodId), AccountErrorMessages.SubCategoryPaymentMethodNotInAccount,
+                AccountErrorCode.SubCategoryPaymentMethodNotInAccount);
+            return null;
+        }
+
+        return pm.PaymentMethod;
+    }
+
     public DomainResult UpdateSubCategory(SubCategoryId id, Name name, Description? description, CategoryId categoryId,
         PaymentMethodId? defaultPaymentMethodId, Guid userId)
     {
@@ -234,19 +272,9 @@ public partial class Account
         var nameBefore = link.EffectiveName;
         var moving = sub.CategoryId != categoryId;
 
-        if (moving && sub.IsTemplate)
+        if (moving)
         {
-            AddNotification(nameof(categoryId), AccountErrorMessages.TemplateCannotMove, AccountErrorCode.TemplateCannotBeDeleted);
-        }
-
-        if (moving && target.Category!.Type != sub.Type)
-        {
-            AddNotification(nameof(categoryId), AccountErrorMessages.SubCategoryTypeMismatch, AccountErrorCode.SubCategoryTypeMismatch);
-        }
-
-        if (moving && SubCategoryCount(categoryId) >= MaxSubCategoriesPerCategory)
-        {
-            AddNotification(nameof(categoryId), AccountErrorMessages.SubCategoryLimitReached, AccountErrorCode.SubCategoryLimitReached);
+            ValidateMove(sub, target, categoryId);
         }
 
         if (name?.Value is { Length: > 0 } value && SubCategoryNameTaken(value, categoryId, id))
@@ -254,21 +282,7 @@ public partial class Account
             AddNotification(nameof(Name), AccountErrorMessages.SubCategoryNameAlreadyExists, AccountErrorCode.SubCategoryNameAlreadyExists);
         }
 
-        PaymentMethod? suggestion = null;
-        if (defaultPaymentMethodId is { } pmId)
-        {
-            var pm = ActivePaymentMethodLink(pmId);
-            var unchanged = link.EffectiveDefaultPaymentMethodId == pmId;
-            if (pm is null || (!pm.IsActive && !unchanged) || pm.RequiredPaymentMethod.IsLocked)
-            {
-                AddNotification(nameof(defaultPaymentMethodId), AccountErrorMessages.SubCategoryPaymentMethodNotInAccount,
-                    AccountErrorCode.SubCategoryPaymentMethodNotInAccount);
-            }
-            else
-            {
-                suggestion = pm.PaymentMethod;
-            }
-        }
+        var suggestion = SuggestedMethod(link, defaultPaymentMethodId);
 
         var result = Validate();
         if (result.IsFailure)

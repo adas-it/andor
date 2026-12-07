@@ -103,14 +103,5 @@ public class AccountRolesController(IAccountRolesService roles, ICurrentUserServ
         => Result(ApplicationResult<IReadOnlyList<AccountRoleChangeOutput>?>.Success(
             Data: await roles.GetChangesAsync(take, cancellationToken)));
 
-    private string? ChangedBy()
-    {
-        if (!Request.Headers.TryGetValue(ChangedByHeader, out var value) || value.Count == 0)
-        {
-            return null;
-        }
-
-        try { return Uri.UnescapeDataString(value.ToString()); }
-        catch (UriFormatException) { return value.ToString(); }
-    }
+    private string? ChangedBy() => Request.DecodedHeader(ChangedByHeader);
 }

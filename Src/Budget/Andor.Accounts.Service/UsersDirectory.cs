@@ -10,6 +10,8 @@ namespace Andor.Accounts.Service;
 public sealed class UsersDirectory(HttpClient http, ILogger<UsersDirectory> logger)
 {
     public const string BaseUrlKey = "Users:BaseUrl";
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Sonar", "S1075",
+        Justification = "Service discovery name used when the configuration has no URL.")]
     public const string DefaultBaseUrl = "https+http://user-service";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

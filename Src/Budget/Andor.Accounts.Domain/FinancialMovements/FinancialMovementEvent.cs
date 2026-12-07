@@ -88,6 +88,8 @@ public sealed record MovementState(
 
     private string? InvoiceText() => InvoiceYear is { } y && InvoiceMonth is { } mo ? $"{y:0000}-{mo:00}" : null;
 
+    private static string? LinesOf(MovementState? state) => state is null || state.Lines.Count == 0 ? null : state.LinesText();
+
     /// <summary>Field-by-field differences, in the order of the history table.</summary>
     public static IReadOnlyList<MovementDiff> Diff(MovementState? before, MovementState after)
     {
@@ -106,7 +108,7 @@ public sealed record MovementState(
         Add("date", before?.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), after.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         Add("category", before?.Category, after.Category, before?.CategoryId?.ToString(), after.CategoryId?.ToString());
         Add("subCategory", before?.SubCategory, after.SubCategory, before?.SubCategoryId?.ToString(), after.SubCategoryId?.ToString());
-        Add("lines", before is null || before.Lines.Count == 0 ? null : before.LinesText(), after.Lines.Count == 0 ? null : after.LinesText());
+        Add("lines", LinesOf(before), LinesOf(after));
         Add("paymentMethod", before?.PaymentMethod, after.PaymentMethod, before?.PaymentMethodId.ToString(), after.PaymentMethodId.ToString());
         Add("invoice", before?.InvoiceText(), after.InvoiceText());
         Add("status", before?.Status.ToString(CultureInfo.InvariantCulture), after.Status.ToString(CultureInfo.InvariantCulture));

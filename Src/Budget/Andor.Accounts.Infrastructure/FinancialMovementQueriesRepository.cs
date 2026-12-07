@@ -31,8 +31,8 @@ public class FinancialMovementQueriesRepository :
     public override async Task<FinancialMovement?> GetByIdAsync(FinancialMovementId id, CancellationToken cancellationToken)
         => await DbSet
             .AsNoTracking()
-            .Include(x => x.SubCategory).ThenInclude(x => x!.Category)
-            .Include(x => x.Lines).ThenInclude(x => x.SubCategory).ThenInclude(x => x.Category)
+            .Include(x => x.SubCategory!.Category)
+            .Include(x => x.Lines).ThenInclude(x => x.SubCategory.Category)
             .Include(x => x.PaymentMethod)
             .Where(x => !x.IsDeleted)
             .FirstOrDefaultAsync(x => x.Id.Equals(id), cancellationToken);
@@ -41,8 +41,8 @@ public class FinancialMovementQueriesRepository :
     {
         return await DbSet
             .AsNoTracking()
-            .Include(x => x.SubCategory).ThenInclude(x => x!.Category)
-            .Include(x => x.Lines).ThenInclude(x => x.SubCategory).ThenInclude(x => x.Category)
+            .Include(x => x.SubCategory!.Category)
+            .Include(x => x.Lines).ThenInclude(x => x.SubCategory.Category)
             .Include(x => x.PaymentMethod)
             .Where(x => x.AccountId == accountId && x.Date.Month == (int)month && x.Date.Year == (int)year)
             .Where(x => !x.IsDeleted)
@@ -53,8 +53,8 @@ public class FinancialMovementQueriesRepository :
     {
         var query = includeDeleted ? DbSet.IgnoreQueryFilters() : DbSet;
         return query.AsNoTracking()
-            .Include(x => x.SubCategory).ThenInclude(x => x!.Category)
-            .Include(x => x.Lines).ThenInclude(x => x.SubCategory).ThenInclude(x => x.Category)
+            .Include(x => x.SubCategory!.Category)
+            .Include(x => x.Lines).ThenInclude(x => x.SubCategory.Category)
             .Include(x => x.PaymentMethod)
             .AsSplitQuery();
     }

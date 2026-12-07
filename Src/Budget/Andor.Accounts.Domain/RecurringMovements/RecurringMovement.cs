@@ -6,7 +6,7 @@ namespace Andor.Accounts.Domain.RecurringMovements;
 public sealed record RecurringLine(Guid SubCategoryId, decimal Value, string? Description);
 
 /// <summary>
-/// "Repetir todo mês": the template of a movement (name, value, subcategory or lines, method, card, description) and
+/// "Repeat every month": the template of a movement (name, value, subcategory or lines, method, card, description) and
 /// the day of the month. The daily job keeps the planned movements of the next <see cref="MonthsAhead"/> months; each
 /// one is a normal movement with <c>RecurrenceId</c> = this id.
 /// </summary>

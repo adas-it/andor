@@ -409,6 +409,30 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// <param name="defaultPaymentMethod">Optional default payment method. If provided, must belong to this account and match the category type.</param>
     /// <param name="userId">The ID of the user performing the action. Must be a member; the role permission matrix (ADR-0010) decides the rest.</param>
     /// <returns>A domain result indicating success or failure with validation errors.</returns>
+    /// <summary>A new subcategory needs a category of the account, with room and without one of the same name.</summary>
+    private void ValidatePlacement(Name name, Category? category)
+    {
+        if (category == null)
+        {
+            AddNotification(nameof(Category), AccountErrorMessages.CategoryCannotBeNull, AccountErrorCode.CategoryCannotBeNull);
+            return;
+        }
+
+        ValidateCategoryBelongsToAccount(category.Id, nameof(Category));
+
+        // Same (effective) name in the same category (case-insensitive), deleted subcategories aside.
+        var nameValue = name.Value;
+        if (!string.IsNullOrEmpty(nameValue) && SubCategoryNameTaken(nameValue, category.Id, null))
+        {
+            AddNotification(nameof(Name), AccountErrorMessages.SubCategoryNameAlreadyExists, AccountErrorCode.SubCategoryNameAlreadyExists);
+        }
+
+        if (SubCategoryCount(category.Id) >= MaxSubCategoriesPerCategory)
+        {
+            AddNotification(nameof(Category), AccountErrorMessages.SubCategoryLimitReached, AccountErrorCode.SubCategoryLimitReached);
+        }
+    }
+
     public DomainResult CreateCustomSubCategory(
         Name name,
         Description description,
@@ -419,27 +443,7 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     {
         ValidateMember(userId);
 
-        if (category == null)
-        {
-            AddNotification(nameof(Category), AccountErrorMessages.CategoryCannotBeNull, AccountErrorCode.CategoryCannotBeNull);
-        }
-
-        if (category != null)
-        {
-            ValidateCategoryBelongsToAccount(category.Id, nameof(Category));
-
-            // Same (effective) name in the same category (case-insensitive), deleted subcategories aside.
-            var nameValue = name.Value;
-            if (!string.IsNullOrEmpty(nameValue) && SubCategoryNameTaken(nameValue, category.Id, null))
-            {
-                AddNotification(nameof(Name), AccountErrorMessages.SubCategoryNameAlreadyExists, AccountErrorCode.SubCategoryNameAlreadyExists);
-            }
-
-            if (SubCategoryCount(category.Id) >= MaxSubCategoriesPerCategory)
-            {
-                AddNotification(nameof(Category), AccountErrorMessages.SubCategoryLimitReached, AccountErrorCode.SubCategoryLimitReached);
-            }
-        }
+        ValidatePlacement(name, category);
 
         if (defaultPaymentMethod != null)
         {

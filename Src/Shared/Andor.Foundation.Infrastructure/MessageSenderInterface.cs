@@ -63,6 +63,8 @@ internal sealed class MessageSenderAzure : IMessageSenderInterface
         return SendAsync(_senders.Queue, data, messageId, cancellationToken);
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Sonar", "S2139",
+        Justification = "Logged where the message and entity are known; rethrown so the caller retries.")]
     private async Task SendAsync(ServiceBusSender sender, object data, string messageId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(data);

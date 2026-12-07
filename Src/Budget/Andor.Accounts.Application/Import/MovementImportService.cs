@@ -290,52 +290,8 @@ public class MovementImportService(
             void Error(string field, string message) => errors.Add(new ImportLineErrorOutput(row.Line, field, message));
 
             var name = row.Name?.Trim() ?? string.Empty;
-            if (name.Length is 0 or > 120)
-            {
-                Error(ImportColumns.Name, "Name is required (up to 120).");
-            }
-
-            if (row.Description is { Length: > 500 })
-            {
-                Error(ImportColumns.Description, "Up to 500 characters.");
-            }
-
-            if (row.Value <= 0 || decimal.Round(row.Value, 2) != row.Value)
-            {
-                Error(ImportColumns.Value, "Use a value greater than zero, with 2 decimals.");
-            }
-
-            if (row.Date == default || row.Date.Year < 2000 || row.Date.Year > 2100)
-            {
-                Error(ImportColumns.Date, "Invalid date.");
-            }
-
-            var type = row.Type?.ToLowerInvariant();
-            if (type is not ("expense" or "income"))
-            {
-                Error(ImportColumns.Type, "Invalid type.");
-            }
-
-            var sub = context.SubCategories.FirstOrDefault(s => s.Id == row.SubCategoryId);
-            if (sub is null)
-            {
-                Error(ImportColumns.SubCategory, "Subcategory not found.");
-            }
-            else if (type is not null && sub.Type != type)
-            {
-                Error(ImportColumns.SubCategory, "The subcategory is not of this type.");
-            }
-
-            var method = context.PaymentMethods.FirstOrDefault(m => m.Id == row.PaymentMethodId);
-            if (method is null || !method.IsActive)
-            {
-                Error(ImportColumns.Payment, "Payment method not found or deactivated.");
-            }
-            else if (method.Kind == (int)PaymentMethodKind.InvoicePayment)
-            {
-                Error(ImportColumns.Payment, "Use the movement screen for invoice payments.");
-            }
-
+            CheckValues(row, name, Error);
+            CheckReferences(row, context, Error);
             if (row.Status is { Length: > 0 } s && s is not ("realized" or "planned"))
             {
                 Error(ImportColumns.Status, "Invalid status.");
@@ -355,5 +311,58 @@ public class MovementImportService(
         }
 
         return (rows, errors);
+    }
+
+    private static void CheckValues(ImportMovementRowInput row, string name, Action<string, string> error)
+    {
+        if (name.Length is 0 or > 120)
+        {
+            error(ImportColumns.Name, "Name is required (up to 120).");
+        }
+
+        if (row.Description is { Length: > 500 })
+        {
+            error(ImportColumns.Description, "Up to 500 characters.");
+        }
+
+        if (row.Value <= 0 || decimal.Round(row.Value, 2) != row.Value)
+        {
+            error(ImportColumns.Value, "Use a value greater than zero, with 2 decimals.");
+        }
+
+        if (row.Date == default || row.Date.Year < 2000 || row.Date.Year > 2100)
+        {
+            error(ImportColumns.Date, "Invalid date.");
+        }
+    }
+
+    /// <summary>The type, and the subcategory and payment method of the account.</summary>
+    private static void CheckReferences(ImportMovementRowInput row, ImportContext context, Action<string, string> error)
+    {
+        var type = row.Type?.ToLowerInvariant();
+        if (type is not ("expense" or "income"))
+        {
+            error(ImportColumns.Type, "Invalid type.");
+        }
+
+        var sub = context.SubCategories.FirstOrDefault(s => s.Id == row.SubCategoryId);
+        if (sub is null)
+        {
+            error(ImportColumns.SubCategory, "Subcategory not found.");
+        }
+        else if (type is not null && sub.Type != type)
+        {
+            error(ImportColumns.SubCategory, "The subcategory is not of this type.");
+        }
+
+        var method = context.PaymentMethods.FirstOrDefault(m => m.Id == row.PaymentMethodId);
+        if (method is null || !method.IsActive)
+        {
+            error(ImportColumns.Payment, "Payment method not found or deactivated.");
+        }
+        else if (method.Kind == (int)PaymentMethodKind.InvoicePayment)
+        {
+            error(ImportColumns.Payment, "Use the movement screen for invoice payments.");
+        }
     }
 }

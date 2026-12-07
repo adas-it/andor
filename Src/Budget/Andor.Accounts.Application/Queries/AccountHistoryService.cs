@@ -65,6 +65,8 @@ public sealed class AccountHistoryService(
 
     private static string Cursor(DateTime at, Guid id) => $"{at.Ticks}|{id}";
 
+    private const string Movements = "movements";
+
     public async Task<ApplicationResult<AccountHistoryOutput?>> GetAsync(Guid accountId, string? kind, Guid? memberId, string? before, int take,
         string? language, CancellationToken cancellationToken)
     {
@@ -78,15 +80,8 @@ public sealed class AccountHistoryService(
         var lang = HistoryTexts.Language(language);
 
         kind = kind?.ToLowerInvariant();
-        IReadOnlyCollection<string>? accountKinds = kind switch
-        {
-            "account" => [AccountEventKinds.Account],
-            "members" => [AccountEventKinds.Members],
-            "categories" => [AccountEventKinds.Categories],
-            "movements" => seesMovements ? [AccountEventKinds.Import] : [],
-            _ => seesMovements ? null : [AccountEventKinds.Account, AccountEventKinds.Members, AccountEventKinds.Categories],
-        };
-        var withMovementEvents = seesMovements && kind is null or "" or "all" or "movements";
+        var accountKinds = AccountKindsOf(kind, seesMovements);
+        var withMovementEvents = seesMovements && kind is null or "" or "all" or Movements;
 
         var accountEvents = accountKinds is { Count: 0 }
             ? []
@@ -103,10 +98,7 @@ public sealed class AccountHistoryService(
         var page = merged.Take(take).ToList();
         var next = merged.Count > take ? Cursor(page[^1].At, page[^1].Id) : null;
 
-        var userIds = page.Select(x => x.Account?.ActorUserId ?? x.Movement?.Event.ActorUserId)
-            .Concat(page.Where(x => x.Account?.RefType == "user").Select(x => x.Account?.RefId))
-            .OfType<Guid>().Distinct().ToList();
-        var names = await profiles.GetManyAsync(userIds, cancellationToken);
+        var names = await profiles.GetManyAsync(PeopleIn(page.Select(x => (x.Account, x.Movement))), cancellationToken);
         HistoryActorOutput? Actor(Guid? id) => id is { } user
             ? new HistoryActorOutput(user.ToString(), names.GetValueOrDefault(user)?.Name ?? MemberProfile.Unknown,
                 names.GetValueOrDefault(user)?.Initials ?? "M")
@@ -123,6 +115,50 @@ public sealed class AccountHistoryService(
         return ApplicationResult<AccountHistoryOutput?>.Success(Data: new AccountHistoryOutput(items, next, last30));
     }
 
+    /// <summary>The kinds of account events of a filter; null reads all of them.</summary>
+    private static IReadOnlyCollection<string>? AccountKindsOf(string? kind, bool seesMovements) => kind switch
+    {
+        "account" => [AccountEventKinds.Account],
+        "members" => [AccountEventKinds.Members],
+        "categories" => [AccountEventKinds.Categories],
+        Movements => seesMovements ? [AccountEventKinds.Import] : [],
+        _ => seesMovements ? null : [AccountEventKinds.Account, AccountEventKinds.Members, AccountEventKinds.Categories],
+    };
+
+    /// <summary>Who acted, and who was acted on, in a page of the timeline.</summary>
+    private static List<Guid> PeopleIn(IEnumerable<(AccountEvent? Account, MovementHistoryRow? Movement)> page)
+    {
+        var rows = page.ToList();
+        return rows.Select(x => x.Account?.ActorUserId ?? x.Movement?.Event.ActorUserId)
+            .Concat(rows.Where(x => x.Account?.RefType == "user").Select(x => x.Account?.RefId))
+            .OfType<Guid>().Distinct().ToList();
+    }
+
+    private static (string Text, string? Meta) Describe(AccountEvent e, string? targetName, string lang)
+    {
+        if (e.Kind == AccountEventKinds.Import)
+        {
+            var parts = (e.Meta ?? "0|0").Split('|');
+            var count = int.TryParse(parts[0], out var c) ? c : 0;
+            var skipped = parts.Length > 1 && int.TryParse(parts[1], out var s) ? s : 0;
+            return (HistoryTexts.Import(lang, count, e.Subject ?? string.Empty),
+                skipped > 0 ? $"{e.Subject} · {HistoryTexts.Skipped(lang, skipped)}" : e.Subject);
+        }
+
+        var text = HistoryTexts.Account(lang, e.Action, e.Subject, targetName);
+        if (e.Kind != AccountEventKinds.Members)
+        {
+            return (text, e.Meta);
+        }
+
+        if (e.Action == AccountEventActions.Invited)
+        {
+            return (text, HistoryTexts.PendingInvite(lang, e.Meta));
+        }
+
+        return (text, e.Meta is { } role ? HistoryTexts.Role(lang, role) : null);
+    }
+
     private static AccountHistoryItemOutput FromAccount(AccountEvent e, HistoryActorOutput? actor, string? targetName, string lang)
     {
         var icon = e.Kind switch
@@ -132,35 +168,14 @@ public sealed class AccountHistoryService(
             AccountEventKinds.Import => "import",
             _ => "account",
         };
-        string? meta = e.Meta;
-        string text;
-        if (e.Kind == AccountEventKinds.Import)
-        {
-            var parts = (e.Meta ?? "0|0").Split('|');
-            var count = int.TryParse(parts[0], out var c) ? c : 0;
-            var skipped = parts.Length > 1 && int.TryParse(parts[1], out var s) ? s : 0;
-            text = HistoryTexts.Import(lang, count, e.Subject ?? string.Empty);
-            meta = skipped > 0 ? $"{e.Subject} · {HistoryTexts.Skipped(lang, skipped)}" : e.Subject;
-        }
-        else
-        {
-            text = HistoryTexts.Account(lang, e.Action, e.Subject, targetName);
-            if (e.Kind == AccountEventKinds.Members && e.Action == AccountEventActions.Invited)
-            {
-                meta = HistoryTexts.PendingInvite(lang, e.Meta);
-            }
-            else if (e.Kind == AccountEventKinds.Members && e.Meta is { } role)
-            {
-                meta = HistoryTexts.Role(lang, role);
-            }
-        }
+        var (text, meta) = Describe(e, targetName, lang);
 
         var diffs = e.Diffs
             .Select(d => d.Field == "role"
                 ? new HistoryDiffOutput(d.Field, HistoryTexts.Role(lang, d.From), HistoryTexts.Role(lang, d.To))
                 : new HistoryDiffOutput(d.Field, d.From, d.To))
             .ToList();
-        var kind = e.Kind == AccountEventKinds.Import ? "movements" : e.Kind;
+        var kind = e.Kind == AccountEventKinds.Import ? Movements : e.Kind;
         return new AccountHistoryItemOutput(e.Id.ToString(), "account", e.OccurredAt, actor, kind, e.Action, icon, text, diffs, meta,
             e.RefType is { } type && e.RefId is { } id ? new HistoryRefOutput(type, id.ToString()) : null, false, null);
     }

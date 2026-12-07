@@ -107,7 +107,7 @@ builder.Services.Configure<CashFlowProjectionSubscriptionOptions>(
 
 builder.Services.AddHostedService<CashFlowProjectionConsumer>();
 
-// "Repetir todo mês": planned movements of the next months + card purchases realized on their day.
+// "Repeat every month": planned movements of the next months + card purchases realized on their day.
 builder.Services.AddHostedService<Andor.Accounts.Service.Jobs.RecurringMovementJob>();
 
 var app = builder.Build();

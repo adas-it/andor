@@ -72,6 +72,43 @@ public class AnnualBudgetService(
             Data: await LockAsync(account, await ToOutputAsync(account, year, budget, cancellationToken), cancellationToken));
     }
 
+    /// <summary>Locked months (spec avisos-limite 1d) went out as 0: keeps what is stored for them, never the zeros sent back.</summary>
+    private async Task<List<AnnualBudgetLineValues>> KeepLockedMonthsAsync(AccountId accountId, int year, List<AnnualBudgetLineValues> lines,
+        CancellationToken cancellationToken)
+    {
+        var owner = await accounts.GetPartialAsync(accountId, AccountParts.None, cancellationToken);
+        var locked = owner is null ? [] : (await history.ForBillingOwnerAsync(owner.BillingOwnerUserId, cancellationToken)).LockedMonths(year);
+        if (locked.Count == 0)
+        {
+            return lines;
+        }
+
+        var stored = (await budgets.GetAsync(accountId, year, cancellationToken))?.Lines.ToDictionary(l => l.SubCategoryId, l => l.Amounts.ToArray())
+                     ?? [];
+        // the lines not sent that have something stored in a locked month stay, with only those months
+        var untouched = stored
+            .Where(kv => lines.All(l => l.SubCategoryId != kv.Key) && locked.Any(m => kv.Value.Length == 12 && kv.Value[m - 1] != 0))
+            .Select(kv => new AnnualBudgetLineValues(kv.Key, kv.Value.Select((v, i) => locked.Contains(i + 1) ? v : 0).ToArray()));
+        return lines
+            .Select(l => WithStoredMonths(l, stored.GetValueOrDefault(l.SubCategoryId) ?? new decimal[12], locked))
+            .Concat(untouched)
+            .ToList();
+    }
+
+    private static AnnualBudgetLineValues WithStoredMonths(AnnualBudgetLineValues line, decimal[] stored, IReadOnlyList<int> months)
+    {
+        var amounts = line.Amounts.ToArray();
+        if (amounts.Length == 12)
+        {
+            foreach (var m in months)
+            {
+                amounts[m - 1] = stored.Length == 12 ? stored[m - 1] : 0;
+            }
+        }
+
+        return line with { Amounts = amounts };
+    }
+
     public async Task<ApplicationResult<AnnualBudgetOutput?>> SaveAsync(AccountId accountId, int year, SaveAnnualBudgetInput input,
         ApplicationUser currentUser, CancellationToken cancellationToken)
     {
@@ -86,32 +123,7 @@ public class AnnualBudgetService(
             .Select(x => new AnnualBudgetLineValues(SubCategoryId.Load(x.SubCategoryId), x.Amounts ?? []))
             .ToList();
 
-        // locked months (spec avisos-limite §1d) went out as 0: keep what is stored for them, never the zeros sent back
-        var owner = await accounts.GetPartialAsync(accountId, AccountParts.None, cancellationToken);
-        var locked = owner is null ? [] : (await history.ForBillingOwnerAsync(owner.BillingOwnerUserId, cancellationToken)).LockedMonths(year);
-        if (locked.Count > 0)
-        {
-            var stored = (await budgets.GetAsync(accountId, year, cancellationToken))?.Lines.ToDictionary(l => l.SubCategoryId, l => l.Amounts.ToArray())
-                         ?? [];
-            lines = lines
-                .Select(l =>
-                {
-                    var keep = stored.GetValueOrDefault(l.SubCategoryId) ?? new decimal[12];
-                    var amounts = l.Amounts.ToArray();
-                    if (amounts.Length == 12)
-                    {
-                        foreach (var m in locked)
-                        {
-                            amounts[m - 1] = keep.Length == 12 ? keep[m - 1] : 0;
-                        }
-                    }
-
-                    return l with { Amounts = amounts };
-                })
-                .Concat(stored.Where(kv => lines.All(l => l.SubCategoryId != kv.Key) && locked.Any(m => kv.Value.Length == 12 && kv.Value[m - 1] != 0))
-                    .Select(kv => new AnnualBudgetLineValues(kv.Key, kv.Value.Select((v, i) => locked.Contains(i + 1) ? v : 0).ToArray())))
-                .ToList();
-        }
+        lines = await KeepLockedMonthsAsync(accountId, year, lines, cancellationToken);
 
         var command = new SaveAnnualBudgetCommand(accountId, year, input.Version, lines, currentUser, cancellationToken);
         var (result, budget) = await _manager.Ask<(DomainResult, AnnualBudget?)>(command, cancellationToken);

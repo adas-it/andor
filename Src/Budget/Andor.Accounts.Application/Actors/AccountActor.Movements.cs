@@ -160,6 +160,32 @@ public partial class AccountActor
     private static DomainResult MovementNotFound()
         => NotFound("financialMovementId", "Financial movement not found.", AccountErrorCode.FinancialMovementNotFound);
 
+    /// <summary>The type never changes: without one in the request, the movement keeps its own.</summary>
+    private static MovementData KeepingType(MovementData data, FinancialMovement movement) => data with
+    {
+        Type = data.Type ?? (movement.IsTransfer ? movement.Type : null),
+        TransferKind = data.TransferKind ?? movement.TransferKind,
+    };
+
+    private static Guid? RecurrenceAfterEdit(Guid? previous, bool stop, bool start)
+    {
+        if (stop)
+        {
+            return null;
+        }
+
+        return start ? Guid.NewGuid() : previous;
+    }
+
+    private async Task ApplyIfAskedAsync(Andor.Accounts.Domain.Accounts.Repositories.ICommandsAccountRepository repo,
+        EditFinancialMovementCommand cmd, Guid? recurrenceId, FinancialMovement movement, MovementDetails details, DateTime now)
+    {
+        if (cmd.ApplyToFuture && recurrenceId is { } id)
+        {
+            await ApplyToFutureAsync(repo, id, movement, details, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
+        }
+    }
+
     private async Task HandleEditFinancialMovementAsync(EditFinancialMovementCommand cmd)
     {
         var (repo, movement, scope) = await LoadMovementAsync(cmd.FinancialMovementId, cmd.CancellationToken);
@@ -170,13 +196,7 @@ public partial class AccountActor
             return;
         }
 
-        // the type never changes: without one in the request, the movement keeps its own
-        var data = cmd.Data with
-        {
-            Type = cmd.Data.Type ?? (movement.IsTransfer ? movement.Type : null),
-            TransferKind = cmd.Data.TransferKind ?? movement.TransferKind,
-        };
-        var (resolved, details) = Resolve(data);
+        var (resolved, details) = Resolve(KeepingType(cmd.Data, movement));
         if (details == null)
         {
             Sender.Tell((resolved, (FinancialMovement?)null));
@@ -187,16 +207,7 @@ public partial class AccountActor
         var previousRecurrence = movement.RecurrenceId;
         var stop = previousRecurrence is not null && cmd.RepeatMonthly == false;
         var start = previousRecurrence is null && cmd.RepeatMonthly == true;
-        Guid? recurrenceId = previousRecurrence;
-        if (stop)
-        {
-            recurrenceId = null;
-        }
-        else if (start)
-        {
-            recurrenceId = Guid.NewGuid();
-        }
-
+        var recurrenceId = RecurrenceAfterEdit(previousRecurrence, stop, start);
         details = details with { RecurrenceId = recurrenceId };
 
         var before = MovementState.Of(movement);
@@ -220,9 +231,9 @@ public partial class AccountActor
             {
                 await StopRecurrenceAsync(repo, previousRecurrence!.Value, movement.Date, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
             }
-            else if (cmd.ApplyToFuture && recurrenceId is { } rid)
+            else
             {
-                await ApplyToFutureAsync(repo, rid, movement, details, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
+                await ApplyIfAskedAsync(repo, cmd, recurrenceId, movement, details, now);
             }
 
             await repo.PersistAsync(_account, cmd.CancellationToken);

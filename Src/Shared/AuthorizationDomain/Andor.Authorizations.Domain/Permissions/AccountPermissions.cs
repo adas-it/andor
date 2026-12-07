@@ -78,34 +78,41 @@ public static class AccountPermissions
         public const string Edit = "settings.edit";
     }
 
+    /// <summary>A key is <c>area.action</c>.</summary>
+    private static PermissionDefinition Define(string key)
+    {
+        var dot = key.IndexOf('.');
+        return new PermissionDefinition(key, key[..dot], key[(dot + 1)..]);
+    }
+
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
-        new(Budgets.View, "budgets", "view"),
-        new(Budgets.Edit, "budgets", "edit"),
-        new(Budgets.Delete, "budgets", "delete"),
-        new(Transactions.View, "transactions", "view"),
-        new(Transactions.Create, "transactions", "create"),
-        new(Transactions.Edit, "transactions", "edit"),
-        new(Transactions.Delete, "transactions", "delete"),
-        new(Categories.View, "categories", "view"),
-        new(Categories.Create, "categories", "create"),
-        new(Categories.Edit, "categories", "edit"),
-        new(Categories.Delete, "categories", "delete"),
-        new(PaymentMethods.View, "payment_methods", "view"),
-        new(PaymentMethods.Create, "payment_methods", "create"),
-        new(PaymentMethods.Edit, "payment_methods", "edit"),
-        new(PaymentMethods.Delete, "payment_methods", "delete"),
-        new(Reports.View, "reports", "view"),
-        new(Reports.Export, "reports", "export"),
-        new(Members.View, "members", "view"),
-        new(Members.Invite, "members", "invite"),
-        new(Members.Manage, "members", "manage"),
-        new(Billing.View, "billing", "view"),
-        new(Billing.Manage, "billing", "manage"),
-        new(Settings.View, "settings", "view"),
-        new(Settings.Edit, "settings", "edit"),
-        new(Chat.View, "chat", "view"),
-        new(Chat.Write, "chat", "write"),
+        Define(Budgets.View),
+        Define(Budgets.Edit),
+        Define(Budgets.Delete),
+        Define(Transactions.View),
+        Define(Transactions.Create),
+        Define(Transactions.Edit),
+        Define(Transactions.Delete),
+        Define(Categories.View),
+        Define(Categories.Create),
+        Define(Categories.Edit),
+        Define(Categories.Delete),
+        Define(PaymentMethods.View),
+        Define(PaymentMethods.Create),
+        Define(PaymentMethods.Edit),
+        Define(PaymentMethods.Delete),
+        Define(Reports.View),
+        Define(Reports.Export),
+        Define(Members.View),
+        Define(Members.Invite),
+        Define(Members.Manage),
+        Define(Billing.View),
+        Define(Billing.Manage),
+        Define(Settings.View),
+        Define(Settings.Edit),
+        Define(Chat.View),
+        Define(Chat.Write),
     ];
 
     private static readonly HashSet<string> Keys = All.Select(p => p.Key).ToHashSet(StringComparer.Ordinal);

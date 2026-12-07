@@ -130,5 +130,7 @@ public class AnnualBudgetActor : ReceiveActor, IWithUnboundedStash
     private static DomainResult Failure(string field, string message, DomainErrorCode code)
         => DomainResult.Failure(errors: [new Notification(field, message, code)]);
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Sonar", "S2094",
+        Justification = "Actor message without data.")]
     private sealed record PreLoadAnnualBudget;
 }
