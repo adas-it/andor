@@ -26,6 +26,15 @@ setting the call does nothing (standalone run with User Secrets); with only one,
 What stays **outside** the vault: its own connection string, certificate/key ring paths, its Service Bus settings,
 and each service's reader token.
 
+## Certificates
+
+A secret of kind `certificate` holds a PKCS#12 file (base64, no password) and records when it expires; the portal shows
+the date. When the catalog gives it a `CertificateUsage` (`signing` or `encryption`), the vault generates a self-signed
+certificate valid for two years while it has no value.
+
+Identity signs and encrypts its tokens with `identity-signing-certificate` and `identity-encryption-certificate`. After
+the vault creates them, restart Identity once. Replacing either one signs everybody out.
+
 ## Local setup (once)
 
 ```powershell

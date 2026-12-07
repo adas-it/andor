@@ -8,5 +8,6 @@
     <ProjectReference Include="..\..\..\Common\Andor.ComponentTests.Common\Andor.ComponentTests.Common.csproj" />
     <ProjectReference Include="..\..\..\..\Src\Administrations\Identity\Andor.Identity.Infrastructure\Andor.Identity.Infrastructure.csproj" />
     <ProjectReference Include="..\..\..\..\Src\Administrations\Identity\Andor.Identity.Service\Andor.Identity.Service.csproj" />
+    <ProjectReference Include="..\..\..\..\Src\Administrations\Configurations\Andor.ConfigVault.Application\Andor.ConfigVault.Application.csproj" />
   </ItemGroup>
 </Project>

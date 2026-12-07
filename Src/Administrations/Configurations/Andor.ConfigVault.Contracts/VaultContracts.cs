@@ -43,7 +43,10 @@ public static class VaultSecretKinds
     /// <summary>Azure Service Bus connection string (Endpoint=sb://...;SharedAccessKey...).</summary>
     public const string ServiceBus = "servicebus";
 
-    public static IReadOnlyList<string> All { get; } = [Text, ClientSecret, ConnectionString, ServiceBus];
+    /// <summary>Base64 of a PKCS#12 file without password, with its private key. The vault records when it expires.</summary>
+    public const string Certificate = "certificate";
+
+    public static IReadOnlyList<string> All { get; } = [Text, ClientSecret, ConnectionString, ServiceBus, Certificate];
 }
 
 // ---- Installer catalog (ConfigVault:Catalog in the vault's appsettings) ----
@@ -70,6 +73,12 @@ public sealed class VaultSecretDefinition
 
     public string Kind { get; set; } = VaultSecretKinds.Text;
 
+    /// <summary>
+    /// Certificates only: <c>signing</c> or <c>encryption</c> makes the vault generate a self-signed certificate while the
+    /// secret has no value, so nobody has to handle its private key.
+    /// </summary>
+    public string? CertificateUsage { get; set; }
+
     /// <summary>Default assignments applied when the secret is first provisioned.</summary>
     public List<VaultServiceGrant> Grants { get; set; } = [];
 }
@@ -90,6 +99,7 @@ public sealed record VaultManagedSecret(
     Guid? VersionId,
     DateTime? UpdatedAt,
     string? UpdatedBy,
+    DateTime? ExpiresAt,
     IReadOnlyList<VaultServiceGrant> Grants);
 
 public sealed record VaultCredentialResponse(

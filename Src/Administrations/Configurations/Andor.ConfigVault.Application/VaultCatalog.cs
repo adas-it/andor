@@ -37,6 +37,9 @@ public sealed class VaultCatalog
                 problems.Add($"invalid secret name '{secret.Name}'");
             if (!VaultSecretKinds.All.Contains(secret.Kind))
                 problems.Add($"secret '{secret.Name}' has unknown kind '{secret.Kind}'");
+            if (secret.CertificateUsage is not null && (secret.Kind != VaultSecretKinds.Certificate
+                    || secret.CertificateUsage is not (VaultCertificates.Signing or VaultCertificates.Encryption)))
+                problems.Add($"secret '{secret.Name}' has an invalid certificate usage");
             if (secret.Grants.Select(g => g.Service).Distinct(StringComparer.Ordinal).Count() != secret.Grants.Count)
                 problems.Add($"secret '{secret.Name}' assigns a service twice");
             problems.AddRange(secret.Grants.Where(g => !HasService(g.Service) || !VaultNames.IsValidKey(g.ConfigurationKey))
@@ -66,6 +69,7 @@ public sealed class VaultCatalog
             VaultSecretKinds.ConnectionString => HasAnyKey(value, "Server", "Data Source", "Address", "Addr", "Network Address"),
             VaultSecretKinds.ServiceBus => HasAnyKey(value, "Endpoint") && HasAnyKey(value, "SharedAccessKey", "SharedAccessSignature")
                 && Parse(value)?["Endpoint"]?.ToString()?.StartsWith("sb://", StringComparison.OrdinalIgnoreCase) == true,
+            VaultSecretKinds.Certificate => VaultCertificates.ExpiryOf(value) > DateTime.UtcNow,
             _ => false,
         };
     }

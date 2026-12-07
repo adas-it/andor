@@ -89,6 +89,10 @@ else if (_view is not null)
                                         {
                                             <span class="text-success">@T["Vault.ValueSet"]</span>
                                             <span class="block text-xs text-muted-foreground">@FormatWhen(secret.UpdatedAt) · @secret.UpdatedBy</span>
+                                            @if (secret.ExpiresAt is not null)
+                                            {
+                                                <span class="block text-xs @(secret.ExpiresAt <= DateTime.UtcNow ? "text-danger-text" : "text-muted-foreground")">@T["Vault.ExpiresOn", FormatWhen(secret.ExpiresAt)]</span>
+                                            }
                                         }
                                     </td>
                                     <td class="px-4 py-3">
@@ -567,6 +571,7 @@ else if (_view is not null)
         VaultSecretKinds.ConnectionString => T["Vault.KindConnectionString"].Value,
         VaultSecretKinds.ServiceBus => T["Vault.KindServiceBus"].Value,
         VaultSecretKinds.ClientSecret => T["Vault.KindClientSecret"].Value,
+        VaultSecretKinds.Certificate => T["Vault.KindCertificate"].Value,
         _ => T["Vault.KindText"].Value,
     };
 
@@ -575,6 +580,7 @@ else if (_view is not null)
         VaultSecretKinds.ConnectionString => T["Vault.HelpConnectionString"].Value,
         VaultSecretKinds.ServiceBus => T["Vault.HelpServiceBus"].Value,
         VaultSecretKinds.ClientSecret => T["Vault.HelpClientSecret"].Value,
+        VaultSecretKinds.Certificate => T["Vault.HelpCertificate"].Value,
         _ => T["Vault.HelpText"].Value,
     };
 

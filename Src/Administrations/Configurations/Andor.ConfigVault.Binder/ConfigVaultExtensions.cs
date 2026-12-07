@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Hosting;
 using OpenIddict.Abstractions;
 using OpenIddict.Validation.AspNetCore;
@@ -68,6 +69,25 @@ public static class ConfigVaultExtensions
 
         AddSecurity(builder);
         return builder;
+    }
+
+    /// <summary>
+    /// Creates the missing certificates before serving. A failure is logged, not thrown: every service depends on the vault.
+    /// </summary>
+    public static async Task GenerateMissingCertificatesAsync(this IServiceProvider services,
+        CancellationToken cancellationToken = default)
+    {
+        await using var scope = services.CreateAsyncScope();
+        try
+        {
+            await scope.ServiceProvider.GetRequiredService<IVaultOperatorService>()
+                .GenerateMissingCertificatesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("ConfigVault")
+                .LogError(e, "The missing certificates could not be generated.");
+        }
     }
 
     /// <summary>Operator command <c>--vault-provision</c>: reads the installer JSON file and prints the new tokens once.</summary>

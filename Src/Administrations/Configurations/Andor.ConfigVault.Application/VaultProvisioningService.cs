@@ -27,7 +27,9 @@ internal sealed class VaultProvisioningService(
     {
         ArgumentNullException.ThrowIfNull(values);
 
-        var missing = catalog.Secrets.Where(s => !values.ContainsKey(s.Name)).Select(s => s.Name).ToArray();
+        // A certificate the vault can generate may be left out of the file.
+        var missing = catalog.Secrets.Where(s => s.CertificateUsage is null && !values.ContainsKey(s.Name))
+            .Select(s => s.Name).ToArray();
         var unknown = values.Keys.Where(k => catalog.FindSecret(k) is null).ToArray();
         var invalid = catalog.Secrets.Where(s => values.ContainsKey(s.Name) && !VaultCatalog.IsValidValue(s.Kind, values[s.Name]))
             .Select(s => $"{s.Name} ({s.Kind})").ToArray();
@@ -51,7 +53,11 @@ internal sealed class VaultProvisioningService(
                     throw new InvalidOperationException($"Secret '{definition.Name}' could not be created.");
                 repository.Add(secret!);
                 var versionId = VaultSecretVersion.NewId();
-                repository.Add(secret!.SetValue(versionId, protector.Protect(secret.Id, versionId, values[definition.Name]), actor, now));
+                var value = values.TryGetValue(definition.Name, out var provided)
+                    ? provided
+                    : VaultCertificates.Create(definition.Name, definition.CertificateUsage!, time.GetUtcNow());
+                var expiresAt = definition.Kind == VaultSecretKinds.Certificate ? VaultCertificates.ExpiryOf(value) : null;
+                repository.Add(secret!.SetValue(versionId, protector.Protect(secret.Id, versionId, value), actor, now, expiresAt));
             }
 
             var issued = new List<VaultCredentialIssuedResponse>();
