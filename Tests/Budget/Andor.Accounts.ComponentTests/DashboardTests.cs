@@ -91,7 +91,7 @@ public sealed class DashboardTests : IAsyncLifetime
         d.Kpis.MonthlyResult.Should().Be(970);
         d.ByCategory.Should().ContainSingle().Which.Should().BeEquivalentTo(new { Total = 180m, OnCard = 150m });
 
-        var card = d.Cards.Should().ContainSingle().Subject;
+        var card = d.Cards.Should().ContainSingle(c => c.CardId == b.Card).Subject;
         card.Invoices.Select(i => (i.Month, i.Status, i.Total)).Should().Equal((3, "closed_unpaid", 100m), (4, "closed_unpaid", 50m));
         d.OpenCardsTotal.Should().Be(150);
 
@@ -108,7 +108,7 @@ public sealed class DashboardTests : IAsyncLifetime
         paid.Balance.ForecastBreakdown.Invoices.Should().BeEmpty();
         paid.Spending!.Month.Should().Be(180, "invoice payments never count as spending");
         paid.Spending.AccountOutflows.Should().Be(130);
-        paid.Cards.Single().Invoices.First().Status.Should().Be("paid");
+        paid.Cards.Single(c => c.CardId == b.Card).Invoices.First().Status.Should().Be("paid");
         paid.OpenCardsTotal.Should().Be(50);
     }
 
@@ -147,7 +147,7 @@ public sealed class DashboardTests : IAsyncLifetime
             new InvoiceStatementInput(-1), ComponentTestJson.Options, TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
         var d = await GetAsync(b, LastYear, 3);
-        d.Cards.Single().Invoices.Single(i => i.Month == 3).StatementAmount.Should().Be(123.45m);
+        d.Cards.Single(c => c.CardId == b.Card).Invoices.Single(i => i.Month == 3).StatementAmount.Should().Be(123.45m);
     }
 
     [Fact]

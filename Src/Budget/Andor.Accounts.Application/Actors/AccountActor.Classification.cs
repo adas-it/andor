@@ -25,6 +25,9 @@ public partial class AccountActor
             return _account.DeleteCategory(cmd.CategoryId, count, cmd.CurrentUser.UserId);
         }));
 
+        ReceiveAsync<SetCategoryActiveCommand>(cmd => RunAsync(cmd.CancellationToken, _ =>
+            Task.FromResult(_account!.SetCategoryActive(cmd.CategoryId, cmd.IsActive, cmd.CurrentUser.UserId))));
+
         ReceiveAsync<UpdateSubCategoryCommand>(cmd => RunAsync(cmd.CancellationToken, _ =>
             Task.FromResult(_account!.UpdateSubCategory(cmd.SubCategoryId, cmd.Name, cmd.Description, cmd.CategoryId,
                 cmd.DefaultPaymentMethodId, cmd.CurrentUser.UserId))));
@@ -34,6 +37,9 @@ public partial class AccountActor
             var count = await repo.CountMovementsAsync(_account!.Id, [cmd.SubCategoryId], null, cmd.CancellationToken);
             return _account.DeleteSubCategory(cmd.SubCategoryId, count, cmd.CurrentUser.UserId);
         }));
+
+        ReceiveAsync<SetSubCategoryActiveCommand>(cmd => RunAsync(cmd.CancellationToken, _ =>
+            Task.FromResult(_account!.SetSubCategoryActive(cmd.SubCategoryId, cmd.IsActive, cmd.CurrentUser.UserId))));
 
         ReceiveAsync<UpdatePaymentMethodCommand>(cmd => RunAsync(cmd.CancellationToken, _ =>
             Task.FromResult(_account!.UpdatePaymentMethod(cmd.PaymentMethodId, cmd.Name, cmd.Description, cmd.Card, cmd.Color,

@@ -78,6 +78,20 @@ public class AccountCategoriesController(IAccountCategoriesQueriesService servic
         return Result(output);
     }
 
+    /// <summary>Hides (or shows again) the category in the pickers of this account; history keeps it.</summary>
+    [HttpPatch("{accountId:guid}/category/{categoryId:guid}/active")]
+    [Authorize(Policy = AccountOperations.CategoriesEdit)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<CategoryOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> SetActive(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid categoryId,
+        [FromBody] SetClassificationActiveInput input,
+        CancellationToken cancellationToken)
+        => Result(await commandsService.SetCategoryActiveAsync(new SetCategoryActiveCommand(AccountId.Load(accountId),
+            CategoryId.Load(categoryId), input.IsActive, currentUserService.GetCurrentUser(), cancellationToken)));
+
     /// <summary>Renames / re-icons a category. A template gets the values as overrides for this account. The type never changes.</summary>
     [HttpPut("{accountId:guid}/category/{categoryId:guid}")]
     [Authorize(Policy = AccountOperations.CategoriesEdit)]
@@ -135,7 +149,8 @@ public class AccountCategoriesController(IAccountCategoriesQueriesService servic
         [FromQuery] string? search = null,
         [FromQuery] string? sort = null,
         [FromQuery] SearchOrder? dir = null,
-        [FromQuery(Name = "type")] int? type = null
+        [FromQuery(Name = "type")] int? type = null,
+        [FromQuery(Name = "includeInactive")] bool includeInactive = false
     )
     {
         var input = new ListCategoriesQuery();
@@ -152,6 +167,7 @@ public class AccountCategoriesController(IAccountCategoriesQueriesService servic
         if (type is not null)
             input.Type = type.Value;
 
+        input.IncludeInactive = includeInactive;
         input.AccountId = accountId;
 
         input.Normalize();

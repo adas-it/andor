@@ -27,6 +27,13 @@ public record DeleteCategoryCommand(
     ApplicationUser CurrentUser,
     CancellationToken CancellationToken) : ICommands<AccountId>;
 
+public record SetCategoryActiveCommand(
+    AccountId Id,
+    CategoryId CategoryId,
+    bool IsActive,
+    ApplicationUser CurrentUser,
+    CancellationToken CancellationToken) : ICommands<AccountId>;
+
 public record UpdateSubCategoryCommand(
     AccountId Id,
     SubCategoryId SubCategoryId,
@@ -40,6 +47,13 @@ public record UpdateSubCategoryCommand(
 public record DeleteSubCategoryCommand(
     AccountId Id,
     SubCategoryId SubCategoryId,
+    ApplicationUser CurrentUser,
+    CancellationToken CancellationToken) : ICommands<AccountId>;
+
+public record SetSubCategoryActiveCommand(
+    AccountId Id,
+    SubCategoryId SubCategoryId,
+    bool IsActive,
     ApplicationUser CurrentUser,
     CancellationToken CancellationToken) : ICommands<AccountId>;
 

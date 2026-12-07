@@ -10,6 +10,7 @@ public class AccountCategoryConfig : IEntityTypeConfiguration<AccountCategory>
 {
     public void Configure(EntityTypeBuilder<AccountCategory> entity)
     {
+        _ = entity.Property(x => x.IsActive).HasDefaultValue(true);
         _ = entity.ToTable(nameof(AccountCategory), "Accounts");
         _ = entity.Property(x => x.DisplayName).HasMaxLength(70);
         _ = entity.Property(x => x.Avatar).HasMaxLength(64);

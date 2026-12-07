@@ -33,6 +33,7 @@ internal static class ClassificationMapper
             Type = new CategoryTypeOutput(category.Type.Key, category.Type.Name),
             Order = link.Order,
             IsTemplate = category.IsTemplate,
+            IsActive = link.IsActive,
             Avatar = link.EffectiveAvatar,
             Color = link.EffectiveColor,
             SubCategoryCount = account.ActiveSubCategories().Count(x => x.RequiredSubCategory.CategoryId == category.Id),
@@ -58,6 +59,7 @@ internal static class ClassificationMapper
             DefaultPaymentMethod = suggestion?.ToPaymentMethodOutput(account, members),
             Order = link.Order,
             IsTemplate = sub.IsTemplate,
+            IsActive = link.IsActive,
         };
     }
 

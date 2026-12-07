@@ -27,6 +27,9 @@ public class AccountSubCategory
     public SubCategory? SubCategory { get; set; }
     public int Order { get; set; }
 
+    /// <summary>False hides it from the pickers of this account; history and budgets keep it.</summary>
+    public bool IsActive { get; set; } = true;
+
     public string? DisplayName { get; set; }
 
     /// <summary>Template only: the account's suggested payment method, when <see cref="HasDefaultPaymentMethodOverride"/>.</summary>

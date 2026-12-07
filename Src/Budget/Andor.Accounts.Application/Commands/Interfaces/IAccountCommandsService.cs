@@ -54,6 +54,10 @@ public interface IAccountCommandsService
 
     Task<ApplicationResult<PaymentMethodOutput?>> SetPaymentMethodActiveAsync(SetPaymentMethodActiveCommand command);
 
+    Task<ApplicationResult<CategoryOutput?>> SetCategoryActiveAsync(SetCategoryActiveCommand command);
+
+    Task<ApplicationResult<SubCategoryOutput?>> SetSubCategoryActiveAsync(SetSubCategoryActiveCommand command);
+
     Task<ApplicationResult<object?>> DeletePaymentMethodAsync(DeletePaymentMethodCommand command);
 
     /// <summary>Creates a subcategory of the account and returns it (with its id).</summary>

@@ -87,6 +87,8 @@ public class AccountManagerActor : ReceiveActor
         Receive<DeleteSubCategoryCommand>(cmd => Handler(serviceProvider, cmd));
         Receive<UpdatePaymentMethodCommand>(cmd => Handler(serviceProvider, cmd));
         Receive<SetPaymentMethodActiveCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<SetCategoryActiveCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<SetSubCategoryActiveCommand>(cmd => Handler(serviceProvider, cmd));
         Receive<DeletePaymentMethodCommand>(cmd => Handler(serviceProvider, cmd));
         Receive<CancelInviteCommand>(cmd => Handler(serviceProvider, cmd));
         Receive<ResendInviteCommand>(cmd => Handler(serviceProvider, cmd));

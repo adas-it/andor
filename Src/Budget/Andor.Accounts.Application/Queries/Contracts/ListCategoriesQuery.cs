@@ -7,4 +7,7 @@ public record ListCategoriesQuery : SearchInput
 {
     public AccountId AccountId { get; set; }
     public int? Type { get; set; }
+
+    /// <summary>Also the deactivated ones (settings screen and lookups of history).</summary>
+    public bool IncludeInactive { get; set; }
 }

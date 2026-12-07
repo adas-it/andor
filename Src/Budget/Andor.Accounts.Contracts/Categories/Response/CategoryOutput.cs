@@ -10,6 +10,7 @@ public record CategoryOutput
     public CategoryTypeOutput Type { get; set; } = new(0, string.Empty);
     public int? Order { get; set; }
     public bool IsTemplate { get; set; }
+    public bool IsActive { get; set; } = true;
     public string? Avatar { get; set; }
     public string? Color { get; set; }
     public int SubCategoryCount { get; set; }

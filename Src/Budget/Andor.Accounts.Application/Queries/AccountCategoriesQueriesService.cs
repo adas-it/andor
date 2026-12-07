@@ -26,6 +26,7 @@ public class AccountCategoriesQueriesService(IAccountQueriesRepository accountQu
         }
 
         var items = account.ActiveCategories()
+            .Where(x => query.IncludeInactive || x.IsActive)
             .Select(x => x.ToCategoryOutput(account))
             .Where(x => x.Name.Contains(query.Search ?? string.Empty, StringComparison.OrdinalIgnoreCase));
 

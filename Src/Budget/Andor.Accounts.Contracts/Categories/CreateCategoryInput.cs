@@ -1,5 +1,8 @@
 namespace Andor.Accounts.Contracts.Categories;
 
+/// <summary>Body of the category and subcategory <c>PATCH .../active</c>.</summary>
+public record SetClassificationActiveInput(bool IsActive);
+
 public record CreateCategoryInput
 {
     public string Name { get; set; } = string.Empty;

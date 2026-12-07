@@ -60,10 +60,17 @@ public class AccountCommandsService(ActorRegistry registry, ICommandsAccountRepo
     public Task<ApplicationResult<CategoryOutput?>> UpdateCategoryAsync(UpdateCategoryCommand command)
         => Handler<Account, CategoryOutput?>(command, account => CategoryOf(account, command.CategoryId));
 
+    public Task<ApplicationResult<CategoryOutput?>> SetCategoryActiveAsync(SetCategoryActiveCommand command)
+        => Handler<Account, CategoryOutput?>(command, account => CategoryOf(account, command.CategoryId));
+
     public Task<ApplicationResult<object?>> DeleteCategoryAsync(DeleteCategoryCommand command)
         => Handler<Account, object?>(command, _ => null);
 
     public Task<ApplicationResult<SubCategoryOutput?>> UpdateSubCategoryAsync(UpdateSubCategoryCommand command)
+        => Handler<Account, SubCategoryOutput?>(command, account => account.ActiveSubCategories()
+            .FirstOrDefault(x => x.SubCategoryId == command.SubCategoryId)?.ToSubCategoryOutput(account));
+
+    public Task<ApplicationResult<SubCategoryOutput?>> SetSubCategoryActiveAsync(SetSubCategoryActiveCommand command)
         => Handler<Account, SubCategoryOutput?>(command, account => account.ActiveSubCategories()
             .FirstOrDefault(x => x.SubCategoryId == command.SubCategoryId)?.ToSubCategoryOutput(account));
 
