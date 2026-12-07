@@ -41,4 +41,3 @@ dotnet_diagnostic.S2365.severity = none
 [**/Migrations/*.cs]
 generated_code = true
 dotnet_diagnostic.S4581.severity = none
-dotnet_diagnostic.S8747.severity = none

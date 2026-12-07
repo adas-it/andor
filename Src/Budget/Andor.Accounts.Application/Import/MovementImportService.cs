@@ -297,7 +297,7 @@ public class MovementImportService(
                 Error(ImportColumns.Status, "Invalid status.");
             }
 
-            if (errors.Count > before)
+            if (errors.Skip(before).Any())
             {
                 continue;
             }
