@@ -1,7 +1,10 @@
+using Andor.Accounts.Contracts.Accounts.Responses;
 using Andor.Accounts.Contracts.Invites.Responses;
 using Andor.Accounts.Domain.Accounts;
+using Andor.Accounts.Domain.Invites;
 using Andor.Accounts.Domain.Members;
 using Andor.Accounts.Domain.PermissionTypes;
+using Andor.Foundation.Contracts.Results;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -25,9 +28,20 @@ public sealed class AppLinkOptions
 public sealed record PendingInvite(Guid InviteId, Guid AccountId, string AccountName, PermissionType Permission,
     Guid? InvitedBy, DateTime? InvitedAt);
 
+/// <summary>An invite found by the hash of its link token, with what the preview shows.</summary>
+public sealed record InviteByToken(Guid InviteId, Guid AccountId, string AccountName, string? Email, PermissionType Permission,
+    bool IsActive, bool IsAccepted, DateTime ExpiresAt, Guid? SentBy);
+
 /// <summary>Read side of the invitee: invites by user id or by the login e-mail (email invites not linked yet).</summary>
 public interface IInviteReadRepository
 {
+    /// <summary>The invite whose <c>TokenHash</c> is <paramref name="tokenHash"/>; null when none, or its account was deleted.</summary>
+    Task<InviteByToken?> ByTokenHashAsync(string tokenHash, CancellationToken cancellationToken);
+
+    /// <summary>The account of an invite, when the invite exists and the account was not deleted.</summary>
+    Task<Guid?> AccountOfAsync(Guid inviteId, CancellationToken cancellationToken);
+
+    /// <summary>Invites still pending at <paramref name="utcNow"/> (active, not accepted, not expired).</summary>
     Task<IReadOnlyList<PendingInvite>> PendingForAsync(Guid userId, string? email, DateTime utcNow, CancellationToken cancellationToken);
 }
 
@@ -38,6 +52,12 @@ public interface IInviteService
 
     /// <summary>"Convites" page: pending invites of the caller.</summary>
     Task<IReadOnlyList<MyInviteOutput>> MineAsync(Guid userId, string? email, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The invite of an e-mail link, by its secret token (anonymous). Fails with <c>16108</c> for an unknown token or a
+    /// declined/cancelled invite, <c>16109</c> for an expired one and <c>16110</c> for one already accepted.
+    /// </summary>
+    Task<ApplicationResult<InvitePreviewOutput?>> PreviewAsync(string? token, CancellationToken cancellationToken);
 }
 
 public sealed class InviteService(
@@ -62,6 +82,43 @@ public sealed class InviteService(
         var url = $"{options.PublicUrl.TrimEnd('/')}/{options.InvitesPath.TrimStart('/')}";
         var joinUrl = $"{options.PublicUrl.TrimEnd('/')}/{options.JoinPath.TrimStart('/')}";
         return new InviteNotice(name, initials, string.IsNullOrWhiteSpace(inviterEmail) ? null : inviterEmail.Trim(), url, joinUrl);
+    }
+
+    /// <summary>Longer input is not a token: refused before it is hashed or looked up.</summary>
+    internal const int MaxTokenLength = 128;
+
+    public async Task<ApplicationResult<InvitePreviewOutput?>> PreviewAsync(string? token, CancellationToken cancellationToken)
+    {
+        var response = ApplicationResult<InvitePreviewOutput?>.Success();
+        if (string.IsNullOrWhiteSpace(token) || token.Length > MaxTokenLength)
+        {
+            return response.AddError(AccountErrors.InviteTokenInvalid());
+        }
+
+        var invite = await invites.ByTokenHashAsync(Invite.HashToken(token.Trim()), cancellationToken);
+        if (invite is null)
+        {
+            return response.AddError(AccountErrors.InviteTokenInvalid());
+        }
+
+        if (invite.IsAccepted)
+        {
+            return response.AddError(AccountErrors.InviteTokenUsed());
+        }
+
+        if (!invite.IsActive)
+        {
+            return response.AddError(AccountErrors.InviteTokenInvalid());
+        }
+
+        if (clock.GetUtcNow().UtcDateTime >= invite.ExpiresAt)
+        {
+            return response.AddError(AccountErrors.InviteTokenExpired());
+        }
+
+        var inviter = invite.SentBy is { } sentBy ? (await profiles.GetManyAsync([sentBy], cancellationToken)).GetValueOrDefault(sentBy) : null;
+        return response.SetData(new InvitePreviewOutput(invite.InviteId, invite.AccountId, invite.AccountName, inviter?.Name,
+            invite.Email, invite.Permission.Key, invite.Permission.Name, invite.ExpiresAt));
     }
 
     public async Task<IReadOnlyList<MyInviteOutput>> MineAsync(Guid userId, string? email, CancellationToken cancellationToken)

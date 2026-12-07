@@ -1,5 +1,6 @@
 using Andor.Accounts.Application;
 using Andor.Accounts.Binder;
+using Andor.Accounts.RestApi;
 using Andor.Accounts.Service;
 using Andor.Accounts.Service.Consumers;
 using Andor.Authentication.Jwt;
@@ -40,6 +41,9 @@ builder.UseAccounts(builder.Configuration);
 builder.Services.UseAuthorizations();
 
 builder.Services.AddAccountsPolicies(builder.Configuration);
+
+// Anonymous invite preview (Epic #278): limited per client IP.
+builder.Services.AddInviteRateLimits();
 
 // Plans and subscriptions from the Subscriptions module (ADR-0010): keeps the local copies used by IEntitlementService.
 builder.Services.Configure<EntitlementsSyncSubscriptionOptions>(
@@ -124,6 +128,8 @@ app.UseAccountHubToken();
 app.UseAuthentication();
 
 app.UseAuthorization();
+
+app.UseRateLimiter();
 
 // Members seeded as "Membro" get their name from the token on their next request.
 app.UseMiddleware<MemberProfileFromTokenMiddleware>();
