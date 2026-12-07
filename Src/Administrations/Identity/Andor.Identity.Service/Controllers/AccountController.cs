@@ -114,7 +114,7 @@ public sealed class AccountController(
         }
         else
         {
-            var result = await accounts.ResetPasswordAsync(user, ticket, newPassword, cancellationToken);
+            var result = await accounts.RecoverPasswordAsync(user, ticket, newPassword, cancellationToken);
             if (!result.Succeeded)
                 error = result.Outcome == AccountOutcome.NotFound ? ChangePasswordErrors.InvalidLink : ChangePasswordErrors.From(result.Errors);
         }

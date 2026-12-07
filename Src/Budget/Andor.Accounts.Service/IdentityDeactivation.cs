@@ -6,6 +6,12 @@ namespace Andor.Accounts.Service;
 /// <summary><c>POST api/account/deactivate</c> on the identity provider that issued the caller's token.</summary>
 public sealed class IdentityDeactivation(HttpClient http, ILogger<IdentityDeactivation> logger) : IIdentityDeactivation
 {
+    /// <summary>The authority with a trailing slash, so a path such as /identity is kept by relative requests.</summary>
+    public static Uri? BaseAddress(string? authority)
+        => Uri.TryCreate(authority, UriKind.Absolute, out var uri)
+            ? new UriBuilder(uri) { Path = $"{uri.AbsolutePath.TrimEnd('/')}{Uri.SchemeDelimiter[1]}" }.Uri
+            : null;
+
     public async Task<bool> DeactivateAsync(string bearerToken, CancellationToken cancellationToken)
     {
         try

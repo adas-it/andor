@@ -284,7 +284,7 @@ public sealed class AccountService(
     /// Sets a new password with the ticket of the e-mail. Ends every session and clears a lockout; a second factor
     /// stays required at the next sign-in.
     /// </summary>
-    public async Task<AccountResult> ResetPasswordAsync(
+    public async Task<AccountResult> RecoverPasswordAsync(
         Guid userId, string? ticket, string? newPassword, CancellationToken cancellationToken)
     {
         var user = await FindByIdAsync(userId, cancellationToken);
