@@ -291,7 +291,9 @@ public sealed class InviteLinkClientWiringTests(OnboardingApiFactory factory) : 
         var client = scope.ServiceProvider.GetRequiredService<IInviteLinkClient>();
 
         client.Should().BeOfType<Andor.Onboarding.Infrastructure.AccountsInviteLinkClient>();
-        scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()["Accounts:BaseUrl"]
-            .Should().Be("https+http://accounts-api");
+        // appsettings.json has Accounts' public address and appsettings.Development.json the Aspire name: either way an
+        // absolute URL, never empty.
+        var baseUrl = scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()["Accounts:BaseUrl"];
+        Uri.TryCreate(baseUrl, UriKind.Absolute, out _).Should().BeTrue();
     }
 }
