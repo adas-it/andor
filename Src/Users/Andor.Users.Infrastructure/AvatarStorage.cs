@@ -7,9 +7,10 @@ using Azure.Storage.Blobs.Models;
 namespace Andor.Users.Infrastructure;
 
 /// <summary>Private blob container; never a public URL.</summary>
-public sealed class AzureBlobAvatarStorage(string connectionString, string containerName) : IAvatarStorage
+public sealed class AzureBlobAvatarStorage(string connectionString, string containerName, BlobClientOptions? options = null)
+    : IAvatarStorage
 {
-    private readonly BlobContainerClient _container = new(connectionString, containerName);
+    private readonly BlobContainerClient _container = new(connectionString, containerName, options);
     private volatile bool _created;
 
     public bool Available => true;
