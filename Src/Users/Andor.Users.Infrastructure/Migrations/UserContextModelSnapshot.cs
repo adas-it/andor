@@ -119,6 +119,33 @@ namespace Andor.Users.Infrastructure.Migrations
 
                     b.ToTable("User", "Users");
                 });
+
+            modelBuilder.Entity("Andor.Users.Infrastructure.AvatarSharing", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("PublicThumb")
+                        .HasColumnType("bit");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("AvatarSharing", "Users");
+                });
+
+            modelBuilder.Entity("Andor.Users.Infrastructure.ThumbSearchCount", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Used")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("ThumbSearchCount", "Users");
+                });
 #pragma warning restore 612, 618
         }
     }
