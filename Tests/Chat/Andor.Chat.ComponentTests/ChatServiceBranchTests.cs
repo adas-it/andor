@@ -82,8 +82,8 @@ public sealed class ChatServiceBranchTests : IAsyncLifetime
         var notice = (await _factory.NotificationsAsync()).Should().ContainSingle(n => n.Type == ChatNotificationTypes.Mention).Subject;
         notice.UserId.Should().Be(Ana.Id);
         notice.Channels.Should().Equal("in_app");
-        notice.Values["author"].Should().Be("Lucas Silva");
-        notice.Values["link"].Should().Be("/chat");
+        notice.Values["<author>"].Should().Be("Lucas Silva");
+        notice.Values["<link>"].Should().Be("/chat");
     }
 
     [Fact]
@@ -98,7 +98,7 @@ public sealed class ChatServiceBranchTests : IAsyncLifetime
 
         var notices = await _factory.NotificationsAsync();
         notices.Should().ContainSingle(n => n.Type == ChatNotificationTypes.Mention && n.UserId == Lucas.Id)
-            .Which.Values["link"].Should().Be($"/chat?topic={topic}");
+            .Which.Values["<link>"].Should().Be($"/chat?topic={topic}");
         notices.Should().ContainSingle(n => n.Type == ChatNotificationTypes.TopicReply && n.UserId == Lucas.Id);
     }
 

@@ -82,11 +82,11 @@ public partial class Account
             IdempotencyKey = $"upgrade-request:{request.Id:N}",
             Values = new Dictionary<string, string>
             {
-                ["requester"] = requesterName,
-                ["reason"] = reason,
-                ["plan"] = request.PlanCode ?? string.Empty,
-                ["account"] = Name?.Value ?? string.Empty,
-                ["link"] = "/configuracoes/plano",
+                ["<requester>"] = requesterName,
+                ["<reason>"] = reason,
+                ["<plan>"] = request.PlanCode ?? string.Empty,
+                ["<account>"] = Name?.Value ?? string.Empty,
+                ["<link>"] = "/configuracoes/plano",
             },
         });
         return result;
