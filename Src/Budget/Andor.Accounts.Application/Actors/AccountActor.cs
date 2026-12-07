@@ -241,6 +241,10 @@ public partial class AccountActor : ReceiveActor, IWithUnboundedStash
         }
     }
 
+    private const string DefaultCardName = "Credit Card";
+    private const int DefaultCardClosingDay = 30;
+    private const int DefaultCardDueDay = 10;
+
     private async Task HandleSeedDefaultsAsync(SeedAccountDefaultsCommand cmd)
     {
         using var scope = _serviceProvider.CreateScope();
@@ -286,6 +290,13 @@ public partial class AccountActor : ReceiveActor, IWithUnboundedStash
                 if (result.IsFailure)
                     break;
             }
+        }
+
+        // Every account starts with a card of its own, to be adjusted by the user.
+        if (result.IsSuccess)
+        {
+            result = _account!.CreateCustomPaymentMethod(DefaultCardName, Description.Empty, PaymentMethodKind.Credit,
+                new CreditCardDetails(DefaultCardClosingDay, DefaultCardDueDay, null, null, null), null, cmd.CurrentUser.UserId);
         }
 
         if (result.IsSuccess && _account?.Events.Count > 0)

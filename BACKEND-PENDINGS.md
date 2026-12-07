@@ -417,9 +417,9 @@ What's needed on the backend:
 - 🟡 **Users: evento de alteração de nome (`UserUpdated`).** Hoje só o `UserCreatedDomainEvent` alimenta o
   `MemberProfile`; um nome trocado no perfil não chega ao Accounts.
 - 🟡 **Revisar `Accounts.PaymentMethodKindBackfill`** depois da migration `CategoriesAndPaymentMethods`: formas cujo tipo
-  não foi reconhecido pelo nome ficaram como `Transfer` (inclui os templates "(f)"/"(g)" de fatura).
-- 🔵 **Migrar "(f) Fatura deste mês" / "(g) do próximo mês" para um cartão:** script manual
-  `tools/sql/move-invoice-methods-to-card.sql` (uma conta por vez, idempotente; não roda sozinho).
+  não foi reconhecido pelo nome ficaram como `Transfer`.
+- ✅ **"(f) Fatura deste mês" / "(g) do próximo mês"** foram retiradas (migration `CategoryActiveAndRetiredCardBills`);
+  toda conta nova recebe o cartão "Credit Card" (fecha 30, vence 10).
 - 🟡 **Matriz de papéis:** por padrão o Editor cria, mas não edita nem exclui categorias e formas de pagamento
   (`categories.edit/delete`, `paymentMethods.edit/delete` só no Owner). Ajustável no Admin Portal.
 
@@ -431,9 +431,6 @@ What's needed on the backend:
   `EditorUserId`.
 - 🟡 **Secret `movements-blob-connection`** (ConfigVault → `Attachments:ConnectionString`). Sem ele os anexos ficam em
   memória (só serve para rodar localmente); o container `movement-attachments` é criado privado no primeiro upload.
-- 🔵 **Backfill da fatura** de compras no cartão antigas: não havia cartão antes da migration `MovementsList`, então
-  `InvoiceYear/Month` ficam nulos nos movimentos antigos; se alguém migrar formas "(f)/(g)" para cartão
-  (`tools/sql/move-invoice-methods-to-card.sql`), a fatura é calculada na próxima edição do movimento.
 - 🔵 **Purga da lixeira** (`FinancialMovementPurgeJob`, a cada 6 h) roda em cada instância do `accounts-api`; é
   idempotente, mas com várias réplicas vale mover para um job único.
 

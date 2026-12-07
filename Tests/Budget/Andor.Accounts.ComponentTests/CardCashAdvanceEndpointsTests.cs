@@ -307,7 +307,7 @@ public sealed class CardCashAdvanceEndpointsTests : IAsyncLifetime
         d.Spending.OnCard.Should().Be(before.Spending.OnCard + 10);
         d.Spending.AccountOutflows.Should().Be(before.Spending.AccountOutflows);
         d.Kpis!.MonthlyResult.Should().Be(before.Kpis!.MonthlyResult);
-        var march = d.Cards.Single().Invoices.Single(i => i.Month == 3);
+        var march = d.Cards.Single(c => c.CardId == b.Card).Invoices.Single(i => i.Month == 3);
         march.Total.Should().Be(610);
         march.Purchases.Single(p => p.MovementId == advance.Id.ToString()).Kind.Should().Be("cash_advance");
         march.Purchases.Single(p => p.MovementId == advance.FeeId.ToString()).Kind.Should().BeNull();

@@ -12,4 +12,5 @@ public record SubCategoryOutput
     public PaymentMethodOutput? DefaultPaymentMethod { get; set; }
     public int? Order { get; set; }
     public bool IsTemplate { get; set; }
+    public bool IsActive { get; set; } = true;
 }

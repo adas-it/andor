@@ -26,7 +26,9 @@ public class AccountSubCategoriesQueriesService(IAccountQueriesRepository accoun
         }
 
         var items = account.ActiveSubCategories()
-            .Where(x => account.ActiveCategories().Any(c => c.CategoryId == x.RequiredSubCategory.CategoryId))
+            .Where(x => account.ActiveCategories().Any(c => c.CategoryId == x.RequiredSubCategory.CategoryId
+                && (query.IncludeInactive || c.IsActive)))
+            .Where(x => query.IncludeInactive || x.IsActive)
             .Select(x => x.ToSubCategoryOutput(account))
             .Where(x => x.Name.Contains(query.Search ?? string.Empty, StringComparison.OrdinalIgnoreCase));
 

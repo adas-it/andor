@@ -10,6 +10,7 @@ public class AccountSubCategoryConfig : IEntityTypeConfiguration<AccountSubCateg
 {
     public void Configure(EntityTypeBuilder<AccountSubCategory> entity)
     {
+        _ = entity.Property(x => x.IsActive).HasDefaultValue(true);
         _ = entity.ToTable(nameof(AccountSubCategory), "Accounts");
         _ = entity.Property(x => x.DisplayName).HasMaxLength(70);
         _ = entity.Property(x => x.DefaultPaymentMethodId)

@@ -29,6 +29,9 @@ public class AccountCategory
     public Category? Category { get; set; }
     public int Order { get; set; }
 
+    /// <summary>False hides it from the pickers of this account; history and budgets keep it.</summary>
+    public bool IsActive { get; set; } = true;
+
     public string? DisplayName { get; set; }
     public string? Avatar { get; set; }
     public string? Color { get; set; }

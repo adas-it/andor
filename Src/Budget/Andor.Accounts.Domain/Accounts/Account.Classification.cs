@@ -188,6 +188,29 @@ public partial class Account
         return result;
     }
 
+    /// <summary>A deactivated category leaves the pickers, with its subcategories, but stays in history.</summary>
+    public DomainResult SetCategoryActive(CategoryId id, bool isActive, Guid userId)
+    {
+        ValidateMember(userId);
+        var link = ActiveCategory(id);
+        if (link is null)
+        {
+            AddNotification(nameof(Category), AccountErrorMessages.CategoryNotFound, AccountErrorCode.CategoryNotFound);
+            return Validate();
+        }
+
+        var result = Validate();
+        if (result.IsFailure || link.IsActive == isActive)
+        {
+            return result;
+        }
+
+        link.IsActive = isActive;
+        _modifiedCategories.Add(id.Value);
+        Changed(nameof(Category), id.Value, isActive ? "activated" : "deactivated", userId);
+        return result;
+    }
+
     // ------------------------------------------------------------------ subcategories
 
     /// <summary>
@@ -302,6 +325,29 @@ public partial class Account
         _ = link.RequiredSubCategory.SoftDelete();
         _modifiedSubCategories.Add(id.Value);
         Changed(nameof(SubCategory), id.Value, "deleted", userId);
+        return result;
+    }
+
+    /// <summary>A deactivated subcategory leaves the pickers but stays in history.</summary>
+    public DomainResult SetSubCategoryActive(SubCategoryId id, bool isActive, Guid userId)
+    {
+        ValidateMember(userId);
+        var link = ActiveSubCategory(id);
+        if (link is null)
+        {
+            AddNotification(nameof(SubCategory), AccountErrorMessages.SubCategoryNotFound, AccountErrorCode.SubCategoryNotFound);
+            return Validate();
+        }
+
+        var result = Validate();
+        if (result.IsFailure || link.IsActive == isActive)
+        {
+            return result;
+        }
+
+        link.IsActive = isActive;
+        _modifiedSubCategories.Add(id.Value);
+        Changed(nameof(SubCategory), id.Value, isActive ? "activated" : "deactivated", userId);
         return result;
     }
 

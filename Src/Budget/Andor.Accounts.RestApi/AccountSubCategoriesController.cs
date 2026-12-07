@@ -4,10 +4,12 @@ using Andor.Accounts.Application.Commands.Contracts;
 using Andor.Accounts.Application.Commands.Interfaces;
 using Andor.Accounts.Application.Queries;
 using Andor.Accounts.Application.Queries.Contracts;
+using Andor.Accounts.Contracts.Categories;
 using Andor.Accounts.Contracts.Accounts.Responses;
 using Andor.Accounts.Contracts.SubCategories;
 using Andor.Accounts.Contracts.SubCategories.Responses;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
+using Andor.Accounts.Domain.SubCategories.ValueObjects;
 using Andor.Accounts.Domain.Categories.ValueObjects;
 using Andor.Accounts.Domain.PaymentMethods.ValueObjects;
 using Andor.Authorizations.Domain;
@@ -58,6 +60,20 @@ public class AccountSubCategoriesController(IAccountSubCategoriesQueriesService 
 
         return Result(output);
     }
+
+    /// <summary>Hides (or shows again) the subcategory in the pickers of this account; history keeps it.</summary>
+    [HttpPatch("{accountId:guid}/sub-category/{subCategoryId:guid}/active")]
+    [Authorize(Policy = AccountOperations.CategoriesEdit)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<SubCategoryOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> SetActive(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid subCategoryId,
+        [FromBody] SetClassificationActiveInput input,
+        CancellationToken cancellationToken)
+        => Result(await commandsService.SetSubCategoryActiveAsync(new SetSubCategoryActiveCommand(AccountId.Load(accountId),
+            SubCategoryId.Load(subCategoryId), input.IsActive, currentUserService.GetCurrentUser(), cancellationToken)));
 
     /// <summary>Edits a subcategory (a custom one may move to another category of the same type with room).</summary>
     [HttpPut("{accountId:guid}/sub-category/{subCategoryId:guid}")]
@@ -119,7 +135,8 @@ public class AccountSubCategoriesController(IAccountSubCategoriesQueriesService 
         [FromQuery] string? search = null,
         [FromQuery] string? sort = null,
         [FromQuery] SearchOrder? dir = null,
-        [FromQuery(Name = "category")] Guid? category = null
+        [FromQuery(Name = "category")] Guid? category = null,
+        [FromQuery(Name = "includeInactive")] bool includeInactive = false
     )
     {
         var input = new ListSubCategoriesQuery();
@@ -135,6 +152,7 @@ public class AccountSubCategoriesController(IAccountSubCategoriesQueriesService 
             input.Order = (Andor.Foundation.Application.Queries.SearchOrder)dir.Value;
         if (category is not null)
             input.CategoryId = (CategoryId)category.Value;
+        input.IncludeInactive = includeInactive;
         input.AccountId = accountId;
 
         input.Normalize();

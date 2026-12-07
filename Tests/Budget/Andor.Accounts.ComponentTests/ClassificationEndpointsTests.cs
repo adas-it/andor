@@ -216,6 +216,56 @@ public sealed class ClassificationEndpointsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task DeactivatedCategory_TakesItsSubCategoriesOutOfThePickers()
+    {
+        var (accountId, owner, _) = await Api.CreateBudgetAsync();
+        var category = await CreateCategoryAsync(owner, accountId, "Mercado");
+        var sub = await CreateSubCategoryAsync(owner, accountId, category.Id, "Feira", null);
+
+        var off = await ReadAsync<CategoryOutput>(await owner.PatchAsJsonAsync($"v1/account/{accountId}/category/{category.Id}/active",
+            new SetClassificationActiveInput(false), ComponentTestJson.Options, TestContext.Current.CancellationToken));
+
+        off.IsActive.Should().BeFalse();
+        (await ListAsync<CategoryOutput>(owner, $"v1/account/{accountId}/category")).Should().NotContain(x => x.Id == category.Id);
+        (await ListAsync<SubCategoryOutput>(owner, $"v1/account/{accountId}/sub-category")).Should().NotContain(x => x.Id == sub.Id);
+        (await ListAsync<CategoryOutput>(owner, $"v1/account/{accountId}/category?includeInactive=true"))
+            .Should().Contain(x => x.Id == category.Id && !x.IsActive);
+        (await ListAsync<SubCategoryOutput>(owner, $"v1/account/{accountId}/sub-category?includeInactive=true"))
+            .Should().Contain(x => x.Id == sub.Id && x.IsActive && !x.Category.IsActive);
+    }
+
+    [Fact]
+    public async Task DeactivatedSubCategory_LeavesThePickers_ButNotTheSettings()
+    {
+        var (accountId, owner, _) = await Api.CreateBudgetAsync();
+        var category = await CreateCategoryAsync(owner, accountId, "Mercado");
+        var sub = await CreateSubCategoryAsync(owner, accountId, category.Id, "Feira", null);
+
+        var off = await ReadAsync<SubCategoryOutput>(await owner.PatchAsJsonAsync($"v1/account/{accountId}/sub-category/{sub.Id}/active",
+            new SetClassificationActiveInput(false), ComponentTestJson.Options, TestContext.Current.CancellationToken));
+
+        off.IsActive.Should().BeFalse();
+        (await ListAsync<SubCategoryOutput>(owner, $"v1/account/{accountId}/sub-category")).Should().NotContain(x => x.Id == sub.Id);
+        (await ListAsync<SubCategoryOutput>(owner, $"v1/account/{accountId}/sub-category?includeInactive=true"))
+            .Should().Contain(x => x.Id == sub.Id && !x.IsActive);
+    }
+
+    [Fact]
+    public async Task NewAccount_HasAnEditableCreditCard()
+    {
+        var (accountId, owner, _) = await Api.CreateBudgetAsync();
+        (await owner.PostAsync($"v1/account/{accountId}/seed", null, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+
+        var card = (await ListAsync<PaymentMethodOutput>(owner, $"v1/account/{accountId}/payment-method?per_page=100"))
+            .Single(x => x.Name == "Credit Card");
+
+        card.Kind.Should().Be(3);
+        card.ClosingDay.Should().Be(30);
+        card.DueDay.Should().Be(10);
+        card.IsTemplate.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task UsageCount_AndDeleteRules()
     {
         var (accountId, owner, _) = await Api.CreateBudgetAsync();
