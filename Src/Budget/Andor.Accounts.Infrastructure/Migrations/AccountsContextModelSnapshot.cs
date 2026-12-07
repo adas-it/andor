@@ -92,6 +92,11 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         new
                         {
                             Role = "editor",
+                            Permission = "categories.edit"
+                        },
+                        new
+                        {
+                            Role = "editor",
                             Permission = "categories.view"
                         },
                         new
@@ -113,6 +118,11 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         {
                             Role = "editor",
                             Permission = "payment_methods.create"
+                        },
+                        new
+                        {
+                            Role = "editor",
+                            Permission = "payment_methods.edit"
                         },
                         new
                         {

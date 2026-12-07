@@ -170,7 +170,21 @@ public class AccountMemberManagementRulesTests
 
         var result = account.Leave(account.BillingOwnerUserId);
 
-        Assert.Contains(result.Errors, e => e.Error == AccountErrorCode.AccountShouldHaveOneOwner);
+        Assert.Contains(result.Errors, e => e.Error == AccountErrorCode.BillingOwnerCannotLeave);
+        Assert.Equal(2, account.Members.Count);
+    }
+
+    [Fact]
+    public async Task TheBillingOwner_CannotBeRemovedByAnotherOwner()
+    {
+        var (_, account) = await AccountFixture.CreateValidAccountAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var billingOwner = account!.BillingOwnerUserId;
+        var otherOwner = Guid.NewGuid();
+        _ = account.LinkMember(new User { Id = otherOwner }, PermissionType.Owner, billingOwner);
+
+        var result = account.RemoveMember(new User { Id = billingOwner }, otherOwner);
+
+        Assert.Contains(result.Errors, e => e.Error == AccountErrorCode.BillingOwnerCannotLeave);
         Assert.Equal(2, account.Members.Count);
     }
 }

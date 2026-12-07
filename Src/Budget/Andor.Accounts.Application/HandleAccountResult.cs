@@ -15,6 +15,7 @@ public static class HandleAccountResult
         { AccountErrorCode.CurrencyNotFound, AccountErrors.CurrencyNotFound() },
         { AccountErrorCode.PlanLimitReached, AccountErrors.PlanLimitReached() },
         { AccountErrorCode.UserNotMember, AccountErrors.NotMember() },
+        { AccountErrorCode.BillingOwnerCannotLeave, AccountErrors.BillingOwnerCannotLeave() },
         { AccountErrorCode.CannotInviteExistingMember, AccountErrors.InviteExistingMember() },
         { AccountErrorCode.InviteAlreadyExists, AccountErrors.InviteAlreadyExists() },
         { AccountErrorCode.InviteExpired, AccountErrors.InviteExpired() },

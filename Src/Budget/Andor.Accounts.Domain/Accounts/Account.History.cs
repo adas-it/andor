@@ -125,7 +125,8 @@ public partial class Account
         }
         else if (BillingOwnerUserId == userId)
         {
-            AddNotification(nameof(User), AccountErrorMessages.AccountShouldHaveOneOwner, AccountErrorCode.AccountShouldHaveOneOwner);
+            // ADR-0010: the account runs on this person's plan
+            AddNotification(nameof(User), AccountErrorMessages.BillingOwnerCannotLeave, AccountErrorCode.BillingOwnerCannotLeave);
         }
 
         var result = Validate();

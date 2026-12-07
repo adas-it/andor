@@ -3,6 +3,7 @@ namespace Andor.Accounts.Domain.Accounts.Errors;
 internal static class AccountErrorMessages
 {
     public const string AccountShouldHaveOneOwner = "At least one member must have owner permission.";
+    public const string BillingOwnerCannotLeave = "The person whose plan pays this account cannot leave or be removed.";
     public const string CurrencyNotFound = "Currency not found.";
 
     public const string NameCannotBeNull = "Name cannot be null.";

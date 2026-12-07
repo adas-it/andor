@@ -604,6 +604,12 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
             AddNotification(nameof(User), AccountErrorMessages.UserNotMember, AccountErrorCode.UserNotMember);
         }
 
+        if (memberToRemove is not null && memberToRemove.UserId == BillingOwnerUserId)
+        {
+            // ADR-0010: the account runs on this person's plan
+            AddNotification(nameof(User), AccountErrorMessages.BillingOwnerCannotLeave, AccountErrorCode.BillingOwnerCannotLeave);
+        }
+
         // Validate: only an Owner removes an Owner, and never the last one
         if (memberToRemove?.PermissionType == PermissionType.Owner)
         {

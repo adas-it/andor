@@ -59,7 +59,13 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
         - Dates as YYYY-MM-DD or null. dueDate only for bills; paidDate only when the document proves a payment.
         - type: "income" only for money received (salary slip, refund); otherwise "expense".
         - lines: only when the document itself splits the total among services that map to different
-          subcategories (e.g. TV + internet + phone); their amounts must add up to amount. Otherwise null.
+          subcategories (e.g. TV + internet + phone, or electricity + natural gas); their amounts must add up to amount.
+          Otherwise null.
+        - Each of those lines is the whole cost of its service: consumption and tariffs PLUS its own fees, levies and
+          VAT, minus its own discounts. The summary of a bill often shows each service before taxes, with taxes and VAT
+          apart: add them back to the service they belong to, using the detail pages and the VAT table (each rate refers
+          to the detail rows with the same mark). Never make a line for taxes, fees or VAT; share a charge that belongs to
+          no single service in proportion to the services.
         - Prefer the subcategory and payment method of a known merchant with the same name.
         - repeatMonthly: true for monthly bills (telecom, energy, water, subscriptions, rent) and payslips.
         - Payslip (documentType "payslip", type "income"): amount = the GROSS pay; lines = the income items that make
