@@ -37,6 +37,8 @@ public sealed class VaultCatalog
                 problems.Add($"invalid secret name '{secret.Name}'");
             if (!VaultSecretKinds.All.Contains(secret.Kind))
                 problems.Add($"secret '{secret.Name}' has unknown kind '{secret.Kind}'");
+            if (!HasValidCertificateUsage(secret))
+                problems.Add($"secret '{secret.Name}' has an invalid certificate usage");
             if (secret.Grants.Select(g => g.Service).Distinct(StringComparer.Ordinal).Count() != secret.Grants.Count)
                 problems.Add($"secret '{secret.Name}' assigns a service twice");
             problems.AddRange(secret.Grants.Where(g => !HasService(g.Service) || !VaultNames.IsValidKey(g.ConfigurationKey))
@@ -52,6 +54,10 @@ public sealed class VaultCatalog
             throw new InvalidOperationException("Invalid ConfigVault catalog: " + string.Join("; ", problems) + ".");
     }
 
+    private static bool HasValidCertificateUsage(VaultSecretDefinition secret)
+        => secret.CertificateUsage is null || (secret.Kind == VaultSecretKinds.Certificate
+            && secret.CertificateUsage is VaultCertificates.Signing or VaultCertificates.Encryption);
+
     /// <summary>Checks a value against its kind. Values are never logged or echoed back.</summary>
     public static bool IsValidValue(string kind, string? value)
     {
@@ -66,6 +72,7 @@ public sealed class VaultCatalog
             VaultSecretKinds.ConnectionString => HasAnyKey(value, "Server", "Data Source", "Address", "Addr", "Network Address"),
             VaultSecretKinds.ServiceBus => HasAnyKey(value, "Endpoint") && HasAnyKey(value, "SharedAccessKey", "SharedAccessSignature")
                 && Parse(value)?["Endpoint"]?.ToString()?.StartsWith("sb://", StringComparison.OrdinalIgnoreCase) == true,
+            VaultSecretKinds.Certificate => VaultCertificates.ExpiryOf(value) > DateTime.UtcNow,
             _ => false,
         };
     }

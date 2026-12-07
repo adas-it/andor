@@ -16,6 +16,12 @@ public interface IVaultOperatorService
     /// <summary>Sets <paramref name="target"/> to the current value of <paramref name="source"/> (e.g. a shared database).</summary>
     Task CopySecretAsync(string source, string target, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Creates the certificates the catalog lets the vault generate and that have no value yet. Does nothing on an unused
+    /// vault, which still has to be provisioned.
+    /// </summary>
+    Task GenerateMissingCertificatesAsync(CancellationToken cancellationToken);
+
     /// <summary>Issues a reader token for <paramref name="service"/>; it is returned once and only stored as a hash.</summary>
     Task<VaultCredentialIssuedResponse> IssueTokenAsync(string service, TimeSpan lifetime, CancellationToken cancellationToken);
 }
@@ -24,8 +30,23 @@ internal sealed class VaultOperatorService(
     IVaultManagementService management,
     IVaultRepository repository,
     IVaultSecretProtector protector,
+    VaultCatalog catalog,
     TimeProvider time) : IVaultOperatorService
 {
+    public async Task GenerateMissingCertificatesAsync(CancellationToken cancellationToken)
+    {
+        if (await repository.IsEmptyAsync(cancellationToken).ConfigureAwait(false))
+            return;
+
+        foreach (var definition in catalog.Secrets.Where(s => s.CertificateUsage is not null))
+        {
+            var secret = await repository.FindSecretAsync(definition.Name, cancellationToken).ConfigureAwait(false);
+            if (secret is null || secret.CurrentVersionId == Guid.Empty)
+                await SetSecretAsync(definition.Name,
+                    VaultCertificates.Create(definition.Name, definition.CertificateUsage!, time.GetUtcNow()), cancellationToken);
+        }
+    }
+
     public async Task SetSecretAsync(string name, string value, CancellationToken cancellationToken)
     {
         var view = Ok(await management.ReadAsync(cancellationToken));

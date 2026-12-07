@@ -50,7 +50,8 @@ internal sealed class VaultManagementService(
                     .Select(a => new VaultServiceGrant { Service = a.Service, ConfigurationKey = a.ConfigurationKey }).ToList();
             var hasValue = secret is not null && secret.CurrentVersionId != Guid.Empty;
             return new VaultManagedSecret(definition.Name, definition.Description, definition.Kind,
-                hasValue ? secret!.CurrentVersionId : null, secret?.UpdatedAt, secret?.UpdatedBy, grants);
+                hasValue ? secret!.CurrentVersionId : null, secret?.UpdatedAt, secret?.UpdatedBy,
+                secret?.ExpiresAt, grants);
         }).ToArray();
 
         return new VaultManagementView(revision, catalog.Services, managed,
@@ -84,7 +85,8 @@ internal sealed class VaultManagementService(
             }
 
             var versionId = Domain.VaultSecretVersion.NewId();
-            repository.Add(secret.SetValue(versionId, protector.Protect(secret.Id, versionId, request.Value), actor, Now));
+            var expiresAt = definition.Kind == VaultSecretKinds.Certificate ? VaultCertificates.ExpiryOf(request.Value) : null;
+            repository.Add(secret.SetValue(versionId, protector.Protect(secret.Id, versionId, request.Value), actor, Now, expiresAt));
             return ApplicationResult<VaultManagementView>.Success();
         }, cancellationToken);
     }
@@ -187,6 +189,7 @@ internal sealed class VaultManagementService(
         VaultSecretKinds.ClientSecret => "A client secret needs at least 32 characters and no placeholder.",
         VaultSecretKinds.ConnectionString => "Provide a SQL Server connection string with a server.",
         VaultSecretKinds.ServiceBus => "Provide an Azure Service Bus connection string (Endpoint=sb://...;SharedAccessKey...).",
+        VaultSecretKinds.Certificate => "Provide a certificate that has not expired: base64 of a PKCS#12 file without password, with its private key.",
         _ => "Provide 1 to 16384 characters.",
     };
 }

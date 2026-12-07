@@ -33,6 +33,9 @@ public sealed class VaultSecret : AggregateRoot<VaultSecretId>
 
     public string UpdatedBy { get; private set; } = "";
 
+    /// <summary>When the current value stops working; null for values without a known expiry.</summary>
+    public DateTime? ExpiresAt { get; private set; }
+
     public IReadOnlyCollection<VaultAssignment> Assignments => _assignments;
 
     /// <summary>Creates a secret without a value; assignments start from the installer catalog defaults.</summary>
@@ -55,13 +58,15 @@ public sealed class VaultSecret : AggregateRoot<VaultSecretId>
     /// Points the secret at a new encrypted version. The caller reserves <paramref name="versionId"/> with
     /// <see cref="VaultSecretVersion.NewId"/> first, because the ciphertext is bound to secret id + version id.
     /// </summary>
-    public VaultSecretVersion SetValue(Guid versionId, string protectedValue, VaultActor actor, DateTime now)
+    public VaultSecretVersion SetValue(Guid versionId, string protectedValue, VaultActor actor, DateTime now,
+        DateTime? expiresAt = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(protectedValue);
         ArgumentNullException.ThrowIfNull(actor);
 
         var version = VaultSecretVersion.Create(Id, versionId, protectedValue, actor.Name, now);
         CurrentVersionId = version.Id;
+        ExpiresAt = expiresAt;
         Touch(actor, now);
         RaiseDomainEvent(VaultAuditEvent.Create(actor, "secret.value.set", Name, Id.Value, now));
         return version;

@@ -33,7 +33,7 @@ public class VaultOperatorServiceTests
     {
         var time = new FixedTime(VaultFixture.Now);
         var management = new VaultManagementService(_repository, Catalog(), _protector, new VaultTokenCodec(), time);
-        return new VaultOperatorService(management, _repository, _protector, time);
+        return new VaultOperatorService(management, _repository, _protector, Catalog(), time);
     }
 
     [Fact]

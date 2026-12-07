@@ -87,8 +87,7 @@ public static class UseIdentityExtensions
                     "subscriptions.read",
                     AdministrationApi.Scope);
 
-                _ = opt.AddDevelopmentEncryptionCertificate()
-                    .AddDevelopmentSigningCertificate();
+                _ = opt.AddServerCertificates(builder.Configuration);
 
                 _ = opt.DisableAccessTokenEncryption();
 
@@ -181,6 +180,10 @@ public static class UseIdentityExtensions
         using var scope = app.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await context.Database.MigrateAsync();
+
+        if (!app.Environment.IsDevelopment() && !ServerCertificates.AreConfigured(app.Configuration))
+            app.Logger.LogWarning("Tokens are signed with development certificates: every new container signs everybody out. "
+                + "Restart Identity after ConfigVault has its certificates.");
 
         // Providers created in the portal are stored in the database; their sign-in schemes are added here.
         await app.Services.GetRequiredService<ExternalProviderRegistry>().RefreshAsync();

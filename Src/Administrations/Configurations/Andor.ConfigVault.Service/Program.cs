@@ -52,6 +52,9 @@ if (args.Contains("--vault-provision", StringComparer.Ordinal))
     return;
 }
 
+// Certificates the vault owns are created here, so their private keys are never handled by a person.
+await app.Services.GenerateMissingCertificatesAsync();
+
 app.UseExceptionHandler();
 app.UseHttpsRedirection();
 app.MapDefaultEndpoints();

@@ -676,4 +676,7 @@
   <data name="Plans.Purchasable" xml:space="preserve"><value>Online kaufbar</value></data>
   <data name="Plans.NotPurchasable" xml:space="preserve"><value>Noch nicht online verkauft</value></data>
   <data name="Plans.StripePriceInvalid" xml:space="preserve"><value>{0}: Eine Stripe-Preis-ID beginnt mit "price_".</value></data>
+  <data name="Vault.KindCertificate" xml:space="preserve"><value>Zertifikat</value></data>
+  <data name="Vault.HelpCertificate" xml:space="preserve"><value>Base64 einer PKCS#12-Datei ohne Kennwort, mit privatem Schlüssel.</value></data>
+  <data name="Vault.ExpiresOn" xml:space="preserve"><value>Läuft ab am {0}</value></data>
 </root>
