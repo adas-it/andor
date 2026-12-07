@@ -14,6 +14,9 @@ public static class HandleSignupResult
             { SignupErrorCodes.SignupNotFound, SignupErrors.SignupNotFound() },
             { SignupErrorCodes.InvalidCode, SignupErrors.InvalidCode() },
             { SignupErrorCodes.AlreadyVerified, SignupErrors.AlreadyVerified() },
+            { SignupErrorCodes.CodeExpired, SignupErrors.CodeExpired() },
+            { SignupErrorCodes.TooManyAttempts, SignupErrors.TooManyAttempts() },
+            { SignupErrorCodes.TooManyCodes, SignupErrors.TooManyCodes() },
         };
 
     public static async Task HandleResultSignup<T>(DomainResult result,

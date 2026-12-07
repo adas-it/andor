@@ -1,3 +1,4 @@
+using Andor.Communications.RestApi;
 using Andor.Authentication.Jwt;
 using Andor.Authorizations.Application;
 using Andor.Communications.Binder;
@@ -37,6 +38,8 @@ builder.Services.UseAuthorizations();
 
 builder.Services.AddCommunicationPolicies(builder.Configuration);
 
+builder.Services.AddContactRateLimits();
+
 builder.Services.AddOptions<RecipientSyncSubscriptionOptions>()
     .Bind(builder.Configuration.GetSection(RecipientSyncSubscriptionOptions.SectionName));
 
@@ -62,6 +65,9 @@ app.MapDefaultEndpoints();
 app.UseAuthentication();
 
 app.UseAuthorization();
+
+// after authentication: the limit is per user
+app.UseRateLimiter();
 
 app.MapControllers();
 

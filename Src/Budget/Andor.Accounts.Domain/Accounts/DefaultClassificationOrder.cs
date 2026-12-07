@@ -8,6 +8,7 @@ public static class DefaultClassificationOrder
 {
     private static readonly Guid[] Categories =
     [
+        new Guid("6bb017a1-7e65-4d38-a7bb-347e25c656f3"), // financial_income
         new Guid("cc1b00df-79fc-4058-915e-81c9eb2ba76e"), // feeding
         new Guid("271dd7e2-80c9-4d66-94f5-75e74dc90bc8"), // habitation
         new Guid("97487a15-cc62-4452-8743-0492c8bcf70e"), // education
@@ -17,7 +18,6 @@ public static class DefaultClassificationOrder
         new Guid("2a266c4f-ad87-4f77-825b-1945b503a393"), // personal
         new Guid("e863073c-6d4e-47c0-9c3e-bb1e7accd7f0"), // leisure
         new Guid("c7588d95-44a9-4199-95e5-775f5ff2cec2"), // financial_services
-        new Guid("6bb017a1-7e65-4d38-a7bb-347e25c656f3"), // financial_income
     ];
 
     private static readonly Guid[] SubCategories =

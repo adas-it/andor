@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 namespace Andor.Onboarding.Domain.ValueObjects;
 
 public readonly record struct VerificationCode
@@ -11,7 +13,7 @@ public readonly record struct VerificationCode
         Value = value;
     }
 
-    public static VerificationCode New() => new VerificationCode(Random.Shared.NextInt64(0, 1_000_000).ToString("D6"));
+    public static VerificationCode New() => new VerificationCode(RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6"));
 
     public static VerificationCode Load(string value) => new(value);
 

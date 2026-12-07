@@ -27,6 +27,7 @@ public class OnboardingController(ISignupCommandsService commandsService,
 {
     [HttpPost("start")]
     [MapToApiVersion("1.0")]
+    [EnableRateLimiting(SignupRateLimits.CodePolicy)]
     [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> StartAsync([FromBody] StartSignupInput input,
@@ -40,6 +41,7 @@ public class OnboardingController(ISignupCommandsService commandsService,
 
     [HttpPost("verify")]
     [MapToApiVersion("1.0")]
+    [EnableRateLimiting(SignupRateLimits.CodePolicy)]
     [ProducesResponseType(typeof(DefaultResponse<VerifySignupOutput>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> VerifyAsync([FromBody] VerifySignupInput input,

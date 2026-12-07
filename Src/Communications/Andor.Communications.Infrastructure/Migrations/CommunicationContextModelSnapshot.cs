@@ -338,6 +338,9 @@ namespace Andor.Communications.Infrastructure.Migrations
                     b.Property<bool>("MarketingOptIn")
                         .HasColumnType("bit");
 
+                    b.Property<bool?>("MarketingPreference")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -352,7 +355,16 @@ namespace Andor.Communications.Infrastructure.Migrations
                     b.Property<bool>("TermsAndConditionsAccepted")
                         .HasColumnType("bit");
 
+                    b.Property<string>("UnsubscribeToken")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("UnsubscribeToken")
+                        .IsUnique();
 
                     b.ToTable("Recipient", "Communication");
                 });

@@ -90,7 +90,7 @@ public class UserCommandsService(
             return response.AddError(Errors.Validation());
         }
 
-        var result = user.Update(input.FirstName, input.LastName, currencyId, languageId);
+        var result = user.Update(input.FirstName, input.LastName, currencyId, languageId, input.Phone, input.Birthday);
         if (result.IsFailure)
         {
             foreach (var _ in result.Errors)

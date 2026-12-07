@@ -20,11 +20,26 @@ public class SignupRequest : AggregateRoot<SignupRequestId>
     /// <summary>Created from an invite link: the invite proves the e-mail (Epic #278).</summary>
     public const string OriginInvite = "invite";
 
+    /// <summary>How long an e-mailed code can be used.</summary>
+    public static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(15);
+
+    /// <summary>Wrong codes accepted before a new code has to be requested.</summary>
+    public const int MaxCodeAttempts = 5;
+
+    /// <summary>Codes one e-mail can receive per <see cref="CodeWindow"/>, so the attempts cannot be renewed at will.</summary>
+    public const int MaxCodesPerWindow = 5;
+
+    public static readonly TimeSpan CodeWindow = TimeSpan.FromHours(1);
+
     public Name Name { get; private set; }
     public Email Email { get; private set; }
     public VerificationCode VerificationCode { get; private set; }
     public string PreferredLanguage { get; private set; }
     public Guid PreferredLanguageId => Language.GetByISO(PreferredLanguage).Id;
+    public DateTime? CodeExpiresAt { get; private set; }
+    public int FailedAttempts { get; private set; }
+    public DateTime? CodeWindowStartedAt { get; private set; }
+    public int CodesInWindow { get; private set; }
     public bool IsVerified { get; private set; }
     public DateTime CreatedAt { get; private set; }
 
@@ -73,17 +88,19 @@ public class SignupRequest : AggregateRoot<SignupRequestId>
         Email email,
         string preferredLanguage,
         IOnboardingValidator validator,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        DateTime? utcNow = null)
     {
-        var code = VerificationCode.New();
+        var now = utcNow ?? DateTime.UtcNow;
 
         var entity = new SignupRequest(
             id,
             name,
             email,
-            code,
+            VerificationCode.Empty,
             preferredLanguage,
-            DateTime.UtcNow);
+            now);
+        entity.IssueCode(now);
 
         var result = await entity.ValidateAsync(validator, cancellationToken);
 
@@ -162,20 +179,27 @@ public class SignupRequest : AggregateRoot<SignupRequestId>
     /// <summary>
     /// Restarts a still-pending sign-up request: regenerates the verification code (and
     /// refreshes the name, in case it changed) and, on success, raises
-    /// <see cref="SignupCodeGenerated"/> again so a fresh code gets e-mailed. This is the
-    /// only way to invalidate a previously issued code — codes don't expire on their own.
+    /// <see cref="SignupCodeGenerated"/> again so a fresh code gets e-mailed. The previous code stops working.
     /// </summary>
-    public async Task<DomainResult> RestartAsync(Name name, string preferredLanguage, IOnboardingValidator validator, CancellationToken cancellationToken)
+    public async Task<DomainResult> RestartAsync(Name name, string preferredLanguage, IOnboardingValidator validator,
+        CancellationToken cancellationToken, DateTime? utcNow = null)
     {
+        var now = utcNow ?? DateTime.UtcNow;
         if (IsVerified)
         {
             AddNotification(nameof(IsVerified), "This sign-up request was already verified.", SignupErrorCodes.AlreadyVerified);
             return Validate();
         }
 
+        if (InCodeWindow(now) && CodesInWindow >= MaxCodesPerWindow)
+        {
+            AddNotification(nameof(VerificationCode), "Too many codes were requested. Try again later.", SignupErrorCodes.TooManyCodes);
+            return Validate();
+        }
+
         Name = name;
         PreferredLanguage = preferredLanguage;
-        VerificationCode = VerificationCode.New();
+        IssueCode(now);
 
         var result = await ValidateAsync(validator, cancellationToken);
 
@@ -187,12 +211,24 @@ public class SignupRequest : AggregateRoot<SignupRequestId>
         return result;
     }
 
-    /// <summary>
-    /// Read-only precondition check for <see cref="Verify"/> — lets a caller that needs to do
-    /// I/O before committing (e.g. provisioning the User over HTTP) bail out early on a stale or
-    /// wrong code without paying for that I/O first.
-    /// </summary>
-    public DomainResult CanVerify(VerificationCode code)
+    private bool InCodeWindow(DateTime utcNow) => CodeWindowStartedAt is { } started && utcNow - started < CodeWindow;
+
+    private void IssueCode(DateTime utcNow)
+    {
+        if (!InCodeWindow(utcNow))
+        {
+            CodeWindowStartedAt = utcNow;
+            CodesInWindow = 0;
+        }
+
+        CodesInWindow++;
+        FailedAttempts = 0;
+        CodeExpiresAt = utcNow.Add(CodeLifetime);
+        VerificationCode = VerificationCode.New();
+    }
+
+    /// <summary>A wrong code is counted: the caller has to persist the request also when this fails.</summary>
+    private DomainResult CheckCode(VerificationCode code, DateTime utcNow)
     {
         if (IsVerified)
         {
@@ -200,8 +236,22 @@ public class SignupRequest : AggregateRoot<SignupRequestId>
             return Validate();
         }
 
+        if (FailedAttempts >= MaxCodeAttempts)
+        {
+            AddNotification(nameof(VerificationCode), "Too many wrong attempts. Request a new code.", SignupErrorCodes.TooManyAttempts);
+            return Validate();
+        }
+
+        // rows from before the codes expired have no date: they need a new code
+        if (CodeExpiresAt is null || utcNow >= CodeExpiresAt)
+        {
+            AddNotification(nameof(VerificationCode), "The verification code has expired. Request a new one.", SignupErrorCodes.CodeExpired);
+            return Validate();
+        }
+
         if (VerificationCode != code)
         {
+            FailedAttempts++;
             AddNotification(nameof(VerificationCode), "The verification code is invalid.", SignupErrorCodes.InvalidCode);
             return Validate();
         }
@@ -216,9 +266,9 @@ public class SignupRequest : AggregateRoot<SignupRequestId>
     /// </summary>
     public DomainResult Verify(VerificationCode code, Guid userId, string passwordSetupTicketHash,
         DateTime passwordSetupTicketExpiresAt, string preferredLanguage, bool marketingOptIn,
-        bool termsAndConditionsAccepted, bool privacyPolicyAccepted)
+        bool termsAndConditionsAccepted, bool privacyPolicyAccepted, DateTime? utcNow = null)
     {
-        var precondition = CanVerify(code);
+        var precondition = CheckCode(code, utcNow ?? DateTime.UtcNow);
 
         if (precondition.IsFailure)
         {

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using Andor.ComponentTests.Common;
@@ -57,7 +58,7 @@ public sealed class UsersControllerTests : IClassFixture<UsersApiFactory>
     public async Task GetById_ReturnsThePreferencesOfTheUser()
     {
         var id = await SeedUserAsync();
-        var client = _factory.CreateAuthenticatedClient();
+        var client = As(_factory.CreateClient(), id);
 
         var response = await client.GetAsync($"/v1/users/{id}", Ct);
 
@@ -88,6 +89,52 @@ public sealed class UsersControllerTests : IClassFixture<UsersApiFactory>
         var response = await client.GetAsync($"/v1/users/{Guid.NewGuid()}", Ct);
 
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task GetById_OfSomeoneElse_ReturnsNothing()
+    {
+        var id = await SeedUserAsync();
+        var client = As(_factory.CreateClient(), await SeedUserAsync("Bruno", "Costa"));
+
+        var response = await client.GetAsync($"/v1/users/{id}", Ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task Update_SavesThePhoneAndTheBirthday_AndClearsThem()
+    {
+        var id = await SeedUserAsync();
+        var client = As(_factory.CreateClient(), id);
+        var birthday = new DateOnly(1990, 5, 17);
+
+        await client.PutAsJsonAsync("/v1/users",
+            new UpdateUserInput("Carla", "Dias", null, null, " +351 912 345 678 ", birthday), Ct);
+        var saved = await client.GetFromJsonAsync<DefaultResponse<UserPreferencesOutput>>($"/v1/users/{id}",
+            ComponentTestJson.Options, Ct);
+        await client.PutAsJsonAsync("/v1/users", new UpdateUserInput("Carla", "Dias", null, null, "", null), Ct);
+        var cleared = await client.GetFromJsonAsync<DefaultResponse<UserPreferencesOutput>>($"/v1/users/{id}",
+            ComponentTestJson.Options, Ct);
+
+        saved!.Data!.Phone.Should().Be("+351 912 345 678");
+        saved.Data.Birthday.Should().Be(birthday);
+        cleared!.Data!.Phone.Should().BeNull();
+        cleared.Data.Birthday.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("call me", "1990-05-17")]
+    [InlineData("912345678", "1850-01-01")]
+    [InlineData("912345678", "2999-01-01")]
+    public async Task Update_WithAnInvalidPhoneOrBirthday_IsABadRequest(string phone, string birthday)
+    {
+        var client = As(_factory.CreateClient(), await SeedUserAsync());
+
+        var response = await client.PutAsJsonAsync("/v1/users",
+            new UpdateUserInput("Carla", "Dias", null, null, phone, DateOnly.Parse(birthday, CultureInfo.InvariantCulture)), Ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Fact]

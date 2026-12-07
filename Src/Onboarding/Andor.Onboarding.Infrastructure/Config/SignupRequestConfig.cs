@@ -30,6 +30,10 @@ public class SignupRequestConfig : IEntityTypeConfiguration<SignupRequest>
                 code => code.Value,
                 value => VerificationCode.Load(value))
             .HasMaxLength(10);
+        _ = entity.Property(x => x.CodeExpiresAt);
+        _ = entity.Property(x => x.FailedAttempts);
+        _ = entity.Property(x => x.CodeWindowStartedAt);
+        _ = entity.Property(x => x.CodesInWindow);
         _ = entity.Property(x => x.IsVerified);
         _ = entity.Property(x => x.CreatedAt);
 

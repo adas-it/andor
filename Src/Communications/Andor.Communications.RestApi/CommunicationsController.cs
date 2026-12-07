@@ -1,4 +1,7 @@
 ﻿using System.Net.Mime;
+using Andor.Communications.Application.Notifications;
+using Andor.Communications.Contracts.Requests;
+using Microsoft.AspNetCore.RateLimiting;
 using Andor.Authorizations.Domain;
 using Andor.Communications.Application.Interfaces;
 using Andor.Communications.Contracts.Responses;
@@ -18,8 +21,19 @@ namespace Andor.Communications.RestApi;
 [Produces(MediaTypeNames.Application.Json)]
 [Consumes(MediaTypeNames.Application.Json)]
 public class CommunicationsController(IMessageQueriesService messageQueriesService,
-    ICurrentUserService currentUserService) : BaseController
+    ICurrentUserService currentUserService,
+    IContactService contactService) : BaseController
 {
+    /// <summary>"Contact us": e-mails the team on behalf of the signed-in user.</summary>
+    [HttpPost("contact")]
+    [EnableRateLimiting(ContactRateLimits.Policy)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<NotificationAcceptedOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> ContactAsync([FromBody] ContactInput input, CancellationToken cancellationToken)
+        => Result(await contactService.SendAsync(input, currentUserService.GetCurrentUser().UserId, cancellationToken));
+
     // The push "inbox": the caller's own token decides whose messages come back, so there's no
     // separate scope check here beyond the class-level [Authorize].
     [HttpGet("messages")]

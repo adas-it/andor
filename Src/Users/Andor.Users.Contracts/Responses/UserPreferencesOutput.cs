@@ -8,4 +8,6 @@ public record UserPreferencesOutput(
     Guid PreferredCurrencyId,
     Guid PreferredLanguageId,
     string Avatar,
-    string AvatarThumbnail);
+    string AvatarThumbnail,
+    string? Phone = null,
+    DateOnly? Birthday = null);

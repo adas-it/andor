@@ -8,6 +8,8 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Andor.Identity.RestApi.Controllers;
 using OpenIddict.Abstractions;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
@@ -42,6 +44,7 @@ public sealed class AccountController(
 
     [HttpPost("login")]
     [ValidateAntiForgeryToken]
+    [EnableRateLimiting(SignInRateLimits.IpPolicy)]
     [RequestSizeLimit(MaximumFormSize)]
     public async Task<IActionResult> Login(
         [FromForm] string? username,
@@ -77,6 +80,7 @@ public sealed class AccountController(
 
     [HttpPost("mfa")]
     [ValidateAntiForgeryToken]
+    [EnableRateLimiting(SignInRateLimits.IpPolicy)]
     [RequestSizeLimit(MaximumFormSize)]
     public async Task<IActionResult> VerifyMfa([FromForm] string? code, CancellationToken cancellationToken)
     {
@@ -117,6 +121,7 @@ public sealed class AccountController(
 
     [HttpPost("mfa/enroll")]
     [ValidateAntiForgeryToken]
+    [EnableRateLimiting(SignInRateLimits.IpPolicy)]
     [RequestSizeLimit(MaximumFormSize)]
     public async Task<IActionResult> EnrollMfa([FromForm] string? code, CancellationToken cancellationToken)
     {

@@ -22,7 +22,9 @@ internal static class UserMapperExtensions
             user.PreferredCurrencyId,
             user.PreferredLanguageId,
             user.Avatar,
-            user.AvatarThumbnail);
+            user.AvatarThumbnail,
+            user.Phone,
+            user.Birthday);
     }
 
     public static UserPublicData? ToUserPublicData(this User? user)

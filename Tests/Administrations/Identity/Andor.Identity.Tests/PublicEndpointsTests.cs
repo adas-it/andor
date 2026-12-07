@@ -39,23 +39,14 @@ public sealed class PublicEndpointsTests(IdentityApiFactory factory) : IClassFix
         => factory.CreateBrowser().PostAsJsonAsync(Route, new { userId, ticket, password }, Ct);
 
     [Fact]
-    public async Task Registering_creates_an_account_in_the_default_group_and_rejects_duplicates_and_blanks()
+    public async Task There_is_no_anonymous_registration()
     {
         var client = factory.CreateBrowser();
 
-        var created = await client.PostAsJsonAsync("/api/auth/register", new { userName = "reg-new", password = AccountFixture.StrongPassword }, Ct);
-        var duplicate = await client.PostAsJsonAsync("/api/auth/register", new { userName = "reg-new", password = AccountFixture.StrongPassword }, Ct);
-        var blank = await client.PostAsJsonAsync("/api/auth/register", new { userName = " ", password = AccountFixture.StrongPassword }, Ct);
-        var noPassword = await client.PostAsJsonAsync("/api/auth/register", new { userName = "reg-nopass", password = "" }, Ct);
+        var response = await client.PostAsJsonAsync("/api/auth/register", new { userName = "reg-new", password = AccountFixture.StrongPassword }, Ct);
 
-        created.StatusCode.Should().Be(HttpStatusCode.OK);
-        var stored = await factory.ReloadUserAsync("reg-new");
-        stored.IsInGroup(IdentityGroups.Users).Should().BeTrue();
-        stored.PasswordHash.Should().NotBeNullOrEmpty().And.NotBe(AccountFixture.StrongPassword);
-        duplicate.StatusCode.Should().Be(HttpStatusCode.Conflict);
-        (await duplicate.Content.ReadAsStringAsync(Ct)).Should().Contain("duplicate_username");
-        blank.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        noPassword.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        // no endpoint takes it (a static fallback answers 405 to the POST)
+        response.StatusCode.Should().BeOneOf(HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed);
     }
 
     [Fact]

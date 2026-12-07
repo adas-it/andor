@@ -28,6 +28,16 @@ public static class ChatExtensions
     /// </summary>
     public const string AzureSignalRKey = "Azure:SignalR:ConnectionString";
 
+    /// <summary>
+    /// A development machine uses Azure SignalR only when asked: a resource shared with a deployed environment hands
+    /// that environment's connections (and their tokens) to the developer's server (#256).
+    /// </summary>
+    public static bool UsesAzureSignalR(IConfiguration configuration)
+        => !string.IsNullOrWhiteSpace(configuration[AzureSignalRKey])
+            && (!string.Equals(configuration["environment"] ?? configuration["ASPNETCORE_ENVIRONMENT"], "Development",
+                    StringComparison.OrdinalIgnoreCase)
+                || string.Equals(configuration["Azure:SignalR:UseInDevelopment"], "true", StringComparison.OrdinalIgnoreCase));
+
     public static WebApplicationBuilder UseChat(this WebApplicationBuilder builder, IConfiguration configuration)
     {
         var services = builder.Services;
@@ -49,7 +59,7 @@ public static class ChatExtensions
 
         var signalR = services.AddSignalR(options => options.MaximumReceiveMessageSize = 64 * 1024);
         var azureSignalR = configuration[AzureSignalRKey];
-        if (!string.IsNullOrWhiteSpace(azureSignalR))
+        if (UsesAzureSignalR(configuration))
         {
             signalR.AddAzureSignalR(options =>
             {
@@ -122,7 +132,7 @@ public static class ChatExtensions
 
         var log = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Chat");
         log.LogInformation("Chat realtime: {Mode}.",
-            string.IsNullOrWhiteSpace(app.Configuration[AzureSignalRKey]) ? "in-memory SignalR" : "Azure SignalR Service");
+            UsesAzureSignalR(app.Configuration) ? "Azure SignalR Service" : "in-memory SignalR");
     }
 }
 

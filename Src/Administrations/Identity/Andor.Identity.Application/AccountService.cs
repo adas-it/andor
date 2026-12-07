@@ -64,6 +64,8 @@ public sealed class AccountService(
     TimeProvider timeProvider,
     AuditTrail? audit = null)
 {
+    private static readonly SemaphoreSlim[] FailureGates = [.. Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1))];
+
     private static readonly ApplicationUser TimingDummy = new() { UserName = "timing-dummy" };
     private static readonly string TimingDummyHash = new PasswordHasher<ApplicationUser>()
         .HashPassword(TimingDummy, Guid.NewGuid().ToString("N"));
@@ -122,16 +124,29 @@ public sealed class AccountService(
     public async Task RecordFailureAsync(ApplicationUser user, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(user);
-        user.AccessFailedCount++;
         var locked = false;
-        if (user.AccessFailedCount >= Math.Max(1, Options.Lockout.MaxFailedAttempts))
+
+        // Parallel attempts each loaded the same counter: one at a time, from the stored value, so all of them count.
+        var gate = FailureGates[(user.Id.GetHashCode() & int.MaxValue) % FailureGates.Length];
+        await gate.WaitAsync(cancellationToken);
+        try
         {
-            user.LockoutEnd = UtcNow.AddMinutes(Options.Lockout.DurationMinutes);
-            user.AccessFailedCount = 0;
-            locked = true;
+            await db.Users.Entry(user).ReloadAsync(cancellationToken);
+            user.AccessFailedCount++;
+            if (user.AccessFailedCount >= Math.Max(1, Options.Lockout.MaxFailedAttempts))
+            {
+                user.LockoutEnd = UtcNow.AddMinutes(Options.Lockout.DurationMinutes);
+                user.AccessFailedCount = 0;
+                locked = true;
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        finally
+        {
+            gate.Release();
         }
 
-        await db.SaveChangesAsync(cancellationToken);
         await AuditSignInAsync(AuditActions.SignInFailed, AuditOutcomes.Failure, user, cancellationToken);
         if (locked)
             await AuditSignInAsync(AuditActions.AccountLocked, AuditOutcomes.Failure, user, cancellationToken);

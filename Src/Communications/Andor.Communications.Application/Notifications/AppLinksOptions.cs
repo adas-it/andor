@@ -12,6 +12,9 @@ public class AppLinksOptions
     /// <summary>The template value that receives <see cref="PublicUrl"/>.</summary>
     public const string AppUrlKey = "<app_url>";
 
+    /// <summary>The recipient's token in the unsubscribe link; empty for an address that is not a user.</summary>
+    public const string UnsubscribeTokenKey = "<unsubscribe_token>";
+
     /// <summary>Production's address until a custom domain is set through <c>App__PublicUrl</c>.</summary>
     public string PublicUrl { get; set; } = "https://ambitious-ocean-0dab11003.7.azurestaticapps.net";
 }

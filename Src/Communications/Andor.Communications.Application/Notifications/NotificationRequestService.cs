@@ -74,7 +74,7 @@ public class NotificationRequestService(
                 return response.AddError(RequestCommunicationErrors.RecipientInactive());
             }
 
-            if (type.Category == NotificationCategory.Marketing && !recipient.MarketingOptIn)
+            if (type.Category == NotificationCategory.Marketing && !recipient.AcceptsMarketing)
             {
                 return response.AddError(RequestCommunicationErrors.MarketingConsentRequired());
             }
@@ -83,6 +83,7 @@ public class NotificationRequestService(
             contentLanguage ??= Language.GetById(recipient.PreferredLanguageId).ISO;
             recipientId = recipient.Id;
             values.TryAdd("<name>", recipient.Name);
+            values.TryAdd(AppLinksOptions.UnsubscribeTokenKey, recipient.UnsubscribeToken);
         }
         else if (recipientId is null && !string.IsNullOrWhiteSpace(recipientEmail))
         {
@@ -94,6 +95,7 @@ public class NotificationRequestService(
                 recipientId = recipient.Id;
                 contentLanguage ??= Language.GetById(recipient.PreferredLanguageId).ISO;
                 values.TryAdd("<name>", recipient.Name);
+                values.TryAdd(AppLinksOptions.UnsubscribeTokenKey, recipient.UnsubscribeToken);
             }
 
             contentLanguage ??= Language.Portuguese.ISO;

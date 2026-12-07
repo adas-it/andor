@@ -44,6 +44,13 @@ public class UsersController(
     public async Task<IActionResult> GetByIdAsync([FromRoute] Guid id,
         CancellationToken cancellationToken)
     {
+        // It carries the e-mail and personal data: only the person reads it (others use public-data). Another id answers
+        // like an unknown one.
+        if (id != currentUserService.GetCurrentUser().UserId)
+        {
+            return NoContent();
+        }
+
         var output = await userQueries.GetByIdAsync(UserId.Load(id), cancellationToken);
 
         return Result(output);
