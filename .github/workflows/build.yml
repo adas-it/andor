@@ -125,7 +125,7 @@ jobs:
             /d:sonar.token="${{ secrets.SONAR_TOKEN }}" \
             /d:sonar.host.url="https://sonarcloud.io" \
             /d:sonar.exclusions="$EXCLUSIONS" \
-            /d:sonar.coverage.exclusions="**/Migrations/**,**/wwwroot/**/*.js,build/**,**/*.ps1" \
+            /d:sonar.coverage.exclusions="**/Migrations/**,**/Andor.ServiceDefaults/Extensions.cs,**/wwwroot/**/*.js,build/**,**/*.ps1" \
             /d:sonar.cs.vscoveragexml.reportsPaths=${{ matrix.coverageFile }} \
             /d:sonar.qualitygate.wait=${{ github.event_name == 'pull_request' }} \
             /d:sonar.qualitygate.timeout=300

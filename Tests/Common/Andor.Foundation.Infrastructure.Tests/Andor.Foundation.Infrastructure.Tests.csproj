@@ -2,5 +2,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\Src\Shared\Andor.Foundation.Infrastructure\Andor.Foundation.Infrastructure.csproj" />
     <ProjectReference Include="..\..\..\Src\Shared\Andor.Foundation.ServerServices\Andor.Foundation.ServerServices.csproj" />
+    <ProjectReference Include="..\..\..\Src\Administrations\Aspire\Andor.ServiceDefaults\Andor.ServiceDefaults.csproj" />
   </ItemGroup>
 </Project>
