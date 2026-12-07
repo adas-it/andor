@@ -258,3 +258,19 @@ public sealed class InviteSignupRateLimitTests : IDisposable
 
     public void Dispose() => _factory.Dispose();
 }
+
+/// <summary>The real host wires the Accounts client to the configured base URL (no secret involved).</summary>
+public sealed class InviteLinkClientWiringTests(OnboardingApiFactory factory) : IClassFixture<OnboardingApiFactory>
+{
+    [Fact]
+    public void TheInviteLinkClient_CallsTheConfiguredAccounts()
+    {
+        using var scope = factory.Services.CreateScope();
+
+        var client = scope.ServiceProvider.GetRequiredService<IInviteLinkClient>();
+
+        client.Should().BeOfType<Andor.Onboarding.Infrastructure.AccountsInviteLinkClient>();
+        scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()["Accounts:BaseUrl"]
+            .Should().Be("https+http://accounts-api");
+    }
+}

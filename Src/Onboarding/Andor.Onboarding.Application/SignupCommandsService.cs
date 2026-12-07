@@ -80,8 +80,8 @@ public class SignupCommandsService(ActorRegistry registry, ICommandsSignupReques
             return response.AddError(SignupErrors.InviteInvalid());
         }
 
-        var nameLength = input.Name?.Trim().Length ?? 0;
-        if (nameLength is < Name.MinLength or > Name.MaxLength)
+        var name = input.Name?.Trim() ?? string.Empty;
+        if (name.Length is < Name.MinLength or > Name.MaxLength)
         {
             return response.AddError(SignupErrors.InvalidName());
         }
@@ -123,7 +123,7 @@ public class SignupCommandsService(ActorRegistry registry, ICommandsSignupReques
         var invite = new InviteSignup(link.InviteId, userId, HashPasswordSetupTicket(ticket), expiresAt,
             optIn?.Marketing ?? false, optIn?.TermsAndConditions ?? false, optIn?.PrivacyPolicy ?? false);
 
-        var command = new InviteSignupCommand(existing?.Id ?? SignupRequestId.New(), new Name(input.Name), link.Email,
+        var command = new InviteSignupCommand(existing?.Id ?? SignupRequestId.New(), new Name(name), link.Email,
             input.PreferredLanguage ?? string.Empty, invite, now, currentUser, cancellationToken);
 
         var result = await Handler(command);

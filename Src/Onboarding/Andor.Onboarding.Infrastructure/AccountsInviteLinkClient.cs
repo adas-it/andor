@@ -13,6 +13,9 @@ namespace Andor.Onboarding.Infrastructure;
 public sealed class AccountsInviteLinkClient(HttpClient http, ILogger<AccountsInviteLinkClient> logger) : IInviteLinkClient
 {
     public const string PreviewPath = "v1/invites/preview";
+
+    /// <summary>Base URL of Accounts (appsettings: the Aspire service discovery name).</summary>
+    public const string BaseUrlSetting = "Accounts:BaseUrl";
     public const int TokenInvalidCode = 16_108;
     public const int TokenExpiredCode = 16_109;
     public const int TokenUsedCode = 16_110;
