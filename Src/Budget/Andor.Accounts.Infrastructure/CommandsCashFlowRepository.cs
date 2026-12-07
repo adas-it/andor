@@ -61,13 +61,4 @@ public class CommandsCashFlowRepository(AccountsContext context) : ICommandsCash
             .FirstOrDefaultAsync(cancellationToken);
         return latestCashFlow?.Date;
     }
-
-    public async Task<DateTime?> GetFirstMovementDateAsync(AccountId accountId, CancellationToken cancellationToken)
-    {
-        var firstCashFlow = await context.Set<FinancialMovement>()
-            .Where(x => x.AccountId == accountId)
-            .OrderBy(x => x.Date)
-            .FirstOrDefaultAsync(cancellationToken);
-        return firstCashFlow?.Date;
-    }
 }
