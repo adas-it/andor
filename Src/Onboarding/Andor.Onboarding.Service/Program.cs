@@ -35,7 +35,7 @@ builder.UseOnboarding(builder.Configuration);
 
 builder.Services.UseAuthorizations();
 
-// Anonymous sign-up from an invite link (Epic #278): limited per client IP.
+// Anonymous sign-up from an invite link (Epic #278): a global cap here, the per-client limit is at the edge.
 builder.Services.AddSignupRateLimits();
 
 builder.Services.Configure<UserVerifiedSubscriptionOptions>(

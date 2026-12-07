@@ -42,7 +42,7 @@ builder.Services.UseAuthorizations();
 
 builder.Services.AddAccountsPolicies(builder.Configuration);
 
-// Anonymous invite preview (Epic #278): limited per client IP.
+// Anonymous invite preview (Epic #278): a global cap here, the per-client limit is at the edge.
 builder.Services.AddInviteRateLimits();
 
 // Plans and subscriptions from the Subscriptions module (ADR-0010): keeps the local copies used by IEntitlementService.

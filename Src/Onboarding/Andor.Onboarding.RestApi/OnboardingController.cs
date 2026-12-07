@@ -55,7 +55,7 @@ public class OnboardingController(ISignupCommandsService commandsService,
 
     /// <summary>
     /// Sign-up from an invite link (Epic #278): the token proves the invited e-mail, so there is no code step. Answers the
-    /// same one-time password ticket as <c>verify</c>. Limited per client IP; the token is never logged.
+    /// same one-time password ticket as <c>verify</c>. Rate-limited (per client at the edge, a global cap here); the token is never logged.
     /// </summary>
     [HttpPost("from-invite")]
     [MapToApiVersion("1.0")]

@@ -249,7 +249,7 @@ public sealed class InviteSignupTests(InviteSignupApiFactory factory) : IClassFi
     }
 }
 
-/// <summary>The sign-up from an invite is limited per client IP: its own host, so the other tests keep their window.</summary>
+/// <summary>The sign-up from an invite has a global cap: its own host, so the other tests keep their window.</summary>
 public sealed class InviteSignupRateLimitTests : IDisposable
 {
     private readonly InviteSignupApiFactory _factory = new() { LimitRate = true };
@@ -273,7 +273,7 @@ public sealed class InviteSignupRateLimitTests : IDisposable
     [Fact]
     public void TestSupport_LiftsTheLimit()
     {
-        using var lease = Andor.Onboarding.RestApi.SignupRateLimits.IpPartition("1.2.3.4", testSupport: true).Factory("x").AttemptAcquire();
+        using var lease = Andor.Onboarding.RestApi.SignupRateLimits.GlobalPartition(testSupport: true).Factory("x").AttemptAcquire();
         lease.IsAcquired.Should().BeTrue();
     }
 

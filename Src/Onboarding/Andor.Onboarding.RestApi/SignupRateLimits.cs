@@ -9,11 +9,15 @@ using Microsoft.Extensions.Hosting;
 
 namespace Andor.Onboarding.RestApi;
 
-/// <summary>Limit of the anonymous sign-up from an invite link: a fixed window per client IP.</summary>
+/// <summary>
+/// Limit of the anonymous sign-up from an invite link: one fixed window for all callers. The per-client limit is at the
+/// edge (the reverse proxy, which sees the client IP); behind it every caller has the proxy's address, so this is only a
+/// cap against abuse and overload of whoever calls the service directly.
+/// </summary>
 public static class SignupRateLimits
 {
-    public const string FromInvitePolicy = "signup-from-invite-ip";
-    public const int PermitLimit = 10;
+    public const string FromInvitePolicy = "signup-from-invite-global";
+    public const int PermitLimit = 300;
     public static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
 
     public static FixedWindowRateLimiterOptions Options() => new()
@@ -34,12 +38,12 @@ public static class SignupRateLimits
         services.AddOptions<RateLimiterOptions>().Configure<IConfiguration, IHostEnvironment>((options, configuration, environment) =>
         {
             var testSupport = TestSupportAttribute.IsEnabled(configuration, environment);
-            options.AddPolicy(FromInvitePolicy, context => IpPartition(context.Connection.RemoteIpAddress?.ToString(), testSupport));
+            options.AddPolicy(FromInvitePolicy, _ => GlobalPartition(testSupport));
         });
         return services;
     }
 
-    public static RateLimitPartition<string> IpPartition(string? clientIp, bool testSupport) => testSupport
+    public static RateLimitPartition<string> GlobalPartition(bool testSupport) => testSupport
         ? RateLimitPartition.GetNoLimiter("test-support")
-        : RateLimitPartition.GetFixedWindowLimiter(clientIp ?? "unknown", _ => Options());
+        : RateLimitPartition.GetFixedWindowLimiter("all", _ => Options());
 }

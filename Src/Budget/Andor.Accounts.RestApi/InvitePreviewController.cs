@@ -19,8 +19,8 @@ namespace Andor.Accounts.RestApi;
 
 /// <summary>
 /// The public invite page (<c>/convite?token=</c>, Epic #278) opens the invite by the secret token of its e-mail link,
-/// before any login. Also how Onboarding checks the token before a sign-up from the invite. Anonymous and limited per
-/// client IP. The token is never logged: it comes in the body and this controller logs nothing.
+/// before any login. Also how Onboarding checks the token before a sign-up from the invite. Anonymous; limited per client
+/// at the edge and by a global cap here (<see cref="InviteRateLimits"/>). The token is never logged: it comes in the body and this controller logs nothing.
 /// </summary>
 [ApiController]
 [ApiVersion("1.0")]
@@ -44,11 +44,16 @@ public class InvitePreviewController(IInviteService inviteService) : BaseControl
     }
 }
 
-/// <summary>Limit of <see cref="InvitePreviewController"/>: a fixed window per client IP.</summary>
+/// <summary>
+/// Limit of <see cref="InvitePreviewController"/>: one fixed window for all callers. The per-client limit is at the edge
+/// (the reverse proxy, which sees the client IP); behind it every caller has the proxy's address, so this is only a cap
+/// against abuse and overload of whoever calls the service directly. The token has 256 bits: no limit is needed to stop
+/// guessing it.
+/// </summary>
 public static class InviteRateLimits
 {
-    public const string PreviewPolicy = "invite-preview-ip";
-    public const int PermitLimit = 20;
+    public const string PreviewPolicy = "invite-preview-global";
+    public const int PermitLimit = 300;
     public static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
 
     public static FixedWindowRateLimiterOptions Options() => new()
@@ -69,12 +74,12 @@ public static class InviteRateLimits
         services.AddOptions<RateLimiterOptions>().Configure<IConfiguration, IHostEnvironment>((options, configuration, environment) =>
         {
             var testSupport = TestSupportAttribute.IsEnabled(configuration, environment);
-            options.AddPolicy(PreviewPolicy, context => IpPartition(context.Connection.RemoteIpAddress?.ToString(), testSupport));
+            options.AddPolicy(PreviewPolicy, _ => GlobalPartition(testSupport));
         });
         return services;
     }
 
-    public static RateLimitPartition<string> IpPartition(string? clientIp, bool testSupport) => testSupport
+    public static RateLimitPartition<string> GlobalPartition(bool testSupport) => testSupport
         ? RateLimitPartition.GetNoLimiter("test-support")
-        : RateLimitPartition.GetFixedWindowLimiter(clientIp ?? "unknown", _ => Options());
+        : RateLimitPartition.GetFixedWindowLimiter("all", _ => Options());
 }

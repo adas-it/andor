@@ -288,7 +288,7 @@ public sealed partial class InviteLinkTests(InviteLinkFixture fixture) : IClassF
     }
 }
 
-/// <summary>The preview is limited per client IP: its own host, so the other tests keep their window.</summary>
+/// <summary>The preview has a global cap: its own host, so the other tests keep their window.</summary>
 public sealed class InvitePreviewRateLimitTests : IDisposable
 {
     private readonly AccountsApiFactory _factory = new();
@@ -312,7 +312,7 @@ public sealed class InvitePreviewRateLimitTests : IDisposable
     [Fact]
     public void TestSupport_LiftsTheLimit()
     {
-        using var lease = Andor.Accounts.RestApi.InviteRateLimits.IpPartition("1.2.3.4", testSupport: true).Factory("x").AttemptAcquire();
+        using var lease = Andor.Accounts.RestApi.InviteRateLimits.GlobalPartition(testSupport: true).Factory("x").AttemptAcquire();
         lease.IsAcquired.Should().BeTrue();
     }
 

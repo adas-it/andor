@@ -103,6 +103,8 @@ if (!builder.ExecutionContext.IsPublishMode)
     userIdentityApi.WithEnvironment("TestSupport__Enabled", "true");
     onboardingApi.WithEnvironment("TestSupport__Enabled", "true");
     subscriptionsApi.WithEnvironment("TestSupport__Enabled", "true");
+    // Lifts the reverse proxy's per-client limits of the invite endpoints, which the e2e suite calls many times.
+    reverseProxy.WithEnvironment("TestSupport__Enabled", "true");
 }
 
 // Optional external OpenTelemetry backend (for example a local grafana/otel-lgtm container). When
