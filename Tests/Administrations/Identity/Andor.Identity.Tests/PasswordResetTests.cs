@@ -71,6 +71,40 @@ public class PasswordResetTests
     }
 
     [Fact]
+    public async Task A_person_deactivates_their_own_sign_in_but_an_administrator_cannot()
+    {
+        var clock = AccountFixture.Clock();
+        using var db = await AccountFixture.SeededDatabaseAsync(clock);
+        var accounts = AccountFixture.Service(db, clock, audit: AccountFixture.Audit(db, clock));
+        var user = await AccountFixture.CreateAsync(accounts, "ana");
+        var admin = await AccountFixture.CreateAsync(accounts, "root", IdentityGroups.Admin);
+        var controller = new Andor.Identity.RestApi.Controllers.OwnAccountController(accounts);
+
+        (await Deactivate(controller, admin.Id.ToString())).Should().Be(403);
+        (await Deactivate(controller, "a-service-client")).Should().Be(404);
+        (await Deactivate(controller, Guid.NewGuid().ToString())).Should().Be(404);
+        (await Deactivate(controller, user.Id.ToString())).Should().Be(204);
+
+        user.Enabled.Should().BeFalse();
+        (await accounts.CheckPasswordAsync("ana", AccountFixture.StrongPassword, Ct)).Status.Should().Be(PasswordCheckStatus.Failed);
+        db.AuditEntries.Should().Contain(entry => entry.Action == AuditActions.UserDisabled);
+    }
+
+    private static async Task<int> Deactivate(Andor.Identity.RestApi.Controllers.OwnAccountController controller, string subject)
+    {
+        controller.ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext
+        {
+            HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext
+            {
+                User = new System.Security.Claims.ClaimsPrincipal(
+                    new System.Security.Claims.ClaimsIdentity([new System.Security.Claims.Claim("sub", subject)], "token")),
+            },
+        };
+        var result = await controller.Deactivate(Ct);
+        return ((Microsoft.AspNetCore.Mvc.Infrastructure.IStatusCodeActionResult)result).StatusCode!.Value;
+    }
+
+    [Fact]
     public async Task The_sender_stays_off_until_configured_and_builds_the_link_from_the_configured_address()
     {
         await using var sender = new PasswordResetSender(new ConfigurationBuilder().Build(), NullLogger<PasswordResetSender>.Instance);

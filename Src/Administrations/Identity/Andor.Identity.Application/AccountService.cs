@@ -275,7 +275,7 @@ public sealed class AccountService(
         user.PasswordResetTicketHash = PasswordSetupTicket.Hash(ticket);
         user.PasswordResetTicketExpiresAt = UtcNow + PasswordResetLifetime;
         await db.SaveChangesAsync(cancellationToken);
-        await RecordPasswordEventAsync(user, AuditActions.UserPasswordResetRequested, cancellationToken);
+        await RecordOwnEventAsync(user, AuditActions.UserPasswordResetRequested, cancellationToken);
 
         return (user, ticket);
     }
@@ -308,12 +308,12 @@ public sealed class AccountService(
         user.AccessFailedCount = 0;
         user.LockoutEnd = null;
         await db.SaveChangesAsync(cancellationToken);
-        await RecordPasswordEventAsync(user, AuditActions.UserPasswordRecovered, cancellationToken);
+        await RecordOwnEventAsync(user, AuditActions.UserPasswordRecovered, cancellationToken);
 
         return AccountResult.Ok;
     }
 
-    private Task RecordPasswordEventAsync(ApplicationUser user, string action, CancellationToken cancellationToken)
+    private Task RecordOwnEventAsync(ApplicationUser user, string action, CancellationToken cancellationToken)
         => audit is null
             ? Task.CompletedTask
             : audit.RecordAsync(
@@ -420,6 +420,27 @@ public sealed class AccountService(
 
         SetPassword(user, password!, mustChangePassword);
         await db.SaveChangesAsync(cancellationToken);
+        return AccountResult.Ok;
+    }
+
+    /// <summary>
+    /// The person turns off their own sign-in. Nothing is deleted and an administrator can enable it again.
+    /// Administrators are refused, so the last one cannot lock everybody out.
+    /// </summary>
+    public async Task<AccountResult> DeactivateOwnAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var user = await FindByIdAsync(id, cancellationToken);
+        if (user is null)
+            return AccountResult.NotFound;
+        if (Options.IsAdministrator(user))
+            return new AccountResult(AccountOutcome.Forbidden, []);
+
+        user.Enabled = false;
+        user.SecurityStamp = NewStamp();
+        user.PasswordResetTicketHash = null;
+        user.PasswordResetTicketExpiresAt = null;
+        await db.SaveChangesAsync(cancellationToken);
+        await RecordOwnEventAsync(user, AuditActions.UserDisabled, cancellationToken);
         return AccountResult.Ok;
     }
 

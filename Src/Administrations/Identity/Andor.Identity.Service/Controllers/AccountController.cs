@@ -218,11 +218,16 @@ public sealed class AccountController(
         if (pending is not null)
             return View(CreateChangePasswordModel(true, ReturnUrlOf(pending), null, false));
 
+        var safeReturnUrl = await SafeVoluntaryReturnUrlAsync(returnUrl, cancellationToken);
         if (User.Identity?.IsAuthenticated != true)
-            return RedirectToLogin();
+        {
+            // Sign in first, then come back here (and still return to the page the person came from).
+            var back = Url.Content("~/account/change-password")
+                + (safeReturnUrl is null ? string.Empty : $"?returnUrl={Uri.EscapeDataString(safeReturnUrl)}");
+            return RedirectToAction(nameof(Login), new { returnUrl = back });
+        }
 
-        return View(CreateChangePasswordModel(
-            false, await SafeVoluntaryReturnUrlAsync(returnUrl, cancellationToken), null, false));
+        return View(CreateChangePasswordModel(false, safeReturnUrl, null, false));
     }
 
     [HttpPost("change-password")]
@@ -402,8 +407,8 @@ public sealed class AccountController(
     }
 
     /// <summary>
-    /// The voluntary change is opened from the administration portal, so besides local URLs it may return to the
-    /// portal's registered origin. Anything else gets no continue link.
+    /// The voluntary change is opened from the administration portal and from the app, so besides local URLs it may
+    /// return to their registered origins. Anything else gets no continue link.
     /// </summary>
     private async Task<string?> SafeVoluntaryReturnUrlAsync(string? returnUrl, CancellationToken cancellationToken)
     {
@@ -414,21 +419,29 @@ public sealed class AccountController(
         if (!Uri.TryCreate(returnUrl, UriKind.Absolute, out var target) || target.Scheme != Uri.UriSchemeHttps)
             return null;
 
-        var clientId = configuration["OpenIddictClients:AdminWeb:ClientId"] ?? "andor-admin-web";
-        var portal = await applications.FindByClientIdAsync(clientId, cancellationToken);
-        if (portal is null)
-            return null;
+        string[] clientIds =
+        [
+            configuration["OpenIddictClients:AdminWeb:ClientId"] ?? "andor-admin-web",
+            configuration["OpenIddictClients:Kenobi:ClientId"] ?? "kenobi",
+        ];
+        foreach (var clientId in clientIds)
+        {
+            var client = await applications.FindByClientIdAsync(clientId, cancellationToken);
+            if (client is null)
+                continue;
 
-        var redirectUris = await applications.GetRedirectUrisAsync(portal, cancellationToken);
-        var postLogoutRedirectUris = await applications.GetPostLogoutRedirectUrisAsync(portal, cancellationToken);
-        return redirectUris.Concat(postLogoutRedirectUris)
-            .Select(uri => Uri.TryCreate(uri, UriKind.Absolute, out var allowed) ? allowed : null)
-            .OfType<Uri>()
-            .Any(allowed => Uri.Compare(
-                allowed, target, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0)
-            ? target.AbsoluteUri
-            : null;
+            var redirectUris = await applications.GetRedirectUrisAsync(client, cancellationToken);
+            var postLogoutRedirectUris = await applications.GetPostLogoutRedirectUrisAsync(client, cancellationToken);
+            if (redirectUris.Concat(postLogoutRedirectUris).Any(uri => SameServer(uri, target)))
+                return target.AbsoluteUri;
+        }
+
+        return null;
     }
+
+    private static bool SameServer(string registered, Uri target)
+        => Uri.TryCreate(registered, UriKind.Absolute, out var allowed)
+            && Uri.Compare(allowed, target, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0;
 }
 
 public sealed record ProviderLoginViewModel(

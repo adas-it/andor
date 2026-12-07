@@ -61,6 +61,15 @@ builder.Services.AddHostedService<MemberProfileSyncConsumer>();
 builder.Services.AddHttpClient<UsersDirectory>(client =>
     client.BaseAddress = new Uri(builder.Configuration[UsersDirectory.BaseUrlKey] ?? UsersDirectory.DefaultBaseUrl));
 
+// "Deactivate my user": Identity is the issuer of the tokens this service already accepts.
+builder.Services.AddHttpClient<Andor.Accounts.Application.IIdentityDeactivation, IdentityDeactivation>(client =>
+{
+    if (Uri.TryCreate(builder.Configuration["IdentityProvider:Authority"]?.TrimEnd('/') + "/", UriKind.Absolute, out var authority))
+    {
+        client.BaseAddress = authority;
+    }
+});
+
 builder.Services.AddScoped<AccountProvisioningHandler>();
 builder.Services.AddOptions<AccountProvisioningQueueOptions>()
     .Bind(builder.Configuration.GetSection(AccountProvisioningQueueOptions.SectionName));

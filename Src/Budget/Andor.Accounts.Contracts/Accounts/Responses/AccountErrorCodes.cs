@@ -80,6 +80,8 @@ internal sealed record AccountErrorCodes : ApplicationErrorCode
     public static readonly AccountErrorCodes InvalidStatementAmount = new(16_104);
     public static readonly AccountErrorCodes InviteExistingMember = new(16_105);
     public static readonly AccountErrorCodes BillingOwnerCannotLeave = new(16_190);
+    public static readonly AccountErrorCodes PaysForOtherMembers = new(16_191);
+    public static readonly AccountErrorCodes DeactivationRefused = new(16_192);
     public static readonly AccountErrorCodes InviteAlreadyExists = new(16_106);
     public static readonly AccountErrorCodes InviteExpired = new(16_112);
     public static readonly AccountErrorCodes InviteTokenInvalid = new(16_113);
@@ -101,6 +103,8 @@ public record AccountErrors
     public static ErrorModel ConcurrentChange() => new(AccountErrorCodes.ConcurrentChange, "Changed by another request. Try again.");
 
     public static ErrorModel BillingOwnerCannotLeave() => new(AccountErrorCodes.BillingOwnerCannotLeave, "The person whose plan pays this account cannot leave or be removed.");
+    public static ErrorModel PaysForOtherMembers() => new(AccountErrorCodes.PaysForOtherMembers, "Your plan pays an account that other people use. Remove them or delete the account first.");
+    public static ErrorModel DeactivationRefused() => new(AccountErrorCodes.DeactivationRefused, "Your user could not be deactivated.");
     public static ErrorModel NotMember() => new(AccountErrorCodes.NotMember, "User is not a member of this account.");
 
     public static ErrorModel InviteExistingMember() => new(AccountErrorCodes.InviteExistingMember, "This person is already a member of the account.");
