@@ -45,7 +45,8 @@ public sealed class PublicEndpointsTests(IdentityApiFactory factory) : IClassFix
 
         var response = await client.PostAsJsonAsync("/api/auth/register", new { userName = "reg-new", password = AccountFixture.StrongPassword }, Ct);
 
-        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        // no endpoint takes it (a static fallback answers 405 to the POST)
+        response.StatusCode.Should().BeOneOf(HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed);
     }
 
     [Fact]
