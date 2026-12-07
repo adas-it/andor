@@ -1,4 +1,3 @@
-using System.Net;
 using Andor.Communications.Application.Channels;
 using Andor.Communications.Application.Interfaces;
 using Andor.Communications.Contracts.Requests;
@@ -46,14 +45,14 @@ public class ContactService(
             return response.AddError(RequestCommunicationErrors.RecipientNotFound());
         }
 
-        // The body of the e-mail is HTML and templates replace text as it comes, so what people type is encoded.
+        // The e-mail renderer encodes the values: they go as typed.
         var values = new Dictionary<string, string>
         {
             ["<subject_text>"] = subject,
-            ["<name>"] = WebUtility.HtmlEncode(sender.Name),
-            ["<email>"] = WebUtility.HtmlEncode(sender.Email),
-            ["<subject>"] = WebUtility.HtmlEncode(subject),
-            ["<message>"] = WebUtility.HtmlEncode(message).ReplaceLineEndings("<br>"),
+            ["<name>"] = sender.Name,
+            ["<email>"] = sender.Email,
+            ["<subject>"] = subject,
+            ["<message>"] = message,
         };
 
         return await requestService.RequestAsync(new RequestNotificationInput(
