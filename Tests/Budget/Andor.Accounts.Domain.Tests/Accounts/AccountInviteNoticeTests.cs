@@ -21,13 +21,19 @@ public class AccountInviteNoticeTests
         var result = account.InviteMemberByEmail(new Email("bia@example.com"), PermissionType.Editor, ownerUserId, notice: Notice);
 
         Assert.True(result.IsSuccess);
-        var notice = Assert.Single(account.Events.OfType<AccountMemberInviteNoticeDomainEvent>());
-        var inviteId = account.Invites.Single().Id.Value;
+        var notices = account.Events.OfType<AccountMemberInviteNoticeDomainEvent>().ToList();
+        Assert.Equal(2, notices.Count);
+        var notice = Assert.Single(notices, n => n.Channels!.SequenceEqual(["email"]));
+        var inApp = Assert.Single(notices, n => n.Channels!.SequenceEqual(["in_app"]));
+        var invite = account.Invites.Single();
+        var inviteId = invite.Id.Value;
         Assert.Equal("RequestNotification", notice.QueueName);
         Assert.Equal("account_invite", notice.Type);
         Assert.Equal("bia@example.com", notice.RecipientEmail);
+        Assert.Equal("bia@example.com", inApp.RecipientEmail);
         Assert.Equal(Guid.Empty, notice.UserId);
-        Assert.Equal($"account-invite:{inviteId:N}", notice.IdempotencyKey);
+        Assert.Equal($"account-invite:{inviteId:N}:{invite.ExpiresAt.Ticks}", notice.IdempotencyKey);
+        Assert.Equal($"{notice.IdempotencyKey}:in_app", inApp.IdempotencyKey);
         Assert.Equal("Ana", notice.Values["<inviter_name>"]);
         Assert.Equal("Ana Souza", notice.Values["<inviter_full_name>"]);
         Assert.Equal("Editor", notice.Values["<access_level>"]);
@@ -47,7 +53,7 @@ public class AccountInviteNoticeTests
 
         _ = account.InviteMemberByUser(invited, PermissionType.Viewer, ownerUserId, notice: Notice);
 
-        var notice = Assert.Single(account.Events.OfType<AccountMemberInviteNoticeDomainEvent>());
+        var notice = Assert.Single(account.Events.OfType<AccountMemberInviteNoticeDomainEvent>(), n => n.Channels!.Contains("email"));
         Assert.Equal(invited.Value, notice.UserId);
         Assert.Null(notice.RecipientEmail);
         Assert.Equal("Leitor", notice.Values["<access_level>"]);

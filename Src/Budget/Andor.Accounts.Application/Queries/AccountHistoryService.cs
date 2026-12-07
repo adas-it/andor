@@ -288,6 +288,8 @@ public static class HistoryTexts
             AccountEventActions.InviteDeclined => Pick(lang, "recusou o convite", "declined the invite", "rechazó la invitación"),
             AccountEventActions.InviteCancelled => Pick(lang, $"cancelou o convite de {s}", $"cancelled the invite of {s}",
                 $"canceló la invitación de {s}"),
+            AccountEventActions.InviteResent => Pick(lang, $"reenviou o convite de {s}", $"resent the invite of {s}",
+                $"reenvió la invitación de {s}"),
             AccountEventActions.RoleChanged => Pick(lang, $"mudou o papel de {t}", $"changed the role of {t}", $"cambió el rol de {t}"),
             AccountEventActions.Removed => Pick(lang, $"removeu {t} da conta", $"removed {t} from the account", $"quitó a {t} de la cuenta"),
             AccountEventActions.Left => Pick(lang, "saiu da conta", "left the account", "salió de la cuenta"),

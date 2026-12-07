@@ -17,6 +17,8 @@ public static class HandleAccountResult
         { AccountErrorCode.UserNotMember, AccountErrors.NotMember() },
         { AccountErrorCode.CannotInviteExistingMember, AccountErrors.InviteExistingMember() },
         { AccountErrorCode.InviteAlreadyExists, AccountErrors.InviteAlreadyExists() },
+        { AccountErrorCode.InviteExpired, AccountErrors.InviteExpired() },
+        { AccountErrorCode.InviteNotFound, AccountErrors.InviteNotFound() },
         { AccountErrorCode.SubCategoryNameAlreadyExists, AccountErrors.SubCategoryNameTaken() },
         { AccountErrorCode.AnnualBudgetVersionConflict, AccountErrors.BudgetVersionConflict() },
         { AccountErrorCode.AnnualBudgetSubCategoryNotInAccount, AccountErrors.BudgetSubCategoryNotInAccount() },

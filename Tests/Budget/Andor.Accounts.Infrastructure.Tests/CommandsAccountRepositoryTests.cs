@@ -105,10 +105,8 @@ public class CommandsAccountRepositoryTests
         account.InviteMemberByEmail(email, PermissionType.Owner, ownerId);
 
         var newUserId = UserId.New();
-        account.LinkUserToInvite(email, newUserId, ownerId);
-
         var inviteId = account.Invites.Single().Id;
-        account.RespondInvite(inviteId, newUserId.Value);
+        account.RespondInvite(inviteId, newUserId.Value, email.Value);
 
         await new CommandsAccountRepository(CreateContext()).PersistAsync(account, CancellationToken.None);
 

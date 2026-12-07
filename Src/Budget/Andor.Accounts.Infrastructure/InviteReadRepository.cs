@@ -11,10 +11,12 @@ namespace Andor.Accounts.Infrastructure;
 
 public sealed class InviteReadRepository(AccountsContext context) : IInviteReadRepository
 {
-    public async Task<IReadOnlyList<PendingInvite>> PendingForAsync(Guid userId, string? email, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<PendingInvite>> PendingForAsync(Guid userId, string? email, DateTime utcNow,
+        CancellationToken cancellationToken)
     {
         var user = UserId.Load(userId);
-        var query = context.Set<Invite>().AsNoTracking().Where(x => x.IsActive && !x.IsAccepted);
+        // Pending = active, not accepted and not expired (an expired invite cannot be accepted any more).
+        var query = context.Set<Invite>().AsNoTracking().Where(x => x.IsActive && !x.IsAccepted && x.ExpiresAt > utcNow);
 
         var mail = TryEmail(email);
         query = mail is null

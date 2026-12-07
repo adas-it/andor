@@ -84,6 +84,7 @@ public static class AccountEventActions
     public const string InviteAccepted = "invite_accepted";
     public const string InviteDeclined = "invite_declined";
     public const string InviteCancelled = "invite_cancelled";
+    public const string InviteResent = "invite_resent";
     public const string RoleChanged = "role_changed";
     public const string Removed = "removed";
     public const string Left = "left";

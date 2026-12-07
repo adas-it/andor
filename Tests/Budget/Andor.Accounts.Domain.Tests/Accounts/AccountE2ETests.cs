@@ -170,17 +170,13 @@ public class AccountE2ETests
         _ = Assert.Single(account.Invites);
         Assert.True(account.Invites.First().IsActive);
 
-        // Step 3: Link UserId to Invite
+        // Step 3: The new user accepts the invite with the invited login e-mail: the invite is linked to them and they
+        // are added as a member synchronously, with the invite's own permission.
         var newUserId = UserId.New();
-        var linkUserResult = account.LinkUserToInvite(inviteEmail, newUserId, ownerUserId);
-        Assert.True(linkUserResult.IsSuccess);
-        Assert.Equal(newUserId, account.Invites.First().UserId!.Value);
-
-        // Step 4: User Accepts Invite — this now adds the invitee as a member synchronously,
-        // with the invite's own permission, instead of requiring a separate LinkMember call.
         var inviteId = account.Invites.First().Id;
-        var respondResult = account.RespondInvite(inviteId, newUserId.Value);
+        var respondResult = account.RespondInvite(inviteId, newUserId.Value, inviteEmail.Value);
         Assert.True(respondResult.IsSuccess);
+        Assert.Equal(newUserId, account.Invites.First().UserId!.Value);
         Assert.True(account.Invites.First().IsAccepted);
         Assert.Equal(2, account.Members.Count);
 

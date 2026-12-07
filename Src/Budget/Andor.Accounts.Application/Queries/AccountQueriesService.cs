@@ -17,7 +17,8 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
     ICurrentUserService currentUser,
     ICommandsCashFlowRepository commandsCashFlowRepository,
     IFinancialMovementQueriesRepository financialMovementQueriesRepository,
-    Andor.Accounts.Domain.Members.IMemberProfileRepository profiles) : IAccountQueriesService
+    Andor.Accounts.Domain.Members.IMemberProfileRepository profiles,
+    TimeProvider clock) : IAccountQueriesService
 {
     /// <summary>Names and initials of the members, from the profile read model.</summary>
     private async Task NameMembersAsync(IEnumerable<AccountOutput> accounts, CancellationToken cancellationToken)
@@ -80,7 +81,8 @@ public class AccountQueriesService(IAccountQueriesRepository accountQueriesRepos
             return ApplicationResult<ListInviteOutput>.Failure();
         }
 
-        var invites = result.Invites.Select(x => x.ToInviteOutput()!).ToList();
+        var now = clock.GetUtcNow().UtcDateTime;
+        var invites = result.Invites.Select(x => x.ToInviteOutput(now)!).ToList();
 
         return ApplicationResult<ListInviteOutput>.Success(Data: new ListInviteOutput(invites));
     }

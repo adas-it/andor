@@ -16,6 +16,9 @@ public sealed class AppLinkOptions
     public string PublicUrl { get; set; } = string.Empty;
 
     public string InvitesPath { get; set; } = "/invites";
+
+    /// <summary>Public page that opens an invite by the token of its e-mail link (sign-up from the invite).</summary>
+    public string JoinPath { get; set; } = "/convite";
 }
 
 /// <summary>An active invite of a user, with what the invites page shows.</summary>
@@ -25,7 +28,7 @@ public sealed record PendingInvite(Guid InviteId, Guid AccountId, string Account
 /// <summary>Read side of the invitee: invites by user id or by the login e-mail (email invites not linked yet).</summary>
 public interface IInviteReadRepository
 {
-    Task<IReadOnlyList<PendingInvite>> PendingForAsync(Guid userId, string? email, CancellationToken cancellationToken);
+    Task<IReadOnlyList<PendingInvite>> PendingForAsync(Guid userId, string? email, DateTime utcNow, CancellationToken cancellationToken);
 }
 
 public interface IInviteService
@@ -41,7 +44,8 @@ public sealed class InviteService(
     IInviteReadRepository invites,
     IMemberProfileRepository profiles,
     IOptions<AppLinkOptions> links,
-    ILogger<InviteService> logger) : IInviteService
+    ILogger<InviteService> logger,
+    TimeProvider clock) : IInviteService
 {
     public async Task<InviteNotice> NoticeAsync(Guid inviterId, string? inviterEmail, CancellationToken cancellationToken)
     {
@@ -56,12 +60,13 @@ public sealed class InviteService(
         }
 
         var url = $"{options.PublicUrl.TrimEnd('/')}/{options.InvitesPath.TrimStart('/')}";
-        return new InviteNotice(name, initials, string.IsNullOrWhiteSpace(inviterEmail) ? null : inviterEmail.Trim(), url);
+        var joinUrl = $"{options.PublicUrl.TrimEnd('/')}/{options.JoinPath.TrimStart('/')}";
+        return new InviteNotice(name, initials, string.IsNullOrWhiteSpace(inviterEmail) ? null : inviterEmail.Trim(), url, joinUrl);
     }
 
     public async Task<IReadOnlyList<MyInviteOutput>> MineAsync(Guid userId, string? email, CancellationToken cancellationToken)
     {
-        var pending = await invites.PendingForAsync(userId, email, cancellationToken);
+        var pending = await invites.PendingForAsync(userId, email, clock.GetUtcNow().UtcDateTime, cancellationToken);
         if (pending.Count == 0)
         {
             return [];

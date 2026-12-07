@@ -44,6 +44,7 @@ internal static class AccountErrorMessages
     public const string CannotInviteExistingMember = "Cannot invite a user who is already a member of this account.";
     public const string InviteNotFound = "Invite not found.";
     public const string UserNotInvited = "User is not invited to this account or the invite does not belong to this user.";
+    public const string InviteExpired = "The invite has expired. Ask for a new one.";
 
     // FinancialMovement errors
     public const string FinancialMovementCannotBeNull = "Financial movement cannot be null.";

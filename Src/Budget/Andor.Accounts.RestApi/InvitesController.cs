@@ -109,6 +109,34 @@ public class InvitesController(IAccountCommandsService commandsService,
         return Result(output);
     }
 
+    /// <summary>
+    /// "Reenviar": a new link (the previous one stops working) valid for 7 more days, and the e-mail/In-app notice again.
+    /// For pending and expired invites; an expired invite needs a free seat of the plan again. Answers the invite.
+    /// </summary>
+    [HttpPost("{inviteId:guid}/resend")]
+    [Authorize(Policy = AccountOperations.MembersInvite)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<Andor.Accounts.Contracts.Invites.Responses.InviteOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ResendInvite(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid inviteId,
+        CancellationToken cancellationToken
+    )
+    {
+        var currentUser = currentUserService.GetCurrentUser();
+        var notice = await inviteService.NoticeAsync(currentUser.UserId, EmailOf(User), cancellationToken);
+
+        var output = await commandsService.ResendInviteAsync(new ResendInviteCommand(
+            AccountId.Load(accountId),
+            InviteId.Load(inviteId),
+            currentUser,
+            cancellationToken,
+            notice));
+
+        return Result(output);
+    }
+
     [HttpPost("{inviteId:guid}/answer")]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<AccountOutput>), StatusCodes.Status200OK)]

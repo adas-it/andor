@@ -6,16 +6,19 @@ namespace Andor.Accounts.Domain.Accounts;
 
 /// <summary>
 /// Who invited and where the invitee answers; given by the application layer (names and the app URL are not part of
-/// the aggregate). <see cref="InvitesUrl"/> is the absolute address of the invites page, e.g. https://app/convites.
+/// the aggregate). <see cref="InvitesUrl"/> is the absolute address of the invites page, e.g. https://app/invites;
+/// <see cref="JoinUrl"/> the public page that opens an invite by its token, e.g. https://app/convite.
 /// </summary>
-public sealed record InviteNotice(string InviterName, string InviterInitials, string? InviterEmail, string InvitesUrl);
+public sealed record InviteNotice(string InviterName, string InviterInitials, string? InviterEmail, string InvitesUrl,
+    string? JoinUrl = null);
 
 /// <summary>
 /// Goes to Communications' "request-notification" queue (key <c>ServiceBus:Queues:RequestNotification</c>; shape of its
 /// <c>RequestNotificationInput</c>), type
-/// <c>account_invite</c>: the e-mail to the invitee and, when the address belongs to a registered user, the In-app
-/// notice. <c>UserId</c> is the invitee when the invite names a user; otherwise <see cref="RecipientEmail"/> is set and
-/// Communications resolves the user by it.
+/// <c>account_invite</c>. Each invite notice is two requests: the e-mail, whose <c>&lt;accept_url&gt;</c> carries the
+/// secret token, and the In-app notice (only delivered when the address belongs to a registered user), whose values never
+/// carry the token, since the In-app values are returned by the inbox API. <c>UserId</c> is the invitee when the invite
+/// names a user; otherwise <see cref="RecipientEmail"/> is set and Communications resolves the user by it.
 /// </summary>
 public sealed record AccountMemberInviteNoticeDomainEvent : DomainEvent, IQueueRoutedDomainEvent
 {
@@ -34,7 +37,15 @@ public sealed record AccountMemberInviteNoticeDomainEvent : DomainEvent, IQueueR
 
 public partial class Account
 {
-    private void RaiseInviteNotice(Invite invite, InviteNotice? notice)
+    public const string EmailChannel = "email";
+    public const string InAppChannel = "in_app";
+
+    /// <summary>
+    /// Raises the e-mail and the In-app notice of an invite that was just sent or resent. <paramref name="token"/> is the
+    /// clear token of this sending: it only goes into the e-mail link. The idempotency keys change with every sending, so
+    /// a resend is delivered again while a redelivered event is not.
+    /// </summary>
+    private void RaiseInviteNotice(Invite invite, InviteNotice? notice, string? token)
     {
         if (notice is null)
         {
@@ -42,29 +53,44 @@ public partial class Account
         }
 
         var answerUrl = $"{notice.InvitesUrl.TrimEnd('/')}?invite={invite.Id.Value:D}&account={Id.Value:D}";
-        RaiseDomainEvent(new AccountMemberInviteNoticeDomainEvent
+        var sending = $"account-invite:{invite.Id.Value:N}:{invite.ExpiresAt.Ticks}";
+
+        var email = NoticeValues(invite, notice, answerUrl);
+        if (token is not null && !string.IsNullOrWhiteSpace(notice.JoinUrl))
         {
-            Id = Id.Value,
-            EventName = nameof(AccountMemberInviteNoticeDomainEvent),
-            UserId = invite.UserId?.Value ?? Guid.Empty,
-            RecipientEmail = invite.Email?.Value,
-            IdempotencyKey = $"account-invite:{invite.Id.Value:N}",
-            Values = new Dictionary<string, string>
-            {
-                ["<inviter_name>"] = FirstName(notice.InviterName),
-                ["<inviter_full_name>"] = notice.InviterName,
-                ["<inviter_initials>"] = notice.InviterInitials,
-                ["<inviter_email>"] = notice.InviterEmail ?? string.Empty,
-                ["<account_name>"] = Name?.Value ?? string.Empty,
-                ["<access_level>"] = AccessLevelName(invite.Permission),
-                // Ids for the In-app message: the bell answers the invite right there.
-                ["<invite_id>"] = invite.Id.Value.ToString("D"),
-                ["<account_id>"] = Id.Value.ToString("D"),
-                ["<accept_url>"] = $"{answerUrl}&answer=accept",
-                ["<decline_url>"] = $"{answerUrl}&answer=decline",
-            },
-        });
+            email["<accept_url>"] = $"{notice.JoinUrl.TrimEnd('/')}?token={token}";
+        }
+
+        RaiseDomainEvent(NoticeEvent(invite, sending, EmailChannel, email));
+        RaiseDomainEvent(NoticeEvent(invite, $"{sending}:{InAppChannel}", InAppChannel, NoticeValues(invite, notice, answerUrl)));
     }
+
+    private AccountMemberInviteNoticeDomainEvent NoticeEvent(Invite invite, string idempotencyKey, string channel,
+        Dictionary<string, string> values) => new()
+    {
+        Id = Id.Value,
+        EventName = nameof(AccountMemberInviteNoticeDomainEvent),
+        UserId = invite.UserId?.Value ?? Guid.Empty,
+        RecipientEmail = invite.Email?.Value,
+        IdempotencyKey = idempotencyKey,
+        Channels = [channel],
+        Values = values,
+    };
+
+    private Dictionary<string, string> NoticeValues(Invite invite, InviteNotice notice, string answerUrl) => new()
+    {
+        ["<inviter_name>"] = FirstName(notice.InviterName),
+        ["<inviter_full_name>"] = notice.InviterName,
+        ["<inviter_initials>"] = notice.InviterInitials,
+        ["<inviter_email>"] = notice.InviterEmail ?? string.Empty,
+        ["<account_name>"] = Name?.Value ?? string.Empty,
+        ["<access_level>"] = AccessLevelName(invite.Permission),
+        // Ids for the In-app message: the bell answers the invite right there.
+        ["<invite_id>"] = invite.Id.Value.ToString("D"),
+        ["<account_id>"] = Id.Value.ToString("D"),
+        ["<accept_url>"] = $"{answerUrl}&answer=accept",
+        ["<decline_url>"] = $"{answerUrl}&answer=decline",
+    };
 
     /// <summary>
     /// The invite belongs to <paramref name="userId"/>: it names that user, or it was sent to

@@ -37,5 +37,15 @@ public class InviteConfig : IEntityTypeConfiguration<Invite>
 
         _ = entity.Property(k => k.IsActive);
         _ = entity.Property(k => k.IsAccepted);
+        _ = entity.Property(k => k.CreatedAt);
+        _ = entity.Property(k => k.ExpiresAt);
+
+        // Only the SHA-256 of the e-mail link's token; looked up by the anonymous invite preview.
+        _ = entity.Property(k => k.TokenHash)
+            .HasMaxLength(Invite.TokenHashLength)
+            .IsUnicode(false);
+        _ = entity.HasIndex(k => k.TokenHash)
+            .IsUnique()
+            .HasFilter("[TokenHash] IS NOT NULL");
     }
 }
