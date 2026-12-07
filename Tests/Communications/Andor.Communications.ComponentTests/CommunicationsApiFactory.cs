@@ -11,6 +11,8 @@ namespace Andor.Communications.ComponentTests;
 
 public sealed class CommunicationsApiFactory : ComponentTestWebApplicationFactory<Program, CommunicationContext>
 {
+    public const string ContactInbox = "team-inbox@example.com";
+
     public FakeSmtp Smtp { get; } = new();
 
     protected override string? ConnectionStringName => "Communication";
@@ -21,6 +23,7 @@ public sealed class CommunicationsApiFactory : ComponentTestWebApplicationFactor
         services.AddNotificationDelivery();
         services.RemoveAll(typeof(ISMTP));
         services.AddSingleton<ISMTP>(Smtp);
+        services.Configure<Andor.Application.Common.ApplicationSettings>(settings => settings.ContactEmail = ContactInbox);
 
         // The test identity carries no OpenIddict scopes; authenticated test users may send and administer.
         services.PostConfigure<AuthorizationOptions>(options =>

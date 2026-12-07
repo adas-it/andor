@@ -28,6 +28,7 @@ public static class ApplicationIoc
         services.AddScoped<INotificationTypeValidator, NotificationTypeValidator>();
 
         services.AddScoped<INotificationRequestService, NotificationRequestService>();
+        services.AddScoped<IContactService, ContactService>();
         services.AddScoped<INotificationTestSendService, NotificationTestSendService>();
         services.AddScoped<INotificationCommandsService, NotificationCommandsService>();
         services.AddScoped<INotificationQueriesService, NotificationQueriesService>();
