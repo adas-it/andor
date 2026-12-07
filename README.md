@@ -103,7 +103,7 @@ Src/
     Configurations/    # configurations-service
     Identity/          # users-api (OpenIddict provider, sign-in/MFA pages, admin API): Domain/Application/Contracts/Infrastructure/RestApi/Binder/Service
     ReverseProxy/      # YARP reverse proxy
-  Assets/              # assets-service
+  Assets/              # assets-service (placeholder, hello world)
   Budget/              # accounts-api
   Communications/      # communications-api
   Onboarding/          # onboarding-api
@@ -159,7 +159,7 @@ Tests are scoped per module — run the ones for the module you touched:
 
 ```bash
 dotnet test Tests/Budget/Andor.Accounts.Domain.Tests/Andor.Accounts.Domain.Tests.csproj
-dotnet test Tests/Assets/Andor.Assets.Domain.Tests/Andor.Assets.Domain.Tests.csproj
+dotnet test Tests/Assets/Andor.Assets.ComponentTests/Andor.Assets.ComponentTests.csproj
 dotnet test Tests/Administrations/Identity/Andor.Identity.Tests/Andor.Identity.Tests.csproj
 ```
 

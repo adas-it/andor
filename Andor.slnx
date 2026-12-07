@@ -38,12 +38,6 @@
     <Project Path="Src/Administrations/Identity/Andor.Identity.Service/Andor.Identity.Service.csproj" Id="2b5d1776-fe05-4b7c-9adc-d35c65898f65" />
   </Folder>
   <Folder Name="/Src/Assets/">
-    <Project Path="Src/Assets/Andor.Assets.Application/Andor.Assets.Application.csproj" />
-    <Project Path="Src/Assets/Andor.Assets.Binder/Andor.Assets.Binder.csproj" Id="79970ead-9ca8-4812-b37e-e9cde5df1f7e" />
-    <Project Path="Src/Assets/Andor.Assets.Contracts/Andor.Assets.Contracts.csproj" Id="2594b17f-156b-463c-99a7-64b04129e0c4" />
-    <Project Path="Src/Assets/Andor.Assets.Domain/Andor.Assets.Domain.csproj" />
-    <Project Path="Src/Assets/Andor.Assets.Infrastructure/Andor.Assets.Infrastructure.csproj" Id="8de78b22-cd74-4688-89f0-fc8710d9028c" />
-    <Project Path="Src/Assets/Andor.Assets.RestApi/Andor.Assets.RestApi.csproj" Id="b6e12dc9-2b66-4327-bd4e-debece050b36" />
     <Project Path="Src/Assets/Andor.Assets.Service/Andor.Assets.Service.csproj" />
   </Folder>
   <Folder Name="/Src/Budget/">
@@ -66,12 +60,6 @@
     <Project Path="Src/Communications/Andor.Communications.Service/Andor.Communications.Service.csproj" />
   </Folder>
   <Folder Name="/Src/Goals/">
-    <Project Path="Src/Goals/Andor.Goals.Application/Andor.Goals.Application.csproj" />
-    <Project Path="Src/Goals/Andor.Goals.Binder/Andor.Goals.Binder.csproj" />
-    <Project Path="Src/Goals/Andor.Goals.Contracts/Andor.Goals.Contracts.csproj" />
-    <Project Path="Src/Goals/Andor.Goals.Domain/Andor.Goals.Domain.csproj" />
-    <Project Path="Src/Goals/Andor.Goals.Infrastructure/Andor.Goals.Infrastructure.csproj" />
-    <Project Path="Src/Goals/Andor.Goals.RestApi/Andor.Goals.RestApi.csproj" />
     <Project Path="Src/Goals/Andor.Goals.Service/Andor.Goals.Service.csproj" />
   </Folder>
   <Folder Name="/Src/Onboarding/">
@@ -135,7 +123,6 @@
   </Folder>
   <Folder Name="/Tests/Assets/">
     <Project Path="Tests/Assets/Andor.Assets.ComponentTests/Andor.Assets.ComponentTests.csproj" />
-    <Project Path="Tests/Assets/Andor.Assets.Domain.Tests/Andor.Assets.Domain.Tests.csproj" Id="51fbf9a8-35e2-4664-ae92-522f62302aab" />
   </Folder>
   <Folder Name="/Tests/Administrations/" />
   <Folder Name="/Tests/Administrations/Configurations/">
@@ -165,7 +152,6 @@
   </Folder>
   <Folder Name="/Tests/Goals/">
     <Project Path="Tests/Goals/Andor.Goals.ComponentTests/Andor.Goals.ComponentTests.csproj" />
-    <Project Path="Tests/Goals/Andor.Goals.Domain.Tests/Andor.Goals.Domain.Tests.csproj" />
   </Folder>
   <Folder Name="/Tests/Onboarding/">
     <Project Path="Tests/Onboarding/Andor.Onboarding.ComponentTests/Andor.Onboarding.ComponentTests.csproj" />
@@ -181,7 +167,6 @@
   </Folder>
   <Folder Name="/Tests/Tasks/">
     <Project Path="Tests/Tasks/Andor.Tasks.ComponentTests/Andor.Tasks.ComponentTests.csproj" />
-    <Project Path="Tests/Tasks/Andor.Tasks.Domain.Tests/Andor.Tasks.Domain.Tests.csproj" Id="38113ae1-c61f-4df4-a17e-450e66210319" />
   </Folder>
   <Folder Name="/Tests/Users/">
     <Project Path="Tests/Users/Andor.Users.Tests/Andor.Users.Domain.Tests.csproj" Id="af9af97f-89e4-462d-a334-4d346326d48b" />

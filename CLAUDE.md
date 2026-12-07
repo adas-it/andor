@@ -14,7 +14,7 @@ dotnet build Andor.slnx
 
 # Run a single module's tests (pattern used by CI, per module)
 dotnet test Tests/Budget/Andor.Accounts.Domain.Tests/Andor.Accounts.Domain.Tests.csproj
-dotnet test Tests/Assets/Andor.Assets.Domain.Tests/Andor.Assets.Domain.Tests.csproj
+dotnet test Tests/Communications/Andor.Communications.Domain.Tests/Andor.Communications.Domain.Tests.csproj
 dotnet test Tests/Administrations/Identity/Andor.Identity.Tests/Andor.Identity.Tests.csproj
 
 # Run a single test by name (xUnit)
@@ -27,7 +27,7 @@ dotnet run --project Src/Administrations/Aspire/Andor.AppHost/Andor.AppHost.cspr
 dotnet tool install --global dotnet-ef
 ```
 
-CI (`.github/workflows/build.yml`) builds and tests each domain module independently (Accounts, Assets, Users) against SonarCloud, matrix-style — there is no single top-level "test everything" CI job, so when validating a change, run tests scoped to the module(s) you touched.
+CI (`.github/workflows/build.yml`) builds and tests each domain module independently (Accounts, Communications, Users, ...) against SonarCloud, matrix-style — there is no single top-level "test everything" CI job, so when validating a change, run tests scoped to the module(s) you touched.
 
 There is no lint/format step wired into CI; follow `.editorconfig` conventions already in the touched files.
 
@@ -35,7 +35,7 @@ There is no lint/format step wired into CI; follow `.editorconfig` conventions a
 
 ### Module layout (vertical slices)
 
-Each business capability under `Src/` (e.g. `Assets`, `Budget`/Accounts, `Communications`) is a **vertical slice** split into the same fixed set of projects:
+Each business capability under `Src/` (e.g. `Budget`/Accounts, `Communications`) is a **vertical slice** split into the same fixed set of projects:
 
 - `*.Domain` — aggregates, value objects, domain events, repository interfaces (`ICommands*Repository`), validators. No framework dependencies. Errors are `DomainErrorCode`/`Notification` based.
 - `*.Application` — Akka.NET actors and command handlers that orchestrate the domain (see "Actor model" below), plus `*CommandsService`/`*QueriesService` and their interfaces.
@@ -78,7 +78,7 @@ Aggregates that need to publish integration events persist an `OutboxMessage` tr
 
 ### Local orchestration
 
-`Src/Administrations/Aspire/Andor.AppHost/AppHost.cs` is the single source of truth for which services exist and how they're wired together locally (configvault-service, users-api, assets-service, accounts-api, subscriptions-api, all fronted by a YARP reverse-proxy project). When adding a new deployable service, register it here too.
+`Src/Administrations/Aspire/Andor.AppHost/AppHost.cs` is the single source of truth for which services exist and how they're wired together locally (configvault-service, users-api, accounts-api, subscriptions-api, all fronted by a YARP reverse-proxy project). When adding a new deployable service, register it here too.
 
 ### Secrets: ConfigVault
 
@@ -87,3 +87,7 @@ Secrets never live in `appsettings*.json`. `Src/Administrations/Configurations` 
 ### Tests
 
 xUnit + Moq, one test project per module domain (`Tests/<Area>/<Module>.Domain.Tests`), plus `Andor.TestsUtil` for shared generators (`GeneralFixture`). The Accounts tests (`Tests/Budget/Andor.Accounts.Domain.Tests`) are the most complete example: a `*Fixture` static class per aggregate builds valid instances via `Aggregate.NewAsync(...)` with a mockable validator, and test classes exercise one behavior per file (e.g. `AccountSoftDeleteTests`, `AccountAddTemplateCategoryTests`). Follow this Fixture + behavior-per-file convention for new domain tests rather than one large test class per aggregate.
+
+## Placeholder services
+
+`Assets` (Sonar project "investments"), `Goals` and `Tasks` are placeholder services (hello world): each holds only its `*.Service` project (`GET /` and `/health`) and one component test project. The previous implementation is in git history before this commit.

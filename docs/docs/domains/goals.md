@@ -1,5 +1,9 @@
 # Goals Domain
 
+!!! info "Placeholder service (hello world)"
+    `Src/Goals` holds only `Andor.Goals.Service`, which answers `GET /` and `/health`.
+    The previous implementation is in git history before this commit. The content below describes that implementation or the intended design, not the current code.
+
 <details>
   <summary>Diagrama UML - Metas e Projetos</summary>
 
