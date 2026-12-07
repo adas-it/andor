@@ -1,7 +1,14 @@
 using System.Net;
 using System.Net.Http.Headers;
 using Andor.ComponentTests.Common;
+using System.Net.Http.Json;
+using Andor.Users.Application;
+using Andor.Users.Domain.Users;
 using Andor.Users.Infrastructure;
+using Andor.Users.Domain.Users.Repositories;
+using Andor.Foundation.Domain.ValuesObjects;
+using Andor.Shared.Lookups;
+using Microsoft.Extensions.DependencyInjection;
 using SkiaSharp;
 
 namespace Andor.Users.ComponentTests;
@@ -68,6 +75,80 @@ public sealed class AvatarTests(UsersApiFactory factory) : IClassFixture<UsersAp
         var anonymous = factory.CreateClient();
         anonymous.SetAnonymous();
         (await anonymous.GetAsync(Url, Ct)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    private HttpClient SignedIn(Guid userId)
+    {
+        var client = factory.CreateClient();
+        client.SetTestUser(new TestUser(userId, "User"));
+        return client;
+    }
+
+    private async Task<(Guid Id, string Email, HttpClient Client)> PersonWithPictureAsync()
+    {
+        var id = Guid.NewGuid();
+        var email = $"{id:N}@example.com";
+        using (var scope = factory.Services.CreateScope())
+        {
+            var (result, user) = await User.NewAsync(
+                id,
+                new Email(email),
+                "Ana",
+                "Silva",
+                Currency.GetAll()[0].Id,
+                Language.GetAll()[0].Id,
+                false,
+                true,
+                true,
+                scope.ServiceProvider.GetRequiredService<IUserValidator>(),
+                Ct);
+            result.IsSuccess.Should().BeTrue();
+            await scope.ServiceProvider.GetRequiredService<ICommandsUserRepository>().PersistAsync(user!, Ct);
+        }
+
+        var client = SignedIn(id);
+        (await UploadAsync(client, Picture(100, 100))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        return (id, email, client);
+    }
+
+    private static async Task<HttpStatusCode> SearchAsync(HttpClient client, string email)
+        => (await client.PostAsJsonAsync("v1/users/avatar/search", new { email }, Ct)).StatusCode;
+
+    [Fact]
+    public async Task The_thumbnail_is_only_seen_by_others_after_its_owner_turns_it_on()
+    {
+        var owner = await PersonWithPictureAsync();
+        var other = SignedIn();
+        var thumbUrl = $"v1/users/{owner.Id}/avatar/thumb";
+
+        (await other.GetAsync(thumbUrl, Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await SearchAsync(other, owner.Email)).Should().Be(HttpStatusCode.NoContent);
+
+        (await owner.Client.PutAsJsonAsync($"{Url}/sharing", new { publicThumb = true }, Ct)).StatusCode
+            .Should().Be(HttpStatusCode.NoContent);
+
+        (await ReadAsync(other, thumbUrl)).Width.Should().Be(AvatarImageProcessor.ThumbSize);
+        (await SearchAsync(other, owner.Email)).Should().Be(HttpStatusCode.OK);
+        (await other.GetAsync(Url, Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task After_ten_searches_no_picture_is_shown_any_more()
+    {
+        var owner = await PersonWithPictureAsync();
+        await owner.Client.PutAsJsonAsync($"{Url}/sharing", new { publicThumb = true }, Ct);
+        var callerId = Guid.NewGuid();
+        var caller = SignedIn(callerId);
+
+        for (var i = 0; i < PublicThumbService.MaxSearches - 1; i++)
+        {
+            (await SearchAsync(caller, $"nobody{i}@example.com")).Should().Be(HttpStatusCode.NoContent);
+        }
+
+        (await SearchAsync(caller, owner.Email)).Should().Be(HttpStatusCode.OK);
+        (await SearchAsync(caller, owner.Email)).Should().Be(HttpStatusCode.NoContent);
+        // the limit is stored: a new session does not reset it
+        (await SearchAsync(SignedIn(callerId), owner.Email)).Should().Be(HttpStatusCode.NoContent);
     }
 
     [Fact]

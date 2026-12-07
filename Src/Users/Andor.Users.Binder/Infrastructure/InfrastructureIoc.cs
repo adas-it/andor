@@ -36,6 +36,8 @@ internal static class InfrastructureIoc
     private static void WithAvatars(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddScoped<IAvatarService, AvatarService>();
+        services.AddScoped<IThumbSharingStore, ThumbSharingStore>();
+        services.AddScoped<IPublicThumbService, PublicThumbService>();
         services.AddSingleton<IAvatarImageProcessor, AvatarImageProcessor>();
 
         var connectionString = configuration["Avatars:ConnectionString"];
