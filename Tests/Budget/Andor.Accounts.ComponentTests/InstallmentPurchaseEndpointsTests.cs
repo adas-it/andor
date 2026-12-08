@@ -55,6 +55,31 @@ public sealed class InstallmentPurchaseEndpointsTests : IAsyncLifetime
         return JsonSerializer.Deserialize<List<FinancialMovementOutput>>(items.GetRawText(), ComponentTestJson.Options)!.SingleOrDefault();
     }
 
+    /// <summary>A real 12× plan with interest and stamp duty: decreasing values, two payments before the first closing.</summary>
+    [Fact]
+    public async Task TheBankPlan_IsSavedAsPrinted_WithTwoInstallmentsInTheFirstInvoice()
+    {
+        var b = await CreateAsync();
+        var card = await CreatePaymentMethodAsync(b.Owner, b.AccountId,
+            new CreatePaymentMethodInput { Name = "Montepio", Kind = 3, ClosingDay = 15, DueDay = 25 });
+        decimal[] values = [44.33m, 44.26m, 44.19m, 44.12m, 44.06m, 43.99m, 43.92m, 43.85m, 43.78m, 43.70m, 43.63m, 43.61m];
+        var plan = values.Select((v, i) => new MovementInstallmentRowInput(i + 1,
+            i == 0 ? new DateTime(2026, 3, 2, 12, 0, 0, DateTimeKind.Utc) : new DateTime(2026, 3, 9, 12, 0, 0, DateTimeKind.Utc).AddMonths(i - 1), v))
+            .ToList();
+
+        var first = await PostAsync(b, b.Sofa(Guid.Parse(card.Id)) with
+        {
+            Date = plan[0].Date, Value = 527.44m, Installments = new MovementInstallmentsInput(12, plan),
+        });
+        var march = JsonDocument.Parse(await b.Owner.GetStringAsync($"{b.Movements}?year=2026&month=3", Ct))
+            .RootElement.GetProperty("data").GetProperty("items");
+        var movements = JsonSerializer.Deserialize<List<FinancialMovementOutput>>(march.GetRawText(), ComponentTestJson.Options)!;
+
+        first.Installment!.GroupTotal.Should().Be(527.44m);
+        movements.Select(m => m.Value).Should().BeEquivalentTo([44.33m, 44.26m]);
+        movements.Should().OnlyContain(m => m.Invoice!.Year == 2026 && m.Invoice.Month == 3);
+    }
+
     [Fact]
     public async Task APurchaseIn10_IsOneMovementPerMonth_InConsecutiveInvoices()
     {

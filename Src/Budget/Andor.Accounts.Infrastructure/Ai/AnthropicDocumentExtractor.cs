@@ -79,6 +79,12 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
           discount = { amount: the store balance used, kind: "store_balance" }. Promotions and savings already deducted
           inside the printed total are NOT a discount, and neither is balance the purchase earned for later. Otherwise
           discount = null.
+        - installmentPlan: when the document shows the schedule of ONE purchase paid in installments (e.g. the section
+          "Programas de parcelamento de compras" of a card statement; the first plan if there are several): one item
+          per installment, in order, with its payment date and the whole amount of that installment (capital plus
+          interest plus taxes) as printed. Copy the printed amounts; never calculate them from the interest rate. Then
+          the document is about that purchase: name = its merchant, amount = the purchase value, type "expense",
+          paymentMethodId = the card, paidDate = null, lines = null. Without such a schedule installmentPlan = [].
         - confidence: 0..1 for each field you filled (0 for a field you left null); lower it when you are guessing.
         """;
 
@@ -141,6 +147,17 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
                 ["kind"] = new { type = StringType, @enum = new[] { "promotion", "coupon", "store_balance" } },
             },
         };
+        var installment = new
+        {
+            type = ObjectType,
+            additionalProperties = false,
+            required = new[] { "date", AmountField },
+            properties = new Dictionary<string, object>
+            {
+                ["date"] = new { type = StringType },
+                [AmountField] = new { type = NumberType },
+            },
+        };
         var properties = new Dictionary<string, object>
         {
             ["documentType"] = new { type = StringType, @enum = new[] { "invoice", "receipt", "payment_proof", "payslip", "other" } },
@@ -159,6 +176,8 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
             ["withholdings"] = new { anyOf = new object[] { new { type = "array", items = withholding }, new { type = "null" } } },
             ["netAmount"] = Nullable(NumberType),
             ["discount"] = new { anyOf = new object[] { discount, new { type = "null" } } },
+            // not nullable (empty when there is none): the API allows at most 16 union-typed parameters
+            ["installmentPlan"] = new { type = "array", items = installment },
             ["confidence"] = confidence,
         };
 

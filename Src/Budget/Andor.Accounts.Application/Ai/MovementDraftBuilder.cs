@@ -83,6 +83,7 @@ public static class MovementDraftBuilder
 
         var payslip = ReadPayslip(reading, documentType, value);
         var discount = ReadDiscount(reading, kind, value);
+        var plan = ReadInstallmentPlan(reading, kind);
 
         var draft = new MovementDraftOutput(
             documentType,
@@ -105,6 +106,7 @@ public static class MovementDraftBuilder
             WithholdingPaymentMethod = payslip.Method,
             Discount = discount,
             GrossValue = discount is null ? null : value + discount.Value,
+            InstallmentPlan = plan,
         };
         return new Result(draft, reading.Raised.Distinct().ToList());
     }
@@ -355,6 +357,31 @@ public static class MovementDraftBuilder
 
         reading.AiFields.Add("withholdings");
         return new PayslipTotals(withholdings, netValue, method);
+    }
+
+    /// <summary>All of the plan or nothing: a line that cannot be read would shift the others.</summary>
+    private static List<DraftInstallmentOutput>? ReadInstallmentPlan(Reading reading, string kind)
+    {
+        if (kind != Expense || reading.Proposal.InstallmentPlan is not { Count: >= 2 and <= 48 } proposed)
+        {
+            return null;
+        }
+
+        var rows = new List<DraftInstallmentOutput>(proposed.Count);
+        foreach (var item in proposed)
+        {
+            if (item.Amount <= 0 ||
+                !DateOnly.TryParseExact(item.Date?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ||
+                (rows.Count > 0 && DateOnly.FromDateTime(rows[^1].Date) > date))
+            {
+                return null;
+            }
+
+            rows.Add(new DraftInstallmentOutput(date.ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc), Cents(item.Amount)));
+        }
+
+        reading.AiFields.Add("installmentPlan");
+        return rows;
     }
 
     private static DraftWithholdingOutput WithholdingOf(ExtractionContext context, ProposedWithholding withholding)

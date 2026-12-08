@@ -88,6 +88,22 @@ public sealed class PayslipDraftTests : IAsyncLifetime
     }
 
     [Fact]
+    public void Builder_KeepsTheInstallmentPlanOfAStatement_OnlyWhenEveryLineCanBeRead()
+    {
+        var statement = Payslip() with
+        {
+            DocumentType = "other", Type = "expense", Name = "Revolut 4091 Dublin", Amount = 500, Lines = null, Withholdings = null,
+            InstallmentPlan = [new() { Date = "2026-03-02", Amount = 44.33m }, new() { Date = "2026-03-09", Amount = 44.26m }],
+        };
+
+        var draft = MovementDraftBuilder.Build(statement, Context()).Draft;
+        var broken = MovementDraftBuilder.Build(statement with { InstallmentPlan = [new() { Date = "?", Amount = 1 }, new() { Date = "2026-03-09", Amount = 1 }] }, Context());
+
+        draft.InstallmentPlan!.Select(r => (r.Date.Day, r.Value)).Should().Equal((2, 44.33m), (9, 44.26m));
+        broken.Draft.InstallmentPlan.Should().BeNull();
+    }
+
+    [Fact]
     public void Builder_OtherDocuments_HaveNoWithholdings()
     {
         var bill = Payslip() with { DocumentType = "invoice", Type = "expense", Lines = null };

@@ -86,9 +86,12 @@ public partial class AccountActor
                 .OrderBy(m => m.Installment!.Number)
                 .ToList();
 
-    /// <summary>"This and the following": what the purchase is follows the edit; when each one is paid does not.</summary>
+    /// <summary>
+    /// "This and the following": what the purchase is follows the edit; when each one is paid does not, and neither does
+    /// its value unless the edit changed it (a bank plan has a different one in each).
+    /// </summary>
     private async Task ApplyToFollowingInstallmentsAsync(ICommandsAccountRepository repo, FinancialMovement edited,
-        MovementDetails details, Guid userId, DateTime now, CancellationToken cancellationToken)
+        MovementDetails details, decimal previousValue, Guid userId, DateTime now, CancellationToken cancellationToken)
     {
         foreach (var movement in await FollowingInstallmentsAsync(repo, edited, cancellationToken))
         {
@@ -96,6 +99,7 @@ public partial class AccountActor
             var next = details with
             {
                 Date = movement.Date,
+                Value = details.Value == previousValue ? movement.Value : details.Value,
                 Status = movement.Status,
                 Invoice = InvoiceOf(movement),
                 Installment = movement.Installment,

@@ -8,11 +8,14 @@ using Andor.Foundation.Domain.ValuesObjects;
 
 namespace Andor.Accounts.Domain.Accounts;
 
+/// <summary>One line of the bank's plan: when the installment is paid and how much, interest and taxes included.</summary>
+public sealed record InstallmentPlanRow(int Number, DateTime Date, decimal Value);
+
 /// <summary>
-/// A card purchase in installments: <paramref name="Count"/> equal parts of the value, or the value of each part when the
-/// store charges interest.
+/// A card purchase in installments: <paramref name="Count"/> equal parts of the value, one a month, or the bank's own
+/// <paramref name="Plan"/>.
 /// </summary>
-public sealed record InstallmentPurchase(int Count, IReadOnlyList<decimal>? Values = null)
+public sealed record InstallmentPurchase(int Count, IReadOnlyList<InstallmentPlanRow>? Plan = null)
 {
     public const int MinCount = 2;
     public const int MaxCount = 48;
@@ -28,8 +31,9 @@ public sealed record InstallmentPurchase(int Count, IReadOnlyList<decimal>? Valu
 public partial class Account
 {
     /// <summary>
-    /// The movements of an installment purchase: one per month from the date of the purchase, each in the following card
-    /// invoice. A discount belongs to the first one (the money was saved when buying).
+    /// The movements of an installment purchase. Without a plan: one per month from the date of the purchase, each in the
+    /// following card invoice. With the bank's plan: its dates and values, each in the invoice its date falls in (two may
+    /// share one). A discount belongs to the first one (the money was saved when buying).
     /// </summary>
     public (DomainResult Result, IReadOnlyList<FinancialMovement> Movements) BuildInstallmentPurchase(FinancialMovementId firstId,
         MovementDetails purchase, InstallmentPurchase plan, Guid userId, DateTime utcNow, MovementOrigin origin = MovementOrigin.Manual,
@@ -40,17 +44,19 @@ public partial class Account
             return (InvalidInstallments(), []);
         }
 
-        var values = plan.Values ?? InstallmentPurchase.Split(purchase.Value, plan.Count);
-        var invoice = purchase.Invoice ?? InvoicePeriod.ForPurchase(purchase.Date, purchase.PaymentMethod.ClosingDay!.Value);
+        var closingDay = purchase.PaymentMethod.ClosingDay!.Value;
+        var rows = plan.Plan?.OrderBy(r => r.Number).ToList();
+        var values = InstallmentPurchase.Split(purchase.Value, plan.Count);
+        var invoice = purchase.Invoice ?? InvoicePeriod.ForPurchase(purchase.Date, closingDay);
         var groupId = Guid.NewGuid();
         var movements = new List<FinancialMovement>(plan.Count);
         for (var index = 0; index < plan.Count; index++)
         {
             var details = purchase with
             {
-                Date = purchase.Date.AddMonths(index),
-                Value = values[index],
-                Invoice = invoice,
+                Date = rows?[index].Date ?? purchase.Date.AddMonths(index),
+                Value = rows?[index].Value ?? values[index],
+                Invoice = rows is null ? invoice : InvoicePeriod.ForPurchase(rows[index].Date, closingDay),
                 Installment = new MovementInstallment(index + 1, plan.Count, groupId),
                 Discount = index == 0 ? purchase.Discount : null,
             };
@@ -109,9 +115,19 @@ public partial class Account
             return false;
         }
 
-        return plan.Values is { } values
-            ? values.Count == plan.Count && values.All(v => v > 0)
+        return plan.Plan is { } rows
+            ? IsValidPlan(rows, plan.Count)
             : purchase.Value >= plan.Count * 0.01m && decimal.Round(purchase.Value, 2) == purchase.Value;
+    }
+
+    /// <summary>Numbers 1..N once each, dates that never go back and positive values in cents.</summary>
+    private static bool IsValidPlan(IReadOnlyList<InstallmentPlanRow> rows, int count)
+    {
+        var ordered = rows.OrderBy(r => r.Number).ToList();
+        return ordered.Count == count &&
+               ordered.Select((r, i) => r.Number == i + 1).All(inPlace => inPlace) &&
+               ordered.All(r => r.Value > 0 && decimal.Round(r.Value, 2) == r.Value) &&
+               ordered.Zip(ordered.Skip(1)).All(pair => pair.First.Date.Date <= pair.Second.Date.Date);
     }
 
     private DomainResult InvalidInstallments()

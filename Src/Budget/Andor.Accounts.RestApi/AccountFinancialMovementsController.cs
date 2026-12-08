@@ -109,7 +109,8 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
             FeeName = FeeName(Request.Headers.AcceptLanguage.ToString()),
             ParentMovementId = input.ParentMovementId is { } parent && parent != Guid.Empty ? FinancialMovementId.Load(parent) : null,
             Installments = input.Installments is { } plan
-                ? new Andor.Accounts.Domain.Accounts.InstallmentPurchase(plan.Count, plan.Values)
+                ? new Andor.Accounts.Domain.Accounts.InstallmentPurchase(plan.Count,
+                    plan.Plan?.Select(r => new Andor.Accounts.Domain.Accounts.InstallmentPlanRow(r.Number, r.Date, r.Value)).ToList())
                 : null,
         };
 

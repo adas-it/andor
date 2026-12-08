@@ -293,7 +293,8 @@ public partial class AccountActor
 
             if (cmd.FollowingInstallments)
             {
-                await ApplyToFollowingInstallmentsAsync(repo, movement, details, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
+                await ApplyToFollowingInstallmentsAsync(repo, movement, details, before.Value, cmd.CurrentUser.UserId, now,
+                    cmd.CancellationToken);
             }
 
             await ApplyToPayslipAsync(repo, movement, before, start, stop, cmd.CurrentUser.UserId, now, cmd.CancellationToken);

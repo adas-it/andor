@@ -72,6 +72,15 @@ public sealed record ProposedMovement
 
     /// <summary>Purchase partly settled with store balance: what was not paid with money.</summary>
     public ProposedDiscount? Discount { get; init; }
+
+    /// <summary>The bank's schedule of a purchase in installments, in order; empty when the document has none.</summary>
+    public List<ProposedInstallment>? InstallmentPlan { get; init; }
+}
+
+public sealed record ProposedInstallment
+{
+    public string? Date { get; init; }
+    public decimal Amount { get; init; }
 }
 
 public sealed record ProposedDiscount
