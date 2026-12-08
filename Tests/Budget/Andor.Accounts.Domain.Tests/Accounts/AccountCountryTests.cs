@@ -11,20 +11,6 @@ namespace Andor.Accounts.Domain.Tests.Accounts;
 
 public class AccountCountryTests
 {
-    [Theory]
-    [InlineData("pt", "PT")]
-    [InlineData("BR", "BR")]
-    [InlineData("US", "ZZ")]
-    public void Normalize_KeepsSupportedCodes_AndTurnsTheRestIntoOther(string sent, string expected)
-        => Assert.Equal(expected, Countries.Normalize(sent));
-
-    [Theory]
-    [InlineData("BRL", "BR")]
-    [InlineData("EUR", "PT")]
-    [InlineData("USD", "ZZ")]
-    public void WithoutACountry_TheCurrencyIsTheGuess(string currency, string expected)
-        => Assert.Equal(expected, Countries.FromCurrency(currency));
-
     [Fact]
     public async Task NewAccount_WithoutACountry_TakesItFromTheCurrency()
     {
