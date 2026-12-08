@@ -106,13 +106,12 @@
                     <div class="space-y-2">
                         <p><strong>@T["Mfa.SetupKey"]:</strong></p>
                         <code class="block break-all rounded-md border bg-muted p-3">@Secret</code>
-                        <p><a href="@ProvisioningUri" class="underline underline-offset-4">@T["Mfa.OpenAuthenticator"]</a></p>
                         <details>
                             <summary class="cursor-pointer">@T["Mfa.ProvisioningUri"]</summary>
                             <code class="mt-2 block break-all">@ProvisioningUri</code>
                         </details>
                     </div>
-                    <p class="text-muted-foreground">@T[CancelUrl is null ? "Mfa.ConfirmDescription" : "Mfa.ConfirmOptionalDescription"]</p>
+                    <p class="text-muted-foreground">@T["Mfa.ConfirmDescription"]</p>
                     @if (ErrorCode is not null)
                     {
                         <p @ref="message" tabindex="-1" role="alert" class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-danger-text">
@@ -126,10 +125,6 @@
                             @T["Mfa.ConfirmButton"]
                         </button>
                     </form>
-                    @if (CancelUrl is not null)
-                    {
-                        <a href="@CancelUrl" class="text-sm text-muted-foreground hover:underline">@T["Mfa.Back"]</a>
-                    }
                 </div>
             }
             else
@@ -137,8 +132,8 @@
                 <div class="flex flex-col gap-7">
                     <div class="space-y-5">
                         <p class="type-eyebrow text-brand">@T["Mfa.Eyebrow"]</p>
-                        <h1 id="mfa-title" class="type-display text-2xl outline-none">@T[IsManage ? "Mfa.ManageTitle" : "Mfa.VerifyTitle"]</h1>
-                        <p id="mfa-description" class="text-base text-muted-foreground">@T[Description]</p>
+                        <h1 id="mfa-title" class="type-display text-2xl outline-none">@T["Mfa.VerifyTitle"]</h1>
+                        <p id="mfa-description" class="text-base text-muted-foreground">@T[useRecoveryCode ? "Mfa.RecoveryCodeDescription" : "Mfa.VerifyDescription"]</p>
                     </div>
                     @if (ErrorCode is not null)
                     {
@@ -146,8 +141,6 @@
                             @T["Mfa.InvalidCode"]
                         </p>
                     }
-                    @if (!IsManage || CanDisable)
-                    {
                     <form method="post" action="@SubmitUrl" class="flex flex-col gap-6"
                           aria-describedby="@(ErrorCode is null ? "mfa-description" : "mfa-description mfa-error")">
                         <input type="hidden" name="__RequestVerificationToken" value="@AntiForgeryToken" />
@@ -162,22 +155,18 @@
                             <MfaCodeInput />
                         }
                         <button type="submit" class="@($"{UiClasses.BrandButton} inline-flex h-16 w-full items-center justify-center gap-2 rounded-xl text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring")">
-                            <span>@T[IsManage ? "Mfa.DisableButton" : "Mfa.VerifyButton"]</span>
+                            <span>@T["Mfa.VerifyButton"]</span>
                             <LucideIcon Name="arrow-right" Size="20" StrokeWidth="1.75" aria-hidden="true" />
                         </button>
                     </form>
-                    }
                     <div class="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
-                        <a href="@(CancelUrl ?? SignInUrl)" class="inline-flex items-center gap-1 hover:underline">
+                        <a href="@SignInUrl" class="inline-flex items-center gap-1 hover:underline">
                             <LucideIcon Name="arrow-left" Size="16" StrokeWidth="1.75" aria-hidden="true" />
-                            <span>@T[IsManage ? "Mfa.Back" : "Mfa.Cancel"]</span>
+                            <span>@T["Mfa.Cancel"]</span>
                         </a>
-                        @if (!IsManage || CanDisable)
-                        {
-                            <button type="button" @onclick="ToggleRecoveryCode" class="underline underline-offset-4">
-                                @T[useRecoveryCode ? "Mfa.UseAuthenticator" : "Mfa.UseRecoveryCode"]
-                            </button>
-                        }
+                        <button type="button" @onclick="ToggleRecoveryCode" class="underline underline-offset-4">
+                            @T[useRecoveryCode ? "Mfa.UseAuthenticator" : "Mfa.UseRecoveryCode"]
+                        </button>
                     </div>
                 </div>
             }
@@ -197,11 +186,6 @@
 @code {
     [Parameter] public bool IsEnrollment { get; set; }
     [Parameter] public bool IsRecovery { get; set; }
-    /// <summary>Two-step verification is already on: the person may turn it off.</summary>
-    [Parameter] public bool IsManage { get; set; }
-    [Parameter] public bool CanDisable { get; set; }
-    /// <summary>Set when the person chose to be here (not a sign-in step): where "back" goes.</summary>
-    [Parameter] public string? CancelUrl { get; set; }
     [Parameter] public string SubmitUrl { get; set; } = string.Empty;
     [Parameter] public string AntiForgeryToken { get; set; } = string.Empty;
     [Parameter] public string ReturnUrl { get; set; } = "/";
@@ -218,14 +202,6 @@
     private ElementReference recoveryCodeInput;
     protected override void OnInitialized() => T.Changed += OnLanguageChanged;
     private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
-
-    private string Description => (IsManage, useRecoveryCode) switch
-    {
-        (true, _) when !CanDisable => "Mfa.RequiredDescription",
-        (true, _) => "Mfa.ManageDescription",
-        (false, true) => "Mfa.RecoveryCodeDescription",
-        _ => "Mfa.VerifyDescription",
-    };
 
     private string EnvironmentName => HostEnvironment.EnvironmentName switch
     {

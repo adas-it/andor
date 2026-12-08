@@ -16,7 +16,7 @@ public sealed record MfaEnrollment(string Secret, string ProvisioningUri);
 /// </summary>
 public sealed class TotpMfaService(IDataProtectionProvider dataProtectionProvider, TimeProvider timeProvider)
 {
-    private const string Issuer = "Andor";
+    private const string DefaultIssuer = "Andor";
     private const string ProtectionPurpose = "Andor.Users.Totp.v1";
     private const int StepSeconds = 30;
     private const int RecoveryCodeCount = 10;
@@ -25,18 +25,18 @@ public sealed class TotpMfaService(IDataProtectionProvider dataProtectionProvide
     private readonly IDataProtector _protector = dataProtectionProvider.CreateProtector(ProtectionPurpose);
 
     /// <summary>Starts (or resumes) an enrollment; null when the user already has MFA.</summary>
-    public MfaEnrollment? BeginEnrollment(ApplicationUser user)
+    public MfaEnrollment? BeginEnrollment(ApplicationUser user, string issuer = DefaultIssuer)
     {
         ArgumentNullException.ThrowIfNull(user);
         if (user.MfaEnabled)
             return null;
 
         user.MfaPendingSecret ??= _protector.Protect(EncodeBase32(RandomNumberGenerator.GetBytes(20)));
-        return CreateEnrollment(user);
+        return CreateEnrollment(user, issuer);
     }
 
     public MfaEnrollment? GetPendingEnrollment(ApplicationUser user)
-        => user.MfaEnabled || user.MfaPendingSecret is null ? null : CreateEnrollment(user);
+        => user.MfaEnabled || user.MfaPendingSecret is null ? null : CreateEnrollment(user, DefaultIssuer);
 
     /// <summary>Confirms the pending secret with a current code and returns the plain recovery codes, or null.</summary>
     public IReadOnlyList<string>? CompleteEnrollment(ApplicationUser user, string? code)
@@ -108,11 +108,11 @@ public sealed class TotpMfaService(IDataProtectionProvider dataProtectionProvide
     public static string ComputeCode(string base32Secret, DateTimeOffset at)
         => CreateCode(DecodeBase32(base32Secret), at.ToUnixTimeSeconds() / StepSeconds);
 
-    private MfaEnrollment CreateEnrollment(ApplicationUser user)
+    private MfaEnrollment CreateEnrollment(ApplicationUser user, string issuerName)
     {
         var secret = _protector.Unprotect(user.MfaPendingSecret!);
-        var label = Uri.EscapeDataString($"{Issuer}:{user.UserName}");
-        var issuer = Uri.EscapeDataString(Issuer);
+        var label = Uri.EscapeDataString($"{issuerName}:{user.UserName}");
+        var issuer = Uri.EscapeDataString(issuerName);
         return new MfaEnrollment(
             secret,
             $"otpauth://totp/{label}?secret={secret}&issuer={issuer}&algorithm=SHA1&digits=6&period={StepSeconds}");
