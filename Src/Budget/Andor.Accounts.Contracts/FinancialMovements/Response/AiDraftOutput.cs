@@ -47,7 +47,12 @@ public record MovementDraftOutput(
 
     /// <summary><c>value + discount.value</c>: the price on the receipt.</summary>
     public decimal? GrossValue { get; init; }
+
+    /// <summary>The bank's schedule of a purchase in installments; <c>Value</c> is the purchase.</summary>
+    public IReadOnlyList<DraftInstallmentOutput>? InstallmentPlan { get; init; }
 }
+
+public record DraftInstallmentOutput(DateTime Date, decimal Value);
 
 public record DraftDiscountOutput(decimal Value, string Kind);
 

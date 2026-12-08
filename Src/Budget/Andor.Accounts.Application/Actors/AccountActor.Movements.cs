@@ -95,7 +95,7 @@ public partial class AccountActor
         }
 
         return (DomainResult.Success(), new MovementDetails(data.Date, data.Name, data.Description, data.Value, pmLink!.RequiredPaymentMethod,
-            data.Status, sub, lines, data.Type, data.Invoice, card, data.Installment, data.RecurrenceId, data.TransferKind, data.Discount));
+            data.Status, sub, lines, data.Type, data.Invoice, card, data.Installment, data.RecurrenceId, data.TransferKind, data.Discount, data.PayslipId));
     }
 
     private async Task HandleAddFinancialMovementAsync(AddFinancialMovementCommand cmd)
@@ -272,6 +272,16 @@ public partial class AccountActor
         var start = previousRecurrence is null && cmd.RepeatMonthly == true;
         var recurrenceId = RecurrenceAfterEdit(previousRecurrence, stop, start);
         details = KeepingInstallment(details with { RecurrenceId = recurrenceId }, movement);
+        if (movement.IsAdvanceFee)
+        {
+            details = details with { Invoice = details.Invoice ?? InvoiceOf(movement) };
+            var placed = _account!.ValidateFeeEdit(movement, details);
+            if (placed.IsFailure)
+            {
+                Sender.Tell((placed, (FinancialMovement?)null));
+                return;
+            }
+        }
 
         var before = MovementState.Of(movement);
         var result = _account!.ReviseFinancialMovement(movement, details, cmd.CurrentUser.UserId, now);
@@ -291,10 +301,20 @@ public partial class AccountActor
                 return;
             }
 
+            var moved = await MoveFeeWithAsync(repo, movement, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
+            if (moved.IsFailure)
+            {
+                Sender.Tell((moved, (FinancialMovement?)null));
+                return;
+            }
+
             if (cmd.FollowingInstallments)
             {
-                await ApplyToFollowingInstallmentsAsync(repo, movement, details, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
+                await ApplyToFollowingInstallmentsAsync(repo, movement, details, before.Value, cmd.CurrentUser.UserId, now,
+                    cmd.CancellationToken);
             }
+
+            await ApplyToPayslipAsync(repo, movement, before, start, stop, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
 
             if (start)
             {
@@ -339,7 +359,8 @@ public partial class AccountActor
             var following = cmd.FollowingInstallments
                 ? await FollowingInstallmentsAsync(repo, movement, cmd.CancellationToken)
                 : [];
-            foreach (var next in following)
+            var payslip = await PayslipSiblingsAsync(repo, movement, deleted: false, cmd.CancellationToken);
+            foreach (var next in following.Concat(payslip))
             {
                 var (nextResult, nextChildren) = _account.RemoveFinancialMovementWithChildren(next, cmd.CurrentUser.UserId,
                     await repo.GetChildMovementsAsync(next.Id, cmd.CancellationToken));
@@ -381,7 +402,18 @@ public partial class AccountActor
 
         if (result.IsSuccess)
         {
-            foreach (var restored in restoredChildren.Prepend(movement))
+            var all = restoredChildren.Prepend(movement).ToList();
+            foreach (var sibling in await PayslipSiblingsAsync(repo, movement, deleted: true, cmd.CancellationToken))
+            {
+                var (siblingResult, siblingChildren) = _account.RestoreFinancialMovementWithChildren(sibling, cmd.CurrentUser.UserId, now,
+                    null, await repo.GetChildMovementsAsync(sibling.Id, cmd.CancellationToken));
+                if (siblingResult.IsSuccess)
+                {
+                    all.AddRange(siblingChildren.Prepend(sibling));
+                }
+            }
+
+            foreach (var restored in all)
             {
                 await repo.UpsertFinancialMovement(restored, cmd.CancellationToken);
                 _account.RecordMovementHistory(restored, Entry(MovementEventAction.Restored, cmd.CurrentUser.UserId,
@@ -439,9 +471,17 @@ public partial class AccountActor
             return;
         }
 
+        // reverting what the advance did to its fee would move the fee away from it
+        var placed = _account!.ValidateFeeEdit(movement, details);
+        if (placed.IsFailure)
+        {
+            Sender.Tell((placed, (FinancialMovement?)null));
+            return;
+        }
+
         var now = DateTime.UtcNow;
         var before = MovementState.Of(movement);
-        var result = _account!.ReviseFinancialMovement(movement, details, cmd.CurrentUser.UserId, now);
+        var result = _account.ReviseFinancialMovement(movement, details, cmd.CurrentUser.UserId, now);
 
         if (result.IsSuccess)
         {
@@ -454,6 +494,13 @@ public partial class AccountActor
             if (cashback.IsFailure)
             {
                 Sender.Tell((cashback, (FinancialMovement?)null));
+                return;
+            }
+
+            var moved = await MoveFeeWithAsync(repo, movement, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
+            if (moved.IsFailure)
+            {
+                Sender.Tell((moved, (FinancialMovement?)null));
                 return;
             }
 

@@ -82,7 +82,10 @@ public partial class AccountActor
                 ? recurrence.Lines.Select(l => new MovementLineData(SubCategoryId.Load(l.SubCategoryId), l.Value, l.Description)).ToList()
                 : null,
             PaymentMethodId.Load(recurrence.PaymentMethodId), null,
-            recurrence.InvoiceCardId is { } card ? PaymentMethodId.Load(card) : null, null, recurrence.Id);
+            recurrence.InvoiceCardId is { } card ? PaymentMethodId.Load(card) : null, null, recurrence.Id)
+        {
+            PayslipId = recurrence.PayslipIn(MonthOf(date)),
+        };
         var (_, details) = Resolve(data);
         if (details == null)
         {
@@ -191,7 +194,11 @@ public partial class AccountActor
         }
 
         var now = DateTime.UtcNow;
-        await StopRecurrenceAsync(repo, cmd.RecurrenceId, now, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
+        foreach (var id in await RecurrencesStoppedWithAsync(repo, recurrence, cmd.CancellationToken))
+        {
+            await StopRecurrenceAsync(repo, id, now, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
+        }
+
         await repo.PersistAsync(_account, cmd.CancellationToken);
         Sender.Tell((DomainResult.Success(), 1));
     }

@@ -494,6 +494,10 @@ Spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`. All under `v1/account/{acco
   `POST /ai-draft/{draftId}/movements` grava tudo de uma vez (tudo ou nada, idempotente pelo `draftId`): a receita bruta
   e uma despesa por desconto, origem `pdf_import_ai`; o arquivo vira anexo da receita. O saldo muda pelo líquido e cada
   desconto entra na sua categoria. O schema tem 15 parâmetros com união (limite da API: 16).
+  The movements of one payslip share `PayslipId` (also per month when they repeat). Deleting, restoring, changing the
+  date or status and starting or stopping to repeat one of them applies to all. The movement list shows one row: the
+  main (largest) income with `payslip.net` and `payslip.deductions`; another income (a meal card) keeps its own row, and a
+  filter that leaves part of a payslip out shows the matching movements one by one. Totals are unchanged.
 - Erros da API 16066–16072 (arquivo, páginas, cota, não configurada, indisponível, ilegível, rascunho expirado).
 
 ## Repetir todo mês e autocompletar do nome
@@ -548,19 +552,30 @@ It stores a planned amount **per subcategory and month** (`AnnualBudgetLine`: `S
   removes it.
 - Planned values only: the actual amounts and the "planned x actual" view are a later step.
 
+## Card cash advances
+
+An advance is a transfer, and its optional fee an expense in bank fees that is its child. The two are one row of the list
+(the totals and category reports still count the fee); a filter that leaves the advance out shows the fee by itself. The
+date, card and invoice of the fee are the advance's: editing or reverting the advance moves the fee in the same unit of
+work, and a change of those fields on the fee is refused.
+
 ## Installment purchases
 
 A card expense can be bought in 2–48 installments (`POST .../financial-movement` with
-`installments: { count, values? }`; `value` is the total). All the movements are created in one unit of work, share a
+`installments: { count, plan? }`; `value` is the total). All the movements are created in one unit of work, share a
 group id and are numbered 1..N:
 
-- movement *i* is dated *i − 1* months after the purchase (the last day of the month when the day does not exist) and
-  goes to the card invoice *i − 1* months after the first one;
-- the value is split in cents and the remainder goes to the first; with interest, `values` gives each part;
+- without a `plan`, movement *i* is dated *i − 1* months after the purchase (the last day of the month when the day does
+  not exist) and goes to the card invoice *i − 1* months after the first one; the value is split in cents and the
+  remainder goes to the first;
+- with the bank's `plan` (`[{ number, date, value }]`: numbers 1..N, dates that never go back, positive values) each
+  movement takes that date and value and goes to the invoice its date falls in, so two may share one. The AI draft
+  returns it as `installmentPlan` when the document prints the schedule;
 - a discount stays in the first movement. A split by category, a recurrence and a transfer cannot be in installments.
 
 `PUT` and `DELETE` take `?scope=following` to include the later installments of the series (the default is only that
-one). An edit of the following ones changes what was bought (name, value, category, card), not when each one is paid.
+one). An edit of the following ones changes what was bought (name, category, card, and the value only when the edit
+changed it), not when each one is paid.
 The output has `installment: { number, total, groupId, groupTotal }`, where `groupTotal` adds up the live movements.
 
 ## Invites

@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Andor.Accounts.Domain.FinancialMovements;
 
@@ -23,6 +25,9 @@ public class RecurringMovement
     public string LinesJson { get; private set; } = "[]";
     public Guid PaymentMethodId { get; private set; }
     public Guid? InvoiceCardId { get; private set; }
+
+    /// <summary>The payslip that started to repeat; the same for the recurrences of its income and deductions.</summary>
+    public Guid? PayslipId { get; private set; }
 
     /// <summary>Day of the chosen date; short months use their last day.</summary>
     public int DayOfMonth { get; private set; }
@@ -54,6 +59,7 @@ public class RecurringMovement
             Id = id,
             AccountId = movement.AccountId.Value,
             StartMonth = MonthOf(movement.Date),
+            PayslipId = movement.PayslipId,
             IsActive = true,
             CreatedByUserId = userId,
             CreatedAt = utcNow,
@@ -76,6 +82,14 @@ public class RecurringMovement
         InvoiceCardId = movement.InvoiceCardId?.Value;
         DayOfMonth = movement.Date.Day;
     }
+
+    /// <summary>
+    /// The payslip of a month: derived, so the recurrences of one payslip generate movements linked to each other.
+    /// </summary>
+    public Guid? PayslipIn(DateOnly month)
+        => PayslipId is { } series
+            ? new Guid(SHA256.HashData(Encoding.ASCII.GetBytes($"{series:N}:{month.Year:D4}{month.Month:D2}")).AsSpan(0, 16))
+            : null;
 
     /// <summary>"Este e os próximos": the template follows the edited movement.</summary>
     public void UpdateFrom(FinancialMovement movement, Guid userId, DateTime utcNow)

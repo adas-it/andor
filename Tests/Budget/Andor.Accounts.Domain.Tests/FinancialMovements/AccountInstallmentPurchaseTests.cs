@@ -61,14 +61,23 @@ public class AccountInstallmentPurchaseTests
         Assert.Equal([2, 3, 4], movements.Select(m => m.InvoiceMonth!.Value));
     }
 
+    private static InstallmentPlanRow Row(int number, int month, int day, decimal value)
+        => new(number, new DateTime(2026, month, day, 12, 0, 0, DateTimeKind.Utc), value);
+
     [Fact]
-    public async Task With_interest_each_part_has_the_value_given()
+    public async Task A_bank_plan_keeps_its_values_and_dates_and_two_may_share_an_invoice()
     {
         var f = await MovementFixture.CreateAsync();
+        // the card closes on the 18th: the 2nd and the 9th of March are both in the March invoice
+        InstallmentPlanRow[] plan = [Row(1, 3, 2, 44.33m), Row(2, 3, 9, 44.26m), Row(3, 4, 9, 44.19m)];
 
-        var (_, movements) = Build(f, f.Simple(100m, f.Card), new InstallmentPurchase(3, [35m, 35m, 35m]));
+        var (result, movements) = Build(f, f.Simple(100m, f.Card), new InstallmentPurchase(3, plan));
 
-        Assert.Equal(105m, movements.Sum(m => m.Value));
+        Assert.True(result.IsSuccess);
+        Assert.Equal([44.33m, 44.26m, 44.19m], movements.Select(m => m.Value));
+        Assert.Equal(plan.Select(r => r.Date), movements.Select(m => m.Date));
+        Assert.Equal([3, 3, 4], movements.Select(m => m.InvoiceMonth!.Value));
+        Assert.Equal([1, 2, 3], movements.Select(m => m.Installment!.Number));
     }
 
     [Fact]
@@ -92,8 +101,10 @@ public class AccountInstallmentPurchaseTests
         [
             (card, new(1)),
             (card, new(49)),
-            (card, new(3, [10m, 10m])),
-            (card, new(2, [10m, 0m])),
+            (card, new(3, [Row(1, 3, 2, 10m), Row(2, 3, 9, 10m)])),
+            (card, new(2, [Row(1, 3, 2, 10m), Row(1, 3, 9, 10m)])),
+            (card, new(2, [Row(1, 3, 2, 10m), Row(2, 3, 9, 0m)])),
+            (card, new(2, [Row(1, 3, 9, 10m), Row(2, 3, 2, 10m)])),
             (f.Simple(100m, f.Debit), new(2)),
             (f.Simple(100m, f.Card, sub: f.Salary), new(2)),
             (card with { RecurrenceId = Guid.NewGuid() }, new(2)),

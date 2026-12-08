@@ -356,7 +356,8 @@ public partial class AiDraftService(
 
         // the draft id is the idempotency key: saving twice never doubles the payslip
         var command = new Import.ImportFinancialMovementsCommand(accountId, $"ai-draft:{draftId:N}", draft.FileName,
-            rows.Select((m, i) => new Import.ImportRowData(i + 1, m, repeatingRows?.Contains(i) == true)).ToList(), user, cancellationToken)
+            rows.Select((m, i) => new Import.ImportRowData(i + 1, rows.Count > 1 ? m with { PayslipId = draftId } : m,
+                repeatingRows?.Contains(i) == true)).ToList(), user, cancellationToken)
         {
             Origin = MovementOrigin.PdfImportAi,
             AnnounceImport = false,

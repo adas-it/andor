@@ -155,6 +155,19 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
             .Where(x => x.AccountId == accountId && x.InstallmentGroupId == groupId)
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<FinancialMovement>> PayslipMovementsAsync(AccountId accountId, Guid payslipId,
+        CancellationToken cancellationToken)
+        => await context.Set<FinancialMovement>()
+            .IgnoreQueryFilters()
+            .Include(x => x.SubCategory!.Category)
+            .Include(x => x.Lines).ThenInclude(x => x.SubCategory.Category)
+            .Include(x => x.PaymentMethod)
+            .Include(x => x.Account)
+            .IgnoreAutoIncludes()
+            .AsNoTracking()
+            .Where(x => x.AccountId == accountId && x.PayslipId == payslipId)
+            .ToListAsync(cancellationToken);
+
     public void AddAttachment(FinancialMovementAttachment attachment)
         => context.Set<FinancialMovementAttachment>().Add(attachment);
 

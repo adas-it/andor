@@ -41,6 +41,8 @@ public interface ICommandsAccountRepository : ICommandRepository<Account, Accoun
         CancellationToken cancellationToken);
 
     /// <summary>Every movement of a recurrence, deleted ones included (a deleted month is not generated again).</summary>
+    /// <summary>Every movement of a payslip, deleted ones included.</summary>
+    Task<IReadOnlyList<FinancialMovement>> PayslipMovementsAsync(AccountId accountId, Guid payslipId, CancellationToken cancellationToken);
     Task<IReadOnlyList<FinancialMovement>> RecurrenceMovementsAsync(Guid recurrenceId, CancellationToken cancellationToken);
 
     void RemoveAttachment(FinancialMovementAttachment attachment);

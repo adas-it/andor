@@ -57,6 +57,9 @@ public class FinancialMovementConfig : IEntityTypeConfiguration<FinancialMovemen
 
         // Columns of the movement itself, not owned entities: movements are saved with manual state management, which
         // would skip an owned entry (nothing written on insert, the old values kept when removed).
+        _ = entity.Property(k => k.PayslipId);
+        _ = entity.HasIndex(x => new { x.AccountId, x.PayslipId })
+            .HasFilter("[PayslipId] IS NOT NULL");
         _ = entity.Ignore(k => k.Installment);
         _ = entity.Property(k => k.InstallmentNumber);
         _ = entity.Property(k => k.InstallmentTotal);
@@ -142,6 +145,7 @@ public class FinancialMovementConfig : IEntityTypeConfiguration<FinancialMovemen
 
         _ = entity.Ignore(x => x.IsTransfer);
         _ = entity.Ignore(x => x.IsCardCashAdvance);
+        _ = entity.Ignore(x => x.IsAdvanceFee);
         _ = entity.Ignore(x => x.IsOnCardInvoice);
         _ = entity.Ignore(x => x.IsCreditPurchase);
         _ = entity.Ignore(x => x.IsInvoicePayment);
