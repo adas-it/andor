@@ -62,6 +62,14 @@ public class FinancialMovementConfig : IEntityTypeConfiguration<FinancialMovemen
             _ = installment.Property(i => i.GroupId).HasColumnName("InstallmentGroupId");
         });
 
+        // Columns of the movement itself, not an owned entity: movements are saved with manual state management, which
+        // would skip an owned entry (nothing written on insert, the old values kept when the discount is removed).
+        _ = entity.Ignore(k => k.Discount);
+        _ = entity.Property(k => k.DiscountValue).HasPrecision(18, 2);
+        _ = entity.Property(k => k.DiscountKind).HasConversion<int?>();
+        _ = entity.Property(k => k.DiscountExpectedAt);
+        _ = entity.Ignore(k => k.GrossValue);
+
         _ = entity.Property(k => k.Origin).HasConversion<int>().HasDefaultValue(Andor.Accounts.Domain.FinancialMovements.MovementOrigin.Manual);
 
         _ = entity.Property(k => k.OriginDetail).HasMaxLength(260);

@@ -36,7 +36,8 @@ public sealed record MovementDetails(
     PaymentMethod? InvoiceCard = null,
     MovementInstallment? Installment = null,
     Guid? RecurrenceId = null,
-    TransferKind? TransferKind = null);
+    TransferKind? TransferKind = null,
+    MovementDiscount? Discount = null);
 
 /// <summary>
 /// An income or expense of an account. Simple (one subcategory) or split in lines; a credit card purchase lands in an
@@ -86,6 +87,21 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
     public MovementInstallment? Installment { get; private set; }
 
     public Guid? RecurrenceId { get; private set; }
+
+    public decimal? DiscountValue { get; private set; }
+
+    public DiscountKind? DiscountKind { get; private set; }
+
+    public DateOnly? DiscountExpectedAt { get; private set; }
+
+    public MovementDiscount? Discount
+    {
+        get => DiscountValue is { } value && DiscountKind is { } kind ? new MovementDiscount(value, kind, DiscountExpectedAt) : null;
+        private set => (DiscountValue, DiscountKind, DiscountExpectedAt) = (value?.Value, value?.Kind, value?.ExpectedAt);
+    }
+
+    /// <summary>The price before the discount ("on the receipt"); null without one.</summary>
+    public decimal? GrossValue => Discount is { } discount ? Value + discount.Value : null;
 
     /// <summary>The spreadsheet import that created it (<c>Origin = SpreadsheetImport</c>).</summary>
     public Guid? ImportBatchId { get; private set; }
@@ -325,6 +341,7 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
         PaymentMethodId = details.PaymentMethod?.Id ?? PaymentMethodId;
         Installment = details.Installment;
         RecurrenceId = details.RecurrenceId;
+        Discount = details.Discount;
 
         ApplyClassification(details);
         ApplyInvoice(details);
@@ -402,14 +419,15 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
 
     private object Snapshot()
         => (Date, Name, Description, Value, PaymentMethod, PaymentMethodId, SubCategory, SubCategoryId, Type, Status,
-            InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, RecurrenceId, _lines.ToList());
+            InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, RecurrenceId, _lines.ToList(), Discount);
 
     private void Restore(object snapshot)
     {
         var s = ((DateTime, string, string?, decimal, PaymentMethod, PaymentMethodId, SubCategory?, SubCategoryId?, MovementType,
-            MovementStatus, PaymentMethodId?, int?, int?, MovementInstallment?, Guid?, List<FinancialMovementLine>))snapshot;
+            MovementStatus, PaymentMethodId?, int?, int?, MovementInstallment?, Guid?, List<FinancialMovementLine>,
+            MovementDiscount?))snapshot;
         (Date, Name, Description, Value, PaymentMethod, PaymentMethodId, SubCategory, SubCategoryId, Type, Status,
-            InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, RecurrenceId, _) = s;
+            InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, RecurrenceId, _, Discount) = s;
         _lines.Clear();
         _lines.AddRange(s.Item16);
     }
@@ -449,7 +467,30 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
             AddNotification(nameof(Installment), FinancialMovementErrorMessages.InvalidInstallment, FinancialMovementErrorCode.InvalidInstallment);
         }
 
+        ValidateDiscount();
+
         return base.Validate();
+    }
+
+    /// <summary>Only a purchase has a discount: not income, a transfer or an invoice payment.</summary>
+    private void ValidateDiscount()
+    {
+        if (Discount is not { } discount)
+        {
+            return;
+        }
+
+        if (Type != MovementType.MoneySpending || IsInvoicePayment)
+        {
+            AddNotification(nameof(Discount), FinancialMovementErrorMessages.DiscountOnlyOnExpense, FinancialMovementErrorCode.DiscountOnlyOnExpense);
+        }
+
+        // Cashback arrives with its own feature; until then it is refused, and only it has an arrival date.
+        if (discount.Value <= 0 || decimal.Round(discount.Value, 2) != discount.Value || discount.ExpectedAt is not null ||
+            !Enum.IsDefined(discount.Kind) || discount.Kind == FinancialMovements.DiscountKind.Cashback)
+        {
+            AddNotification(nameof(Discount), FinancialMovementErrorMessages.InvalidDiscount, FinancialMovementErrorCode.InvalidDiscount);
+        }
     }
 
     private void ValidateValueAndDate()

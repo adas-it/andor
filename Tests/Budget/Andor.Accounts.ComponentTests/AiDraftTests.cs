@@ -55,6 +55,13 @@ public sealed class FakeDocumentExtractor : IDocumentExtractor
                 Confidence = sure,
             },
             "other-account" => meo with { Lines = null, SubCategoryId = Guid.NewGuid().ToString(), PaymentMethodId = Guid.NewGuid().ToString() },
+            // paid with the store's loyalty balance and a card; the promotions are already inside the total
+            "store-balance" => new ProposedMovement
+            {
+                DocumentType = "receipt", Type = "expense", Name = "CONTINENTE", Amount = 23.09m, Currency = context.Currency,
+                IssueDate = today.ToString("yyyy-MM-dd"), PaymentMethodId = Method("Nubank"), SubCategoryId = Sub("TV a Cabo"),
+                Discount = new ProposedDiscount { Amount = 18.17m, Kind = "store_balance" }, Confidence = sure,
+            },
             "usd" => meo with { Currency = "USD" },
             "unsure" => meo with { Confidence = sure with { Category = 0.3 } },
             "blank" => new ProposedMovement { DocumentType = "other", Type = "expense" },
@@ -154,6 +161,19 @@ public sealed class AiDraftTests : IAsyncLifetime
 
         (await ReadAsync<AiDraftOutput>(await DraftAsync(b, File("usd.pdf")))).Warnings
             .Should().Contain(MovementDraftBuilder.Warnings.CurrencyMismatch);
+    }
+
+    [Fact]
+    public async Task AReceiptPaidWithStoreBalance_ProposesTheDiscount_AndThePriceOnTheReceipt()
+    {
+        var b = await CreateAsync();
+
+        var draft = (await ReadAsync<AiDraftOutput>(await DraftAsync(b, File("store-balance.pdf")))).Draft;
+
+        draft.Value.Should().Be(23.09m);
+        draft.Discount.Should().Be(new DraftDiscountOutput(18.17m, "store_balance"));
+        draft.GrossValue.Should().Be(41.26m);
+        draft.AiFields.Should().Contain("discount");
     }
 
     [Fact]

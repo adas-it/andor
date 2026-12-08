@@ -35,6 +35,9 @@ public sealed record MovementData(
 
     /// <summary>The kind of a transfer; on an edit, null keeps the movement's own.</summary>
     public TransferKind? TransferKind { get; init; }
+
+    /// <summary>What was not paid; on an edit, null removes it.</summary>
+    public MovementDiscount? Discount { get; init; }
 }
 
 public record AddFinancialMovementCommand(

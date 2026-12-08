@@ -1,5 +1,6 @@
 using System.Globalization;
 using Andor.Accounts.Contracts.FinancialMovements.Response;
+using Andor.Accounts.Domain.FinancialMovements;
 using Andor.Accounts.Domain.PaymentMethods;
 
 namespace Andor.Accounts.Application.Ai;
@@ -81,6 +82,7 @@ public static class MovementDraftBuilder
         }
 
         var payslip = ReadPayslip(reading, documentType, value);
+        var discount = ReadDiscount(reading, kind, value);
 
         var draft = new MovementDraftOutput(
             documentType,
@@ -101,6 +103,8 @@ public static class MovementDraftBuilder
             Withholdings = payslip.Withholdings,
             NetValue = payslip.NetValue,
             WithholdingPaymentMethod = payslip.Method,
+            Discount = discount,
+            GrossValue = discount is null ? null : value + discount.Value,
         };
         return new Result(draft, reading.Raised.Distinct().ToList());
     }
@@ -130,6 +134,19 @@ public static class MovementDraftBuilder
 
         reading.AiFields.Add("value");
         return value;
+    }
+
+    /// <summary>Only of an expense whose paid value was read; cashback is never proposed from a document.</summary>
+    private static DraftDiscountOutput? ReadDiscount(Reading reading, string kind, decimal? value)
+    {
+        if (kind != Expense || value is null || reading.Proposal.Discount is not { Amount: > 0 } proposed ||
+            MovementDiscount.KindOf(proposed.Kind) is not { } discountKind || discountKind == DiscountKind.Cashback)
+        {
+            return null;
+        }
+
+        reading.AiFields.Add("discount");
+        return new DraftDiscountOutput(Cents(proposed.Amount), MovementDiscount.CodeOf(discountKind));
     }
 
     /// <summary>Kept as written; upper case is only for display.</summary>

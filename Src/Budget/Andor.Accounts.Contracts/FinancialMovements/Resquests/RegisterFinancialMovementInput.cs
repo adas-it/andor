@@ -44,7 +44,16 @@ public record MovementFieldsInput
 
     /// <summary><c>card_cash_advance</c> (with <c>type: transfer</c>). Cannot change on an edit.</summary>
     public string? TransferKind { get; set; }
+
+    /// <summary>
+    /// What was not paid of a purchase; <see cref="Value"/> stays the amount paid. Absent or null: no discount (on an
+    /// edit, removes it).
+    /// </summary>
+    public MovementDiscountInput? Discount { get; set; }
 }
+
+/// <summary><c>kind</c>: <c>promotion</c> | <c>coupon</c> | <c>store_balance</c> | <c>cashback</c>.</summary>
+public record MovementDiscountInput(decimal Value, string Kind, DateOnly? ExpectedAt = null);
 
 public record MovementLineInput(Guid SubCategoryId, decimal Value, string? Description = null);
 

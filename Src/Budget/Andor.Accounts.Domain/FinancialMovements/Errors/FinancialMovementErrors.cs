@@ -25,6 +25,8 @@ public static class FinancialMovementErrorMessages
     public const string InvoicePaymentShape = "An invoice payment has no category, and needs the card and the invoice month.";
     public const string PaymentMethodInactive = "This payment method is deactivated in the account.";
     public const string InvalidInstallment = "Invalid installment.";
+    public const string InvalidDiscount = "The discount needs a value greater than zero (2 decimal places) and a supported kind.";
+    public const string DiscountOnlyOnExpense = "Only an expense can have a discount.";
     public const string RestoreWindowOver = "Deleted movements can be restored for 30 days.";
     public const string NotDeleted = "The movement is not in the trash.";
     public const string NotRevertable = "Only the latest edit that was not reverted yet can be restored.";
@@ -73,4 +75,6 @@ public sealed record FinancialMovementErrorCode
     public static readonly DomainErrorCode TransferFeeInvalid = DomainErrorCode.New(5_024);
     public static readonly DomainErrorCode TransferFeeSubCategoryUnavailable = DomainErrorCode.New(5_025);
     public static readonly DomainErrorCode TransferParentInvalid = DomainErrorCode.New(5_026);
+    public static readonly DomainErrorCode InvalidDiscount = DomainErrorCode.New(5_027);
+    public static readonly DomainErrorCode DiscountOnlyOnExpense = DomainErrorCode.New(5_028);
 }

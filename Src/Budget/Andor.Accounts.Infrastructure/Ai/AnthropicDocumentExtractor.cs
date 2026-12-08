@@ -74,12 +74,17 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
           expense subCategoryId from the context when one fits; netAmount = the net pay printed on the payslip.
           amount minus the sum of withholdings must equal netAmount. paymentMethodId = how the net was paid.
         - For any other document: withholdings = null and netAmount = null.
+        - discount: only when the total of a purchase was settled with two tenders and one of them is the balance of a
+          store or loyalty card (e.g. "Cartao Cliente", "Saldo cartão"). Then amount = what the other tender(s) paid and
+          discount = { amount: the store balance used, kind: "store_balance" }. Promotions and savings already deducted
+          inside the printed total are NOT a discount, and neither is balance the purchase earned for later. Otherwise
+          discount = null.
         - confidence: 0..1 for each field you filled (0 for a field you left null); lower it when you are guessing.
         """;
 
     /// <summary>
     /// The strict schema of the spec (§1.3): every property required, nullable where optional. The API accepts at most
-    /// 16 union-typed (nullable/anyOf) parameters; this schema has 15.
+    /// 16 union-typed (nullable/anyOf) parameters; this schema has 16.
     /// </summary>
     internal static readonly Dictionary<string, JsonElement> Schema = BuildSchema();
 
@@ -125,6 +130,17 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
                 [AmountField] = new { type = NumberType },
             },
         };
+        var discount = new
+        {
+            type = ObjectType,
+            additionalProperties = false,
+            required = new[] { AmountField, "kind" },
+            properties = new Dictionary<string, object>
+            {
+                [AmountField] = new { type = NumberType },
+                ["kind"] = new { type = StringType, @enum = new[] { "promotion", "coupon", "store_balance" } },
+            },
+        };
         var properties = new Dictionary<string, object>
         {
             ["documentType"] = new { type = StringType, @enum = new[] { "invoice", "receipt", "payment_proof", "payslip", "other" } },
@@ -142,6 +158,7 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
             ["repeatMonthly"] = new { type = "boolean" },
             ["withholdings"] = new { anyOf = new object[] { new { type = "array", items = withholding }, new { type = "null" } } },
             ["netAmount"] = Nullable(NumberType),
+            ["discount"] = new { anyOf = new object[] { discount, new { type = "null" } } },
             ["confidence"] = confidence,
         };
 

@@ -95,7 +95,7 @@ public partial class AccountActor
         }
 
         return (DomainResult.Success(), new MovementDetails(data.Date, data.Name, data.Description, data.Value, pmLink!.RequiredPaymentMethod,
-            data.Status, sub, lines, data.Type, data.Invoice, card, data.Installment, data.RecurrenceId, data.TransferKind));
+            data.Status, sub, lines, data.Type, data.Invoice, card, data.Installment, data.RecurrenceId, data.TransferKind, data.Discount));
     }
 
     private async Task HandleAddFinancialMovementAsync(AddFinancialMovementCommand cmd)
@@ -357,6 +357,7 @@ public partial class AccountActor
         {
             Type = movement.IsTransfer ? movement.Type : null,
             TransferKind = movement.TransferKind,
+            Discount = state.Discount(),
         };
 
         var (resolved, details) = Resolve(data);

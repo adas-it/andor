@@ -41,7 +41,15 @@ public record MovementDraftOutput(
 
     /// <summary>Payslip: the account's "Retido na fonte" method, when it has an active one.</summary>
     public DraftPaymentMethodOutput? WithholdingPaymentMethod { get; init; }
+
+    /// <summary>What was not paid with money; <c>Value</c> is what was paid.</summary>
+    public DraftDiscountOutput? Discount { get; init; }
+
+    /// <summary><c>value + discount.value</c>: the price on the receipt.</summary>
+    public decimal? GrossValue { get; init; }
 }
+
+public record DraftDiscountOutput(decimal Value, string Kind);
 
 public record DraftWithholdingOutput(string Label, DraftSubCategoryOutput? SubCategory, decimal Value);
 

@@ -49,6 +49,11 @@ public record FinancialMovementOutput
     public AttachmentSkippedOutput? AttachmentSkipped { get; set; }
     public int? InvoicePurchaseCount { get; set; }
     public MovementInstallmentOutput? Installment { get; set; }
+
+    public MovementDiscountOutput? Discount { get; set; }
+
+    /// <summary><c>value + discount.value</c> (the price on the receipt); null without a discount.</summary>
+    public decimal? GrossValue { get; set; }
     public bool IsRecurring { get; set; }
 
     /// <summary><c>manual</c>, <c>mobile</c>, <c>recurrence</c>, <c>spreadsheet_import</c>, <c>pdf_import_ai</c>, <c>system</c>.</summary>
@@ -78,6 +83,8 @@ public record MovementTransferOutput(string Kind, string? FeeMovementId, string?
 
 public record MovementInstallmentOutput(int Number, int Total);
 
+public record MovementDiscountOutput(decimal Value, string Kind, DateOnly? ExpectedAt);
+
 public record MovementMemberOutput(string UserId, string Name, string Initials);
 
 public record MovementAttachmentOutput(string Id, string Kind, string FileName, string ContentType, long SizeBytes);
@@ -89,6 +96,9 @@ public record MovementsMonthSummary(decimal Expenses, decimal Income, int Count,
 {
     /// <summary>Transfers of the month (card cash advances): neither expenses nor income.</summary>
     public MovementsTransfersTotal Transfers { get; init; } = new(0, 0);
+
+    /// <summary>Saved in discounts this month; never part of <see cref="Expenses"/> or <see cref="Income"/>.</summary>
+    public decimal Savings { get; init; }
 }
 
 public record MovementsTransfersTotal(int Count, decimal Total);
