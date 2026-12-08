@@ -108,6 +108,40 @@ public sealed class CardCashAdvanceEndpointsTests : IAsyncLifetime
     private static async Task<FinancialMovementOutput> GetAsync(Budget b, Guid id)
         => await ReadAsync<FinancialMovementOutput>(await b.Owner.GetAsync(Url(b, $"/{id}"), TestContext.Current.CancellationToken));
 
+    private static Task<HttpResponseMessage> PutAsync(Budget b, string id, RegisterFinancialMovementInput input)
+        => b.Owner.PutAsJsonAsync(Url(b, $"/{id}"), input, ComponentTestJson.Options, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public async Task TheFee_IsNoRowOfItsOwn_MovesWithTheAdvance_AndCannotBeMovedByItself()
+    {
+        var b = await CreateAsync();
+        var date = On(LastYear, 11, 4);
+        var advance = await AddAsync(b, Advance(b, 500m, 21.84m, date));
+        var feeId = Guid.Parse(advance.Transfer!.FeeMovementId!);
+        var list = System.Text.Json.JsonDocument.Parse(await b.Owner.GetStringAsync(
+            Url(b, $"?year={LastYear}&month=11"), TestContext.Current.CancellationToken)).RootElement.GetProperty("data");
+
+        list.GetProperty("items").GetArrayLength().Should().Be(1);
+        list.GetProperty("summary").GetProperty("month").GetProperty("count").GetInt32().Should().Be(1);
+
+        var next = date.AddDays(10);
+        (await PutAsync(b, advance.Id.ToString(), Advance(b, 500m, null, next))).EnsureSuccessStatusCode();
+        var moved = await GetAsync(b, feeId);
+
+        moved.Date.Date.Should().Be(next.Date);
+        (moved.Invoice!.Year, moved.Invoice.Month).Should().Be((LastYear, 12));
+        moved.Value.Should().Be(21.84m);
+
+        var refused = await PutAsync(b, feeId.ToString(),
+            Expense("TAXA", moved.SubCategory!.Id.ToString(), b.Card, 21.84m, date));
+
+        refused.StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest);
+        (await GetAsync(b, feeId)).Date.Date.Should().Be(next.Date);
+
+        (await PutAsync(b, feeId.ToString(), Expense("TAXA", moved.SubCategory.Id.ToString(), b.Card, 25m, next))).EnsureSuccessStatusCode();
+        (await GetAsync(b, feeId)).Value.Should().Be(25m);
+    }
+
     private static async Task<(List<FinancialMovementOutput> Items, MovementsSummaryOutput Summary)> ListAsync(Budget b, string query = "",
         DateTime? month = null)
     {
@@ -242,7 +276,7 @@ public sealed class CardCashAdvanceEndpointsTests : IAsyncLifetime
 
         var (items, summary) = await ListAsync(b);
 
-        items.Should().HaveCount(5);
+        items.Should().HaveCount(4, "the fee is inside the row of its advance");
         summary.Month.Transfers.Should().Be(new MovementsTransfersTotal(1, 500));
         summary.Month.Expenses.Should().Be(40 + 60 + 10, "the advance is not an expense, its fee is");
         summary.Month.Income.Should().Be(1000);
@@ -252,12 +286,12 @@ public sealed class CardCashAdvanceEndpointsTests : IAsyncLifetime
         (await ListAsync(b, "&type=transfer")).Items.Should().ContainSingle().Which.Id.Should().Be(advance.Id);
         (await ListAsync(b, "&type=expense")).Items.Select(x => x.Name).Should().BeEquivalentTo(["FEIRA", "MERCADO", "Taxa do saque"]);
         (await ListAsync(b, "&type=income")).Items.Should().ContainSingle(x => x.Name == "SALARIO");
-        (await ListAsync(b, "&payment=card")).Items.Select(x => x.Name).Should().BeEquivalentTo(["MERCADO", "SAQUE", "Taxa do saque"]);
+        (await ListAsync(b, "&payment=card")).Items.Select(x => x.Name).Should().BeEquivalentTo(["MERCADO", "SAQUE"]);
         (await ListAsync(b, "&payment=account")).Items.Select(x => x.Name).Should().BeEquivalentTo(["SALARIO", "FEIRA"]);
 
         var listed = items.Single(x => x.Id == advance.Id);
         listed.Transfer!.FeeMovementId.Should().Be(advance.FeeId.ToString());
-        items.Single(x => x.Id == advance.FeeId).Transfer!.ParentId.Should().Be(advance.Id.ToString());
+        (await GetAsync(b, advance.FeeId!.Value)).Transfer!.ParentId.Should().Be(advance.Id.ToString());
     }
 
     [Fact]
@@ -269,13 +303,15 @@ public sealed class CardCashAdvanceEndpointsTests : IAsyncLifetime
 
         (await b.Owner.DeleteAsync(Url(b, $"/{advance.Id}"), TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
         (await ListAsync(b)).Items.Should().BeEmpty();
-        (await ListAsync(b, "&audit=deleted")).Items.Select(x => x.Id).Should().BeEquivalentTo([advance.Id, feeId]);
+        (await ListAsync(b, "&audit=deleted")).Items.Should().ContainSingle().Which.Id.Should().Be(advance.Id);
+        (await GetAsync(b, feeId)).DeletedAt.Should().NotBeNull();
 
         // the fee does not come back alone while its advance is in the trash
         (await b.Owner.PostAsync(Url(b, $"/{feeId}/restore"), null, TestContext.Current.CancellationToken)).IsSuccessStatusCode.Should().BeFalse();
 
         (await b.Owner.PostAsync(Url(b, $"/{advance.Id}/restore"), null, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
-        (await ListAsync(b)).Items.Select(x => x.Id).Should().BeEquivalentTo([advance.Id, feeId]);
+        (await ListAsync(b)).Items.Should().ContainSingle().Which.Id.Should().Be(advance.Id);
+        (await GetAsync(b, feeId)).DeletedAt.Should().BeNull();
 
         // only the fee
         (await b.Owner.DeleteAsync(Url(b, $"/{feeId}"), TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
@@ -328,7 +364,7 @@ public sealed class CardCashAdvanceEndpointsTests : IAsyncLifetime
         cash.Kind.Should().Be("cash_advance");
         cash.Category.Should().BeNull();
         purchases.Single(p => p.Id == advance.FeeId.ToString()).Kind.Should().Be("purchase");
-        (await ListAsync(b, $"&card={b.Card}&invoice={LastYear}-03", On(LastYear, 3, 1))).Items.Should().HaveCount(3);
+        (await ListAsync(b, $"&card={b.Card}&invoice={LastYear}-03", On(LastYear, 3, 1))).Items.Should().HaveCount(2);
     }
 
     [Fact]

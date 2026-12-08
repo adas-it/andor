@@ -1,4 +1,4 @@
-using Akka.Actor;
+﻿using Akka.Actor;
 using Andor.Accounts.Domain.Accounts.DomainEvents;
 using Andor.Accounts.Application.Commands.Contracts;
 using Andor.Accounts.Application.Entitlements;
@@ -111,6 +111,13 @@ public partial class AccountActor
     private async Task AddFeeOfAdvanceAsync(AddFinancialMovementCommand cmd, MovementDetails details, FinancialMovementId parentId)
     {
         var now = DateTime.UtcNow;
+        var (repo, parent, scope) = await LoadMovementAsync(parentId, cmd.CancellationToken);
+        using var _ = scope;
+        if (parent is { IsCardCashAdvance: true })
+        {
+            details = Domain.Accounts.Account.FeeFollowing(details, parent);
+        }
+
         var (created, fee) = FinancialMovement.Create(cmd.FinancialMovementId,
             cmd.RepeatMonthly ? details with { RecurrenceId = Guid.NewGuid() } : details,
             _account!, cmd.CurrentUser.UserId, now, cmd.Origin, cmd.OriginDetail);
@@ -120,8 +127,6 @@ public partial class AccountActor
             return;
         }
 
-        var (repo, parent, scope) = await LoadMovementAsync(parentId, cmd.CancellationToken);
-        using var _ = scope;
         var children = parent is null ? [] : await repo.GetChildMovementsAsync(parent.Id, cmd.CancellationToken);
         var attached = _account!.AttachFee(fee, parent, children);
         if (attached.IsFailure || fee.RecurrenceId is not null)
@@ -147,5 +152,39 @@ public partial class AccountActor
         }
 
         Sender.Tell((result, result.IsSuccess ? fee : null));
+    }
+
+    /// <summary>After a card cash advance changed, its live fee moves with it, in the same unit of work.</summary>
+    private async Task<DomainResult> MoveFeeWithAsync(ICommandsAccountRepository repo, FinancialMovement advance, Guid userId,
+        DateTime now, CancellationToken cancellationToken)
+    {
+        if (!advance.IsCardCashAdvance)
+        {
+            return DomainResult.Success();
+        }
+
+        var fee = (await repo.GetChildMovementsAsync(advance.Id, cancellationToken)).FirstOrDefault(x => x.IsAdvanceFee && !x.IsDeleted);
+        if (fee is null || (fee.Date == advance.Date && fee.PaymentMethodId == advance.PaymentMethodId &&
+                            fee.InvoiceYear == advance.InvoiceYear && fee.InvoiceMonth == advance.InvoiceMonth))
+        {
+            return DomainResult.Success();
+        }
+
+        var before = MovementState.Of(fee);
+        var (resolved, details) = Resolve(DataOf(fee, before));
+        if (details is null)
+        {
+            return resolved;
+        }
+
+        var result = _account!.ReviseFinancialMovement(fee, Domain.Accounts.Account.FeeFollowing(details, advance), userId, now);
+        if (result.IsSuccess)
+        {
+            await repo.UpsertFinancialMovement(fee, cancellationToken);
+            _account.RecordMovementHistory(fee, Entry(MovementEventAction.Edited, userId, MovementEventOrigin.Web, now,
+                MovementState.Diff(before, MovementState.Of(fee)), before: before));
+        }
+
+        return result;
     }
 }

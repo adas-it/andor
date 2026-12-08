@@ -171,6 +171,9 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
 
     public bool IsCardCashAdvance => IsTransfer && TransferKind == FinancialMovements.TransferKind.CardCashAdvance;
 
+    /// <summary>The fee of a card cash advance: an expense whose parent is the advance.</summary>
+    public bool IsAdvanceFee => ParentMovementId is not null && !IsCashbackCredit;
+
     /// <summary>Paid with a credit card, so it lands in an invoice: a card purchase or a card cash advance.</summary>
     public bool IsOnCardInvoice => PaymentMethod?.Kind == PaymentMethodKind.Credit;
 

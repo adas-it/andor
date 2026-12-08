@@ -1,4 +1,4 @@
-using Andor.Accounts.Application.Interfaces;
+﻿using Andor.Accounts.Application.Interfaces;
 using Andor.Accounts.Application.Movements;
 using Andor.Accounts.Application.Queries.Contracts;
 using Andor.Accounts.Contracts.FinancialMovements.Response;
@@ -67,26 +67,26 @@ public class AccountFinancialMovementsQueriesService(
 
         filtered = (query.Order == SearchOrder.Asc ? filtered.OrderBy(x => x.Date) : filtered.OrderByDescending(x => x.Date)).ToList();
         var shown = query.Audit == "deleted" ? deleted : live;
-        var payslips = PayslipRows.Of(filtered, shown);
-        var rows = filtered.Where(x => !payslips.Folded.Contains(x.Id)).ToList();
+        var grouped = MovementRows.Of(filtered, shown);
+        var rows = filtered.Where(x => !grouped.Folded.Contains(x.Id)).ToList();
         var page = rows.Skip(query.Page * query.PerPage).Take(query.PerPage).ToList();
 
-        var folded = page.SelectMany(x => payslips.DeductionsOf(x.Id)).ToList();
+        var folded = page.SelectMany(x => grouped.DeductionsOf(x.Id)).ToList();
         var files = await attachments.ListAsync(page.Concat(folded).Select(x => x.Id.Value).ToList(), cancellationToken);
         var built = await builder.BuildAsync(account, page.Concat(folded).ToList(), files, cancellationToken);
         var items = built.Take(page.Count).ToList();
-        payslips.Attach(items, built.Skip(page.Count).ToList());
+        grouped.Attach(items, built.Skip(page.Count).ToList());
         await AddInvoicePurchaseCountsAsync(query.AccountId, page, items, cancellationToken);
 
         var summary = await SummaryAsync(live, deleted, filtered.Where(x => !x.IsDeleted).ToList(), cancellationToken);
-        // the totals add up every movement; the counts are of rows, where a payslip is one
-        var foldedLive = PayslipRows.Of(live, live).Folded.Count;
+        // the totals add up every movement; the counts are of rows, where a payslip or an advance is one
+        var foldedLive = MovementRows.Of(live, live).Folded.Count;
         summary = summary with
         {
             Month = summary.Month with { Count = summary.Month.Count - foldedLive },
             Filtered = summary.Filtered with
             {
-                Count = summary.Filtered.Count - (query.Audit == "deleted" ? 0 : payslips.Folded.Count),
+                Count = summary.Filtered.Count - (query.Audit == "deleted" ? 0 : grouped.Folded.Count),
             },
         };
         var output = new ListFinancialMovementsOutput(query.Page, query.PerPage, rows.Count, items) { Summary = summary };

@@ -145,6 +145,7 @@ public class FinancialMovementConfig : IEntityTypeConfiguration<FinancialMovemen
 
         _ = entity.Ignore(x => x.IsTransfer);
         _ = entity.Ignore(x => x.IsCardCashAdvance);
+        _ = entity.Ignore(x => x.IsAdvanceFee);
         _ = entity.Ignore(x => x.IsOnCardInvoice);
         _ = entity.Ignore(x => x.IsCreditPurchase);
         _ = entity.Ignore(x => x.IsInvoicePayment);

@@ -84,6 +84,7 @@ internal sealed record AccountErrorCodes : ApplicationErrorCode
     public static readonly AccountErrorCodes InvalidOpeningBalance = new(16_193);
     public static readonly AccountErrorCodes MovementInvalidDiscount = new(16_194);
     public static readonly AccountErrorCodes MovementDiscountOnlyOnExpense = new(16_195);
+    public static readonly AccountErrorCodes TransferFeeFollowsAdvance = new(16_196);
     public static readonly AccountErrorCodes DeactivationRefused = new(16_192);
     public static readonly AccountErrorCodes InviteAlreadyExists = new(16_106);
     public static readonly AccountErrorCodes InviteExpired = new(16_112);
@@ -203,6 +204,7 @@ public record AccountErrors
     public static ErrorModel TransferTypeImmutable() => new(AccountErrorCodes.TransferTypeImmutable, "The type of a movement does not change; delete it and add it again.");
     public static ErrorModel TransferFeeInvalid() => new(AccountErrorCodes.TransferFeeInvalid, "The fee is only for a card cash advance, with a value greater than zero.");
     public static ErrorModel TransferFeeSubCategoryUnavailable() => new(AccountErrorCodes.TransferFeeSubCategoryUnavailable, "The account has no bank fees subcategory for the fee.");
+    public static ErrorModel TransferFeeFollowsAdvance() => new(AccountErrorCodes.TransferFeeFollowsAdvance, "The date, card and invoice of a fee are the ones of its cash advance.");
     public static ErrorModel TransferParentInvalid() => new(AccountErrorCodes.TransferParentInvalid, "The fee must belong to a card cash advance without a fee.");
     public static ErrorModel HistoryLocked() => new(AccountErrorCodes.HistoryLocked, "This period is out of the plan's history.");
     public static ErrorModel ExportThrottled() => new(AccountErrorCodes.ExportThrottled, "One export per account every 10 minutes.");

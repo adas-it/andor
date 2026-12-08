@@ -552,6 +552,13 @@ It stores a planned amount **per subcategory and month** (`AnnualBudgetLine`: `S
   removes it.
 - Planned values only: the actual amounts and the "planned x actual" view are a later step.
 
+## Card cash advances
+
+An advance is a transfer, and its optional fee an expense in bank fees that is its child. The two are one row of the list
+(the totals and category reports still count the fee); a filter that leaves the advance out shows the fee by itself. The
+date, card and invoice of the fee are the advance's: editing or reverting the advance moves the fee in the same unit of
+work, and a change of those fields on the fee is refused.
+
 ## Installment purchases
 
 A card expense can be bought in 2–48 installments (`POST .../financial-movement` with

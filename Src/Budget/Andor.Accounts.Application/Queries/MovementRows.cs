@@ -1,4 +1,4 @@
-using Andor.Accounts.Contracts.FinancialMovements.Response;
+﻿using Andor.Accounts.Contracts.FinancialMovements.Response;
 using Andor.Accounts.Domain.FinancialMovements;
 using Andor.Accounts.Domain.FinancialMovements.ValueObjects;
 using Andor.Accounts.Domain.MovementTypes;
@@ -6,11 +6,12 @@ using Andor.Accounts.Domain.MovementTypes;
 namespace Andor.Accounts.Application.Queries;
 
 /// <summary>
-/// Shows a payslip as one row: the deductions fold into the main income (the largest one; another income paid somewhere
-/// else, like a meal card, stays a row of its own, so the bank row matches the statement). Only when all of them are in
-/// the list: a filter that leaves some out shows the matching movements one by one.
+/// What shows as one row. A payslip: the deductions fold into the main income (the largest one; another income paid
+/// somewhere else, like a meal card, stays a row of its own, so the bank row matches the statement). A card cash
+/// advance: its fee folds into it. Only when all the parts are in the list: a filter that leaves some out shows the
+/// matching movements one by one.
 /// </summary>
-public sealed class PayslipRows
+public sealed class MovementRows
 {
     private readonly Dictionary<FinancialMovementId, List<FinancialMovement>> _deductions = [];
 
@@ -20,10 +21,13 @@ public sealed class PayslipRows
 
     /// <param name="listed">What the filters kept.</param>
     /// <param name="all">The same list before the filters.</param>
-    public static PayslipRows Of(IReadOnlyCollection<FinancialMovement> listed, IEnumerable<FinancialMovement> all)
+    public static MovementRows Of(IReadOnlyCollection<FinancialMovement> listed, IEnumerable<FinancialMovement> all)
     {
-        var rows = new PayslipRows();
+        var rows = new MovementRows();
         var kept = listed.Select(x => x.Id).ToHashSet();
+        rows.Folded.UnionWith(listed
+            .Where(x => x.IsAdvanceFee && kept.Contains(x.ParentMovementId!.Value))
+            .Select(x => x.Id));
         foreach (var payslip in all.Where(x => x.PayslipId != null).GroupBy(x => x.PayslipId))
         {
             var main = payslip.Where(x => x.Type == MovementType.MoneyDeposit).OrderByDescending(x => x.Value).FirstOrDefault();

@@ -272,6 +272,16 @@ public partial class AccountActor
         var start = previousRecurrence is null && cmd.RepeatMonthly == true;
         var recurrenceId = RecurrenceAfterEdit(previousRecurrence, stop, start);
         details = KeepingInstallment(details with { RecurrenceId = recurrenceId }, movement);
+        if (movement.IsAdvanceFee)
+        {
+            details = details with { Invoice = details.Invoice ?? InvoiceOf(movement) };
+            var placed = _account!.ValidateFeeEdit(movement, details);
+            if (placed.IsFailure)
+            {
+                Sender.Tell((placed, (FinancialMovement?)null));
+                return;
+            }
+        }
 
         var before = MovementState.Of(movement);
         var result = _account!.ReviseFinancialMovement(movement, details, cmd.CurrentUser.UserId, now);
@@ -288,6 +298,13 @@ public partial class AccountActor
             if (cashback.IsFailure)
             {
                 Sender.Tell((cashback, (FinancialMovement?)null));
+                return;
+            }
+
+            var moved = await MoveFeeWithAsync(repo, movement, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
+            if (moved.IsFailure)
+            {
+                Sender.Tell((moved, (FinancialMovement?)null));
                 return;
             }
 
@@ -454,9 +471,17 @@ public partial class AccountActor
             return;
         }
 
+        // reverting what the advance did to its fee would move the fee away from it
+        var placed = _account!.ValidateFeeEdit(movement, details);
+        if (placed.IsFailure)
+        {
+            Sender.Tell((placed, (FinancialMovement?)null));
+            return;
+        }
+
         var now = DateTime.UtcNow;
         var before = MovementState.Of(movement);
-        var result = _account!.ReviseFinancialMovement(movement, details, cmd.CurrentUser.UserId, now);
+        var result = _account.ReviseFinancialMovement(movement, details, cmd.CurrentUser.UserId, now);
 
         if (result.IsSuccess)
         {
@@ -469,6 +494,13 @@ public partial class AccountActor
             if (cashback.IsFailure)
             {
                 Sender.Tell((cashback, (FinancialMovement?)null));
+                return;
+            }
+
+            var moved = await MoveFeeWithAsync(repo, movement, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
+            if (moved.IsFailure)
+            {
+                Sender.Tell((moved, (FinancialMovement?)null));
                 return;
             }
 
