@@ -337,12 +337,12 @@ public sealed class AccountSignInFlowTests(IdentityApiFactory factory) : IClassF
         var browser = NewBrowser();
         await LoginAsync(browser, "flow-portal");
 
-        var registered = await browser.GetAsync("/account/change-password?returnUrl=https://replace/signin-oidc");
+        var registered = await browser.GetAsync("/account/change-password?returnUrl=" + IdentityApiFactory.AdminRedirectUri);
         var foreign = await browser.GetAsync("/account/change-password?returnUrl=https://evil.example.test/x");
-        var insecure = await browser.GetAsync("/account/change-password?returnUrl=http://replace/signin-oidc");
+        var insecure = await browser.GetAsync("/account/change-password?returnUrl=http://admin.example.test/signin-oidc");
 
-        (await BrowserSession.BodyAsync(registered)).Should().Contain("https://replace/signin-oidc");
+        (await BrowserSession.BodyAsync(registered)).Should().Contain(IdentityApiFactory.AdminRedirectUri);
         (await BrowserSession.BodyAsync(foreign)).Should().NotContain("evil.example.test");
-        (await BrowserSession.BodyAsync(insecure)).Should().NotContain("http://replace");
+        (await BrowserSession.BodyAsync(insecure)).Should().NotContain("http://admin.example.test");
     }
 }

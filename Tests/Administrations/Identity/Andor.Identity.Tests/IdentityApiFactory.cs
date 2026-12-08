@@ -37,9 +37,13 @@ public sealed class IdentityApiFactory : ComponentTestWebApplicationFactory<Prog
     {
         ["TestSupport:Enabled"] = "true",
         ["OpenIddictClients:Kenobi:RedirectUris:0"] = KenobiRedirectUri,
+        ["OpenIddictClients:AdminWeb:RedirectUris:0"] = AdminRedirectUri,
     };
 
     public const string KenobiRedirectUri = "https://kenobi.example.test/callback";
+
+    /// <summary>Set here so a developer's appsettings.Development.json does not change what the tests expect.</summary>
+    public const string AdminRedirectUri = "https://admin.example.test/signin-oidc";
 
     /// <summary>Stands in for every external identity provider: the connection test and the OpenID Connect back channel go through it.</summary>
     public FakeIdentityProvider Idp { get; } = new();
