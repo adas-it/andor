@@ -54,7 +54,7 @@ public class RespondInviteTests
     }
 
     [Fact]
-    public async Task RespondInvite_RaisesAccountMemberAddedDomainEvent()
+    public async Task RespondInvite_RaisesOnlyTheInviteAcceptedEvent()
     {
         var (_, account) = await AccountFixture.CreateValidAccountAsync(cancellationToken: TestContext.Current.CancellationToken);
         var ownerUserId = account!.Members.First().UserId;
@@ -67,7 +67,7 @@ public class RespondInviteTests
         var result = account.RespondInvite(inviteId, newUserId.Value, email.Value);
 
         Assert.True(result.IsSuccess);
-        Assert.Contains(account.Events, e => e is AccountMemberAddedDomainEvent);
+        Assert.DoesNotContain(account.Events, e => e is AccountMemberAddedDomainEvent);
         Assert.Contains(account.Events, e => e is AccountMemberInviteAcceptedDomainEvent);
     }
 }

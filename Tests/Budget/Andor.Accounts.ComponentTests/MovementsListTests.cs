@@ -197,7 +197,7 @@ public sealed class MovementsListTests : IAsyncLifetime
             await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/{created.Id}/history", TestContext.Current.CancellationToken));
         after[0].Action.Should().Be("reverted");
         after.Should().NotContain(x => x.CanRevert);
-        (await OutboxHasAsync("FinancialMovementEditRevertedDomainEvent")).Should().BeTrue();
+        (await OutboxHasAsync("AccountFinancialMovementEditedDomainEvent")).Should().BeTrue();
     }
 
     [Fact]

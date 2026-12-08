@@ -1,4 +1,5 @@
 using Akka.Actor;
+using Andor.Accounts.Domain.Accounts.DomainEvents;
 using Andor.Accounts.Application.Commands.Contracts;
 using Andor.Accounts.Application.Entitlements;
 using Andor.Accounts.Domain.Accounts.Repositories;
@@ -15,7 +16,7 @@ namespace Andor.Accounts.Application.Actors;
 
 /// <summary>
 /// Card cash advances (spec transferencias): the advance and its optional fee (an expense, child of the advance) are
-/// created in the same unit of work, each with its history event; a fee can also be launched later for an advance.
+/// created in the same unit of work, each with its own event; a fee can also be launched later for an advance.
 /// </summary>
 public partial class AccountActor
 {
@@ -74,12 +75,12 @@ public partial class AccountActor
                 diffs.Add(MovementState.FeeDiff(fee.Value));
             }
 
-            repo.AddMovementEvent(FinancialMovementEvent.New(advance, MovementEventAction.Created, cmd.CurrentUser.UserId, origin, now, diffs,
-                cmd.OriginDetail));
+            _account.RecordMovementHistory(advance, Entry(MovementEventAction.Created, cmd.CurrentUser.UserId, origin, now, diffs,
+                cmd.OriginDetail), direct: true);
             if (fee is not null)
             {
                 await repo.UpsertFinancialMovement(fee, cmd.CancellationToken);
-                repo.AddMovementEvent(FinancialMovementEvent.New(fee, MovementEventAction.Created, cmd.CurrentUser.UserId, origin, now,
+                _account.RecordMovementHistory(fee, Entry(MovementEventAction.Created, cmd.CurrentUser.UserId, origin, now,
                     MovementState.Diff(null, MovementState.Of(fee)), cmd.OriginDetail));
             }
 
@@ -139,8 +140,9 @@ public partial class AccountActor
         if (result.IsSuccess)
         {
             await repo.UpsertFinancialMovement(fee, cmd.CancellationToken);
-            repo.AddMovementEvent(FinancialMovementEvent.New(fee, MovementEventAction.Created, cmd.CurrentUser.UserId,
-                FinancialMovementEvent.OriginOf(cmd.Origin), now, MovementState.Diff(null, MovementState.Of(fee)), cmd.OriginDetail));
+            _account.RecordMovementHistory(fee, Entry(MovementEventAction.Created, cmd.CurrentUser.UserId,
+                FinancialMovementEvent.OriginOf(cmd.Origin), now, MovementState.Diff(null, MovementState.Of(fee)), cmd.OriginDetail),
+                direct: true);
             await repo.PersistAsync(_account, cmd.CancellationToken);
         }
 

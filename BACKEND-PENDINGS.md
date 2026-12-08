@@ -425,10 +425,6 @@ What's needed on the backend:
 
 ## 16. Lista de movimentos: pendências (spec `specs/lista-movimentos/IMPLEMENTACAO.md`)
 
-- 🟡 **Aviso de "edição revertida" (Communications).** O Accounts já grava `FinancialMovementEditRevertedDomainEvent`
-  no Outbox (movimento, nome, quem editou, campos). Falta no Communications: assinatura no tópico do Accounts, o
-  `NotificationType` "movement-edit-reverted" com template (pt-br/en/es) e o consumer que cria a notificação para
-  `EditorUserId`.
 - 🟡 **Secret `movements-blob-connection`** (ConfigVault → `Attachments:ConnectionString`). Sem ele os anexos ficam em
   memória (só serve para rodar localmente); o container `movement-attachments` é criado privado no primeiro upload.
 - 🔵 **Purga da lixeira** (`FinancialMovementPurgeJob`, a cada 6 h) roda em cada instância do `accounts-api`; é

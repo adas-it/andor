@@ -10,21 +10,25 @@ namespace Andor.Accounts.Domain.Accounts;
 
 /// <summary>
 /// The account's history (spec configuracoes-conta): every change of the account, its members and its classification
-/// records an <see cref="AccountEvent"/>, saved by the repository in the same unit of work. Also the member operations
-/// of the settings modal (cancel invite, change role, leave).
+/// carries an <see cref="AccountHistoryEntry"/> in its domain event, written by the history consumer. Also the member
+/// operations of the settings modal (cancel invite, change role, leave).
 /// </summary>
 public partial class Account
 {
-    private readonly List<AccountEvent> _history = [];
-
-    /// <summary>History entries not saved yet (the repository adds them on persist and clears them).</summary>
-    public IReadOnlyList<AccountEvent> PendingHistory => _history;
-
-    public void ClearPendingHistory() => _history.Clear();
-
-    private void Record(string kind, string action, Guid? actor, string? subject = null, IReadOnlyList<AccountEventDiff>? diffs = null,
-        string? meta = null, string? refType = null, Guid? refId = null)
-        => _history.Add(AccountEvent.New(Id.Value, actor, kind, action, subject, diffs, meta, refType, refId, DateTime.UtcNow));
+    private static AccountHistoryEntry History(string kind, string action, Guid? actor, string? subject = null,
+        IReadOnlyList<AccountEventDiff>? diffs = null, string? meta = null, string? refType = null, Guid? refId = null)
+        => new()
+        {
+            ActorUserId = actor,
+            Kind = kind,
+            Action = action,
+            Subject = subject,
+            Diffs = diffs,
+            Meta = meta,
+            RefType = refType,
+            RefId = refId,
+            OccurredAt = DateTime.UtcNow,
+        };
 
     private static void Diff(List<AccountEventDiff> diffs, string field, string? from, string? to)
     {
@@ -66,9 +70,11 @@ public partial class Account
             return deactivated;
         }
 
-        RaiseDomainEvent(AccountMemberInviteDeclinedDomainEvent.FromAggregator(this, invite.Id.Value, invite.UserId?.Value ?? Guid.Empty, userId));
-        Record(AccountEventKinds.Members, AccountEventActions.InviteCancelled, userId, InviteSubject(invite), refType: "invite",
-            refId: invite.Id.Value);
+        RaiseDomainEvent(AccountMemberInviteDeclinedDomainEvent.FromAggregator(this, invite.Id.Value, invite.UserId?.Value ?? Guid.Empty, userId) with
+        {
+            AccountHistory = History(AccountEventKinds.Members, AccountEventActions.InviteCancelled, userId, InviteSubject(invite),
+                refType: "invite", refId: invite.Id.Value),
+        });
         return result;
     }
 
@@ -105,9 +111,11 @@ public partial class Account
 
         var before = member.PermissionType;
         member.PermissionType = role!;
-        RaiseDomainEvent(AccountMemberAddedDomainEvent.FromAggregator(this, userId));
-        Record(AccountEventKinds.Members, AccountEventActions.RoleChanged, userId, refType: "user", refId: memberUserId,
-            diffs: [new AccountEventDiff("role", RoleName(before), RoleName(role!))]);
+        RaiseDomainEvent(AccountMemberAddedDomainEvent.FromAggregator(this, userId) with
+        {
+            AccountHistory = History(AccountEventKinds.Members, AccountEventActions.RoleChanged, userId, refType: "user",
+                refId: memberUserId, diffs: [new AccountEventDiff("role", RoleName(before), RoleName(role!))]),
+        });
         return result;
     }
 
@@ -136,13 +144,10 @@ public partial class Account
         }
 
         _ = _members.Remove(member!);
-        RaiseDomainEvent(AccountMemberRemovedDomainEvent.FromAggregator(this, userId));
-        Record(AccountEventKinds.Members, AccountEventActions.Left, userId, refType: "user", refId: userId);
+        RaiseDomainEvent(AccountMemberRemovedDomainEvent.FromAggregator(this, userId) with
+        {
+            AccountHistory = History(AccountEventKinds.Members, AccountEventActions.Left, userId, refType: "user", refId: userId),
+        });
         return result;
     }
-
-    /// <summary>The import of a file: one history item for the whole batch ("importou N movimentos de {arquivo}").</summary>
-    public void RecordImport(Guid batchId, int count, int skipped, string fileName, Guid userId)
-        => Record(AccountEventKinds.Import, AccountEventActions.Imported, userId, fileName, meta: $"{count}|{skipped}", refType: "import",
-            refId: batchId);
 }

@@ -16,7 +16,7 @@ are read from Accounts at request time, with the caller's own token.
 | SignalR hub | `/hubs/chat` (`/chat/hubs/chat` through the gateway), token in `access_token` |
 | Actor system | `AndorChatSystem` (`ChatManagerActor` → one `ChatAccountActor` per account) |
 | DB schema | `Chat` (outbox: `ChatOutbox`), context `ChatContext`, connection string `Chat` |
-| Consumes | Accounts topic, subscription `chat-movement-changes` (`AccountMovementChangedByOtherDomainEvent`) |
+| Consumes | Accounts topic, subscription `chat-movement-changes` (`AccountFinancialMovementEditedDomainEvent`, `...RemovedDomainEvent`) |
 | Publishes | Communications queue `request-notification` (through the Outbox) |
 
 ## Secrets (ConfigVault, service `chat`)
@@ -41,8 +41,8 @@ Writes go through the account's actor, so two concurrent messages about the same
 
 ## System messages
 
-Accounts raises `AccountMovementChangedByOtherDomainEvent` (Accounts topic) when a movement is **edited, deleted or
-reverted by someone other than its creator**, with only the fields the chat talks about: `category`, `subCategory`,
+The chat reads the movement events of the Accounts topic and talks about a movement **edited, deleted or
+reverted by someone other than its creator** (`MovementEventReader`), and only about these fields: `category`, `subCategory`,
 `value`, `date`, `paymentMethod`, `lines`. The chat writes a system line in the "Geral"; changes of the same movement by
 the same editor within 5 minutes fold into one line (each field keeps its first "from" and takes the last "to"; a field
 back to where it started disappears). The payload (`action`, editor, movement name, changes) is stored; the screens

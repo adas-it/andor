@@ -343,7 +343,9 @@ public class OutboxDispatcherTests
         BrokerDown(rig);
         await rig.SeedAsync(Enumerable.Range(1, 5).Select(day => Pending(occurredOn: new DateTimeOffset(2024, 1, day, 0, 0, 0, TimeSpan.Zero))).ToArray());
 
-        await rig.RunUntilAsync(r => Task.FromResult(r.Logger.Entries.Any(e => e.Level == LogLevel.Warning)));
+        // The warning is logged before the batch is saved: wait for both, or stopping may cancel the save.
+        await rig.RunUntilAsync(async r => r.Logger.Entries.Any(e => e.Level == LogLevel.Warning)
+            && (await r.ReadAsync()).Any(m => m.Attempts > 0));
 
         rig.Breaker.IsOpen.Should().BeTrue();
         rig.Sender.Verify(s => s.PubSubSendAsync(It.IsAny<object>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),

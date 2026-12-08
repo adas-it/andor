@@ -17,8 +17,6 @@ public interface ICommandsAccountRepository : ICommandRepository<Account, Accoun
     /// <summary>Whether the user is a member of any account (the personal account was already provisioned).</summary>
     Task<bool> UserHasAnyAccountAsync(Guid userId, CancellationToken cancellationToken);
 
-    /// <summary>Adds a history event; saved with the next persist (same unit of work as the change).</summary>
-    void AddMovementEvent(FinancialMovementEvent movementEvent);
 
     void AddAttachment(FinancialMovementAttachment attachment);
 

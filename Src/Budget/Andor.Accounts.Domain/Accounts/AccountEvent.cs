@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Andor.Accounts.Domain.Accounts.DomainEvents;
 
 namespace Andor.Accounts.Domain.Accounts;
 
@@ -6,8 +7,8 @@ namespace Andor.Accounts.Domain.Accounts;
 public sealed record AccountEventDiff(string Field, string? From, string? To);
 
 /// <summary>
-/// "Histórico" of the account settings (spec configuracoes-conta §1): append-only, written in the same save as the
-/// change. Account, members, categories/payment methods and imports; movement events live in
+/// "Histórico" of the account settings (spec configuracoes-conta §1): append-only, written by the
+/// consumer of the change's event. Account, members, categories/payment methods and imports; movement events live in
 /// <c>FinancialMovementEvent</c>. Kept 12 months (<c>AccountEventRetentionJob</c>).
 /// </summary>
 public class AccountEvent
@@ -61,6 +62,15 @@ public class AccountEvent
             RefId = refId,
             OccurredAt = utcNow,
         };
+
+    /// <summary>The row of the entry a domain event carried (same id: a redelivery is recognised).</summary>
+    public static AccountEvent From(Guid accountId, AccountHistoryEntry entry)
+    {
+        var row = New(accountId, entry.ActorUserId, entry.Kind, entry.Action, entry.Subject, entry.Diffs, entry.Meta,
+            entry.RefType, entry.RefId, entry.OccurredAt);
+        row.Id = entry.Id;
+        return row;
+    }
 
     public IReadOnlyList<AccountEventDiff> Diffs
         => DiffsJson is null ? [] : JsonSerializer.Deserialize<List<AccountEventDiff>>(DiffsJson, Json) ?? [];

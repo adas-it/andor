@@ -21,7 +21,6 @@ public class AccountAcceptInviteOnSignupTests
         var owner = account!.Members.First().UserId;
         _ = account.InviteMemberByEmail(new Email("bia@example.com"), PermissionType.Editor, owner, utcNow: Sent);
         account.ClearEvents();
-        account.ClearPendingHistory();
         return (account, owner, account.Invites.Single());
     }
 
@@ -39,8 +38,8 @@ public class AccountAcceptInviteOnSignupTests
         Assert.False(invite.IsActive);
         Assert.Equal(PermissionType.Editor, account.Members.Single(m => m.UserId == newUser).PermissionType);
         Assert.Contains(account.Events, e => e is AccountMemberInviteAcceptedDomainEvent);
-        Assert.Contains(account.Events, e => e is AccountMemberAddedDomainEvent);
-        var line = Assert.Single(account.PendingHistory);
+        Assert.DoesNotContain(account.Events, e => e is AccountMemberAddedDomainEvent);
+        var line = Assert.Single(account.Events.OfType<AccountChangeDomainEvent>().Select(e => e.AccountHistory).OfType<AccountHistoryEntry>());
         Assert.Equal(AccountEventActions.InviteAccepted, line.Action);
         Assert.Equal(newUser, line.ActorUserId);
     }

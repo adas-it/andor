@@ -24,8 +24,8 @@ public static class AccountChangeKinds
         "AccountFinancialMovementEditedDomainEvent" or
         "AccountFinancialMovementRemovedDomainEvent" or
         "AccountFinancialMovementsImportedDomainEvent" or
-        "AccountMovementChangedByOtherDomainEvent" or
-        "FinancialMovementEditRevertedDomainEvent" => [Movements],
+        "AccountMovementAttachmentAddedDomainEvent" or
+        "AccountMovementAttachmentRemovedDomainEvent" => [Movements],
         "AccountCategoryAddedDomainEvent" or
         "AccountSubCategoryAddedDomainEvent" or
         "AccountClassificationChangedDomainEvent" => [Categories],

@@ -65,11 +65,16 @@ public sealed class AccountsEventsConsumerTests
             .Returns(Task.CompletedTask);
         var body = BinaryData.FromObjectAsJson(new
         {
-            Id = account, UserId = editor, MovementId = movement, MovementName = "Jantar", CreatorUserId = creator, Action = "edited",
-            Changes = new[] { new ChatChangeOutput("category", "Alimentacao", "Lazer") },
+            Id = account, UserId = editor, FinancialMovementId = movement, MovementName = "Jantar", CreatorUserId = creator,
+            DirectChange = true,
+            MovementHistory = new
+            {
+                Action = 2,
+                Diffs = new[] { new ChatChangeOutput("category", "Alimentacao", "Lazer"), new ChatChangeOutput("name", "Jantar", "Almoco") },
+            },
         });
 
-        var message = await DeliverAsync(Consumer(), MovementChangedByOtherMessage.Subject, body);
+        var message = await DeliverAsync(Consumer(), "AccountFinancialMovementEditedDomainEvent", body);
 
         handled.Should().NotBeNull();
         handled!.Id.Should().Be(account);
