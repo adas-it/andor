@@ -66,14 +66,30 @@ public class AccountFinancialMovementsQueriesService(
         }
 
         filtered = (query.Order == SearchOrder.Asc ? filtered.OrderBy(x => x.Date) : filtered.OrderByDescending(x => x.Date)).ToList();
-        var page = filtered.Skip(query.Page * query.PerPage).Take(query.PerPage).ToList();
+        var shown = query.Audit == "deleted" ? deleted : live;
+        var payslips = PayslipRows.Of(filtered, shown);
+        var rows = filtered.Where(x => !payslips.Folded.Contains(x.Id)).ToList();
+        var page = rows.Skip(query.Page * query.PerPage).Take(query.PerPage).ToList();
 
-        var files = await attachments.ListAsync(page.Select(x => x.Id.Value).ToList(), cancellationToken);
-        var items = await builder.BuildAsync(account, page, files, cancellationToken);
+        var folded = page.SelectMany(x => payslips.DeductionsOf(x.Id)).ToList();
+        var files = await attachments.ListAsync(page.Concat(folded).Select(x => x.Id.Value).ToList(), cancellationToken);
+        var built = await builder.BuildAsync(account, page.Concat(folded).ToList(), files, cancellationToken);
+        var items = built.Take(page.Count).ToList();
+        payslips.Attach(items, built.Skip(page.Count).ToList());
         await AddInvoicePurchaseCountsAsync(query.AccountId, page, items, cancellationToken);
 
         var summary = await SummaryAsync(live, deleted, filtered.Where(x => !x.IsDeleted).ToList(), cancellationToken);
-        var output = new ListFinancialMovementsOutput(query.Page, query.PerPage, filtered.Count, items) { Summary = summary };
+        // the totals add up every movement; the counts are of rows, where a payslip is one
+        var foldedLive = PayslipRows.Of(live, live).Folded.Count;
+        summary = summary with
+        {
+            Month = summary.Month with { Count = summary.Month.Count - foldedLive },
+            Filtered = summary.Filtered with
+            {
+                Count = summary.Filtered.Count - (query.Audit == "deleted" ? 0 : payslips.Folded.Count),
+            },
+        };
+        var output = new ListFinancialMovementsOutput(query.Page, query.PerPage, rows.Count, items) { Summary = summary };
 
         return ApplicationResult<ListFinancialMovementsOutput?>.Success().SetData(output);
     }

@@ -95,7 +95,7 @@ public partial class AccountActor
         }
 
         return (DomainResult.Success(), new MovementDetails(data.Date, data.Name, data.Description, data.Value, pmLink!.RequiredPaymentMethod,
-            data.Status, sub, lines, data.Type, data.Invoice, card, data.Installment, data.RecurrenceId, data.TransferKind, data.Discount));
+            data.Status, sub, lines, data.Type, data.Invoice, card, data.Installment, data.RecurrenceId, data.TransferKind, data.Discount, data.PayslipId));
     }
 
     private async Task HandleAddFinancialMovementAsync(AddFinancialMovementCommand cmd)
@@ -296,6 +296,8 @@ public partial class AccountActor
                 await ApplyToFollowingInstallmentsAsync(repo, movement, details, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
             }
 
+            await ApplyToPayslipAsync(repo, movement, before, start, stop, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
+
             if (start)
             {
                 repo.AddRecurrence(Andor.Accounts.Domain.RecurringMovements.RecurringMovement.FromMovement(recurrenceId!.Value, movement,
@@ -339,7 +341,8 @@ public partial class AccountActor
             var following = cmd.FollowingInstallments
                 ? await FollowingInstallmentsAsync(repo, movement, cmd.CancellationToken)
                 : [];
-            foreach (var next in following)
+            var payslip = await PayslipSiblingsAsync(repo, movement, deleted: false, cmd.CancellationToken);
+            foreach (var next in following.Concat(payslip))
             {
                 var (nextResult, nextChildren) = _account.RemoveFinancialMovementWithChildren(next, cmd.CurrentUser.UserId,
                     await repo.GetChildMovementsAsync(next.Id, cmd.CancellationToken));
@@ -381,7 +384,18 @@ public partial class AccountActor
 
         if (result.IsSuccess)
         {
-            foreach (var restored in restoredChildren.Prepend(movement))
+            var all = restoredChildren.Prepend(movement).ToList();
+            foreach (var sibling in await PayslipSiblingsAsync(repo, movement, deleted: true, cmd.CancellationToken))
+            {
+                var (siblingResult, siblingChildren) = _account.RestoreFinancialMovementWithChildren(sibling, cmd.CurrentUser.UserId, now,
+                    null, await repo.GetChildMovementsAsync(sibling.Id, cmd.CancellationToken));
+                if (siblingResult.IsSuccess)
+                {
+                    all.AddRange(siblingChildren.Prepend(sibling));
+                }
+            }
+
+            foreach (var restored in all)
             {
                 await repo.UpsertFinancialMovement(restored, cmd.CancellationToken);
                 _account.RecordMovementHistory(restored, Entry(MovementEventAction.Restored, cmd.CurrentUser.UserId,

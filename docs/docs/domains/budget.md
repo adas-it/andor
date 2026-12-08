@@ -494,6 +494,10 @@ Spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`. All under `v1/account/{acco
   `POST /ai-draft/{draftId}/movements` grava tudo de uma vez (tudo ou nada, idempotente pelo `draftId`): a receita bruta
   e uma despesa por desconto, origem `pdf_import_ai`; o arquivo vira anexo da receita. O saldo muda pelo líquido e cada
   desconto entra na sua categoria. O schema tem 15 parâmetros com união (limite da API: 16).
+  The movements of one payslip share `PayslipId` (also per month when they repeat). Deleting, restoring, changing the
+  date or status and starting or stopping to repeat one of them applies to all. The movement list shows one row: the
+  main (largest) income with `payslip.net` and `payslip.deductions`; another income (a meal card) keeps its own row, and a
+  filter that leaves part of a payslip out shows the matching movements one by one. Totals are unchanged.
 - Erros da API 16066–16072 (arquivo, páginas, cota, não configurada, indisponível, ilegível, rascunho expirado).
 
 ## Repetir todo mês e autocompletar do nome

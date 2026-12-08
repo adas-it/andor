@@ -87,6 +87,7 @@ public class MovementOutputBuilder(IMemberProfileRepository members,
             var output = Map(account, m, profiles, attachments?.GetValueOrDefault(m.Id.Value), fees);
             output.Discount = DiscountOf(m, credits);
             output.Installment = InstallmentOf(m, installments);
+            output.Payslip = m.PayslipId is { } payslip ? new MovementPayslipOutput(payslip.ToString()) : null;
             output.CashbackOf = m.IsCashbackCredit ? m.ParentMovementId?.Value.ToString() : null;
             return output;
         }).ToList();

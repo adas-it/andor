@@ -37,7 +37,9 @@ public sealed record MovementDetails(
     MovementInstallment? Installment = null,
     Guid? RecurrenceId = null,
     TransferKind? TransferKind = null,
-    MovementDiscount? Discount = null);
+    MovementDiscount? Discount = null,
+    /// <summary>Links the movements of one payslip. Taken when the movement is created; an edit never changes it.</summary>
+    Guid? PayslipId = null);
 
 /// <summary>
 /// An income or expense of an account. Simple (one subcategory) or split in lines; a credit card purchase lands in an
@@ -99,6 +101,9 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
     }
 
     public Guid? RecurrenceId { get; private set; }
+
+    /// <summary>The payslip this movement is a line of (gross income or deduction).</summary>
+    public Guid? PayslipId { get; private set; }
 
     public decimal? DiscountValue { get; private set; }
 
@@ -244,6 +249,7 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
             Origin = origin,
             OriginDetail = string.IsNullOrWhiteSpace(originDetail) ? null : originDetail.Trim()[..Math.Min(originDetail.Trim().Length, 260)],
         };
+        entity.PayslipId = details.PayslipId;
         entity.Apply(details, utcNow);
         entity.TransferKind = entity.IsTransfer ? details.TransferKind : null;
         entity.ValidateTransferDate(utcNow);

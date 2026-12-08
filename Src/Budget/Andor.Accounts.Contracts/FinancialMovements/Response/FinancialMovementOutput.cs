@@ -50,6 +50,9 @@ public record FinancialMovementOutput
     public int? InvoicePurchaseCount { get; set; }
     public MovementInstallmentOutput? Installment { get; set; }
 
+    /// <summary>Set on every movement of a payslip.</summary>
+    public MovementPayslipOutput? Payslip { get; set; }
+
     public MovementDiscountOutput? Discount { get; set; }
 
     /// <summary><c>value + discount.value</c> (the price on the receipt); null without a discount.</summary>
@@ -83,6 +86,12 @@ public record MovementInvoiceOutput(string CardId, int Year, int Month);
 
 /// <summary>The transfer side of a movement: the kind, the advance's live fee, or (on the fee) the advance.</summary>
 public record MovementTransferOutput(string Kind, string? FeeMovementId, string? ParentId);
+
+/// <summary>
+/// In the list, the main income of a payslip carries its deductions and what actually arrives (<c>Net</c>), and the
+/// deductions do not come as rows of their own. Both are null on any other movement of the payslip.
+/// </summary>
+public record MovementPayslipOutput(string Id, decimal? Net = null, List<FinancialMovementOutput>? Deductions = null);
 
 public record MovementInstallmentOutput(int Number, int Total, string? GroupId = null, decimal? GroupTotal = null);
 

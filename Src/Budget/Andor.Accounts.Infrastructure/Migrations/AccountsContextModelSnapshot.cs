@@ -913,6 +913,9 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.Property<Guid>("PaymentMethodId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("PayslipId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid?>("RecurrenceId")
                         .HasColumnType("uniqueidentifier");
 
@@ -951,6 +954,9 @@ namespace Andor.Accounts.Infrastructure.Migrations
 
                     b.HasIndex("AccountId", "InstallmentGroupId")
                         .HasFilter("[InstallmentGroupId] IS NOT NULL");
+
+                    b.HasIndex("AccountId", "PayslipId")
+                        .HasFilter("[PayslipId] IS NOT NULL");
 
                     b.HasIndex("AccountId", "InvoiceCardId", "InvoiceYear", "InvoiceMonth");
 
@@ -1336,6 +1342,9 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         .HasColumnType("nvarchar(120)");
 
                     b.Property<Guid>("PaymentMethodId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("PayslipId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateOnly>("StartMonth")

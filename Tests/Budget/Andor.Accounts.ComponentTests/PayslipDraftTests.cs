@@ -173,7 +173,7 @@ public sealed class PayslipDraftTests : IAsyncLifetime
         movements.AddRange(d.Withholdings!.Select(w => new RegisterFinancialMovementInput
         {
             Date = date, Name = w.Label, Value = w.Value, SubCategoryId = Guid.Parse(w.SubCategory!.Id),
-            PaymentMethodId = Guid.Parse(d.WithholdingPaymentMethod!.Id), StatusId = 1,
+            PaymentMethodId = Guid.Parse(d.WithholdingPaymentMethod!.Id), StatusId = 1, RepeatMonthly = true,
         }));
         var url = $"v1/account/{accountId}/financial-movement/ai-draft/{draft.DraftId}/movements";
 
@@ -188,25 +188,40 @@ public sealed class PayslipDraftTests : IAsyncLifetime
         saved.Imported.Should().Be(4);
         saved.MovementIds.Should().HaveCount(4);
 
+        // one row: what arrives, with the deductions inside; totals by category stay gross and deductions
         var items = await MonthAsync(owner, accountId, date);
-        items.Should().HaveCount(4).And.OnlyContain(x => x.Origin == "pdf_import_ai" && x.OriginDetail == "payslip.pdf");
-        var gross = items.Single(x => x.Kind == "income");
-        gross.Value.Should().Be(3500);
-        gross.Split!.Count.Should().Be(2);
-        gross.Attachments.Should().ContainSingle();
-        // "repeat every month" on the salary: the months from now on already have it
-        (await MonthAsync(owner, accountId, DateTime.UtcNow > date.AddMonths(1) ? DateTime.UtcNow : date.AddMonths(1))).Should().ContainSingle(x => x.Kind == "income" && x.Value == 3500);
-        items.Where(x => x.Kind == "expense").Sum(x => x.Value).Should().Be(888.86m);
+        var row = items.Should().ContainSingle().Subject;
+        row.Origin.Should().Be("pdf_import_ai");
+        row.Value.Should().Be(3500);
+        row.Split!.Count.Should().Be(2);
+        row.Attachments.Should().ContainSingle();
+        row.Payslip!.Net.Should().Be(2611.14m);
+        row.Payslip.Deductions!.Select(x => x.Value).Should().Equal(600, 238.86m, 50);
+        var expenses = await MonthAsync(owner, accountId, date, "&type=expense");
+        expenses.Should().HaveCount(3).And.OnlyContain(x => x.Payslip!.Id == row.Payslip.Id && x.Payslip.Net == null);
+
+        // "repeat every month": the next payslip is one row too
+        var later = DateTime.UtcNow > date.AddMonths(1) ? DateTime.UtcNow : date.AddMonths(1);
+        var next = (await MonthAsync(owner, accountId, later)).Should().ContainSingle().Subject;
+        next.Payslip!.Id.Should().NotBe(row.Payslip.Id);
+        next.Payslip.Net.Should().Be(2611.14m);
+
+        // deleting any of its movements deletes the payslip; restoring brings all of it back
+        var url2 = $"v1/account/{accountId}/financial-movement";
+        (await owner.DeleteAsync($"{url2}/{row.Payslip.Deductions![0].Id}", TestContext.Current.CancellationToken)).IsSuccessStatusCode.Should().BeTrue();
+        (await MonthAsync(owner, accountId, date)).Should().BeEmpty();
+        (await owner.PostAsync($"{url2}/{row.Id}/restore", null, TestContext.Current.CancellationToken)).IsSuccessStatusCode.Should().BeTrue();
+        (await MonthAsync(owner, accountId, date)).Should().ContainSingle().Which.Payslip!.Deductions.Should().HaveCount(3);
 
         // the draft is gone: saving again is refused, nothing doubled
         (await ErrorAsync(await owner.PostAsJsonAsync(url, new AiDraftMovementsInput { Movements = movements }, ComponentTestJson.Options, TestContext.Current.CancellationToken)))
             .Code.Should().Be(16_072);
-        (await MonthAsync(owner, accountId, date)).Should().HaveCount(4);
+        (await MonthAsync(owner, accountId, date)).Should().ContainSingle();
     }
 
-    private static async Task<List<FinancialMovementOutput>> MonthAsync(HttpClient client, Guid accountId, DateTime month)
+    private static async Task<List<FinancialMovementOutput>> MonthAsync(HttpClient client, Guid accountId, DateTime month, string filter = "")
     {
-        var body = await client.GetStringAsync($"v1/account/{accountId}/financial-movement?year={month.Year}&month={month.Month}");
+        var body = await client.GetStringAsync($"v1/account/{accountId}/financial-movement?year={month.Year}&month={month.Month}{filter}");
         using var document = JsonDocument.Parse(body);
         return JsonSerializer.Deserialize<List<FinancialMovementOutput>>(document.RootElement.GetProperty("data").GetProperty("items").GetRawText(),
             ComponentTestJson.Options)!;
