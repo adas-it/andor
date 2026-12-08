@@ -38,7 +38,7 @@ public class SignupCommandsService(ActorRegistry registry, ICommandsSignupReques
 
     public async Task<ApplicationResult<VerifySignupOutput?>> VerifySignupAsync(string email, string code,
         string preferredLanguage, bool marketingOptIn, bool termsAndConditionsAccepted,
-        bool privacyPolicyAccepted, ApplicationUser currentUser, CancellationToken cancellationToken)
+        bool privacyPolicyAccepted, ApplicationUser currentUser, CancellationToken cancellationToken, string? country = null)
     {
         var response = ApplicationResult<VerifySignupOutput?>.Success();
 
@@ -58,7 +58,7 @@ public class SignupCommandsService(ActorRegistry registry, ICommandsSignupReques
 
         var command = new VerifySignupCommand(signupRequest.Id, code, userId, HashPasswordSetupTicket(ticket), expiresAt,
             preferredLanguage, marketingOptIn, termsAndConditionsAccepted, privacyPolicyAccepted, currentUser,
-            cancellationToken);
+            cancellationToken, Countries.Normalize(country));
 
         var result = await Handler(command);
         if (result.IsFailure)
@@ -126,7 +126,7 @@ public class SignupCommandsService(ActorRegistry registry, ICommandsSignupReques
         var expiresAt = now.Add(PasswordSetupTicketLifetime);
         var optIn = input.OptIn;
         var invite = new InviteSignup(link.InviteId, userId, HashPasswordSetupTicket(ticket), expiresAt,
-            optIn?.Marketing ?? false, true, true);
+            optIn?.Marketing ?? false, true, true, Countries.Normalize(input.Country));
 
         var command = new InviteSignupCommand(existing?.Id ?? SignupRequestId.New(), new Name(name), link.Email,
             input.PreferredLanguage ?? string.Empty, invite, now, currentUser, cancellationToken);

@@ -12,6 +12,9 @@ public sealed record SignupVerifiedDomainEvent : DomainEvent
     public required DateTime PasswordSetupTicketExpiresAt { get; init; }
     public required Guid PreferredLanguageId { get; init; }
 
+    /// <summary>The person's country; null when an older client did not send it.</summary>
+    public string? Country { get; init; }
+
     public required bool MarketingOptIn { get; init; }
     public required bool TermsAndConditionsAccepted { get; init; }
     public required bool PrivacyPolicyAccepted { get; init; }
@@ -24,7 +27,7 @@ public sealed record SignupVerifiedDomainEvent : DomainEvent
 
     public static SignupVerifiedDomainEvent FromSignupRequest(SignupRequest request, Guid userId,
         string passwordSetupTicketHash, DateTime passwordSetupTicketExpiresAt, bool marketingOptIn,
-        bool termsAndConditionsAccepted, bool privacyPolicyAccepted) => new()
+        bool termsAndConditionsAccepted, bool privacyPolicyAccepted, string? country = null) => new()
         {
             EventName = nameof(SignupVerifiedDomainEvent),
             Id = request.Id.Value,
@@ -37,6 +40,7 @@ public sealed record SignupVerifiedDomainEvent : DomainEvent
             MarketingOptIn = marketingOptIn,
             TermsAndConditionsAccepted = termsAndConditionsAccepted,
             PrivacyPolicyAccepted = privacyPolicyAccepted,
+            Country = country,
             InviteId = request.InviteId,
             SkipPersonalAccount = request.InviteId.HasValue,
         };

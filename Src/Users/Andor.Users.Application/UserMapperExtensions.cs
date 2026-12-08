@@ -24,7 +24,8 @@ internal static class UserMapperExtensions
             user.Avatar,
             user.AvatarThumbnail,
             user.Phone,
-            user.Birthday);
+            user.Birthday,
+            user.Country);
     }
 
     public static UserPublicData? ToUserPublicData(this User? user)

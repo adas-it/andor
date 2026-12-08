@@ -5,7 +5,7 @@ public record CreatePaymentMethodInput
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
 
-    /// <summary><c>PaymentMethodKind</c>: 1 Cash, 2 Debit, 3 Credit, 4 Pix, 5 Transfer, 6 AutomaticDebit, 7 Boleto, 8 WithheldAtSource.</summary>
+    /// <summary><c>PaymentMethodKind</c>: 1 Cash, 2 Debit, 3 Credit, 4 Pix, 5 Transfer, 6 AutomaticDebit, 7 Boleto, 8 WithheldAtSource, 10 MbWay, 11 MultibancoReference.</summary>
     public int Kind { get; set; }
 
     /// <summary>Credit only: 1–31.</summary>

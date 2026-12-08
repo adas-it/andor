@@ -260,6 +260,11 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.Property<Guid>("BillingOwnerUserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("Country")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("nvarchar(2)");
+
                     b.Property<Guid>("CurrencyId")
                         .HasColumnType("uniqueidentifier");
 

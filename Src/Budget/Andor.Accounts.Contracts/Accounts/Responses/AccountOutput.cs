@@ -6,6 +6,9 @@ public record AccountOutput
     public string Name { get; set; } = "";
     public string? Description { get; set; } = "";
     public CurrencyOutput Currency { get; set; } = new(string.Empty, string.Empty, string.Empty);
+    /// <summary>ISO 3166-1 alpha-2: <c>BR</c>, <c>PT</c> or <c>ZZ</c> (other).</summary>
+    public string Country { get; set; } = "ZZ";
+
     public bool Deleted { get; set; }
     public DateTime? FirstMovement { get; set; }
     public DateTime? LastMovement { get; set; }

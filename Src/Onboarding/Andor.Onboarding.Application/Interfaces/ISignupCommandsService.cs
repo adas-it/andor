@@ -12,7 +12,7 @@ public interface ISignupCommandsService
 
     Task<ApplicationResult<VerifySignupOutput?>> VerifySignupAsync(string email, string code,
         string preferredLanguage, bool marketingOptIn, bool termsAndConditionsAccepted,
-        bool privacyPolicyAccepted, ApplicationUser currentUser, CancellationToken cancellationToken);
+        bool privacyPolicyAccepted, ApplicationUser currentUser, CancellationToken cancellationToken, string? country = null);
 
     /// <summary>
     /// Sign-up from an invite link (Epic #278): checks the token with Accounts, takes the invited e-mail and answers the

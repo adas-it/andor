@@ -17,7 +17,8 @@ internal sealed record SignupVerifiedForProvisioningMessage(
     bool TermsAndConditionsAccepted,
     bool PrivacyPolicyAccepted,
     Guid? InviteId = null,
-    bool SkipPersonalAccount = false);
+    bool SkipPersonalAccount = false,
+    string? Country = null);
 
 /// <summary>
 /// Subscribes to the "user-verified-events" topic and, upon receiving a
@@ -102,7 +103,8 @@ public sealed class UserProvisioningRequestConsumer : BackgroundService
                 message.TermsAndConditionsAccepted,
                 message.PrivacyPolicyAccepted,
                 message.InviteId,
-                message.SkipPersonalAccount),
+                message.SkipPersonalAccount,
+                message.Country),
             $"user-provisioning-{message.UserId:N}",
             args.CancellationToken);
 

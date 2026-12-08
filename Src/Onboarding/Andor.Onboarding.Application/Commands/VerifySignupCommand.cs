@@ -8,4 +8,5 @@ namespace Andor.Onboarding.Application.Commands;
 // returned to the browser by SignupCommandsService and never stored. No password travels through Onboarding.
 public record VerifySignupCommand(SignupRequestId Id, string Code, Guid UserId, string PasswordSetupTicketHash,
     DateTime PasswordSetupTicketExpiresAt, string PreferredLanguage, bool MarketingOptIn, bool TermsAndConditionsAccepted,
-    bool PrivacyPolicyAccepted, ApplicationUser CurrentUser, CancellationToken CancellationToken) : ICommands<SignupRequestId>;
+    bool PrivacyPolicyAccepted, ApplicationUser CurrentUser, CancellationToken CancellationToken,
+    string? Country = null) : ICommands<SignupRequestId>;

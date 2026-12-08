@@ -173,7 +173,7 @@ public class SignupRequest : AggregateRoot<SignupRequestId>
         IsVerified = true;
         RaiseDomainEvent(SignupVerifiedDomainEvent.FromSignupRequest(this, invite.UserId, invite.PasswordSetupTicketHash,
             invite.PasswordSetupTicketExpiresAt, invite.MarketingOptIn, invite.TermsAndConditionsAccepted,
-            invite.PrivacyPolicyAccepted));
+            invite.PrivacyPolicyAccepted, invite.Country));
     }
 
     /// <summary>
@@ -266,7 +266,7 @@ public class SignupRequest : AggregateRoot<SignupRequestId>
     /// </summary>
     public DomainResult Verify(VerificationCode code, Guid userId, string passwordSetupTicketHash,
         DateTime passwordSetupTicketExpiresAt, string preferredLanguage, bool marketingOptIn,
-        bool termsAndConditionsAccepted, bool privacyPolicyAccepted, DateTime? utcNow = null)
+        bool termsAndConditionsAccepted, bool privacyPolicyAccepted, DateTime? utcNow = null, string? country = null)
     {
         var precondition = CheckCode(code, utcNow ?? DateTime.UtcNow);
 
@@ -282,7 +282,7 @@ public class SignupRequest : AggregateRoot<SignupRequestId>
 
         IsVerified = true;
         RaiseDomainEvent(SignupVerifiedDomainEvent.FromSignupRequest(this, userId, passwordSetupTicketHash,
-            passwordSetupTicketExpiresAt, marketingOptIn, termsAndConditionsAccepted, privacyPolicyAccepted));
+            passwordSetupTicketExpiresAt, marketingOptIn, termsAndConditionsAccepted, privacyPolicyAccepted, country));
 
         return DomainResult.Success();
     }

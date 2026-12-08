@@ -1,3 +1,5 @@
+using Andor.Foundation.Domain.ValuesObjects;
+
 namespace Andor.Accounts.Domain.PaymentMethods;
 
 /// <summary>
@@ -17,6 +19,11 @@ public enum PaymentMethodKind
 
     /// <summary>System method ("Pagamento de fatura"): locked, cannot be created, deactivated or deleted.</summary>
     InvoicePayment = 9,
+
+    MbWay = 10,
+
+    /// <summary>Portuguese "referência Multibanco" (entity + reference).</summary>
+    MultibancoReference = 11,
 }
 
 public static class PaymentMethodKinds
@@ -25,7 +32,14 @@ public static class PaymentMethodKinds
     public static bool IsSelectable(this PaymentMethodKind kind)
         => Enum.IsDefined(kind) && kind != PaymentMethodKind.InvoicePayment;
 
-    /// <summary>Pix only exists for accounts in Brazilian reais.</summary>
-    public static bool IsAvailableFor(this PaymentMethodKind kind, string? currencyIso)
-        => kind != PaymentMethodKind.Pix || string.Equals(currencyIso, "BRL", StringComparison.OrdinalIgnoreCase);
+    /// <summary>The only country a kind exists in; null when it works everywhere.</summary>
+    public static string? CountryOf(this PaymentMethodKind kind) => kind switch
+    {
+        PaymentMethodKind.Pix or PaymentMethodKind.Boleto => Countries.Brazil,
+        PaymentMethodKind.MbWay or PaymentMethodKind.MultibancoReference => Countries.Portugal,
+        _ => null,
+    };
+
+    public static bool IsAvailableFor(this PaymentMethodKind kind, string? accountCountry)
+        => kind.CountryOf() is not { } country || country == accountCountry;
 }

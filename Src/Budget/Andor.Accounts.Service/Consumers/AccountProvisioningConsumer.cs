@@ -10,7 +10,7 @@ namespace Andor.Accounts.Service.Consumers;
 /// sender omits both and gets the personal account only.
 /// </summary>
 internal sealed record AccountProvisioningRequestedMessage(Guid UserId, string Email, string Name, Guid? InviteId = null,
-    bool SkipPersonalAccount = false);
+    bool SkipPersonalAccount = false, string? Country = null);
 
 /// <summary>
 /// Deliberately its own connection, separate from any other Service Bus config in this app: this

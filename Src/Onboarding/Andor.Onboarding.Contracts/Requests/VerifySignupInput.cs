@@ -9,6 +9,7 @@ namespace Andor.Onboarding.Contracts.Requests;
 /// having it ignored.
 /// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public record VerifySignupInput(string Email, string Code, string PreferredLanguage, OptIn OptIn);
+public record VerifySignupInput(string Email, string Code, string PreferredLanguage, OptIn OptIn,
+    string? Country = null);
 
 public record OptIn(bool Marketing, bool TermsAndConditions, bool PrivacyPolicy);

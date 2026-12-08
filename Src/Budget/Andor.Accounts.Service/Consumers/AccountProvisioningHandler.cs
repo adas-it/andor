@@ -44,7 +44,6 @@ internal sealed class AccountProvisioningHandler(
     IInviteReadRepository invites,
     ILogger<AccountProvisioningHandler> logger)
 {
-    internal const string DefaultCurrencyIso = "BRL";
     internal const string FallbackAccountName = "Minha conta";
 
     public async Task<AccountProvisioningResult> HandleAsync(AccountProvisioningRequestedMessage? message, CancellationToken cancellationToken)
@@ -108,13 +107,15 @@ internal sealed class AccountProvisioningHandler(
             return new(AccountProvisioningOutcome.AlreadyProvisioned);
         }
 
-        var currency = await currencies.GetByIsoAsync(DefaultCurrencyIso, cancellationToken);
+        var country = Countries.Normalize(message.Country) ?? Countries.Brazil;
+        var currencyIso = Countries.CurrencyOf(country);
+        var currency = await currencies.GetByIsoAsync(currencyIso, cancellationToken);
         if (currency is null)
         {
             logger.LogWarning(
                 "Default currency '{Iso}' has not been seeded yet; will retry the account of user {UserId}.",
-                DefaultCurrencyIso, message.UserId);
-            return new(AccountProvisioningOutcome.Retry, $"Default currency '{DefaultCurrencyIso}' not seeded");
+                currencyIso, message.UserId);
+            return new(AccountProvisioningOutcome.Retry, $"Default currency '{currencyIso}' not seeded");
         }
 
         var command = new CreateAccountCommand(
@@ -123,7 +124,8 @@ internal sealed class AccountProvisioningHandler(
             "Conta pessoal criada automaticamente no cadastro",
             currency.Id,
             new ApplicationUser(message.UserId, "User", true, "TenantA"),
-            cancellationToken);
+            cancellationToken,
+            country);
 
         var result = await commands.CreateAccountAsync(command);
         if (result.IsFailure)

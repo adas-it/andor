@@ -90,7 +90,7 @@ internal static class ClassificationMapper
             Color = pm.Color,
             IsActive = link.IsActive,
             IsLocked = pm.IsLocked,
-            IsAvailable = pm.Kind.IsAvailableFor(account.Currency?.Iso),
+            IsAvailable = pm.Kind.IsAvailableFor(account.Country),
             UsageCount = usageCount,
             OpenInvoice = openInvoice,
         };

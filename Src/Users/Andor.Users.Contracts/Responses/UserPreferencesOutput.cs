@@ -10,4 +10,5 @@ public record UserPreferencesOutput(
     string Avatar,
     string AvatarThumbnail,
     string? Phone = null,
-    DateOnly? Birthday = null);
+    DateOnly? Birthday = null,
+    string? Country = null);

@@ -22,7 +22,7 @@ public record PaymentMethodOutput
     /// <summary>System method ("Pagamento de fatura"): no toggle, no delete.</summary>
     public bool IsLocked { get; set; }
 
-    /// <summary>False for Pix outside BRL accounts.</summary>
+    /// <summary>False for a method of another country (Pix, boleto: BR; MB WAY, Multibanco: PT).</summary>
     public bool IsAvailable { get; set; } = true;
 
     /// <summary>Movements (not deleted) using it.</summary>

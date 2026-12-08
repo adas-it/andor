@@ -371,14 +371,14 @@ public partial class Account
 
     /// <summary>
     /// Creates a payment method of the account. <see cref="PaymentMethodKind.InvoicePayment"/> is the system's;
-    /// Pix only in BRL accounts; a card holder must be a member.
+    /// a kind of one country only in its accounts; a card holder must be a member.
     /// </summary>
     public DomainResult CreateCustomPaymentMethod(Name name, Description? description, PaymentMethodKind kind,
         CreditCardDetails? card, string? color, Guid userId, PaymentMethodId? id = null)
     {
         ValidateMember(userId);
 
-        if (!kind.IsSelectable() || !kind.IsAvailableFor(Currency?.Iso))
+        if (!kind.IsSelectable() || !kind.IsAvailableFor(Country))
         {
             AddNotification(nameof(kind), AccountErrorMessages.PaymentMethodKindNotAllowed, AccountErrorCode.PaymentMethodKindNotAllowed);
         }

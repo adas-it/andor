@@ -47,7 +47,8 @@ public class AccountController(IAccountCommandsService commandsService,
             new Description(input.Description ?? string.Empty),
             CurrencyId.Load(input.CurrencyId),
             currentUser,
-            cancellationToken);
+            cancellationToken,
+            input.Country);
 
         var output = await commandsService.CreateAccountAsync(command);
 
@@ -93,7 +94,8 @@ public class AccountController(IAccountCommandsService commandsService,
             new Description(input.description),
             CurrencyId.Load(input.CurrencyId),
             currentUser,
-            cancellationToken);
+            cancellationToken,
+            input.Country);
 
         var output = await commandsService.UpdateAccountDetailsAsync(command);
 
