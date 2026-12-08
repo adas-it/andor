@@ -69,6 +69,10 @@ public class FinancialMovementConfig : IEntityTypeConfiguration<FinancialMovemen
         _ = entity.Property(k => k.DiscountKind).HasConversion<int?>();
         _ = entity.Property(k => k.DiscountExpectedAt);
         _ = entity.Ignore(k => k.GrossValue);
+        _ = entity.Ignore(k => k.Cashback);
+        _ = entity.Property(k => k.IsCashbackCredit).HasDefaultValue(false);
+        _ = entity.Ignore(k => k.ResultType);
+        _ = entity.Ignore(k => k.ResultValue);
 
         _ = entity.Property(k => k.Origin).HasConversion<int>().HasDefaultValue(Andor.Accounts.Domain.FinancialMovements.MovementOrigin.Manual);
 

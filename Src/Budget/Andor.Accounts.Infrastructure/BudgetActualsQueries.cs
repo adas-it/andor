@@ -25,7 +25,8 @@ public sealed class BudgetActualsQueries(AccountsContext context) : IBudgetActua
         var simple = await movements
             .Where(x => x.SubCategoryId != null)
             .GroupBy(x => new { SubCategoryId = x.SubCategoryId!, x.Date.Month })
-            .Select(g => new { g.Key.SubCategoryId, g.Key.Month, Amount = g.Sum(x => x.Value) })
+            // a cashback credit takes from the spending of its subcategory
+            .Select(g => new { g.Key.SubCategoryId, g.Key.Month, Amount = g.Sum(x => x.IsCashbackCredit ? -x.Value : x.Value) })
             .ToListAsync(cancellationToken);
 
         // a movement has a subcategory or lines, never both: only the movements without a subcategory can have lines

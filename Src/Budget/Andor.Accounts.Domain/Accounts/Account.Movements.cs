@@ -253,6 +253,14 @@ public partial class Account
             return Validate();
         }
 
+        // a credit under a fee would not follow the advance to the trash
+        if (fee.Cashback is not null)
+        {
+            AddNotification(nameof(FinancialMovement.Discount), FinancialMovementErrorMessages.InvalidDiscount,
+                FinancialMovementErrorCode.InvalidDiscount);
+            return Validate();
+        }
+
         fee.AttachTo(parent);
         return DomainResult.Success();
     }

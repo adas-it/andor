@@ -54,6 +54,9 @@ public record FinancialMovementOutput
 
     /// <summary><c>value + discount.value</c> (the price on the receipt); null without a discount.</summary>
     public decimal? GrossValue { get; set; }
+
+    /// <summary>On the credit of a cashback: the purchase it belongs to (lists show it on the purchase).</summary>
+    public string? CashbackOf { get; set; }
     public bool IsRecurring { get; set; }
 
     /// <summary><c>manual</c>, <c>mobile</c>, <c>recurrence</c>, <c>spreadsheet_import</c>, <c>pdf_import_ai</c>, <c>system</c>.</summary>
@@ -83,7 +86,14 @@ public record MovementTransferOutput(string Kind, string? FeeMovementId, string?
 
 public record MovementInstallmentOutput(int Number, int Total);
 
-public record MovementDiscountOutput(decimal Value, string Kind, DateOnly? ExpectedAt);
+public record MovementDiscountOutput(decimal Value, string Kind, DateOnly? ExpectedAt)
+{
+    /// <summary>Cashback only: <c>planned</c> until the money is confirmed, then <c>received</c>.</summary>
+    public string? Status { get; init; }
+
+    /// <summary>Cashback only: the movement of the money arriving (confirm it with the status endpoint).</summary>
+    public string? CreditMovementId { get; init; }
+}
 
 public record MovementMemberOutput(string UserId, string Name, string Initials);
 

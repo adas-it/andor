@@ -5,6 +5,8 @@ using Andor.Foundation.Domain.ValuesObjects;
 
 namespace Andor.Accounts.Domain.FinancialMovements.Repositories;
 
+public sealed record CashbackCreditState(Guid Id, bool Received);
+
 public interface IFinancialMovementQueriesRepository :
     ISearchableRepository<FinancialMovement, FinancialMovementId, SearchInput>
 {
@@ -15,6 +17,9 @@ public interface IFinancialMovementQueriesRepository :
 
     /// <summary>A movement with lines, including a deleted one.</summary>
     Task<FinancialMovement?> GetAnyAsync(AccountId accountId, FinancialMovementId id, CancellationToken cancellationToken);
+
+    /// <summary>The live cashback credit of each purchase that has one.</summary>
+    Task<Dictionary<Guid, CashbackCreditState>> CashbackCreditsAsync(IReadOnlyCollection<Guid> purchaseIds, CancellationToken cancellationToken);
 
     /// <summary>The live child (the fee) of each given movement that has one: parent id → child id.</summary>
     Task<Dictionary<Guid, Guid>> LiveChildrenAsync(IReadOnlyCollection<Guid> parentIds, CancellationToken cancellationToken);

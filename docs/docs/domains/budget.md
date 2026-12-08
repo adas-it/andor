@@ -79,6 +79,17 @@ One income or expense line. Implements `ISoftDeletableEntity`.
 Validation: `Value > 0` (5000), `Date` at most 5 years in the future (5001),
 payment-method type must equal sub-category type (5006).
 
+#### Discount and cashback
+
+`Value` is always what was paid. A purchase (expense, not an invoice payment) may carry a `Discount`:
+
+- `promotion`, `coupon`, `store_balance`: what was not paid. `GrossValue = Value + Discount.Value`; totalled as savings, never as spending.
+- `cashback`: money that comes back later. Requires `ExpectedAt` (not before the purchase) and cannot exceed `Value`.
+  The account keeps a **credit** movement (`IsCashbackCredit`, child of the purchase): a deposit on that day, planned until
+  confirmed, on a non-card method. It enters the balance but is **not income**: in expenses, categories and budget
+  actuals it counts as negative spending of the subcategory. It follows the purchase through edits and the trash, does not
+  count in the plan's monthly transactions, and lists show it on the purchase (`cashbackOf`).
+
 ### `CashFlow` — read-model projection (`CashFlowId`)
 
 A **projection**, not an aggregate: it raises no events and is never written by `Account`.

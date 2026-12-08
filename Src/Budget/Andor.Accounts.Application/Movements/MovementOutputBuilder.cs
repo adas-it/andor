@@ -3,6 +3,7 @@ using Andor.Accounts.Contracts.FinancialMovementStatuses;
 using Andor.Accounts.Contracts.MovementTypes;
 using Andor.Accounts.Domain.Accounts;
 using Andor.Accounts.Domain.FinancialMovements;
+using Andor.Accounts.Domain.FinancialMovements.Repositories;
 using Andor.Accounts.Domain.Members;
 using Andor.Accounts.Domain.MovementStatuses;
 using Andor.Accounts.Domain.MovementTypes;
@@ -39,7 +40,7 @@ public class MovementOutputBuilder(IMemberProfileRepository members,
                 fees.TryGetValue(m.Id.Value, out var fee) ? fee.ToString() : null, null);
         }
 
-        return m.ParentMovementId is { } parent
+        return m.ParentMovementId is { } parent && !m.IsCashbackCredit
             ? new MovementTransferOutput(MovementState.TransferKindCode(TransferKind.CardCashAdvance), null, parent.Value.ToString())
             : null;
     }
@@ -77,7 +78,32 @@ public class MovementOutputBuilder(IMemberProfileRepository members,
         IReadOnlyDictionary<Guid, Guid> fees = advances.Count == 0
             ? new Dictionary<Guid, Guid>()
             : await queries.LiveChildrenAsync(advances, cancellationToken);
-        return movements.Select(m => Map(account, m, profiles, attachments?.GetValueOrDefault(m.Id.Value), fees)).ToList();
+        var credits = await queries.CashbackCreditsAsync(movements.Where(m => m.Cashback is not null).Select(m => m.Id.Value).ToList(),
+            cancellationToken);
+        return movements.Select(m =>
+        {
+            var output = Map(account, m, profiles, attachments?.GetValueOrDefault(m.Id.Value), fees);
+            output.Discount = DiscountOf(m, credits);
+            output.CashbackOf = m.IsCashbackCredit ? m.ParentMovementId?.Value.ToString() : null;
+            return output;
+        }).ToList();
+    }
+
+    private static MovementDiscountOutput? DiscountOf(FinancialMovement m, IReadOnlyDictionary<Guid, CashbackCreditState> credits)
+    {
+        if (m.Discount is not { } discount)
+        {
+            return null;
+        }
+
+        var output = new MovementDiscountOutput(discount.Value, MovementDiscount.CodeOf(discount.Kind), discount.ExpectedAt);
+        if (m.Cashback is null)
+        {
+            return output;
+        }
+
+        var credit = credits.GetValueOrDefault(m.Id.Value);
+        return output with { Status = credit is { Received: true } ? "received" : "planned", CreditMovementId = credit?.Id.ToString() };
     }
 
     private static string NameOfSub(Account account, Andor.Accounts.Domain.SubCategories.SubCategory s)
@@ -162,7 +188,6 @@ public class MovementOutputBuilder(IMemberProfileRepository members,
             Invoice = invoice,
             IsInvoicePayment = m.IsInvoicePayment,
             Installment = m.Installment is { } i ? new MovementInstallmentOutput(i.Number, i.Total) : null,
-            Discount = m.Discount is { } d ? new MovementDiscountOutput(d.Value, MovementDiscount.CodeOf(d.Kind), d.ExpectedAt) : null,
             GrossValue = m.GrossValue,
             IsRecurring = m.RecurrenceId.HasValue,
             Origin = OriginCode(m.Origin),
