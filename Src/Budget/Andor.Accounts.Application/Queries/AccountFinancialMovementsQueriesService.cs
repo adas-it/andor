@@ -120,7 +120,7 @@ public class AccountFinancialMovementsQueriesService(
         source = query.Type switch
         {
             "expense" => source.Where(x => x.Type == MovementType.MoneySpending),
-            "income" => source.Where(x => x.Type == MovementType.MoneyDeposit),
+            "income" => source.Where(x => x.Type == MovementType.MoneyDeposit && !x.IsCashbackCredit),
             "transfer" => source.Where(x => x.Type == MovementType.Transfer),
             _ => source,
         };
@@ -143,7 +143,8 @@ public class AccountFinancialMovementsQueriesService(
     private async Task<MovementsSummaryOutput> SummaryAsync(List<FinancialMovement> live, List<FinancialMovement> deleted,
         List<FinancialMovement> filtered, CancellationToken cancellationToken)
     {
-        var expenses = live.Where(x => x.Type == MovementType.MoneySpending && x.CountsInResult).ToList();
+        // a cashback credit is negative spending, and not a movement of its own in the counts
+        var expenses = live.Where(x => x.ResultType == MovementType.MoneySpending && x.CountsInResult).ToList();
         var transfers = live.Where(x => x.IsTransfer).ToList();
         var byMember = expenses.GroupBy(x => x.CreatedByUserId).ToList();
         var profiles = await members.GetManyAsync(byMember.Select(g => g.Key).ToList(), cancellationToken);
@@ -152,22 +153,24 @@ public class AccountFinancialMovementsQueriesService(
 
         return new MovementsSummaryOutput(
             new MovementsMonthSummary(
-                expenses.Sum(x => x.Value),
-                live.Where(x => x.Type == MovementType.MoneyDeposit).Sum(x => x.Value),
-                live.Count,
+                expenses.Sum(x => x.ResultValue),
+                live.Where(x => x.ResultType == MovementType.MoneyDeposit).Sum(x => x.Value),
+                live.Count(x => !x.IsCashbackCredit),
                 byMember.Select(g => new MovementsMemberTotal(g.Key.ToString(),
-                        profiles.GetValueOrDefault(g.Key)?.Name ?? MemberProfile.Unknown, g.Sum(x => x.Value)))
+                        profiles.GetValueOrDefault(g.Key)?.Name ?? MemberProfile.Unknown, g.Sum(x => x.ResultValue)))
                     .OrderByDescending(x => x.Expenses).ToList())
             {
                 Transfers = new MovementsTransfersTotal(transfers.Count, transfers.Sum(x => x.Value)),
-                Savings = live.Sum(x => x.Discount?.Value ?? 0),
+                // a cashback is only saved once received
+                Savings = live.Sum(x => x.Cashback is null ? x.Discount?.Value ?? 0 : 0) +
+                          live.Where(x => x.IsCashbackCredit && x.Status == MovementStatus.Accomplished).Sum(x => x.Value),
             },
             new MovementsFilteredSummary(
-                filtered.Count,
+                filtered.Count(x => !x.IsCashbackCredit),
                 filtered.Where(x => x.AffectsBalance && x.Status == MovementStatus.Accomplished).Sum(Signed),
                 filtered.Where(x => x.IsOnCardInvoice).Sum(x => x.Value),
                 filtered.Where(x => x.AffectsBalance && x.Status != MovementStatus.Accomplished).Sum(Signed)),
-            new MovementsAuditCounts(live.Count(x => x.EditedByOther), deleted.Count));
+            new MovementsAuditCounts(live.Count(x => x.EditedByOther && !x.IsCashbackCredit), deleted.Count(x => !x.IsCashbackCredit)));
     }
 
     private async Task AddInvoicePurchaseCountsAsync(AccountId accountId, List<FinancialMovement> page, List<FinancialMovementOutput> items,
@@ -256,6 +259,7 @@ public class AccountFinancialMovementsQueriesService(
 
         var found = await movements.SearchByNameAsync(accountId, text, DateTime.UtcNow.AddMonths(-12), 500, cancellationToken);
         var groups = found
+            .Where(x => !x.IsCashbackCredit)
             .GroupBy(x => Andor.Accounts.Application.Import.MovementNames.Normalize(x.Name))
             .Select(g => (Latest: g.OrderByDescending(x => x.Date).First(), Count: g.Count()))
             .OrderByDescending(g => g.Latest.Name.StartsWith(text, StringComparison.OrdinalIgnoreCase))

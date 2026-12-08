@@ -91,6 +91,13 @@ public sealed record DashboardMovement(
     /// <inheritdoc cref="FinancialMovement.IsSplit"/>
     public bool IsSplit => Lines.Count > 0;
 
+    /// <inheritdoc cref="FinancialMovement.IsCashbackCredit"/>
+    public bool IsCashbackCredit { get; init; }
+
+    public MovementType ResultType => IsCashbackCredit ? MovementType.MoneySpending : Type;
+
+    public decimal ResultValue => IsCashbackCredit ? -Value : Value;
+
     /// <inheritdoc cref="FinancialMovement.CountsInResult"/>
     public bool CountsInResult => MovementResult.Counts(Type, PaymentMethodKind);
 }

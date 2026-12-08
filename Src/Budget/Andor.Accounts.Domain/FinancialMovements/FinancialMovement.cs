@@ -101,7 +101,20 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
     }
 
     /// <summary>The price before the discount ("on the receipt"); null without one.</summary>
-    public decimal? GrossValue => Discount is { } discount ? Value + discount.Value : null;
+    public decimal? GrossValue => Discount is { Kind: not FinancialMovements.DiscountKind.Cashback } discount ? Value + discount.Value : null;
+
+    /// <summary>The discount when it is a cashback: money that comes back, not a lower price.</summary>
+    public MovementDiscount? Cashback => Discount is { Kind: FinancialMovements.DiscountKind.Cashback } discount ? discount : null;
+
+    /// <summary>
+    /// The money of a cashback arriving: it enters the balance as a deposit, but it is not income. In income, expenses and
+    /// categories it counts as negative spending (<see cref="ResultType"/>, <see cref="ResultValue"/>).
+    /// </summary>
+    public bool IsCashbackCredit { get; private set; }
+
+    public MovementType ResultType => IsCashbackCredit ? MovementType.MoneySpending : Type;
+
+    public decimal ResultValue => IsCashbackCredit ? -Value : Value;
 
     /// <summary>The spreadsheet import that created it (<c>Origin = SpreadsheetImport</c>).</summary>
     public Guid? ImportBatchId { get; private set; }
@@ -188,7 +201,7 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
 
         if (SubCategory != null)
         {
-            yield return (SubCategory, Value);
+            yield return (SubCategory, ResultValue);
         }
     }
 
@@ -226,6 +239,47 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
 
         return result.IsFailure ? (result, null) : (result, entity);
     }
+
+    /// <summary>The credit of a purchase's cashback (see <see cref="CashbackCreditDetails"/>).</summary>
+    public static (DomainResult, FinancialMovement?) CreateCashbackCredit(FinancialMovementId id, FinancialMovement purchase,
+        MovementDetails details, Account account, Guid userId, DateTime utcNow)
+    {
+        var entity = new FinancialMovement
+        {
+            Id = id,
+            Account = account,
+            AccountId = account.Id,
+            CreatedByUserId = userId,
+            CreatedAt = utcNow,
+            Origin = MovementOrigin.System,
+            IsCashbackCredit = true,
+        };
+        entity.AttachTo(purchase);
+        entity.Apply(details, utcNow);
+        var result = entity.Validate();
+
+        return result.IsFailure ? (result, null) : (result, entity);
+    }
+
+    /// <summary>
+    /// What the credit of this purchase's cashback is: same name and subcategory (of the largest line on a split), on the
+    /// arrival day. Planned until confirmed; born realized when the day has come and the purchase is realized. A credit
+    /// already confirmed stays so, unless its day moves to the future.
+    /// </summary>
+    public MovementDetails CashbackCreditDetails(PaymentMethod method, DateOnly expectedAt, FinancialMovement? current, DateTime utcNow)
+    {
+        var arrived = expectedAt <= DateOnly.FromDateTime(utcNow);
+        var realized = arrived && (current is null ? Status == MovementStatus.Accomplished : current.Status == MovementStatus.Accomplished);
+        var sub = SubCategory ?? _lines.OrderByDescending(x => x.Value).Select(x => x.SubCategory).FirstOrDefault();
+
+        return new MovementDetails(expectedAt.ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc), Name, null, Cashback!.Value, method,
+            realized ? MovementStatus.Accomplished : MovementStatus.Expected, sub);
+    }
+
+    /// <summary>Whether saving <paramref name="details"/> would change nothing.</summary>
+    public bool Matches(MovementDetails details)
+        => Date == details.Date && Name == details.Name && Value == details.Value && PaymentMethodId == details.PaymentMethod.Id &&
+           Status == details.Status && SubCategoryId == details.SubCategory?.Id;
 
     /// <summary>
     /// Replaces the movement's fields, keeping its identity and origin. Fields stay as they were when invalid. The type
@@ -369,7 +423,11 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
             SubCategoryId = details.SubCategory?.Id;
         }
 
-        if (details.Type == MovementType.Transfer)
+        if (IsCashbackCredit)
+        {
+            Type = MovementType.MoneyDeposit;
+        }
+        else if (details.Type == MovementType.Transfer)
         {
             Type = MovementType.Transfer;
         }
@@ -485,13 +543,20 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
             AddNotification(nameof(Discount), FinancialMovementErrorMessages.DiscountOnlyOnExpense, FinancialMovementErrorCode.DiscountOnlyOnExpense);
         }
 
-        // Cashback arrives with its own feature; until then it is refused, and only it has an arrival date.
-        if (discount.Value <= 0 || decimal.Round(discount.Value, 2) != discount.Value || discount.ExpectedAt is not null ||
-            !Enum.IsDefined(discount.Kind) || discount.Kind == FinancialMovements.DiscountKind.Cashback)
+        if (discount.Value <= 0 || decimal.Round(discount.Value, 2) != discount.Value || !Enum.IsDefined(discount.Kind) ||
+            !ArrivalIsValid(discount))
         {
             AddNotification(nameof(Discount), FinancialMovementErrorMessages.InvalidDiscount, FinancialMovementErrorCode.InvalidDiscount);
         }
     }
+
+    /// <summary>
+    /// Only a cashback has an arrival day: required, not before the purchase. It cannot give back more than was paid.
+    /// </summary>
+    private bool ArrivalIsValid(MovementDiscount discount)
+        => discount.Kind == FinancialMovements.DiscountKind.Cashback
+            ? discount.ExpectedAt is { } day && day >= DateOnly.FromDateTime(Date) && discount.Value <= Value
+            : discount.ExpectedAt is null;
 
     private void ValidateValueAndDate()
     {

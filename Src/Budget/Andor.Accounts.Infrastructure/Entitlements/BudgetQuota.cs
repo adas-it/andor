@@ -72,6 +72,6 @@ public static class TransactionCounts
         var monthStart = new DateTime(date.Year, date.Month, 1, 0, 0, 0, DateTimeKind.Utc);
         var nextMonth = monthStart.AddMonths(1);
         return context.Set<FinancialMovement>().AsNoTracking()
-            .LongCountAsync(m => m.AccountId == id && !m.IsDeleted && m.Date >= monthStart && m.Date < nextMonth, cancellationToken);
+            .LongCountAsync(m => m.AccountId == id && !m.IsDeleted && !m.IsCashbackCredit && m.Date >= monthStart && m.Date < nextMonth, cancellationToken);
     }
 }

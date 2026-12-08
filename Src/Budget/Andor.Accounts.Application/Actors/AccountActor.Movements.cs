@@ -149,6 +149,13 @@ public partial class AccountActor
             _account.RecordMovementHistory(movement, Entry(MovementEventAction.Created, cmd.CurrentUser.UserId,
                 FinancialMovementEvent.OriginOf(cmd.Origin), now, MovementState.Diff(null, MovementState.Of(movement)), cmd.OriginDetail),
                 direct: true);
+            var cashback = await SyncCashbackAsync(repo, movement, null, cmd.CurrentUser.UserId, now, cmd.Origin, cmd.CancellationToken);
+            if (cashback.IsFailure)
+            {
+                Sender.Tell((cashback, (FinancialMovement?)null));
+                return;
+            }
+
             if (recurrenceId is { } rid)
             {
                 repo.AddRecurrence(Andor.Accounts.Domain.RecurringMovements.RecurringMovement.FromMovement(rid, movement,
@@ -163,6 +170,36 @@ public partial class AccountActor
         }
 
         Sender.Tell((result, result.IsSuccess ? movement : null));
+    }
+
+    private static async Task<FinancialMovement?> CashbackCreditOfAsync(ICommandsAccountRepository repo, FinancialMovement purchase,
+        CancellationToken cancellationToken)
+        => (await repo.GetChildMovementsAsync(purchase.Id, cancellationToken)).FirstOrDefault(x => x.IsCashbackCredit && !x.IsDeleted);
+
+    /// <summary>Keeps the cashback credit of the purchase, with its history, in the same unit of work.</summary>
+    private async Task<DomainResult> SyncCashbackAsync(ICommandsAccountRepository repo, FinancialMovement purchase, FinancialMovement? credit,
+        Guid userId, DateTime utcNow, MovementOrigin origin, CancellationToken cancellationToken)
+    {
+        var before = credit is null ? null : MovementState.Of(credit);
+        var sync = _account!.SyncCashbackCredit(purchase, credit, userId, utcNow);
+        if (sync.Result.IsFailure || sync.Change == Andor.Accounts.Domain.Accounts.CashbackChange.None)
+        {
+            return sync.Result;
+        }
+
+        var changed = sync.Credit!;
+        await repo.UpsertFinancialMovement(changed, cancellationToken);
+        var action = sync.Change switch
+        {
+            Andor.Accounts.Domain.Accounts.CashbackChange.Created => MovementEventAction.Created,
+            Andor.Accounts.Domain.Accounts.CashbackChange.Removed => MovementEventAction.Deleted,
+            _ => MovementEventAction.Edited,
+        };
+        var after = MovementState.Of(changed);
+        _account.RecordMovementHistory(changed, Entry(action, userId, FinancialMovementEvent.OriginOf(origin), utcNow,
+            action == MovementEventAction.Deleted ? null : MovementState.Diff(before, after),
+            before: action == MovementEventAction.Deleted ? after : before));
+        return sync.Result;
     }
 
     private async Task<(ICommandsAccountRepository Repo, FinancialMovement? Movement, IServiceScope Scope)> LoadMovementAsync(
@@ -237,6 +274,13 @@ public partial class AccountActor
             await repo.UpsertFinancialMovement(movement, cmd.CancellationToken);
             _account.RecordMovementHistory(movement, Entry(MovementEventAction.Edited, cmd.CurrentUser.UserId,
                 cmd.Mobile ? MovementEventOrigin.Mobile : MovementEventOrigin.Web, now, diffs, before: before), direct: true);
+            var cashback = await SyncCashbackAsync(repo, movement, await CashbackCreditOfAsync(repo, movement, cmd.CancellationToken),
+                cmd.CurrentUser.UserId, now, MovementOrigin.System, cmd.CancellationToken);
+            if (cashback.IsFailure)
+            {
+                Sender.Tell((cashback, (FinancialMovement?)null));
+                return;
+            }
 
             if (start)
             {
@@ -377,6 +421,14 @@ public partial class AccountActor
             _account.RecordMovementHistory(movement, Entry(MovementEventAction.Reverted, cmd.CurrentUser.UserId, MovementEventOrigin.Web,
                     now, MovementState.Diff(before, MovementState.Of(movement)), revertOf: target.Id, before: before),
                 direct: true, revertedEditor: target.ActorUserId);
+            var cashback = await SyncCashbackAsync(repo, movement, await CashbackCreditOfAsync(repo, movement, cmd.CancellationToken),
+                cmd.CurrentUser.UserId, now, MovementOrigin.System, cmd.CancellationToken);
+            if (cashback.IsFailure)
+            {
+                Sender.Tell((cashback, (FinancialMovement?)null));
+                return;
+            }
+
             await repo.PersistAsync(_account, cmd.CancellationToken);
         }
 

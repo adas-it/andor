@@ -876,6 +876,11 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.Property<int?>("InvoiceYear")
                         .HasColumnType("int");
 
+                    b.Property<bool>("IsCashbackCredit")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 

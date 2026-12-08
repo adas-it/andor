@@ -101,11 +101,12 @@ public sealed class DashboardService(
         var dueUntilMonthEnd = DueBetween(invoices, forecastStart, monthEnd);
 
         // spending
-        var realizedExpenses = inMonth.Where(m => IsRealized(m) && IsExpense(m) && m.CountsInResult).ToList();
+        var realizedExpenses = inMonth.Where(m => IsRealized(m) && m.ResultType == MovementType.MoneySpending && m.CountsInResult).ToList();
         // "Saídas da conta" (spec dashboard §1): expenses that leave the balance, invoice payments included by design; a
         // transfer is not an expense (a cash advance enters the balance) and stays out with the type
         var outflows = inMonth.Where(m => IsRealized(m) && IsExpense(m) && !m.IsCreditPurchase).Sum(m => m.Value);
-        var plannedExpenses = inMonth.Where(m => !IsRealized(m) && IsExpense(m) && m.CountsInResult).Sum(m => m.Value);
+        var plannedExpenses = inMonth.Where(m => !IsRealized(m) && m.ResultType == MovementType.MoneySpending && m.CountsInResult)
+            .Sum(m => m.ResultValue);
         var realizedIncome = inMonth.Where(m => IsRealized(m) && m.Type == MovementType.MoneyDeposit).Sum(m => m.Value);
 
         var aheadFrom = Later(monthStart, today);
@@ -118,7 +119,7 @@ public sealed class DashboardService(
         var output = new DashboardOutput(currency, false)
         {
             Balance = Forecast(current, invoices, dueUntilMonthEnd, monthEnd, PlannedOut(untilMonthEnd), PlannedIn(untilMonthEnd), closed),
-            Spending = new DashboardSpendingOutput(realizedExpenses.Sum(m => m.Value), realizedExpenses.Where(m => m.IsCreditPurchase).Sum(m => m.Value),
+            Spending = new DashboardSpendingOutput(realizedExpenses.Sum(m => m.ResultValue), realizedExpenses.Where(m => m.IsCreditPurchase).Sum(m => m.Value),
                 outflows, plannedExpenses),
             Kpis = new DashboardKpisOutput(plannedOut + dueInMonth.Sum(i => i.Total), plannedIncomeAhead, previousMonthBalance,
                 realizedIncome - outflows),
@@ -290,7 +291,7 @@ public sealed class DashboardService(
             return [];
         }
 
-        return [(m.SubCategory, m.Value)];
+        return [(m.SubCategory, m.ResultValue)];
     }
 
     /// <summary>The parts of a movement whose subcategory still has its category.</summary>
@@ -323,7 +324,7 @@ public sealed class DashboardService(
                         items.Where(x => x.Movement.IsCreditPurchase).Select(x => x.Movement.PaymentMethodId.ToString()).Distinct().ToList());
                 }).ToList();
                 return new DashboardWeeklyRowOutput(sub.Id.ToString(), sub.Name ?? string.Empty, sub.Category?.Name ?? string.Empty,
-                    sub.Category?.Avatar, sub.Category?.Color, g.First().Movement.Type == MovementType.MoneyDeposit ? "income" : "expense", cells);
+                    sub.Category?.Avatar, sub.Category?.Color, g.First().Movement.ResultType == MovementType.MoneyDeposit ? "income" : "expense", cells);
             })
             .OrderBy(r => r.Type == "income" ? 0 : 1).ThenByDescending(r => r.Cells.Sum(c => c.Amount))
             .ToList();
