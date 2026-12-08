@@ -31,6 +31,8 @@ public class AccountConfig : IEntityTypeConfiguration<Account>
 
         _ = entity.Property(k => k.IsDeleted);
 
+        _ = entity.Property(k => k.Country).HasMaxLength(Countries.CodeLength).IsRequired();
+
         _ = entity.Ignore(k => k.ModifiedCategoryIds);
         _ = entity.Ignore(k => k.ModifiedSubCategoryIds);
         _ = entity.Ignore(k => k.ModifiedPaymentMethodIds);

@@ -139,13 +139,18 @@ public partial class AccountActor : ReceiveActor, IWithUnboundedStash
             return;
         }
 
+        var templates = await scope.ServiceProvider.GetRequiredService<ICommandsPaymentMethodRepository>()
+            .GetTemplatesAsync(cmd.CancellationToken);
+
         var domainResult = await _account!.UpdateAccountDetailsAsync(
             cmd.Name,
             cmd.Description,
             currency,
             cmd.CurrentUser.UserId,
             validator,
-            cmd.CancellationToken);
+            cmd.CancellationToken,
+            cmd.Country,
+            templates);
 
         if (_account?.Events.Count > 0)
             await repo.PersistAsync(_account, cmd.CancellationToken);
@@ -200,7 +205,8 @@ public partial class AccountActor : ReceiveActor, IWithUnboundedStash
                 validator,
                 cmd.CancellationToken,
                 budgetLimit,
-                ownedBudgets);
+                ownedBudgets,
+                cmd.Country);
 
             if (account is null || account.Events.Count == 0)
             {
@@ -270,7 +276,8 @@ public partial class AccountActor : ReceiveActor, IWithUnboundedStash
 
         var categories = (await categoryRepo.GetTemplatesAsync(cmd.CancellationToken))
             .OrderBy(x => DefaultClassificationOrder.OfCategory(x.Id.Value)).ToList();
-        var paymentMethods = await paymentMethodRepo.GetTemplatesAsync(cmd.CancellationToken);
+        var paymentMethods = (await paymentMethodRepo.GetTemplatesAsync(cmd.CancellationToken))
+            .Where(x => !x.IsDeleted && x.Kind.IsAvailableFor(_account!.Country)).ToList();
         var subCategories = (await subCategoryRepo.GetTemplatesAsync(cmd.CancellationToken))
             .OrderBy(x => DefaultClassificationOrder.OfSubCategory(x.Id.Value)).ToList();
 

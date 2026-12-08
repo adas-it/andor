@@ -81,6 +81,10 @@ namespace Andor.Users.Infrastructure.Migrations
                     b.Property<DateOnly?>("Birthday")
                         .HasColumnType("date");
 
+                    b.Property<string>("Country")
+                        .HasMaxLength(2)
+                        .HasColumnType("nvarchar(2)");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasMaxLength(255)

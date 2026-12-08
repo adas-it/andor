@@ -16,4 +16,4 @@ public sealed record IdentityProvisioningRequested(
 /// <paramref name="SkipPersonalAccount"/> leaves out the default Account.
 /// </summary>
 public sealed record AccountProvisioningRequested(Guid UserId, string Email, string Name, Guid? InviteId = null,
-    bool SkipPersonalAccount = false);
+    bool SkipPersonalAccount = false, string? Country = null);

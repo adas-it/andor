@@ -21,4 +21,5 @@ public record CreateUserCommand(
     CancellationToken CancellationToken,
     // Sign-up from an invite link (Epic #278): passed through to Accounts' provisioning, not persisted on User.
     Guid? InviteId = null,
-    bool SkipPersonalAccount = false);
+    bool SkipPersonalAccount = false,
+    string? Country = null);

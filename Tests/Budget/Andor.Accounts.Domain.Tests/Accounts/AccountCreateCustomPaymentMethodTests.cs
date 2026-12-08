@@ -44,7 +44,7 @@ public class AccountCreateCustomPaymentMethodTests
     }
 
     [Fact]
-    public async Task Pix_OnlyInBrlAccounts()
+    public async Task Pix_OnlyInBrazilianAccounts()
     {
         var brl = await ClassificationFixture.CreateAsync(CurrencyFixture.GetBrlCurrency());
         var eur = await ClassificationFixture.CreateAsync(CurrencyFixture.GetEurCurrency());
@@ -52,6 +52,22 @@ public class AccountCreateCustomPaymentMethodTests
         Assert.True(brl.Account.CreateCustomPaymentMethod("Pix Inter", Description.Empty, PaymentMethodKind.Pix, null, null, brl.OwnerId).IsSuccess);
         Assert.Contains(eur.Account.CreateCustomPaymentMethod("Pix", Description.Empty, PaymentMethodKind.Pix, null, null, eur.OwnerId).Errors,
             e => e.Error.Equals(AccountErrorCode.PaymentMethodKindNotAllowed));
+    }
+
+    [Theory]
+    [InlineData(PaymentMethodKind.MbWay, false)]
+    [InlineData(PaymentMethodKind.MultibancoReference, false)]
+    [InlineData(PaymentMethodKind.Boleto, true)]
+    [InlineData(PaymentMethodKind.Debit, true)]
+    public async Task LocalKinds_FollowTheCountryOfTheAccount(PaymentMethodKind kind, bool allowedInBrazil)
+    {
+        var brazil = await ClassificationFixture.CreateAsync(CurrencyFixture.GetBrlCurrency());
+        var portugal = await ClassificationFixture.CreateAsync(CurrencyFixture.GetEurCurrency());
+
+        Assert.Equal(allowedInBrazil,
+            brazil.Account.CreateCustomPaymentMethod("Local", Description.Empty, kind, null, null, brazil.OwnerId).IsSuccess);
+        Assert.Equal(kind != PaymentMethodKind.Boleto,
+            portugal.Account.CreateCustomPaymentMethod("Local", Description.Empty, kind, null, null, portugal.OwnerId).IsSuccess);
     }
 
     [Theory]

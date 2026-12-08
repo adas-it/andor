@@ -53,6 +53,12 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         get; private set;
     }
 
+    /// <summary>The account's country (<see cref="Countries"/>): picks its payment methods and local category names.</summary>
+    public string Country
+    {
+        get; private set;
+    } = Countries.Other;
+
     /// <summary>
     /// Gets a value indicating whether the account is softly deleted.
     /// </summary>
@@ -167,9 +173,13 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         IAccountValidator validator,
         CancellationToken cancellationToken,
         LimitValue? budgetLimit = null,
-        long billingOwnerBudgets = 0)
+        long billingOwnerBudgets = 0,
+        string? country = null)
     {
-        var entity = new Account(accountId, name, description, currency, false);
+        var entity = new Account(accountId, name, description, currency, false)
+        {
+            Country = Countries.Normalize(country) ?? Countries.FromCurrency(currency?.Iso),
+        };
 
         entity._members.Add(new AccountUser(entity, new User() { Id = userId }, PermissionType.Owner, 1));
         entity.BillingOwnerUserId = userId;
@@ -189,7 +199,8 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     }
 
     public async Task<DomainResult> UpdateAccountDetailsAsync(Name name, Description description, Currency currency, Guid userId,
-        IAccountValidator accountValidator, CancellationToken cancellationToken)
+        IAccountValidator accountValidator, CancellationToken cancellationToken, string? country = null,
+        IReadOnlyCollection<PaymentMethod>? templatePaymentMethods = null)
     {
         ValidateMember(userId);
 
@@ -209,7 +220,15 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         Diff(diffs, "name", Name?.Value, name.Value);
         Diff(diffs, "currency", Currency?.Iso, currency.Iso);
         Diff(diffs, "description", Description?.Value, description?.Value);
+        var newCountry = Countries.Normalize(country) ?? Country;
+        Diff(diffs, "country", Country, newCountry);
 
+        if (newCountry != Country)
+        {
+            AddCountryPaymentMethods(newCountry, templatePaymentMethods ?? []);
+        }
+
+        Country = newCountry;
         Name = name;
         Description = description;
         Currency = currency;
@@ -223,6 +242,19 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         });
 
         return result;
+    }
+
+    /// <summary>
+    /// Links the payment methods that exist only in the new country. The ones of the previous country stay linked
+    /// (past movements use them) and are reported as unavailable. Part of the account update: no event of its own.
+    /// </summary>
+    private void AddCountryPaymentMethods(string country, IReadOnlyCollection<PaymentMethod> templates)
+    {
+        foreach (var template in templates.Where(x => x.IsTemplate && !x.IsDeleted && x.Kind.CountryOf() == country
+                     && _paymentMethods.All(link => link.PaymentMethodId != x.Id)))
+        {
+            _paymentMethods.Add(new AccountPaymentMethod(this, template, GetNextOrder(_paymentMethods, x => x.Order)));
+        }
     }
 
     /// <summary>

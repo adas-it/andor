@@ -33,6 +33,9 @@ public class UserConfig : IEntityTypeConfiguration<User>
 
         _ = entity.Property(k => k.Birthday);
 
+        _ = entity.Property(k => k.Country)
+            .HasMaxLength(Countries.CodeLength);
+
         _ = entity.Property(k => k.PreferredCurrencyId);
 
         _ = entity.Property(k => k.PreferredLanguageId);

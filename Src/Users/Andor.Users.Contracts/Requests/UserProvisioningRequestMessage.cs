@@ -19,4 +19,5 @@ public sealed record UserProvisioningRequestMessage(
     bool TermsAndConditionsAccepted,
     bool PrivacyPolicyAccepted,
     Guid? InviteId = null,
-    bool SkipPersonalAccount = false);
+    bool SkipPersonalAccount = false,
+    string? Country = null);

@@ -19,6 +19,9 @@ public class User : AggregateRoot<UserId>
 
     public DateOnly? Birthday { get; private set; }
 
+    /// <summary>Where the person lives (<see cref="Countries"/>): picks the privacy rules. Null until informed.</summary>
+    public string? Country { get; private set; }
+
     public Guid PreferredCurrencyId { get; private set; }
     public Guid PreferredLanguageId { get; private set; }
     public bool MarketingOptIn { get; private set; }
@@ -75,7 +78,8 @@ public class User : AggregateRoot<UserId>
         bool termsAndConditionsAccepted,
         bool privacyPolicyAccepted,
         IUserValidator validator,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? country = null)
     {
         var entity = new User(
             userId,
@@ -88,7 +92,10 @@ public class User : AggregateRoot<UserId>
             termsAndConditionsAccepted,
             privacyPolicyAccepted,
             string.Empty,
-            string.Empty);
+            string.Empty)
+        {
+            Country = Countries.Normalize(country),
+        };
 
         var result = entity.Validate();
 
@@ -115,7 +122,7 @@ public class User : AggregateRoot<UserId>
     /// Communications and Accounts refresh their copies of the name and language.
     /// </summary>
     public DomainResult Update(string firstName, string lastName, Guid preferredCurrencyId, Guid preferredLanguageId,
-        string? phone = null, DateOnly? birthday = null)
+        string? phone = null, DateOnly? birthday = null, string? country = null)
     {
         var first = firstName?.Trim() ?? string.Empty;
         var last = lastName?.Trim() ?? string.Empty;
@@ -149,6 +156,7 @@ public class User : AggregateRoot<UserId>
 
         Phone = number;
         Birthday = birthday;
+        Country = Countries.Normalize(country) ?? Country;
 
         var changed = first != FirstName.Value
             || last != LastName.Value

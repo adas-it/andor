@@ -11,4 +11,5 @@ public sealed record InviteSignup(
     DateTime PasswordSetupTicketExpiresAt,
     bool MarketingOptIn,
     bool TermsAndConditionsAccepted,
-    bool PrivacyPolicyAccepted);
+    bool PrivacyPolicyAccepted,
+    string? Country = null);

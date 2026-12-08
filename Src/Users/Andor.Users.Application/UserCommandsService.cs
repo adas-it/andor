@@ -40,7 +40,8 @@ public class UserCommandsService(
             command.TermsAndConditionsAccepted,
             command.PrivacyPolicyAccepted,
             validator,
-            command.CancellationToken);
+            command.CancellationToken,
+            command.Country);
 
         if (result.IsFailure || user is null)
         {
@@ -90,7 +91,7 @@ public class UserCommandsService(
             return response.AddError(Errors.Validation());
         }
 
-        var result = user.Update(input.FirstName, input.LastName, currencyId, languageId, input.Phone, input.Birthday);
+        var result = user.Update(input.FirstName, input.LastName, currencyId, languageId, input.Phone, input.Birthday, input.Country);
         if (result.IsFailure)
         {
             foreach (var _ in result.Errors)
@@ -125,7 +126,8 @@ public class UserCommandsService(
 
         await messageSender.QueueSendAsync(
             "AccountProvisioning",
-            new AccountProvisioningRequested(user.Id, user.Email, name, command.InviteId, command.SkipPersonalAccount),
+            new AccountProvisioningRequested(user.Id, user.Email, name, command.InviteId, command.SkipPersonalAccount,
+                command.Country),
             $"account-{user.Id:N}",
             command.CancellationToken);
     }

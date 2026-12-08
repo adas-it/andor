@@ -48,7 +48,7 @@ public record ImportPreviewRowOutput(
 
 public record ImportSubCategoryOutput(string Id, string Name, string CategoryId, string CategoryName);
 
-/// <summary><c>Kind</c>: cash, debit, credit, pix, transfer, automatic_debit, boleto, withheld_at_source.</summary>
+/// <summary><c>Kind</c>: cash, debit, credit, pix, transfer, automatic_debit, boleto, withheld_at_source, mbway, multibanco.</summary>
 public record ImportPaymentMethodOutput(string Id, string Name, string Kind);
 
 /// <summary>

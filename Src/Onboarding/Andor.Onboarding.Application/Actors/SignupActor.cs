@@ -168,7 +168,7 @@ public class SignupActor : ReceiveActor, IWithUnboundedStash
         _signupRequest.ResetNotifications();
         var result = _signupRequest.Verify(cmd.Code, cmd.UserId, cmd.PasswordSetupTicketHash,
             cmd.PasswordSetupTicketExpiresAt, cmd.PreferredLanguage, cmd.MarketingOptIn, cmd.TermsAndConditionsAccepted,
-            cmd.PrivacyPolicyAccepted);
+            cmd.PrivacyPolicyAccepted, country: cmd.Country);
 
         // also after a failure: the wrong attempt was counted
         await repo.PersistAsync(_signupRequest, cmd.CancellationToken);

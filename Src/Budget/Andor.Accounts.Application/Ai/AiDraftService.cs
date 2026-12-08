@@ -402,6 +402,8 @@ public partial class AiDraftService(
         PaymentMethodKind.Boleto => "boleto",
         PaymentMethodKind.WithheldAtSource => "withheld_at_source",
         PaymentMethodKind.InvoicePayment => "invoice_payment",
+        PaymentMethodKind.MbWay => "mbway",
+        PaymentMethodKind.MultibancoReference => "multibanco",
         _ => "other",
     };
 

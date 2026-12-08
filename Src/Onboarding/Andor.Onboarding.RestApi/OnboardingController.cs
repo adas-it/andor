@@ -49,7 +49,7 @@ public class OnboardingController(ISignupCommandsService commandsService,
     {
         var output = await commandsService.VerifySignupAsync(input.Email, input.Code,
             input.PreferredLanguage, input.OptIn.Marketing, input.OptIn.TermsAndConditions,
-            input.OptIn.PrivacyPolicy, currentUserService.GetCurrentUser(), cancellationToken);
+            input.OptIn.PrivacyPolicy, currentUserService.GetCurrentUser(), cancellationToken, input.Country);
 
         Response.Headers.CacheControl = "no-store";
         return Result(output);

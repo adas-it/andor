@@ -173,7 +173,7 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
           or null; each row's paymentMethodId = that same card.
         - Bank statement (documentType "bank_statement"): money out is "expense", money in is "income".
           paymentMethodId (top level) = null; for each row pick the method of the context that fits how it was
-          paid (debit card purchase, direct debit, transfer, pix...), or null.
+          paid (debit card purchase, direct debit, transfer, pix, MB WAY, Multibanco reference...), or null.
         - date: the transaction date (not the value/posting date) as YYYY-MM-DD. When the document prints only day
           and month, take the year from the statement period (a December line in a January statement is from the
           previous year).
