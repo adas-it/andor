@@ -117,6 +117,39 @@ public sealed class CashFlowProjectionConsumerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task EditedAcrossMonths_LeavesTheOldMonthAndEntersTheNewOne()
+    {
+        var account = Guid.NewGuid();
+        var consumer = NewConsumer();
+        _ = await SendAsync(consumer, nameof(AccountFinancialMovementAddedDomainEvent),
+            Movement(account, March, 100m, MovementType.MoneySpending, MovementStatus.Accomplished));
+
+        _ = await SendAsync(consumer, nameof(AccountFinancialMovementEditedDomainEvent),
+            new CashFlowMovementEditedMessage(account, Guid.NewGuid(), April, MovementType.MoneySpending.Key,
+                100m, MovementStatus.Accomplished.Key, 100m, MovementStatus.Accomplished.Key, PreviousDate: March,
+                PreviousType: MovementType.MoneySpending.Key, PreviousAffectsBalance: true));
+
+        Assert.Equal(0m, (await RowAsync(account, 202603))!.Expenses);
+        Assert.Equal(100m, (await RowAsync(account, 202604))!.Expenses);
+    }
+
+    [Fact]
+    public async Task EditedIntoACardPurchase_OnlyReversesWhatCounted()
+    {
+        var account = Guid.NewGuid();
+        var consumer = NewConsumer();
+        _ = await SendAsync(consumer, nameof(AccountFinancialMovementAddedDomainEvent),
+            Movement(account, March, 100m, MovementType.MoneySpending, MovementStatus.Accomplished));
+
+        _ = await SendAsync(consumer, nameof(AccountFinancialMovementEditedDomainEvent),
+            new CashFlowMovementEditedMessage(account, Guid.NewGuid(), March, MovementType.MoneySpending.Key,
+                100m, MovementStatus.Accomplished.Key, 100m, MovementStatus.Accomplished.Key, AffectsBalance: false,
+                PreviousDate: March, PreviousType: MovementType.MoneySpending.Key, PreviousAffectsBalance: true));
+
+        Assert.Equal(0m, (await RowAsync(account, 202603))!.Expenses);
+    }
+
+    [Fact]
     public async Task EditedCardPurchase_DoesNotTouchTheBalance()
     {
         var account = Guid.NewGuid();

@@ -25,7 +25,6 @@ public class AccountResendInviteTests
         var owner = account!.Members.First().UserId;
         _ = account.InviteMemberByEmail(new Email("bia@example.com"), role ?? PermissionType.Editor, owner, notice: Notice, utcNow: Sent);
         account.ClearEvents();
-        account.ClearPendingHistory();
         return (account, owner, account.Invites.Single());
     }
 
@@ -52,7 +51,7 @@ public class AccountResendInviteTests
         Assert.Equal($"account-invite:{invite.Id.Value:N}:{invite.ExpiresAt.Ticks}", email.IdempotencyKey);
         Assert.Contains(account.Events, e => e is AccountMemberInvitedDomainEvent);
 
-        var line = Assert.Single(account.PendingHistory);
+        var line = Assert.Single(account.Events.OfType<AccountChangeDomainEvent>().Select(e => e.AccountHistory).OfType<AccountHistoryEntry>());
         Assert.Equal(AccountEventActions.InviteResent, line.Action);
         Assert.Equal("bia@example.com", line.Subject);
         Assert.Equal(invite.Id.Value, line.RefId);
@@ -119,13 +118,13 @@ public class AccountResendInviteTests
         var owner = account!.Members.First().UserId;
         var invited = UserId.New();
         _ = account.InviteMemberByUser(invited, PermissionType.Viewer, owner, notice: Notice, utcNow: Sent);
-        account.ClearPendingHistory();
+        account.ClearEvents();
         var invite = account.Invites.Single();
 
         var result = account.ResendInvite(invite.Id, owner, notice: Notice, utcNow: AfterExpiry);
 
         Assert.True(result.IsSuccess);
-        var line = Assert.Single(account.PendingHistory);
+        var line = Assert.Single(account.Events.OfType<AccountChangeDomainEvent>().Select(e => e.AccountHistory).OfType<AccountHistoryEntry>());
         Assert.Equal("user", line.RefType);
         Assert.Equal(invited.Value, line.RefId);
     }

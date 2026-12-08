@@ -5,6 +5,7 @@ using Andor.ComponentTests.Common;
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Andor.Accounts.ComponentTests;
@@ -17,6 +18,7 @@ public sealed class AccountsApiFactory : ComponentTestWebApplicationFactory<Prog
     protected override void ConfigureAdditionalTestServices(IServiceCollection services)
     {
         _ = services.AddControllers().AddApplicationPart(typeof(ExportProbeController).Assembly);
+        _ = services.ConfigureDbContext<AccountsContext>((provider, options) => options.AddInterceptors(new InlineAccountBus(provider)));
         TestServices?.Invoke(services);
     }
 

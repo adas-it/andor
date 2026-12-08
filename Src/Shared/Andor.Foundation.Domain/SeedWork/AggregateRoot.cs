@@ -23,4 +23,11 @@ public abstract class AggregateRoot<TId> : Entity<TId>, IAggregateRoot where TId
     {
         _events.Add(@event);
     }
+
+    /// <summary>Swaps a pending event for a more complete version of it.</summary>
+    protected void ReplaceDomainEvent(DomainEvent raised, DomainEvent complete)
+    {
+        _ = _events.Remove(raised);
+        _events.Add(complete);
+    }
 }

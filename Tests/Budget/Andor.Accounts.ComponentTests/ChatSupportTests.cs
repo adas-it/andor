@@ -3,7 +3,8 @@ using System.Text.Json;
 using Andor.Accounts.Contracts.FinancialMovements.Response;
 using Andor.Accounts.Contracts.FinancialMovements.Resquests;
 using Andor.Accounts.Contracts.PaymentMethods;
-using Andor.Accounts.Domain.Accounts;
+using Andor.Accounts.Domain.Accounts.DomainEvents;
+using Andor.Accounts.Domain.FinancialMovements;
 using Andor.Accounts.Domain.PermissionTypes;
 using Andor.Accounts.Infrastructure.Context;
 using Andor.Accounts.RestApi;
@@ -41,12 +42,17 @@ public sealed class ChatSupportTests : IAsyncLifetime
         return (movement, input);
     }
 
-    private async Task<List<AccountMovementChangedByOtherDomainEvent>> ChatEventsAsync()
+    /// <summary>The movement events the chat reads: the person acted on a movement someone else created.</summary>
+    private async Task<List<MovementDomainEvent>> ChatEventsAsync()
     {
         using var scope = _factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AccountsContext>();
-        var rows = await context.Set<OutboxMessage>().Where(x => x.Type.Contains(nameof(AccountMovementChangedByOtherDomainEvent))).ToListAsync();
-        return rows.Select(r => JsonSerializer.Deserialize<AccountMovementChangedByOtherDomainEvent>(r.Content)!).ToList();
+        var rows = await context.Set<OutboxMessage>().ToListAsync();
+        return rows.Select(r => (Type: Type.GetType(r.Type)!, r.Content))
+            .Where(r => r.Type == typeof(AccountFinancialMovementEditedDomainEvent) || r.Type == typeof(AccountFinancialMovementRemovedDomainEvent))
+            .Select(r => (MovementDomainEvent)JsonSerializer.Deserialize(r.Content, r.Type)!)
+            .Where(e => e.DirectChange && e.UserId != e.CreatorUserId)
+            .ToList();
     }
 
     [Fact]
@@ -102,12 +108,12 @@ public sealed class ChatSupportTests : IAsyncLifetime
         (await editor.PutAsJsonAsync($"v1/account/{accountId}/financial-movement/{movement.Id}", input, ComponentTestJson.Options, TestContext.Current.CancellationToken))
             .EnsureSuccessStatusCode();
         var edited = (await ChatEventsAsync()).Should().ContainSingle().Subject;
-        edited.Action.Should().Be("edited");
+        edited.MovementHistory!.Action.Should().Be(MovementEventAction.Edited);
         edited.UserId.Should().Be(editorUser.Id);
         edited.CreatorUserId.Should().Be(ownerUser.Id);
-        edited.Changes.Should().ContainSingle(c => c.Field == "value", "only the fields the chat talks about");
+        edited.MovementHistory.Diffs.Select(d => d.Field).Should().Contain(["value", "name"]);
 
         (await editor.DeleteAsync($"v1/account/{accountId}/financial-movement/{movement.Id}", TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
-        (await ChatEventsAsync()).Should().Contain(e => e.Action == "deleted");
+        (await ChatEventsAsync()).Should().Contain(e => e.MovementHistory!.Action == MovementEventAction.Deleted);
     }
 }

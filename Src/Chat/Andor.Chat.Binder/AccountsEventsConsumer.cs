@@ -16,8 +16,8 @@ public sealed class ChatAccountsSubscriptionOptions
 }
 
 /// <summary>
-/// Accounts topic → system messages of the chat (subject <c>AccountMovementChangedByOtherDomainEvent</c>) and removal
-/// of the chat of a deleted account. Other subjects are completed and ignored. Without a configured subscription the
+/// Accounts topic → system messages of the chat (movement edited or removed, see <see cref="MovementEventReader"/>) and
+/// removal of the chat of a deleted account. Other subjects are completed and ignored. Without a configured subscription the
 /// consumer logs and stays idle.
 /// </summary>
 internal sealed class AccountsEventsConsumer(
@@ -65,11 +65,11 @@ internal sealed class AccountsEventsConsumer(
             using var scope = scopeFactory.CreateScope();
             await scope.ServiceProvider.GetRequiredService<IChatDataEraser>().EraseAsync(deleted!.Id, args.CancellationToken);
         }
-        else if (args.Message.Subject == MovementChangedByOtherMessage.Subject)
+        else if (MovementEventReader.Reads(args.Message.Subject) &&
+                 MovementEventReader.Read(args.Message.Body.ToString()) is { } message)
         {
-            var message = args.Message.Body.ToObjectFromJson<MovementChangedByOtherMessage>();
             using var scope = scopeFactory.CreateScope();
-            await scope.ServiceProvider.GetRequiredService<IMovementChangedHandler>().HandleAsync(message!, args.CancellationToken);
+            await scope.ServiceProvider.GetRequiredService<IMovementChangedHandler>().HandleAsync(message, args.CancellationToken);
         }
 
         await args.CompleteMessageAsync(args.Message, args.CancellationToken);

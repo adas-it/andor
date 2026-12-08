@@ -1,15 +1,28 @@
+using Andor.Accounts.Application.History;
 using Andor.Accounts.Application.Interfaces;
+using Andor.Accounts.Application.History;
 using Andor.Accounts.Binder.Outbox;
+using Andor.Accounts.Application.History;
 using Andor.Accounts.Domain.Accounts.Repositories;
+using Andor.Accounts.Application.History;
 using Andor.Accounts.Domain.AnnualBudgets.Repositories;
+using Andor.Accounts.Application.History;
 using Andor.Accounts.Domain.CashFlows.Repositories;
+using Andor.Accounts.Application.History;
 using Andor.Accounts.Domain.Categories.Repositories;
+using Andor.Accounts.Application.History;
 using Andor.Accounts.Domain.Currencies.Repositories;
+using Andor.Accounts.Application.History;
 using Andor.Accounts.Domain.FinancialMovements.Repositories;
+using Andor.Accounts.Application.History;
 using Andor.Accounts.Domain.PaymentMethods.Repositories;
+using Andor.Accounts.Application.History;
 using Andor.Accounts.Domain.SubCategories.Repositories;
+using Andor.Accounts.Application.History;
 using Andor.Accounts.Application.Entitlements;
+using Andor.Accounts.Application.History;
 using Andor.Accounts.Infrastructure;
+using Andor.Accounts.Application.History;
 using Andor.Accounts.Infrastructure.Entitlements;
 using Andor.Authorizations.Application;
 using Andor.Foundation.Infrastructure.Messaging;
@@ -30,6 +43,14 @@ internal static class InfrastructureIoc
         _ = services.WithAzureServiceBusMessaging(configuration);
 
         _ = services.AddScoped<ICommandsAccountRepository, CommandsAccountRepository>();
+
+        // Handlers of the account events (one per consumer).
+        _ = services.AddScoped<HistoryStore>();
+        _ = services.AddScoped<IHistoryStore>(x => x.GetRequiredService<HistoryStore>());
+        _ = services.AddScoped<INoticeAudienceQuery>(x => x.GetRequiredService<HistoryStore>());
+        _ = services.AddScoped<MovementHistoryWriter>();
+        _ = services.AddScoped<AccountHistoryWriter>();
+        _ = services.AddScoped<MovementNoticesSender>();
 
         _ = services.AddScoped<ICommandsCurrencyRepository, CommandsCurrencyRepository>();
 

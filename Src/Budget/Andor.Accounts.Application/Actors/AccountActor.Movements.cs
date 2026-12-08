@@ -18,13 +18,29 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Andor.Accounts.Application.Actors;
 
 /// <summary>
-/// Movement commands. Every change writes its history event (<see cref="FinancialMovementEvent"/>) in the same save as
-/// the movement itself, so the history is never missing a step.
+/// Movement commands. A command saves the movement and one domain event per movement changed; the history (whose entry
+/// travels in the event), balance, chat and notices are done by the consumers of that event.
 /// </summary>
 public partial class AccountActor
 {
     private static DomainResult NotFound(string field, string message, DomainErrorCode code)
         => DomainResult.Failure(errors: [new Notification(field, message, code)]);
+
+    private static MovementHistoryEntry Entry(MovementEventAction action, Guid? actor, MovementEventOrigin origin, DateTime at,
+        IReadOnlyList<MovementDiff>? diffs = null, string? originDetail = null, string? fileName = null, Guid? revertOf = null,
+        MovementState? before = null)
+        => new()
+        {
+            Action = action,
+            ActorUserId = actor,
+            Origin = origin,
+            OccurredAt = at,
+            Diffs = diffs ?? [],
+            OriginDetail = originDetail,
+            FileName = fileName,
+            RevertOfEventId = revertOf,
+            Before = before,
+        };
 
     /// <summary>Resolves the ids of the request against the instances already hanging off the account.</summary>
     private (DomainResult, MovementDetails?) Resolve(MovementData data)
@@ -130,8 +146,9 @@ public partial class AccountActor
         {
             var repo = scope.ServiceProvider.GetRequiredService<ICommandsAccountRepository>();
             await repo.UpsertFinancialMovement(movement, cmd.CancellationToken);
-            repo.AddMovementEvent(FinancialMovementEvent.New(movement, MovementEventAction.Created, cmd.CurrentUser.UserId,
-                FinancialMovementEvent.OriginOf(cmd.Origin), now, MovementState.Diff(null, MovementState.Of(movement)), cmd.OriginDetail));
+            _account.RecordMovementHistory(movement, Entry(MovementEventAction.Created, cmd.CurrentUser.UserId,
+                FinancialMovementEvent.OriginOf(cmd.Origin), now, MovementState.Diff(null, MovementState.Of(movement)), cmd.OriginDetail),
+                direct: true);
             if (recurrenceId is { } rid)
             {
                 repo.AddRecurrence(Andor.Accounts.Domain.RecurringMovements.RecurringMovement.FromMovement(rid, movement,
@@ -217,10 +234,9 @@ public partial class AccountActor
         {
             var after = MovementState.Of(movement);
             var diffs = MovementState.Diff(before, after);
-            _account.RaiseMovementChangedByOther(movement, "edited", diffs, cmd.CurrentUser.UserId);
             await repo.UpsertFinancialMovement(movement, cmd.CancellationToken);
-            repo.AddMovementEvent(FinancialMovementEvent.New(movement, MovementEventAction.Edited, cmd.CurrentUser.UserId,
-                cmd.Mobile ? MovementEventOrigin.Mobile : MovementEventOrigin.Web, now, diffs, before: before));
+            _account.RecordMovementHistory(movement, Entry(MovementEventAction.Edited, cmd.CurrentUser.UserId,
+                cmd.Mobile ? MovementEventOrigin.Mobile : MovementEventOrigin.Web, now, diffs, before: before), direct: true);
 
             if (start)
             {
@@ -261,14 +277,13 @@ public partial class AccountActor
 
         if (result.IsSuccess)
         {
-            _account.RaiseMovementChangedByOther(movement, "deleted", [], cmd.CurrentUser.UserId);
             // the state goes with the event: after the 30-day purge it is all the 12-month account history has left
             foreach (var deleted in deletedChildren.Prepend(movement))
             {
                 await repo.UpsertFinancialMovement(deleted, cmd.CancellationToken);
-                repo.AddMovementEvent(FinancialMovementEvent.New(deleted, MovementEventAction.Deleted, cmd.CurrentUser.UserId,
+                _account.RecordMovementHistory(deleted, Entry(MovementEventAction.Deleted, cmd.CurrentUser.UserId,
                     cmd.Mobile ? MovementEventOrigin.Mobile : MovementEventOrigin.Web, deleted.DeletedAt ?? DateTime.UtcNow,
-                    before: MovementState.Of(deleted)));
+                    before: MovementState.Of(deleted)), direct: deleted == movement);
             }
 
             await repo.PersistAsync(_account, cmd.CancellationToken);
@@ -297,8 +312,8 @@ public partial class AccountActor
             foreach (var restored in restoredChildren.Prepend(movement))
             {
                 await repo.UpsertFinancialMovement(restored, cmd.CancellationToken);
-                repo.AddMovementEvent(FinancialMovementEvent.New(restored, MovementEventAction.Restored, cmd.CurrentUser.UserId,
-                    cmd.Mobile ? MovementEventOrigin.Mobile : MovementEventOrigin.Web, now));
+                _account.RecordMovementHistory(restored, Entry(MovementEventAction.Restored, cmd.CurrentUser.UserId,
+                    cmd.Mobile ? MovementEventOrigin.Mobile : MovementEventOrigin.Web, now), direct: restored == movement);
             }
 
             await repo.PersistAsync(_account, cmd.CancellationToken);
@@ -308,8 +323,8 @@ public partial class AccountActor
     }
 
     /// <summary>
-    /// Applies the "before" values of the latest edit that was not reverted yet, writes a Reverted event (with its own
-    /// diffs) and raises <see cref="FinancialMovementEditRevertedDomainEvent"/> so the editor is told.
+    /// Applies the "before" values of the latest edit that was not reverted yet, with a Reverted history entry (its own
+    /// diffs) and the editor whose change was undone, so the notices consumer tells them.
     /// </summary>
     private async Task HandleRevertFinancialMovementEditAsync(RevertFinancialMovementEditCommand cmd)
     {
@@ -323,7 +338,8 @@ public partial class AccountActor
 
         var events = await repo.GetMovementEventsAsync(movement.Id, cmd.CancellationToken);
         var target = RevertableEdit(events);
-        if (target == null || target.Id != cmd.EventId || target.Before is not { } state)
+        if (target == null || target.Id != cmd.EventId || target.Before is not { } state ||
+            !StillAsEdited(target, state, MovementState.Of(movement)))
         {
             Sender.Tell((NotFound("eventId", FinancialMovementErrorMessages.NotRevertable, FinancialMovementErrorCode.NotRevertable),
                 (FinancialMovement?)null));
@@ -356,17 +372,31 @@ public partial class AccountActor
 
         if (result.IsSuccess)
         {
-            _account.RaiseFinancialMovementEditReverted(movement, target.ActorUserId, cmd.CurrentUser.UserId,
-                target.Diffs.Select(d => d.Field).ToList());
-            _account.RaiseMovementChangedByOther(movement, "reverted", MovementState.Diff(before, MovementState.Of(movement)), cmd.CurrentUser.UserId);
             await repo.UpsertFinancialMovement(movement, cmd.CancellationToken);
-            repo.AddMovementEvent(FinancialMovementEvent.New(movement, MovementEventAction.Reverted, cmd.CurrentUser.UserId,
-                MovementEventOrigin.Web, now, MovementState.Diff(before, MovementState.Of(movement)), revertOfEventId: target.Id,
-                before: before));
+            _account.RecordMovementHistory(movement, Entry(MovementEventAction.Reverted, cmd.CurrentUser.UserId, MovementEventOrigin.Web,
+                    now, MovementState.Diff(before, MovementState.Of(movement)), revertOf: target.Id, before: before),
+                direct: true, revertedEditor: target.ActorUserId);
             await repo.PersistAsync(_account, cmd.CancellationToken);
         }
 
         Sender.Tell((result, result.IsSuccess ? movement : null));
+    }
+
+    /// <summary>
+    /// The movement still has what that edit left. The history is written after the save, so its latest edit may not be
+    /// the latest change yet: reverting it would undo the newer one. Status changes and renamed classifications aside.
+    /// </summary>
+    public static bool StillAsEdited(FinancialMovementEvent edit, MovementState before, MovementState current)
+    {
+        var sameLines = before.Lines.Select(l => (l.SubCategoryId, l.Value, l.Description))
+            .SequenceEqual(current.Lines.Select(l => (l.SubCategoryId, l.Value, l.Description)));
+
+        HashSet<(string, string?)> Changed(IEnumerable<MovementDiff> diffs) => diffs
+            .Where(d => d.Field != "status" && !(d.ToId is not null && d.FromId == d.ToId) && !(sameLines && d.Field == "lines"))
+            .Select(d => (d.Field, d.ToId ?? d.To))
+            .ToHashSet();
+
+        return Changed(MovementState.Diff(before, current)).SetEquals(Changed(edit.Diffs));
     }
 
     /// <summary>The newest edit, if it was not reverted already (a Reverted event pointing to it).</summary>

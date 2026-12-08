@@ -40,7 +40,7 @@ public class MovementAuditTests
     }
 
     [Fact]
-    public async Task EditInTheSameMonth_RaisesEdited_AndAcrossMonths_RemovedPlusAdded()
+    public async Task Edit_RaisesASingleEditedEvent_WithThePreviousBucketAcrossMonths()
     {
         var f = await MovementFixture.CreateAsync();
         var (_, movement) = f.Create(f.Simple());
@@ -52,9 +52,10 @@ public class MovementAuditTests
         f.Account.ClearEvents();
 
         _ = f.Account.ReviseFinancialMovement(movement!, f.Simple(100, date: MovementFixture.Now.AddMonths(1)), f.OwnerId, MovementFixture.Now);
-        var removed = Assert.Single(f.Account.Events.OfType<AccountFinancialMovementRemovedDomainEvent>());
-        Assert.Equal(9, removed.Date.Month);
-        Assert.Single(f.Account.Events.OfType<AccountFinancialMovementAddedDomainEvent>());
+        var moved = Assert.IsType<AccountFinancialMovementEditedDomainEvent>(Assert.Single(f.Account.Events));
+        Assert.Equal(9, moved.PreviousDate!.Value.Month);
+        Assert.Equal(10, moved.Date.Month);
+        Assert.True(moved.PreviousAffectsBalance);
     }
 
     [Fact]

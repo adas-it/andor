@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Akka.Actor;
 using Akka.Hosting;
 using Andor.Authorizations.Domain;
@@ -7,13 +8,10 @@ using Andor.Chat.Domain;
 namespace Andor.Chat.Application;
 
 /// <summary>
-/// Body of Accounts' <c>AccountMovementChangedByOtherDomainEvent</c> (Accounts topic, subject = event name). <c>Id</c> is
-/// the account, <c>UserId</c> the editor. Accounts only raises it when the editor is not the creator.
+/// A movement changed by someone, as the chat talks about it. <c>Id</c> is the account, <c>UserId</c> the editor.
 /// </summary>
 public sealed record MovementChangedByOtherMessage
 {
-    public const string Subject = "AccountMovementChangedByOtherDomainEvent";
-
     public Guid Id { get; init; }
     public Guid UserId { get; init; }
     public Guid MovementId { get; init; }
@@ -22,6 +20,62 @@ public sealed record MovementChangedByOtherMessage
     public string Action { get; init; } = "edited";
     public List<ChatChangeOutput> Changes { get; init; } = [];
     public DateTime? OccurredOn { get; init; }
+}
+
+/// <summary>
+/// Reads Accounts' movement events (Accounts topic, subject = event name): the chat talks about a movement edited,
+/// deleted or reverted by a person, and only about some of its fields.
+/// </summary>
+public static class MovementEventReader
+{
+    private const string Edited = "AccountFinancialMovementEditedDomainEvent";
+    private const string Removed = "AccountFinancialMovementRemovedDomainEvent";
+
+    // MovementEventAction of Accounts
+    private const int EditedAction = 2;
+    private const int DeletedAction = 6;
+    private const int RevertedAction = 8;
+
+    private static readonly HashSet<string> ChatFields =
+        new(StringComparer.OrdinalIgnoreCase) { "category", "subCategory", "value", "date", "paymentMethod", "lines" };
+
+    private sealed record Body(Guid Id, Guid UserId, Guid FinancialMovementId, string? MovementName, Guid CreatorUserId,
+        bool DirectChange, History? MovementHistory);
+
+    private sealed record History(int Action, List<ChatChangeOutput>? Diffs);
+
+    public static bool Reads(string subject) => subject is Edited or Removed;
+
+    /// <summary>Null when the chat has nothing to say about it.</summary>
+    public static MovementChangedByOtherMessage? Read(string body)
+    {
+        var message = JsonSerializer.Deserialize<Body>(body);
+        if (message is not { DirectChange: true, MovementHistory: { } history } || message.CreatorUserId == Guid.Empty)
+        {
+            return null;
+        }
+
+        var action = history.Action switch
+        {
+            EditedAction => "edited",
+            DeletedAction => "deleted",
+            RevertedAction => "reverted",
+            _ => null,
+        };
+
+        return action is null
+            ? null
+            : new MovementChangedByOtherMessage
+            {
+                Id = message.Id,
+                UserId = message.UserId,
+                MovementId = message.FinancialMovementId,
+                MovementName = message.MovementName ?? string.Empty,
+                CreatorUserId = message.CreatorUserId,
+                Action = action,
+                Changes = action == "deleted" ? [] : (history.Diffs ?? []).Where(d => ChatFields.Contains(d.Field)).ToList(),
+            };
+    }
 }
 
 public interface IMovementChangedHandler

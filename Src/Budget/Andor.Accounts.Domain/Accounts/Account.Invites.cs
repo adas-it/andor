@@ -52,10 +52,13 @@ public partial class Account
         }
 
         var token = invite.IssueToken(now);
-        RaiseDomainEvent(AccountMemberInvitedDomainEvent.FromAggregator(this, userId));
         var byUser = invite.Email is null;
-        Record(AccountEventKinds.Members, AccountEventActions.InviteResent, userId, InviteSubject(invite), meta: RoleName(invite.Permission),
-            refType: byUser ? "user" : "invite", refId: byUser ? invite.UserId!.Value.Value : invite.Id.Value);
+        RaiseDomainEvent(AccountMemberInvitedDomainEvent.FromAggregator(this, userId) with
+        {
+            AccountHistory = History(AccountEventKinds.Members, AccountEventActions.InviteResent, userId, InviteSubject(invite),
+                meta: RoleName(invite.Permission), refType: byUser ? "user" : "invite",
+                refId: byUser ? invite.UserId!.Value.Value : invite.Id.Value),
+        });
         RaiseInviteNotice(invite, notice, token);
         // "Copy link": no notice, the caller hands the link over themselves.
         tokenIssued?.Invoke(token);
@@ -119,10 +122,12 @@ public partial class Account
             return result;
         }
 
-        RaiseDomainEvent(AccountMemberInviteAcceptedDomainEvent.FromAggregator(this, invite.Id.Value, newUserId, newUserId));
-        AddMemberRecord(new User { Id = UserId.Load(newUserId) }, invite.Permission, newUserId);
-        Record(AccountEventKinds.Members, AccountEventActions.InviteAccepted, newUserId, meta: RoleName(invite.Permission), refType: "user",
-            refId: newUserId);
+        AddMemberRecord(new User { Id = UserId.Load(newUserId) }, invite.Permission);
+        RaiseDomainEvent(AccountMemberInviteAcceptedDomainEvent.FromAggregator(this, invite.Id.Value, newUserId, newUserId) with
+        {
+            AccountHistory = History(AccountEventKinds.Members, AccountEventActions.InviteAccepted, newUserId,
+                meta: RoleName(invite.Permission), refType: "user", refId: newUserId),
+        });
 
         return result;
     }

@@ -1,4 +1,5 @@
 using Akka.Actor;
+using Andor.Accounts.Domain.Accounts.DomainEvents;
 using Andor.Accounts.Application.Movements;
 using Andor.Accounts.Domain.FinancialMovements;
 using Andor.Accounts.Domain.FinancialMovements.Errors;
@@ -7,7 +8,7 @@ using Andor.Foundation.Domain.ValuesObjects;
 
 namespace Andor.Accounts.Application.Actors;
 
-/// <summary>Attachment rows and their history. A receipt on a planned movement already due makes it realized.</summary>
+/// <summary>Attachment rows. A receipt on a planned movement already due makes it realized.</summary>
 public partial class AccountActor
 {
     private void ReadyAttachments()
@@ -37,8 +38,8 @@ public partial class AccountActor
         var attachment = FinancialMovementAttachment.New(movement, cmd.Kind, cmd.FileName, cmd.ContentType, cmd.SizeBytes, cmd.BlobName,
             cmd.CurrentUser.UserId, now, cmd.AttachmentId);
         repo.AddAttachment(attachment);
-        repo.AddMovementEvent(FinancialMovementEvent.New(movement, MovementEventAction.AttachmentAdded, cmd.CurrentUser.UserId,
-            cmd.Mobile ? MovementEventOrigin.Mobile : MovementEventOrigin.Web, now, fileName: attachment.FileName));
+        _account.RaiseAttachmentChanged(movement, added: true, Entry(MovementEventAction.AttachmentAdded, cmd.CurrentUser.UserId,
+            cmd.Mobile ? MovementEventOrigin.Mobile : MovementEventOrigin.Web, now, fileName: attachment.FileName), cmd.CurrentUser.UserId);
 
         // "Automático, pelo comprovante anexado"
         if (cmd.Kind == AttachmentKind.Receipt && movement.Status != MovementStatus.Accomplished &&
@@ -48,7 +49,7 @@ public partial class AccountActor
             var previousStatus = movement.Status;
             _ = movement.MarkRealized(null, now);
             _account.RecordStatusChange(movement, previousStatus, cmd.CurrentUser.UserId);
-            repo.AddMovementEvent(FinancialMovementEvent.New(movement, MovementEventAction.StatusChanged, null, MovementEventOrigin.System,
+            _account.RecordMovementHistory(movement, Entry(MovementEventAction.StatusChanged, null, MovementEventOrigin.System,
                 now.AddMilliseconds(1), MovementState.Diff(before, MovementState.Of(movement)), "receipt", attachment.FileName));
             await repo.UpsertFinancialMovement(movement, cmd.CancellationToken);
         }
@@ -76,9 +77,9 @@ public partial class AccountActor
         }
 
         repo.RemoveAttachment(attachment);
-        repo.AddMovementEvent(FinancialMovementEvent.New(movement, MovementEventAction.AttachmentRemoved, cmd.CurrentUser.UserId,
-            MovementEventOrigin.Web, DateTime.UtcNow, fileName: attachment.FileName));
-        await repo.PersistAsync(_account!, cmd.CancellationToken);
+        _account!.RaiseAttachmentChanged(movement, added: false, Entry(MovementEventAction.AttachmentRemoved, cmd.CurrentUser.UserId,
+            MovementEventOrigin.Web, DateTime.UtcNow, fileName: attachment.FileName), cmd.CurrentUser.UserId);
+        await repo.PersistAsync(_account, cmd.CancellationToken);
         Sender.Tell((DomainResult.Success(), movement));
     }
 }

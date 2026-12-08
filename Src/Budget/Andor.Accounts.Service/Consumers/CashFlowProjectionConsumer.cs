@@ -30,7 +30,10 @@ internal sealed record CashFlowMovementEditedMessage(
     int PreviousStatus,
     decimal Value,
     int Status,
-    bool AffectsBalance = true);
+    bool AffectsBalance = true,
+    DateTime? PreviousDate = null,
+    int? PreviousType = null,
+    bool? PreviousAffectsBalance = null);
 
 public sealed class CashFlowProjectionSubscriptionOptions
 {
@@ -45,9 +48,9 @@ public sealed class CashFlowProjectionSubscriptionOptions
 /// balance projection. Runs independently of FinancialMovementCreatedConsumer — both react
 /// to the same event, and this one needs nothing beyond the event's own payload.
 ///
-/// Reacts to Added (apply), Removed (reverse), and Edited (reverse-then-apply, since edits are
-/// only fired in place when the movement's month and type didn't change) so the projection stays
-/// consistent through the whole financial-movement lifecycle, not just creation.
+/// Reacts to Added (apply), Removed (reverse), and Edited (reverse under the previous bucket, then
+/// apply under the new one) so the projection stays consistent through the whole financial-movement
+/// lifecycle, not just creation.
 ///
 /// Because this app is a personal ledger (not a bank), a movement can land in a past month,
 /// so applying it also cascades forward through every later month that already has a
@@ -118,7 +121,9 @@ public sealed class CashFlowProjectionConsumer : BackgroundService
         {
             var edited = args.Message.Body.ToObjectFromJson<CashFlowMovementEditedMessage>()
             ?? throw new InvalidOperationException("The service bus message body is empty.");
-            if (!edited.AffectsBalance)
+            // Without a previous bucket the edit stayed in its month, type and balance effect.
+            var affectedBalance = edited.PreviousAffectsBalance ?? edited.AffectsBalance;
+            if (!affectedBalance && !edited.AffectsBalance)
             {
                 // credit card purchase: it reaches the balance through its invoice payment
                 await args.CompleteMessageAsync(args.Message, args.CancellationToken);
@@ -127,18 +132,21 @@ public sealed class CashFlowProjectionConsumer : BackgroundService
 
             var accountId = AccountId.Load(edited.Id);
             changedAccount = edited.Id;
-            var type = Enumeration<int>.GetByKey<MovementType>(edited.Type);
 
-            // Reverse the movement's contribution under its previous value/status, then apply it
-            // again under the new one. Both land in the same period/type bucket, since Edited is
-            // only ever fired for in-place edits (month and type unchanged).
-            await ApplyDeltaAsync(cashFlowRepo, accountId, edited.Date, type,
-                Enumeration<int>.GetByKey<MovementStatus>(edited.PreviousStatus), -edited.PreviousValue,
-                args.CancellationToken);
+            // Reverse the movement's contribution as it was, then apply it as it is now.
+            if (affectedBalance)
+            {
+                await ApplyDeltaAsync(cashFlowRepo, accountId, edited.PreviousDate ?? edited.Date,
+                    Enumeration<int>.GetByKey<MovementType>(edited.PreviousType ?? edited.Type),
+                    Enumeration<int>.GetByKey<MovementStatus>(edited.PreviousStatus), -edited.PreviousValue,
+                    args.CancellationToken);
+            }
 
-            await ApplyDeltaAsync(cashFlowRepo, accountId, edited.Date, type,
-                Enumeration<int>.GetByKey<MovementStatus>(edited.Status), edited.Value,
-                args.CancellationToken);
+            if (edited.AffectsBalance)
+            {
+                await ApplyDeltaAsync(cashFlowRepo, accountId, edited.Date, Enumeration<int>.GetByKey<MovementType>(edited.Type),
+                    Enumeration<int>.GetByKey<MovementStatus>(edited.Status), edited.Value, args.CancellationToken);
+            }
         }
         else
         {

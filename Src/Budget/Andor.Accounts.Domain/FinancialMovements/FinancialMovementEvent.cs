@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Andor.Accounts.Domain.Accounts.DomainEvents;
 
 namespace Andor.Accounts.Domain.FinancialMovements;
 
@@ -126,7 +127,7 @@ public sealed record MovementState(
 }
 
 /// <summary>
-/// Append-only history of a movement, written in the same unit of work as the change. Nobody edits or deletes it
+/// Append-only history of a movement, written by the consumer of the change's event. Nobody edits or deletes it
 /// (it goes away only with the movement, when the trash is purged).
 /// </summary>
 public class FinancialMovementEvent
@@ -185,6 +186,24 @@ public class FinancialMovementEvent
             RevertOfEventId = revertOfEventId,
             BeforeJson = before is null ? null : JsonSerializer.Serialize(before, Json),
             OccurredAt = occurredAt,
+        };
+
+    /// <summary>The row of the entry a domain event carried (same id: a redelivery is recognised).</summary>
+    public static FinancialMovementEvent From(Guid accountId, Guid movementId, MovementHistoryEntry entry)
+        => new()
+        {
+            Id = entry.Id,
+            FinancialMovementId = movementId,
+            AccountId = accountId,
+            ActorUserId = entry.ActorUserId,
+            Action = entry.Action,
+            Origin = entry.Origin,
+            OriginDetail = entry.OriginDetail,
+            DiffsJson = JsonSerializer.Serialize(entry.Diffs, Json),
+            FileName = entry.FileName,
+            RevertOfEventId = entry.RevertOfEventId,
+            BeforeJson = entry.Before is null ? null : JsonSerializer.Serialize(entry.Before, Json),
+            OccurredAt = entry.OccurredAt,
         };
 
     public static MovementEventOrigin OriginOf(MovementOrigin origin, bool mobile = false) => origin switch

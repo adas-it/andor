@@ -113,6 +113,19 @@ builder.Services.Configure<CashFlowProjectionSubscriptionOptions>(
 
 builder.Services.AddHostedService<CashFlowProjectionConsumer>();
 
+// One consumer per job on the events of the movements and the account.
+builder.Services.Configure<MovementHistorySubscriptionOptions>(
+    builder.Configuration.GetSection(MovementHistorySubscriptionOptions.SectionName));
+builder.Services.AddHostedService<MovementHistoryConsumer>();
+
+builder.Services.Configure<AccountHistorySubscriptionOptions>(
+    builder.Configuration.GetSection(AccountHistorySubscriptionOptions.SectionName));
+builder.Services.AddHostedService<AccountHistoryConsumer>();
+
+builder.Services.Configure<MovementNoticesSubscriptionOptions>(
+    builder.Configuration.GetSection(MovementNoticesSubscriptionOptions.SectionName));
+builder.Services.AddHostedService<MovementNoticesConsumer>();
+
 // "Repeat every month": planned movements of the next months + card purchases realized on their day.
 builder.Services.AddHostedService<Andor.Accounts.Service.Jobs.RecurringMovementJob>();
 

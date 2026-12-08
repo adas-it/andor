@@ -179,8 +179,10 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
 
         if (result.IsSuccess)
         {
-            entity.RaiseDomainEvent(AccountCreatedDomainEvent.FromAggregator(entity, userId));
-            entity.Record(AccountEventKinds.Account, AccountEventActions.Created, userId, entity.Name?.Value);
+            entity.RaiseDomainEvent(AccountCreatedDomainEvent.FromAggregator(entity, userId) with
+            {
+                AccountHistory = History(AccountEventKinds.Account, AccountEventActions.Created, userId, entity.Name?.Value),
+            });
         }
 
         return (result, result.IsSuccess ? entity : null);
@@ -213,11 +215,12 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         Currency = currency;
         LastUpdate = DateTime.UtcNow;
 
-        RaiseDomainEvent(AccountDetailsUpdatedDomainEvent.FromAggregator(this, userId));
-        if (diffs.Count > 0)
+        RaiseDomainEvent(AccountDetailsUpdatedDomainEvent.FromAggregator(this, userId) with
         {
-            Record(AccountEventKinds.Account, AccountEventActions.Updated, userId, Name?.Value, diffs);
-        }
+            AccountHistory = diffs.Count > 0
+                ? History(AccountEventKinds.Account, AccountEventActions.Updated, userId, Name?.Value, diffs)
+                : null,
+        });
 
         return result;
     }
@@ -340,9 +343,11 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
 
         var nextOrder = GetNextOrder(_categories, x => x.Order);
         _categories.Add(new AccountCategory(this, category!, nextOrder));
-        RaiseDomainEvent(AccountCategoryAddedDomainEvent.FromAggregator(this, userId));
-        Record(AccountEventKinds.Categories, "category_" + AccountEventActions.Created, userId, category!.Name.Value, refType: "category",
-            refId: category.Id.Value);
+        RaiseDomainEvent(AccountCategoryAddedDomainEvent.FromAggregator(this, userId) with
+        {
+            AccountHistory = History(AccountEventKinds.Categories, "category_" + AccountEventActions.Created, userId,
+                category!.Name.Value, refType: "category", refId: category.Id.Value),
+        });
 
         return DomainResult.Success();
     }
@@ -481,9 +486,11 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
 
         var nextOrder = GetNextOrder(_subCategories, x => x.Order);
         _subCategories.Add(new AccountSubCategory(this, subCategory!, nextOrder));
-        RaiseDomainEvent(AccountSubCategoryAddedDomainEvent.FromAggregator(this, userId));
-        Record(AccountEventKinds.Categories, "subcategory_" + AccountEventActions.Created, userId, subCategory!.Name.Value,
-            refType: "subcategory", refId: subCategory.Id.Value);
+        RaiseDomainEvent(AccountSubCategoryAddedDomainEvent.FromAggregator(this, userId) with
+        {
+            AccountHistory = History(AccountEventKinds.Categories, "subcategory_" + AccountEventActions.Created, userId,
+                subCategory!.Name.Value, refType: "subcategory", refId: subCategory.Id.Value),
+        });
 
         return DomainResult.Success();
     }
@@ -559,28 +566,25 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
 
         if (result.IsSuccess)
         {
-            AddMemberRecord(user!, permissionType, userId);
+            AddMemberRecord(user!, permissionType);
+            RaiseDomainEvent(AccountMemberAddedDomainEvent.FromAggregator(this, userId) with
+            {
+                AccountHistory = userId != user!.Id.Value
+                    ? History(AccountEventKinds.Members, AccountEventActions.Added, userId, meta: RoleName(permissionType),
+                        refType: "user", refId: user.Id.Value)
+                    : null,
+            });
         }
 
         return result;
     }
 
     /// <summary>
-    /// Adds a member record to the account and raises the corresponding domain event.
-    /// Shared by <see cref="LinkMember"/> and <see cref="RespondInvite"/> so both paths
-    /// (direct link and invite acceptance) produce the same membership state and event.
+    /// Adds the member record. Shared by <see cref="LinkMember"/> and the invite acceptance paths, which raise their own
+    /// event.
     /// </summary>
-    private void AddMemberRecord(User user, PermissionType permissionType, Guid actingUserId)
-    {
-        var nextOrder = GetNextOrder(_members, x => x.Order);
-        _members.Add(new AccountUser(this, user, permissionType, nextOrder));
-        RaiseDomainEvent(AccountMemberAddedDomainEvent.FromAggregator(this, actingUserId));
-        if (actingUserId != user.Id.Value)
-        {
-            Record(AccountEventKinds.Members, AccountEventActions.Added, actingUserId, meta: RoleName(permissionType), refType: "user",
-                refId: user.Id.Value);
-        }
-    }
+    private void AddMemberRecord(User user, PermissionType permissionType)
+        => _members.Add(new AccountUser(this, user, permissionType, GetNextOrder(_members, x => x.Order)));
 
     /// <summary>
     /// Removes a member from this account. Who may remove members is decided by the role permission matrix.
@@ -627,9 +631,12 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         if (result.IsSuccess)
         {
             _ = _members.Remove(memberToRemove!);
-            RaiseDomainEvent(AccountMemberRemovedDomainEvent.FromAggregator(this, userId));
-            Record(AccountEventKinds.Members, memberToRemove!.UserId == userId ? AccountEventActions.Left : AccountEventActions.Removed, userId,
-                refType: "user", refId: memberToRemove.UserId);
+            RaiseDomainEvent(AccountMemberRemovedDomainEvent.FromAggregator(this, userId) with
+            {
+                AccountHistory = History(AccountEventKinds.Members,
+                    memberToRemove!.UserId == userId ? AccountEventActions.Left : AccountEventActions.Removed, userId,
+                    refType: "user", refId: memberToRemove.UserId),
+            });
         }
 
         return result;
@@ -683,9 +690,11 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         RetireExpiredInvites(invitedUserId, null, now);
         var token = invite!.IssueToken(now);
         _invites.Add(invite);
-        RaiseDomainEvent(AccountMemberInvitedDomainEvent.FromAggregator(this, userId));
-        Record(AccountEventKinds.Members, AccountEventActions.Invited, userId, InviteSubject(invite), meta: RoleName(permissionType),
-            refType: "user", refId: invitedUserId.Value);
+        RaiseDomainEvent(AccountMemberInvitedDomainEvent.FromAggregator(this, userId) with
+        {
+            AccountHistory = History(AccountEventKinds.Members, AccountEventActions.Invited, userId, InviteSubject(invite),
+                meta: RoleName(permissionType), refType: "user", refId: invitedUserId.Value),
+        });
         RaiseInviteNotice(invite, notice, token);
 
         return DomainResult.Success();
@@ -744,9 +753,11 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
         RetireExpiredInvites(null, email, now);
         var token = invite!.IssueToken(now);
         _invites.Add(invite);
-        RaiseDomainEvent(AccountMemberInvitedDomainEvent.FromAggregator(this, userId));
-        Record(AccountEventKinds.Members, AccountEventActions.Invited, userId, email!.Value, meta: RoleName(permissionType),
-            refType: "invite", refId: invite.Id.Value);
+        RaiseDomainEvent(AccountMemberInvitedDomainEvent.FromAggregator(this, userId) with
+        {
+            AccountHistory = History(AccountEventKinds.Members, AccountEventActions.Invited, userId, email!.Value,
+                meta: RoleName(permissionType), refType: "invite", refId: invite.Id.Value),
+        });
         RaiseInviteNotice(invite, notice, token);
 
         return DomainResult.Success();
@@ -756,7 +767,7 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// Accepts an invite to join this account. The user must have an active invite and
     /// the invite must be linked to their user ID. On success, the invited user is
     /// synchronously added as a member with the invite's permission (see <see cref="AddMemberRecord"/>)
-    /// and both an invite-accepted and a member-added domain event are raised.
+    /// and the invite-accepted domain event is raised.
     /// </summary>
     /// <param name="inviteId">The ID of the invite to accept.</param>
     /// <param name="userId">The ID of the user accepting the invite. Must match the invite's user ID.</param>
@@ -797,15 +808,12 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
 
         if (result.IsSuccess)
         {
-            RaiseDomainEvent(AccountMemberInviteAcceptedDomainEvent.FromAggregator(
-                this,
-                inviteId.Value,
-                userId,
-                userId));
-
-            AddMemberRecord(new User { Id = invite.UserId!.Value }, invite.Permission, userId);
-            Record(AccountEventKinds.Members, AccountEventActions.InviteAccepted, userId, meta: RoleName(invite.Permission), refType: "user",
-                refId: userId);
+            AddMemberRecord(new User { Id = invite.UserId!.Value }, invite.Permission);
+            RaiseDomainEvent(AccountMemberInviteAcceptedDomainEvent.FromAggregator(this, inviteId.Value, userId, userId) with
+            {
+                AccountHistory = History(AccountEventKinds.Members, AccountEventActions.InviteAccepted, userId,
+                    meta: RoleName(invite.Permission), refType: "user", refId: userId),
+            });
         }
 
         return result;
@@ -838,12 +846,11 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
 
         if (result.IsSuccess)
         {
-            Record(AccountEventKinds.Members, AccountEventActions.InviteDeclined, userId, refType: "user", refId: userId);
-            RaiseDomainEvent(AccountMemberInviteDeclinedDomainEvent.FromAggregator(
-                this,
-                inviteId.Value,
-                userId,
-                userId));
+            RaiseDomainEvent(AccountMemberInviteDeclinedDomainEvent.FromAggregator(this, inviteId.Value, userId, userId) with
+            {
+                AccountHistory = History(AccountEventKinds.Members, AccountEventActions.InviteDeclined, userId, refType: "user",
+                    refId: userId),
+            });
         }
 
         return result;

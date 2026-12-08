@@ -154,7 +154,7 @@ Subscriptions, limits are not enforced and features are off.
 | `CreateAccountCommand` | `Loading` | Resolves the currency, `Account.NewAsync`, persists, raises `AccountCreatedDomainEvent`. |
 | `SeedAccountDefaultsCommand` | `Ready` | Attaches all current template categories → payment methods → sub-categories (in that order). |
 | `AddFinancialMovementCommand` | `Ready` | Builds a `FinancialMovement` from account-local sub-category/payment-method instances, validates, persists, raises `AccountFinancialMovementAddedDomainEvent`. |
-| `EditFinancialMovementCommand` | `Ready` | In-place edit when month **and** type are unchanged (`...EditedDomainEvent`); otherwise remove + re-add (`Removed` + `Added`) so the CashFlow buckets stay correct. |
+| `EditFinancialMovementCommand` | `Ready` | One `...EditedDomainEvent`; when month, type or balance effect change it also carries the previous bucket so the CashFlow stays correct. |
 | `DeleteFinancialMovementCommand` | `Ready` | Soft-deletes the movement, raises `AccountFinancialMovementRemovedDomainEvent`. |
 
 The annual budget has its own pair: `IAnnualBudgetService` → `AnnualBudgetManagerActor` → one `AnnualBudgetActor` per
@@ -353,7 +353,15 @@ All published to topic **`andor-accounts-events`** with the event type as the me
 |---|---|---|
 | `AccountProvisioningConsumer` | `request-account-creation` queue (sent by `Andor.Users.Service` after it creates a User) | Auto-creates a personal `Account` (`"Conta de {name}"`, currency `BRL`) for the new user. |
 | `AccountCreatedConsumer` | `andor-accounts-events` (`AccountCreatedDomainEvent`) | Runs `SeedAccountDefaultsCommand` to attach the default templates. |
-| `CashFlowProjectionConsumer` | `andor-accounts-events` (`...Added` / `...Removed` / `...Edited`) | Maintains the monthly `CashFlow` rows: apply / reverse / reverse-then-apply, then cascade the balance forward. Pushes each updated row over the `/ws` WebSocket. |
+| `CashFlowProjectionConsumer` | `andor-accounts-events` (`...Added` / `...Removed` / `...Edited`) | Maintains the monthly `CashFlow` rows: apply / reverse / reverse-then-apply, then cascades the balance forward and pushes the change to the account's screens. |
+| `MovementHistoryConsumer` | subscription `accounts-movement-history` (events with `MovementHistory`) | Writes `FinancialMovementEvent` (once per entry id). |
+| `AccountHistoryConsumer` | subscription `accounts-account-history` (events with `AccountHistory`) | Writes `AccountEvent` (once per entry id). |
+| `MovementNoticesConsumer` | subscription `accounts-movement-notices` (reverted edit, import) | Sends the notices to Communications' `request-notification` queue. |
+
+Each change of a movement raises **one** domain event, and each consumer does a single job from it. The history is
+therefore written just after the save (the screens get a second real-time push when the row is there). A save only
+reads and writes the parts of the aggregate its pending events changed (`AccountChanges`): a movement never touches
+categories, payment methods, members or invites.
 
 ## Persistence
 
@@ -438,10 +446,10 @@ Spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`. All under `v1/account/{acco
   status pela data. Pagamento de fatura (`Kind = InvoicePayment`) não tem categoria e aponta para cartão + mês.
 - **Autoria e origem:** `Created/Updated/Deleted By/At`, `Origin` (manual, mobile, importação PDF/planilha, recorrência,
   sistema) + `OriginDetail` (ex.: nome do arquivo). `EditedByOther` = última edição de outro membro.
-- **Histórico** (`FinancialMovementEvent`, append-only, mesmo `SaveChanges` da mudança): created, edited (com o estado
+- **Histórico** (`FinancialMovementEvent`, append-only, gravado pelo `MovementHistoryConsumer` a partir do evento): created, edited (com o estado
   anterior em `BeforeJson`), status_changed, attachment_added/removed, deleted, restored, reverted. Só a última edição
-  não revertida pode ser desfeita (`POST /{id}/history/{eventId}/revert`), e isso publica
-  `FinancialMovementEditRevertedDomainEvent`.
+  não revertida pode ser desfeita (`POST /{id}/history/{eventId}/revert`), desde que o movimento ainda esteja como
+  essa edição o deixou; quem tinha editado recebe um aviso.
 - **Lixeira:** `DELETE` é soft delete; `POST /{id}/restore` até 30 dias; `FinancialMovementPurgeJob` apaga de vez depois
   (linhas, histórico, anexos e arquivos).
 - **Anexos:** `POST /{id}/attachments` (multipart `file` + `kind` = invoice|receipt|other; JPG/PNG/HEIC/PDF ≤10 MB),

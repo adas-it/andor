@@ -4,7 +4,7 @@ using Andor.Foundation.Domain.Events;
 
 namespace Andor.Accounts.Domain.Accounts.DomainEvents;
 
-public sealed record AccountCreatedDomainEvent : DomainEvent
+public sealed record AccountCreatedDomainEvent : AccountChangeDomainEvent
 {
     public string Name { get; init; } = string.Empty;
 
@@ -18,7 +18,7 @@ public sealed record AccountCreatedDomainEvent : DomainEvent
         };
 }
 
-public sealed record AccountDetailsUpdatedDomainEvent : DomainEvent
+public sealed record AccountDetailsUpdatedDomainEvent : AccountChangeDomainEvent
 {
     public required string Name { get; init; }
 
@@ -32,7 +32,7 @@ public sealed record AccountDetailsUpdatedDomainEvent : DomainEvent
         };
 }
 
-public sealed record AccountStartMonthSetDomainEvent : DomainEvent
+public sealed record AccountStartMonthSetDomainEvent : AccountChangeDomainEvent
 {
     public required int Year { get; init; }
     public required int Month { get; init; }
@@ -48,7 +48,7 @@ public sealed record AccountStartMonthSetDomainEvent : DomainEvent
         };
 }
 
-public sealed record AccountDeletedDomainEvent : DomainEvent
+public sealed record AccountDeletedDomainEvent : AccountChangeDomainEvent
 {
     public string Name { get; init; } = string.Empty;
 
@@ -60,7 +60,7 @@ public sealed record AccountDeletedDomainEvent : DomainEvent
             UserId = userId
         };
 }
-public sealed record AccountCategoryAddedDomainEvent : DomainEvent
+public sealed record AccountCategoryAddedDomainEvent : AccountChangeDomainEvent
 {
     public string Name { get; init; } = string.Empty;
 
@@ -72,7 +72,7 @@ public sealed record AccountCategoryAddedDomainEvent : DomainEvent
             UserId = userId
         };
 }
-public sealed record AccountSubCategoryAddedDomainEvent : DomainEvent
+public sealed record AccountSubCategoryAddedDomainEvent : AccountChangeDomainEvent
 {
     public string Name { get; init; } = string.Empty;
 
@@ -84,7 +84,7 @@ public sealed record AccountSubCategoryAddedDomainEvent : DomainEvent
             UserId = userId
         };
 }
-public sealed record AccountPaymentMethodAddedDomainEvent : DomainEvent
+public sealed record AccountPaymentMethodAddedDomainEvent : AccountChangeDomainEvent
 {
     public string Name { get; init; } = string.Empty;
 
@@ -96,7 +96,7 @@ public sealed record AccountPaymentMethodAddedDomainEvent : DomainEvent
             UserId = userId
         };
 }
-public sealed record AccountMemberAddedDomainEvent : DomainEvent
+public sealed record AccountMemberAddedDomainEvent : AccountChangeDomainEvent
 {
     public string Name { get; init; } = string.Empty;
 
@@ -108,7 +108,7 @@ public sealed record AccountMemberAddedDomainEvent : DomainEvent
             UserId = userId
         };
 }
-public sealed record AccountMemberRemovedDomainEvent : DomainEvent
+public sealed record AccountMemberRemovedDomainEvent : AccountChangeDomainEvent
 {
     public string Name { get; init; } = string.Empty;
 
@@ -120,7 +120,7 @@ public sealed record AccountMemberRemovedDomainEvent : DomainEvent
             UserId = userId
         };
 }
-public sealed record AccountMemberInvitedDomainEvent : DomainEvent
+public sealed record AccountMemberInvitedDomainEvent : AccountChangeDomainEvent
 {
     public string Name { get; init; } = string.Empty;
 
@@ -132,7 +132,7 @@ public sealed record AccountMemberInvitedDomainEvent : DomainEvent
             UserId = userId
         };
 }
-public sealed record AccountMemberInviteAcceptedDomainEvent : DomainEvent
+public sealed record AccountMemberInviteAcceptedDomainEvent : AccountChangeDomainEvent
 {
     public string Name { get; init; } = string.Empty;
     public Guid InviteId { get; init; }
@@ -148,7 +148,7 @@ public sealed record AccountMemberInviteAcceptedDomainEvent : DomainEvent
             UserId = userId
         };
 }
-public sealed record AccountMemberInviteDeclinedDomainEvent : DomainEvent
+public sealed record AccountMemberInviteDeclinedDomainEvent : AccountChangeDomainEvent
 {
     public string Name { get; init; } = string.Empty;
     public Guid InviteId { get; init; }
@@ -164,10 +164,8 @@ public sealed record AccountMemberInviteDeclinedDomainEvent : DomainEvent
             UserId = userId
         };
 }
-public sealed record AccountFinancialMovementAddedDomainEvent : DomainEvent
+public sealed record AccountFinancialMovementAddedDomainEvent : MovementDomainEvent
 {
-    public string Name { get; init; } = string.Empty;
-    public Guid FinancialMovementId { get; init; }
     public DateTime Date { get; init; }
     public string? Description { get; init; }
     public Guid SubCategoryId { get; init; }
@@ -186,6 +184,8 @@ public sealed record AccountFinancialMovementAddedDomainEvent : DomainEvent
             Name = entity.Name!,
             UserId = userId,
             FinancialMovementId = movement.Id,
+            MovementName = movement.Name,
+            CreatorUserId = movement.CreatedByUserId,
             Date = movement.Date,
             Description = movement.Description,
             SubCategoryId = movement.SubCategoryId?.Value ?? Guid.Empty,
@@ -196,10 +196,8 @@ public sealed record AccountFinancialMovementAddedDomainEvent : DomainEvent
             Type = movement.Type.Key,
         };
 }
-public sealed record AccountFinancialMovementRemovedDomainEvent : DomainEvent
+public sealed record AccountFinancialMovementRemovedDomainEvent : MovementDomainEvent
 {
-    public string Name { get; init; } = string.Empty;
-    public Guid FinancialMovementId { get; init; }
     public DateTime Date { get; init; }
     public decimal Value { get; init; }
     public int Status { get; init; }
@@ -214,16 +212,24 @@ public sealed record AccountFinancialMovementRemovedDomainEvent : DomainEvent
             Name = entity.Name!,
             UserId = userId,
             FinancialMovementId = movement.Id,
+            MovementName = movement.Name,
+            CreatorUserId = movement.CreatedByUserId,
             Date = movement.Date,
             Value = movement.Value,
             Status = movement.Status.Key,
             Type = movement.Type.Key,
         };
 }
-public sealed record AccountFinancialMovementEditedDomainEvent : DomainEvent
+public sealed record AccountFinancialMovementEditedDomainEvent : MovementDomainEvent
 {
-    public string Name { get; init; } = string.Empty;
-    public Guid FinancialMovementId { get; init; }
+    /// <summary>Set when the edit moved the movement to another month, type or balance effect.</summary>
+    public DateTime? PreviousDate { get; init; }
+    public int? PreviousType { get; init; }
+    public bool? PreviousAffectsBalance { get; init; }
+
+    /// <summary>Revert only: whose edit was undone.</summary>
+    public Guid? RevertedEditorUserId { get; init; }
+
     public DateTime Date { get; init; }
     public int Type { get; init; }
     public decimal PreviousValue { get; init; }
@@ -241,6 +247,8 @@ public sealed record AccountFinancialMovementEditedDomainEvent : DomainEvent
             Name = entity.Name!,
             UserId = userId,
             FinancialMovementId = movement.Id,
+            MovementName = movement.Name,
+            CreatorUserId = movement.CreatedByUserId,
             Date = movement.Date,
             Type = movement.Type.Key,
             PreviousValue = previousValue,
@@ -251,7 +259,7 @@ public sealed record AccountFinancialMovementEditedDomainEvent : DomainEvent
 }
 
 /// <summary>A category, subcategory or payment method of the account was updated, deleted, (de)activated.</summary>
-public sealed record AccountClassificationChangedDomainEvent : DomainEvent
+public sealed record AccountClassificationChangedDomainEvent : AccountChangeDomainEvent
 {
     public required string Entity { get; init; }
     public required Guid EntityId { get; init; }
@@ -270,19 +278,16 @@ public sealed record AccountClassificationChangedDomainEvent : DomainEvent
 }
 
 /// <summary>A spreadsheet import created <see cref="Count"/> movements (to tell the other members).</summary>
-public sealed record AccountFinancialMovementsImportedDomainEvent : DomainEvent
+public sealed record AccountFinancialMovementsImportedDomainEvent : AccountChangeDomainEvent
 {
     public required Guid BatchId { get; init; }
     public required int Count { get; init; }
     public string FileName { get; init; } = string.Empty;
 }
 
-/// <summary>Someone restored the version before another member's edit; that member is notified.</summary>
-public sealed record FinancialMovementEditRevertedDomainEvent : DomainEvent
-{
-    public required Guid FinancialMovementId { get; init; }
-    public required string MovementName { get; init; }
-    /// <summary>Who made the reverted edit (to notify).</summary>
-    public Guid? EditorUserId { get; init; }
-    public IReadOnlyList<string> Fields { get; init; } = [];
-}
+
+/// <summary>A file was attached to a movement.</summary>
+public sealed record AccountMovementAttachmentAddedDomainEvent : MovementDomainEvent;
+
+/// <summary>A file was removed from a movement.</summary>
+public sealed record AccountMovementAttachmentRemovedDomainEvent : MovementDomainEvent;

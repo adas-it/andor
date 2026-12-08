@@ -1,4 +1,5 @@
 using Akka.Actor;
+using Andor.Accounts.Domain.Accounts.DomainEvents;
 using Andor.Accounts.Application.Commands.Contracts;
 using Andor.Accounts.Domain.Accounts.Repositories;
 using Andor.Accounts.Domain.FinancialMovements;
@@ -96,7 +97,7 @@ public partial class AccountActor
         }
 
         await repo.UpsertFinancialMovement(movement, cancellationToken);
-        repo.AddMovementEvent(FinancialMovementEvent.New(movement, MovementEventAction.Created, recurrence.CreatedByUserId,
+        _account.RecordMovementHistory(movement, Entry(MovementEventAction.Created, recurrence.CreatedByUserId,
             MovementEventOrigin.Recurrence, now, MovementState.Diff(null, MovementState.Of(movement))));
         return true;
     }
@@ -109,7 +110,7 @@ public partial class AccountActor
         _ = due.MarkRealized(null, now);
         _account!.RecordStatusChange(due, previous, userId);
         await repo.UpsertFinancialMovement(due, cancellationToken);
-        repo.AddMovementEvent(FinancialMovementEvent.New(due, MovementEventAction.StatusChanged, null, MovementEventOrigin.System, now,
+        _account.RecordMovementHistory(due, Entry(MovementEventAction.StatusChanged, null, MovementEventOrigin.System, now,
             MovementState.Diff(before, MovementState.Of(due)), "recurrence"));
     }
 
@@ -132,7 +133,7 @@ public partial class AccountActor
             if (_account.RemoveFinancialMovement(movement, userId).IsSuccess)
             {
                 await repo.UpsertFinancialMovement(movement, cancellationToken);
-                repo.AddMovementEvent(FinancialMovementEvent.New(movement, MovementEventAction.Deleted, userId, MovementEventOrigin.System,
+                _account.RecordMovementHistory(movement, Entry(MovementEventAction.Deleted, userId, MovementEventOrigin.System,
                     now, originDetail: "recurrence_stopped"));
             }
         }
@@ -164,7 +165,7 @@ public partial class AccountActor
             if (_account.ReviseFinancialMovement(movement, next, userId, now).IsSuccess)
             {
                 await repo.UpsertFinancialMovement(movement, cancellationToken);
-                repo.AddMovementEvent(FinancialMovementEvent.New(movement, MovementEventAction.Edited, userId, MovementEventOrigin.Web, now,
+                _account.RecordMovementHistory(movement, Entry(MovementEventAction.Edited, userId, MovementEventOrigin.Web, now,
                     MovementState.Diff(before, MovementState.Of(movement)), "apply_to_future", before: before));
             }
         }

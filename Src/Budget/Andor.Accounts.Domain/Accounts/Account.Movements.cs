@@ -10,9 +10,8 @@ namespace Andor.Accounts.Domain.Accounts;
 public partial class Account
 {
     /// <summary>
-    /// Replaces the movement's fields. The cash flow projection buckets by month, type and balance effect: when one of
-    /// them changes, the movement leaves its old bucket (Removed, with the old values) and enters the new one (Added),
-    /// keeping the same id; otherwise a single Edited event carries the difference.
+    /// Replaces the movement's fields, with a single Edited event. The cash flow projection buckets by month, type and
+    /// balance effect: when one of them changes the event also carries the old bucket.
     /// </summary>
     public DomainResult ReviseFinancialMovement(FinancialMovement movement, MovementDetails details, Guid userId, DateTime utcNow)
     {
@@ -45,29 +44,12 @@ public partial class Account
             return result;
         }
 
+        var edited = AccountFinancialMovementEditedDomainEvent.FromAggregator(this, movement, before.Value, before.Status, userId);
         var moved = before.Date.Year != movement.Date.Year || before.Date.Month != movement.Date.Month ||
                     before.Type != movement.Type || before.AffectsBalance != movement.AffectsBalance;
-        if (moved)
-        {
-            RaiseDomainEvent(new AccountFinancialMovementRemovedDomainEvent
-            {
-                EventName = nameof(AccountFinancialMovementRemovedDomainEvent),
-                Id = Id,
-                Name = Name!,
-                UserId = userId,
-                FinancialMovementId = movement.Id,
-                Date = before.Date,
-                Value = before.Value,
-                Status = before.Status.Key,
-                Type = before.Type.Key,
-                AffectsBalance = before.AffectsBalance,
-            });
-            RaiseDomainEvent(AccountFinancialMovementAddedDomainEvent.FromAggregator(this, movement, userId));
-        }
-        else
-        {
-            RaiseDomainEvent(AccountFinancialMovementEditedDomainEvent.FromAggregator(this, movement, before.Value, before.Status, userId));
-        }
+        RaiseDomainEvent(moved
+            ? edited with { PreviousDate = before.Date, PreviousType = before.Type.Key, PreviousAffectsBalance = before.AffectsBalance }
+            : edited);
 
         LastUpdate = utcNow;
         return result;
@@ -87,10 +69,9 @@ public partial class Account
         LastUpdate = DateTime.UtcNow;
     }
 
-    /// <summary>Publishes the import and tells the other members how many movements came in.</summary>
-    public void RaiseFinancialMovementsImported(Guid batchId, int count, string fileName, Guid userId)
-    {
-        RaiseDomainEvent(new AccountFinancialMovementsImportedDomainEvent
+    /// <summary>The import of a file: one history item for the whole batch; the notices consumer tells the others.</summary>
+    public void RaiseFinancialMovementsImported(Guid batchId, int count, int skipped, string fileName, Guid userId)
+        => RaiseDomainEvent(new AccountFinancialMovementsImportedDomainEvent
         {
             EventName = nameof(AccountFinancialMovementsImportedDomainEvent),
             Id = Id,
@@ -98,34 +79,47 @@ public partial class Account
             BatchId = batchId,
             Count = count,
             FileName = fileName,
+            AccountHistory = History(AccountEventKinds.Import, AccountEventActions.Imported, userId, fileName,
+                meta: $"{count}|{skipped}", refType: "import", refId: batchId),
         });
 
-        foreach (var member in _members.Where(m => m.UserId != userId).ToList())
+    /// <summary>
+    /// Puts the history of a change in the event the movement just raised. <paramref name="direct"/>: a person acted on
+    /// this movement itself. <paramref name="revertedEditor"/>: whose edit a revert undid.
+    /// </summary>
+    public void RecordMovementHistory(FinancialMovement movement, MovementHistoryEntry entry, bool direct = false,
+        Guid? revertedEditor = null)
+    {
+        var raised = Events.OfType<MovementDomainEvent>()
+            .LastOrDefault(x => x.FinancialMovementId == movement.Id.Value && x.MovementHistory is null)
+            ?? throw new InvalidOperationException($"No pending event for the movement {movement.Id.Value}.");
+
+        MovementDomainEvent described = raised with { MovementHistory = entry, DirectChange = direct };
+        if (described is AccountFinancialMovementEditedDomainEvent edited)
         {
-            RaiseNotice(AccountNoticeDomainEvent.MovementsImported, member.UserId, $"import:{batchId:N}:{member.UserId:N}",
-                new Dictionary<string, string> { ["<count>"] = count.ToString(System.Globalization.CultureInfo.InvariantCulture) });
+            described = edited with { RevertedEditorUserId = revertedEditor };
         }
+
+        ReplaceDomainEvent(raised, described);
     }
 
-    /// <summary>Publishes the revert and tells the person whose edit was undone.</summary>
-    public void RaiseFinancialMovementEditReverted(FinancialMovement movement, Guid? editorUserId, Guid userId, IReadOnlyList<string> fields)
+    /// <summary>A file attached to or removed from a movement.</summary>
+    public void RaiseAttachmentChanged(FinancialMovement movement, bool added, MovementHistoryEntry entry, Guid userId)
     {
-        RaiseDomainEvent(new FinancialMovementEditRevertedDomainEvent
+        MovementDomainEvent raised = added
+            ? new AccountMovementAttachmentAddedDomainEvent { EventName = nameof(AccountMovementAttachmentAddedDomainEvent) }
+            : new AccountMovementAttachmentRemovedDomainEvent { EventName = nameof(AccountMovementAttachmentRemovedDomainEvent) };
+        RaiseDomainEvent(raised with
         {
-            EventName = nameof(FinancialMovementEditRevertedDomainEvent),
             Id = Id,
+            Name = Name!,
             UserId = userId,
             FinancialMovementId = movement.Id.Value,
             MovementName = movement.Name,
-            EditorUserId = editorUserId,
-            Fields = fields,
+            CreatorUserId = movement.CreatedByUserId,
+            DirectChange = true,
+            MovementHistory = entry,
         });
-
-        if (editorUserId is { } editor && editor != userId && _members.Any(m => m.UserId == editor))
-        {
-            RaiseNotice(AccountNoticeDomainEvent.EditReverted, editor, $"edit-reverted:{movement.Id.Value:N}:{DateTime.UtcNow.Ticks}",
-                new Dictionary<string, string> { ["<movement>"] = movement.Name });
-        }
     }
 
     /// <summary>Takes a movement out of the trash (within 30 days); it counts again.</summary>

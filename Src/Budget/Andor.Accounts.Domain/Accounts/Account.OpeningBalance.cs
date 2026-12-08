@@ -1,10 +1,9 @@
 using Andor.Foundation.Domain.ValuesObjects;
-using Andor.Foundation.Domain.Events;
 
 namespace Andor.Accounts.Domain.Accounts;
 
 /// <summary>The balance the account started from changed.</summary>
-public sealed record AccountOpeningBalanceSetDomainEvent : DomainEvent
+public sealed record AccountOpeningBalanceSetDomainEvent : DomainEvents.AccountChangeDomainEvent
 {
     public decimal OpeningBalance { get; init; }
 }

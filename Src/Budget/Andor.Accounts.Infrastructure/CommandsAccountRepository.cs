@@ -36,6 +36,8 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
 
     public Task<FinancialMovement?> GetFinancialMovementByIdAsync(FinancialMovementId id, CancellationToken cancellationToken)
     {
+        // IgnoreAutoIncludes (here and in the other movement loads): the account's collections are AutoInclude, so
+        // Include(x => x.Account) joined every category, subcategory, payment method, member and invite in one query.
         // AsNoTracking: FinancialMovement.Validate() requires Account (and Edit() requires
         // SubCategory/PaymentMethod) to be non-null, so the Include below can't just be dropped —
         // but loading it as a *tracked* query used to eagerly track a second, freshly-loaded
@@ -52,6 +54,7 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
             .Include(x => x.Lines).ThenInclude(x => x.SubCategory.Category)
             .Include(x => x.PaymentMethod)
             .Include(x => x.Account)
+            .IgnoreAutoIncludes()
             .AsNoTracking()
             .FirstOrDefault(x => x.Id.Equals(id));
 
@@ -92,9 +95,6 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
             .OrderByDescending(x => x.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken);
 
-    public void AddMovementEvent(FinancialMovementEvent movementEvent)
-        => context.Set<FinancialMovementEvent>().Add(movementEvent);
-
     public void AddImportBatch(Andor.Accounts.Domain.Imports.ImportBatch batch)
         => context.Set<Andor.Accounts.Domain.Imports.ImportBatch>().Add(batch);
 
@@ -124,6 +124,7 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
             .Include(x => x.Lines).ThenInclude(x => x.SubCategory.Category)
             .Include(x => x.PaymentMethod)
             .Include(x => x.Account)
+            .IgnoreAutoIncludes()
             .AsNoTracking()
             .Where(x => x.ParentMovementId == parent)
             .ToListAsync(cancellationToken);
@@ -136,6 +137,7 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
             .Include(x => x.Lines).ThenInclude(x => x.SubCategory.Category)
             .Include(x => x.PaymentMethod)
             .Include(x => x.Account)
+            .IgnoreAutoIncludes()
             .AsNoTracking()
             .Where(x => x.RecurrenceId == recurrenceId)
             .ToListAsync(cancellationToken);
@@ -271,17 +273,10 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
     {
         var exists = await DbSet.AsNoTracking().AnyAsync(x => x.Id == entity.Id, cancellationToken);
 
-        // the account's history goes in the same save as the change (spec configuracoes-conta)
-        if (entity.PendingHistory.Count > 0)
-        {
-            context.Set<AccountEvent>().AddRange(entity.PendingHistory);
-        }
-
         if (!exists)
         {
             _ = DbSet.Add(entity);
             _ = await context.SaveChangesAsync(cancellationToken);
-            entity.ClearPendingHistory();
             return;
         }
 
@@ -306,8 +301,46 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
         // paths; see the comment there.)
         using var manualStateManagement = WithManualStateManagement();
 
-        TrackOrMergeState(entity, EntityState.Modified);
+        // The pending events say what changed: only that is read and written.
+        var write = AccountChanges.Of(entity);
 
+        if (write.HasFlag(AccountWrite.Root))
+        {
+            TrackOrMergeState(entity, EntityState.Modified);
+        }
+        else
+        {
+            // tracked so its events reach the Outbox; a movement only moves the last update time
+            TrackOrMergeState(entity, EntityState.Unchanged);
+            context.Entry(entity).Property(x => x.LastUpdate).IsModified = true;
+        }
+
+        if (write.HasFlag(AccountWrite.Categories))
+        {
+            await ReconcileCategoriesAsync(entity, cancellationToken);
+        }
+
+        if (write.HasFlag(AccountWrite.SubCategories))
+        {
+            await ReconcileSubCategoriesAsync(entity, cancellationToken);
+        }
+
+        if (write.HasFlag(AccountWrite.PaymentMethods))
+        {
+            await ReconcilePaymentMethodsAsync(entity, cancellationToken);
+        }
+
+        if (write.HasFlag(AccountWrite.Members))
+        {
+            await ReconcileMembersAsync(entity, cancellationToken);
+        }
+
+        _ = await context.SaveChangesAsync(cancellationToken);
+        entity.ClearModifiedClassification();
+    }
+
+    private async Task ReconcileCategoriesAsync(Account entity, CancellationToken cancellationToken)
+    {
         // Links and entities edited or soft-deleted by the account (UpdateCategory, DeletePaymentMethod, ...) are saved
         // as Modified; everything else stays Unchanged. The master lookups ignore the soft-delete filter: a row deleted
         // in an earlier command is still in the table, and treating it as new would insert it again.
@@ -331,6 +364,10 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
             cancellationToken,
             isModified: x => entity.ModifiedCategoryIds.Contains(x.Id.Value) && !x.IsTemplate);
 
+    }
+
+    private async Task ReconcileSubCategoriesAsync(Account entity, CancellationToken cancellationToken)
+    {
         await ReconcileChildStatesAsync(
             entity.SubCategories,
             x => x.SubCategoryId,
@@ -346,6 +383,10 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
             cancellationToken,
             isModified: x => entity.ModifiedSubCategoryIds.Contains(x.Id.Value) && !x.IsTemplate);
 
+    }
+
+    private async Task ReconcilePaymentMethodsAsync(Account entity, CancellationToken cancellationToken)
+    {
         await ReconcileChildStatesAsync(
             entity.PaymentMethods,
             x => x.PaymentMethodId,
@@ -361,6 +402,10 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
             cancellationToken,
             isModified: x => entity.ModifiedPaymentMethodIds.Contains(x.Id.Value) && !x.IsTemplate);
 
+    }
+
+    private async Task ReconcileMembersAsync(Account entity, CancellationToken cancellationToken)
+    {
         // Members and invites change after creation (role, accepted/rejected/cancelled invite), so existing rows are
         // saved as Modified; as Unchanged an accepted invite stayed pending in the database.
         await ReconcileChildStatesAsync(
@@ -386,10 +431,6 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
             context.Set<Invite>().Where(x => x.AccountId == entity.Id).Select(x => x.Id),
             cancellationToken,
             EntityState.Modified);
-
-        _ = await context.SaveChangesAsync(cancellationToken);
-        entity.ClearModifiedClassification();
-        entity.ClearPendingHistory();
     }
 
     /// <summary>

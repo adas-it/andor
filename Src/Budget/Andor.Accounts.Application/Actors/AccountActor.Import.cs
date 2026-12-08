@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Akka.Actor;
+using Andor.Accounts.Domain.Accounts.DomainEvents;
 using Andor.Accounts.Application.Entitlements;
 using Andor.Accounts.Application.Import;
 using Andor.Accounts.Contracts.FinancialMovements.Import;
@@ -16,7 +17,7 @@ namespace Andor.Accounts.Application.Actors;
 /// <summary>
 /// Spreadsheet import: every row goes through the same rules as a single movement (subcategory and method of the
 /// account, active method, card invoice, name, monthly limit). One failure and nothing is saved; otherwise all the
-/// movements, their history and the batch go in one save.
+/// movements, their events and the batch go in one save.
 /// </summary>
 public partial class AccountActor
 {
@@ -112,8 +113,9 @@ public partial class AccountActor
         foreach (var movement in movements)
         {
             await repo.UpsertFinancialMovement(movement, cmd.CancellationToken);
-            repo.AddMovementEvent(FinancialMovementEvent.New(movement, MovementEventAction.Created, cmd.CurrentUser.UserId,
-                FinancialMovementEvent.OriginOf(cmd.Origin), now, MovementState.Diff(null, MovementState.Of(movement)), Path.GetFileName(cmd.FileName)));
+            _account.RecordMovementHistory(movement, Entry(MovementEventAction.Created, cmd.CurrentUser.UserId,
+                FinancialMovementEvent.OriginOf(cmd.Origin), now, MovementState.Diff(null, MovementState.Of(movement)),
+                Path.GetFileName(cmd.FileName)), direct: true);
         }
 
         foreach (var (recurrenceId, movement) in repeating)
@@ -134,8 +136,8 @@ public partial class AccountActor
 
         if (cmd.AnnounceImport)
         {
-            _account.RecordImport(batchId, movements.Count, cmd.Skipped, Path.GetFileName(cmd.FileName), cmd.CurrentUser.UserId);
-            _account.RaiseFinancialMovementsImported(batchId, movements.Count, Path.GetFileName(cmd.FileName), cmd.CurrentUser.UserId);
+            _account.RaiseFinancialMovementsImported(batchId, movements.Count, cmd.Skipped, Path.GetFileName(cmd.FileName),
+                cmd.CurrentUser.UserId);
         }
         repo.AddImportBatch(ImportBatch.New(batchId, _account.Id.Value, cmd.IdempotencyKey, cmd.FileName, movements.Count,
             cmd.CurrentUser.UserId, now, JsonSerializer.Serialize(output, ImportJson)));

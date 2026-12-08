@@ -107,7 +107,8 @@ public sealed class AccountHistoryQueries(AccountsContext context) : IAccountHis
     public async Task<string?> CurrencyAsync(Guid accountId, CancellationToken cancellationToken)
     {
         var id = AccountId.Load(accountId);
-        var account = await context.Set<Account>().AsNoTracking().Include(a => a.Currency).FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
+        var account = await context.Set<Account>().AsNoTracking().IgnoreAutoIncludes().Include(a => a.Currency)
+            .FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
         return account?.Currency?.Iso;
     }
 
