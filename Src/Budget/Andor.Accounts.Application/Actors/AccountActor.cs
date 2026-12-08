@@ -60,23 +60,48 @@ public partial class AccountActor : ReceiveActor, IWithUnboundedStash
     {
         ReceiveAsync<PreLoadAccount>(async _ =>
         {
-            using var scope = _serviceProvider.CreateScope();
-            var repo = scope.ServiceProvider.GetRequiredService<ICommandsAccountRepository>();
+            if (await TryLoadAsync())
+                Become(Ready);
+            else
+                Become(Missing);
 
-            var result = await repo.GetByIdAsync(_id, CancellationToken.None);
-
-            if (result == null)
-                return;
-
-            _account = result;
-
-            Become(Ready);
             Stash!.UnstashAll();
         });
 
         ReceiveAsync<CreateAccountCommand>(HandleCreateAsync);
 
         ReceiveAny(_ => Stash!.Stash());
+    }
+
+    /// <summary>
+    /// There is no account with this id (yet). Only its creation is expected; anything else looks again and, without an
+    /// account, fails the caller's Ask: left unanswered it would wait forever, and a consumer waiting on it stops its
+    /// whole subscription.
+    /// </summary>
+    private void Missing()
+    {
+        ReceiveAsync<CreateAccountCommand>(HandleCreateAsync);
+
+        ReceiveAsync<object>(async _ =>
+        {
+            if (!await TryLoadAsync())
+            {
+                Sender.Tell(new Status.Failure(new InvalidOperationException($"Account {_id.Value} not found.")));
+                return;
+            }
+
+            Stash!.Stash();
+            Become(Ready);
+            Stash.UnstashAll();
+        });
+    }
+
+    private async Task<bool> TryLoadAsync()
+    {
+        using var scope = _serviceProvider.CreateScope();
+        var repo = scope.ServiceProvider.GetRequiredService<ICommandsAccountRepository>();
+        _account = await repo.GetByIdAsync(_id, CancellationToken.None);
+        return _account is not null;
     }
 
     private void Ready()
