@@ -78,7 +78,7 @@ public class PasswordResetTests
         var accounts = AccountFixture.Service(db, clock, audit: AccountFixture.Audit(db, clock));
         var user = await AccountFixture.CreateAsync(accounts, "ana");
         var admin = await AccountFixture.CreateAsync(accounts, "root", IdentityGroups.Admin);
-        var controller = new Andor.Identity.RestApi.Controllers.OwnAccountController(accounts);
+        var controller = new Andor.Identity.RestApi.Controllers.OwnAccountController(accounts, mfa: null!, clock);
 
         (await Deactivate(controller, admin.Id.ToString())).Should().Be(403);
         (await Deactivate(controller, "a-service-client")).Should().Be(404);

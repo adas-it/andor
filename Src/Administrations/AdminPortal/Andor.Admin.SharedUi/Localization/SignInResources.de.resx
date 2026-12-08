@@ -109,11 +109,4 @@
   <data name="ForgotPassword.Back" xml:space="preserve"><value>Zurück zur Anmeldung</value></data>
   <data name="ResetPassword.Description" xml:space="preserve"><value>Wähle ein neues Passwort. Offene Sitzungen werden beendet.</value></data>
   <data name="ResetPassword.InvalidLink" xml:space="preserve"><value>Dieser Link ist nicht mehr gültig. Fordere auf der Anmeldeseite einen neuen an.</value></data>
-  <data name="Mfa.OpenAuthenticator" xml:space="preserve"><value>In der Authenticator-App öffnen</value></data>
-  <data name="Mfa.ConfirmOptionalDescription" xml:space="preserve"><value>Geben Sie den sechsstelligen Code aus der App ein, um die Zwei-Schritt-Verifizierung zu aktivieren.</value></data>
-  <data name="Mfa.Back" xml:space="preserve"><value>Zurück</value></data>
-  <data name="Mfa.ManageTitle" xml:space="preserve"><value>Die Zwei-Schritt-Verifizierung ist aktiviert</value></data>
-  <data name="Mfa.ManageDescription" xml:space="preserve"><value>Geben Sie zum Deaktivieren einen Code aus Ihrer Authenticator-App ein.</value></data>
-  <data name="Mfa.RequiredDescription" xml:space="preserve"><value>Ihr Konto muss die Zwei-Schritt-Verifizierung verwenden, daher kann sie nicht deaktiviert werden.</value></data>
-  <data name="Mfa.DisableButton" xml:space="preserve"><value>Deaktivieren</value></data>
 </root>

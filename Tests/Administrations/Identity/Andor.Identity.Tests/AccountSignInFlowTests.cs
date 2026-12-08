@@ -176,38 +176,6 @@ public sealed class AccountSignInFlowTests(IdentityApiFactory factory) : IClassF
     }
 
     [Fact]
-    public async Task Anyone_can_turn_two_step_verification_on_and_off_from_their_session()
-    {
-        await factory.CreateUserAsync("flow-two-step");
-        var browser = NewBrowser();
-        (await browser.GetAsync("/account/two-step")).Headers.Location!.OriginalString
-            .Should().Be("/account/login?returnUrl=%2Faccount%2Ftwo-step");
-        await LoginAsync(browser, "flow-two-step");
-
-        (await browser.GetAsync("/account/two-step")).StatusCode.Should().Be(HttpStatusCode.OK);
-        var secret = await factory.InScopeAsync(async services => services.GetRequiredService<TotpMfaService>()
-            .GetPendingEnrollment(await services.GetRequiredService<AppDbContext>().Users.SingleAsync(item => item.UserName == "flow-two-step", Ct))!.Secret);
-        var wrong = await browser.PostFormAsync("/account/two-step", "/account/two-step", ("code", "000000"));
-        wrong.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-
-        var done = await browser.PostFormAsync(
-            "/account/two-step", "/account/two-step", ("code", TotpMfaService.ComputeCode(secret, factory.Clock.Now)));
-        done.StatusCode.Should().Be(HttpStatusCode.OK);
-        done.Headers.CacheControl!.NoStore.Should().BeTrue();
-        (await LoadAsync("flow-two-step")).MfaEnabled.Should().BeTrue();
-
-        var refused = await browser.PostFormAsync("/account/two-step", "/account/two-step/disable", ("code", "000000"));
-        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await LoadAsync("flow-two-step")).MfaEnabled.Should().BeTrue();
-
-        factory.Clock.Advance(TimeSpan.FromMinutes(1));
-        var off = await browser.PostFormAsync(
-            "/account/two-step", "/account/two-step/disable", ("code", TotpMfaService.ComputeCode(secret, factory.Clock.Now)));
-        off.StatusCode.Should().Be(HttpStatusCode.Redirect);
-        (await LoadAsync("flow-two-step")).MfaEnabled.Should().BeFalse();
-    }
-
-    [Fact]
     public async Task A_user_with_TOTP_must_present_a_valid_code()
     {
         await factory.CreateUserAsync("flow-totp");
