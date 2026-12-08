@@ -19,10 +19,12 @@ public class TokenController : ControllerBase
     private readonly UserGroupService _groups;
     private readonly IOpenIddictApplicationManager _applicationManager;
     private readonly SignInIpLimiter? _signInLimiter;
+    private readonly TotpMfaService? _mfa;
 
     public TokenController(AccountService accounts, UserGroupService groups, IOpenIddictApplicationManager applicationManager,
-        SignInIpLimiter? signInLimiter = null)
+        SignInIpLimiter? signInLimiter = null, TotpMfaService? mfa = null)
     {
+        _mfa = mfa;
         _signInLimiter = signInLimiter;
         _accounts = accounts;
         _groups = groups;
@@ -60,8 +62,8 @@ public class TokenController : ControllerBase
         if (user.MustChangePassword)
             return BadRequest(new { error = "invalid_grant", error_description = "The password must be changed before signing in." });
 
-        if (user.MfaEnabled && _accounts.Options.Mfa.BlockPasswordGrantWhenEnabled)
-            return BadRequest(new { error = "invalid_grant", error_description = "Multi-factor authentication is required." });
+        if (user.MfaEnabled && await CheckSecondFactorAsync(request, user) is { } refusal)
+            return refusal;
 
         await _accounts.CompleteSignInAsync(user, HttpContext.RequestAborted);
 
@@ -99,6 +101,27 @@ public class TokenController : ControllerBase
             principal.SetScopes(Scopes.OpenId, Scopes.Email, Scopes.Profile, Scopes.OfflineAccess);
 
         return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+    }
+
+    /// <summary>
+    /// A user with two-step verification sends the authenticator (or a recovery) code in <c>mfa_code</c>. Without it the
+    /// answer is <c>mfa_required</c>, so the client can ask; a wrong one counts towards the lockout like a wrong password.
+    /// Null when the code was accepted.
+    /// </summary>
+    private async Task<IActionResult?> CheckSecondFactorAsync(OpenIddictRequest request, ApplicationUser user)
+    {
+        if (_accounts.Options.Mfa.BlockPasswordGrantWhenEnabled || _mfa is null)
+            return BadRequest(new { error = "invalid_grant", error_description = "Multi-factor authentication is required." });
+
+        var code = (string?)request.GetParameter("mfa_code");
+        if (string.IsNullOrWhiteSpace(code))
+            return BadRequest(new { error = "mfa_required", error_description = "Enter the code of your authenticator app." });
+
+        if (_mfa.Verify(user, code))
+            return null;
+
+        await _accounts.RecordFailureAsync(user, HttpContext.RequestAborted);
+        return BadRequest(new { error = "invalid_mfa_code", error_description = "The code is invalid or expired." });
     }
 
     private async Task<IActionResult> HandleAuthorizationCodeFlow()
