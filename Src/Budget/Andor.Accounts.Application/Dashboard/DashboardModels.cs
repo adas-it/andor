@@ -96,7 +96,10 @@ public sealed record DashboardMovement(
 
     public MovementType ResultType => IsCashbackCredit ? MovementType.MoneySpending : Type;
 
-    public decimal ResultValue => IsCashbackCredit ? -Value : Value;
+    /// <inheritdoc cref="FinancialMovement.PrincipalValue"/>
+    public decimal? PrincipalValue { get; init; }
+
+    public decimal ResultValue => IsCashbackCredit ? -Value : Value - (PrincipalValue ?? 0);
 
     /// <inheritdoc cref="FinancialMovement.CountsInResult"/>
     public bool CountsInResult => MovementResult.Counts(Type, PaymentMethodKind);

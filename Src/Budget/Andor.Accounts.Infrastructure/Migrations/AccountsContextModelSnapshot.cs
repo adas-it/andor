@@ -893,6 +893,9 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsRepaidInInstallments")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -915,6 +918,9 @@ namespace Andor.Accounts.Infrastructure.Migrations
 
                     b.Property<Guid?>("PayslipId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("PrincipalValue")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<Guid?>("RecurrenceId")
                         .HasColumnType("uniqueidentifier");

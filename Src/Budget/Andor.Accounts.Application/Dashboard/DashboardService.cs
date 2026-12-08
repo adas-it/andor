@@ -119,7 +119,7 @@ public sealed class DashboardService(
         var output = new DashboardOutput(currency, false)
         {
             Balance = Forecast(current, invoices, dueUntilMonthEnd, monthEnd, PlannedOut(untilMonthEnd), PlannedIn(untilMonthEnd), closed),
-            Spending = new DashboardSpendingOutput(realizedExpenses.Sum(m => m.ResultValue), realizedExpenses.Where(m => m.IsCreditPurchase).Sum(m => m.Value),
+            Spending = new DashboardSpendingOutput(realizedExpenses.Sum(m => m.ResultValue), realizedExpenses.Where(m => m.IsCreditPurchase).Sum(m => m.ResultValue),
                 outflows, plannedExpenses),
             Kpis = new DashboardKpisOutput(plannedOut + dueInMonth.Sum(i => i.Total), plannedIncomeAhead, previousMonthBalance,
                 realizedIncome - outflows),

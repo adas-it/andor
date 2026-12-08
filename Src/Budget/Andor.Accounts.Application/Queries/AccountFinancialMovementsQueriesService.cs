@@ -227,6 +227,32 @@ public class AccountFinancialMovementsQueriesService(
         return ApplicationResult<FinancialMovementOutput?>.Success().SetData(output);
     }
 
+    public async Task<ApplicationResult<List<InstallmentSeriesRowOutput>?>> GetInstallmentSeriesAsync(AccountId accountId,
+        FinancialMovementId financialMovementId, CancellationToken cancellationToken)
+    {
+        var account = await AccountOfMemberAsync(accountId, AccountParts.Classification, cancellationToken);
+        if (account == null)
+        {
+            return ApplicationResult<List<InstallmentSeriesRowOutput>?>.Failure([NoAccess(accountId)]);
+        }
+
+        var movement = await movements.GetAnyAsync(accountId, financialMovementId, cancellationToken);
+        if (movement is null)
+        {
+            return ApplicationResult<List<InstallmentSeriesRowOutput>?>.Failure([NotFound(financialMovementId)]);
+        }
+
+        var series = movement.Installment is { } installment
+            ? await movements.InstallmentSeriesAsync(accountId, installment.GroupId, cancellationToken)
+            : [];
+        return ApplicationResult<List<InstallmentSeriesRowOutput>?>.Success().SetData(series.Select(x => new InstallmentSeriesRowOutput(
+            x.Id.Value.ToString(), x.InstallmentNumber!.Value, x.InstallmentTotal!.Value, x.Date, x.Value,
+            x is { InvoiceYear: { } year, InvoiceMonth: { } month } && x.PaymentMethodId is var card
+                ? new MovementInvoiceOutput(card.Value.ToString(), year, month)
+                : null,
+            x.Status.Key)).ToList());
+    }
+
     public async Task<ApplicationResult<List<InvoicePurchaseOutput>?>> GetInvoicePurchasesAsync(AccountId accountId,
         FinancialMovementId financialMovementId, CancellationToken cancellationToken)
     {
@@ -250,7 +276,7 @@ public class AccountFinancialMovementsQueriesService(
             x.Id.ToString(), x.Date, x.Name, x.Category?.Name, x.SubCategory?.Name,
             MovementOutputBuilder.Member(purchases[i].CreatedByUserId, profiles), x.Value, x.Category?.Icon, x.Category?.Color)
         {
-            Kind = purchases[i].IsCardCashAdvance ? "cash_advance" : "purchase",
+            Kind = purchases[i].IsCardCashAdvance || purchases[i].IsAdvanceRepayment ? "cash_advance" : "purchase",
         }).ToList());
     }
 

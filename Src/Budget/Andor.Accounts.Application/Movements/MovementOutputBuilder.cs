@@ -37,10 +37,13 @@ public class MovementOutputBuilder(IMemberProfileRepository members,
         if (m.TransferKind is { } kind)
         {
             return new MovementTransferOutput(MovementState.TransferKindCode(kind),
-                fees.TryGetValue(m.Id.Value, out var fee) ? fee.ToString() : null, null);
+                fees.TryGetValue(m.Id.Value, out var fee) ? fee.ToString() : null, null)
+            {
+                RepaidInInstallments = m.IsRepaidInInstallments,
+            };
         }
 
-        return m.ParentMovementId is { } parent && !m.IsCashbackCredit
+        return m.ParentMovementId is { } parent && m.IsAdvanceFee
             ? new MovementTransferOutput(MovementState.TransferKindCode(TransferKind.CardCashAdvance), null, parent.Value.ToString())
             : null;
     }
@@ -88,6 +91,9 @@ public class MovementOutputBuilder(IMemberProfileRepository members,
             output.Discount = DiscountOf(m, credits);
             output.Installment = InstallmentOf(m, installments);
             output.Payslip = m.PayslipId is { } payslip ? new MovementPayslipOutput(payslip.ToString()) : null;
+            output.AdvanceRepayment = m is { PrincipalValue: { } principal, ParentMovementId: { } advance }
+                ? new MovementAdvanceRepaymentOutput(advance.Value.ToString(), principal)
+                : null;
             output.CashbackOf = m.IsCashbackCredit ? m.ParentMovementId?.Value.ToString() : null;
             return output;
         }).ToList();

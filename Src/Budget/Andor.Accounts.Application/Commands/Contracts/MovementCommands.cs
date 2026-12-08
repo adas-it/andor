@@ -87,6 +87,15 @@ public record EditFinancialMovementCommand(
 
     /// <summary>Installments: the following ones of the series get the same edit.</summary>
     public bool FollowingInstallments { get; init; }
+
+    /// <summary>Installments: new dates and values of the series.</summary>
+    public IReadOnlyList<Domain.Accounts.InstallmentPlanRow>? Plan { get; init; }
+
+    /// <summary>Card cash advance: the fee it should have (0 = none); null keeps it.</summary>
+    public decimal? FeeValue { get; init; }
+
+    /// <summary>Name of the fee when this edit creates it.</summary>
+    public string FeeName { get; init; } = string.Empty;
 }
 
 /// <summary>Keeps the planned movements of the next months of each active recurrence (daily job, idempotent).</summary>
