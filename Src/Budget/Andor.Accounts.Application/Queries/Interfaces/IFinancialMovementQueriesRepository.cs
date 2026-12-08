@@ -21,6 +21,9 @@ public interface IFinancialMovementQueriesRepository :
     /// <summary>The live cashback credit of each purchase that has one.</summary>
     Task<Dictionary<Guid, CashbackCreditState>> CashbackCreditsAsync(IReadOnlyCollection<Guid> purchaseIds, CancellationToken cancellationToken);
 
+    /// <summary>What each installment purchase adds up to (its live movements).</summary>
+    Task<Dictionary<Guid, decimal>> InstallmentTotalsAsync(IReadOnlyCollection<Guid> groupIds, CancellationToken cancellationToken);
+
     /// <summary>The live child (the fee) of each given movement that has one: parent id → child id.</summary>
     Task<Dictionary<Guid, Guid>> LiveChildrenAsync(IReadOnlyCollection<Guid> parentIds, CancellationToken cancellationToken);
 

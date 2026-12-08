@@ -107,6 +107,15 @@ public partial class AccountActor
             return;
         }
 
+        if (cmd.Installments is not null)
+        {
+            // a repeating or fee-carrying purchase is refused by the domain through these details
+            await AddInstallmentPurchaseAsync(cmd, cmd.RepeatMonthly || cmd.FeeValue is not null || cmd.ParentMovementId is not null
+                ? details with { RecurrenceId = Guid.NewGuid() }
+                : details);
+            return;
+        }
+
         if (details.Type == Andor.Accounts.Domain.MovementTypes.MovementType.Transfer || cmd.FeeValue is not null)
         {
             await AddTransferAsync(cmd, details);
@@ -262,7 +271,7 @@ public partial class AccountActor
         var stop = previousRecurrence is not null && cmd.RepeatMonthly == false;
         var start = previousRecurrence is null && cmd.RepeatMonthly == true;
         var recurrenceId = RecurrenceAfterEdit(previousRecurrence, stop, start);
-        details = details with { RecurrenceId = recurrenceId };
+        details = KeepingInstallment(details with { RecurrenceId = recurrenceId }, movement);
 
         var before = MovementState.Of(movement);
         var result = _account!.ReviseFinancialMovement(movement, details, cmd.CurrentUser.UserId, now);
@@ -280,6 +289,11 @@ public partial class AccountActor
             {
                 Sender.Tell((cashback, (FinancialMovement?)null));
                 return;
+            }
+
+            if (cmd.FollowingInstallments)
+            {
+                await ApplyToFollowingInstallmentsAsync(repo, movement, details, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
             }
 
             if (start)
@@ -321,8 +335,22 @@ public partial class AccountActor
 
         if (result.IsSuccess)
         {
+            var removed = deletedChildren.Prepend(movement).ToList();
+            var following = cmd.FollowingInstallments
+                ? await FollowingInstallmentsAsync(repo, movement, cmd.CancellationToken)
+                : [];
+            foreach (var next in following)
+            {
+                var (nextResult, nextChildren) = _account.RemoveFinancialMovementWithChildren(next, cmd.CurrentUser.UserId,
+                    await repo.GetChildMovementsAsync(next.Id, cmd.CancellationToken));
+                if (nextResult.IsSuccess)
+                {
+                    removed.AddRange(nextChildren.Prepend(next));
+                }
+            }
+
             // the state goes with the event: after the 30-day purge it is all the 12-month account history has left
-            foreach (var deleted in deletedChildren.Prepend(movement))
+            foreach (var deleted in removed)
             {
                 await repo.UpsertFinancialMovement(deleted, cmd.CancellationToken);
                 _account.RecordMovementHistory(deleted, Entry(MovementEventAction.Deleted, cmd.CurrentUser.UserId,

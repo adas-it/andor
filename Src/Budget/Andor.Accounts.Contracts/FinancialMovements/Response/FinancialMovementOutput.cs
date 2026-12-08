@@ -84,7 +84,7 @@ public record MovementInvoiceOutput(string CardId, int Year, int Month);
 /// <summary>The transfer side of a movement: the kind, the advance's live fee, or (on the fee) the advance.</summary>
 public record MovementTransferOutput(string Kind, string? FeeMovementId, string? ParentId);
 
-public record MovementInstallmentOutput(int Number, int Total);
+public record MovementInstallmentOutput(int Number, int Total, string? GroupId = null, decimal? GroupTotal = null);
 
 public record MovementDiscountOutput(decimal Value, string Kind, DateOnly? ExpectedAt)
 {

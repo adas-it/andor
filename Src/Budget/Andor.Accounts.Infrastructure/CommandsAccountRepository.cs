@@ -142,6 +142,19 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
             .Where(x => x.RecurrenceId == recurrenceId)
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<FinancialMovement>> InstallmentMovementsAsync(AccountId accountId, Guid groupId,
+        CancellationToken cancellationToken)
+        => await context.Set<FinancialMovement>()
+            .IgnoreQueryFilters()
+            .Include(x => x.SubCategory!.Category)
+            .Include(x => x.Lines).ThenInclude(x => x.SubCategory.Category)
+            .Include(x => x.PaymentMethod)
+            .Include(x => x.Account)
+            .IgnoreAutoIncludes()
+            .AsNoTracking()
+            .Where(x => x.AccountId == accountId && x.InstallmentGroupId == groupId)
+            .ToListAsync(cancellationToken);
+
     public void AddAttachment(FinancialMovementAttachment attachment)
         => context.Set<FinancialMovementAttachment>().Add(attachment);
 

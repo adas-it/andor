@@ -64,6 +64,9 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
                 : null,
         };
 
+    /// <summary><c>?scope=following</c> on an installment: this one and the following; anything else, only this one.</summary>
+    private static bool IsFollowing(string? scope) => string.Equals(scope, "following", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The <c>type</c> of the body; unknown or absent: derived from the subcategory or lines.</summary>
     internal static Andor.Accounts.Domain.MovementTypes.MovementType? TypeOf(string? type) => type?.Trim().ToLowerInvariant() switch
     {
@@ -105,6 +108,9 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
             FeeValue = input.Fee?.Value,
             FeeName = FeeName(Request.Headers.AcceptLanguage.ToString()),
             ParentMovementId = input.ParentMovementId is { } parent && parent != Guid.Empty ? FinancialMovementId.Load(parent) : null,
+            Installments = input.Installments is { } plan
+                ? new Andor.Accounts.Domain.Accounts.InstallmentPurchase(plan.Count, plan.Values)
+                : null,
         };
 
         return Result(input.DraftId is { } draftId
@@ -121,13 +127,15 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
         [FromRoute] Guid accountId,
         [FromBody] ModifyFinancialMovementInput input,
         [FromRoute] Guid id,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        [FromQuery] string? scope = null)
         => Result(await movements.EditAsync(new EditFinancialMovementCommand(AccountId.Load(accountId), FinancialMovementId.Load(id),
             DataOf(input), currentUserService.GetCurrentUser(), cancellationToken)
         {
             Mobile = FromMobile,
             RepeatMonthly = input.RepeatMonthly,
             ApplyToFuture = input.ApplyToFuture,
+            FollowingInstallments = IsFollowing(scope),
         }));
 
     /// <summary>Moves the movement to the trash (30 days, restorable).</summary>
@@ -136,9 +144,10 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<FinancialMovementOutput>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> Delete([FromRoute] Guid accountId, [FromRoute] Guid id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Delete([FromRoute] Guid accountId, [FromRoute] Guid id, CancellationToken cancellationToken,
+        [FromQuery] string? scope = null)
         => Result(await movements.DeleteAsync(new DeleteFinancialMovementCommand(AccountId.Load(accountId), FinancialMovementId.Load(id),
-            currentUserService.GetCurrentUser(), cancellationToken) { Mobile = FromMobile }));
+            currentUserService.GetCurrentUser(), cancellationToken) { Mobile = FromMobile, FollowingInstallments = IsFollowing(scope) }));
 
     /// <summary>Takes the movement out of the trash (within 30 days).</summary>
     [HttpPost("{accountId:guid}/financial-movement/{id:guid}/restore")]

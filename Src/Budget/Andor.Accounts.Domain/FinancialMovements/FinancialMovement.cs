@@ -84,7 +84,19 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
 
     public int? InvoiceMonth { get; private set; }
 
-    public MovementInstallment? Installment { get; private set; }
+    public int? InstallmentNumber { get; private set; }
+
+    public int? InstallmentTotal { get; private set; }
+
+    public Guid? InstallmentGroupId { get; private set; }
+
+    public MovementInstallment? Installment
+    {
+        get => InstallmentNumber is { } number && InstallmentTotal is { } total && InstallmentGroupId is { } group
+            ? new MovementInstallment(number, total, group)
+            : null;
+        private set => (InstallmentNumber, InstallmentTotal, InstallmentGroupId) = (value?.Number, value?.Total, value?.GroupId);
+    }
 
     public Guid? RecurrenceId { get; private set; }
 

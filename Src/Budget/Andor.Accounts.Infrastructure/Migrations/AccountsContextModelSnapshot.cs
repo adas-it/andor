@@ -867,6 +867,15 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.Property<Guid?>("ImportBatchId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("InstallmentGroupId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("InstallmentNumber")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("InstallmentTotal")
+                        .HasColumnType("int");
+
                     b.Property<Guid?>("InvoiceCardId")
                         .HasColumnType("uniqueidentifier");
 
@@ -939,6 +948,9 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.HasIndex("AccountId", "Date");
 
                     SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("AccountId", "Date"), new[] { "Name", "Value", "Type", "Status", "PaymentMethodId", "SubCategoryId", "InvoiceYear", "InvoiceMonth", "IsDeleted" });
+
+                    b.HasIndex("AccountId", "InstallmentGroupId")
+                        .HasFilter("[InstallmentGroupId] IS NOT NULL");
 
                     b.HasIndex("AccountId", "InvoiceCardId", "InvoiceYear", "InvoiceMonth");
 
@@ -1572,34 +1584,7 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("SubCategoryId");
 
-                    b.OwnsOne("Andor.Accounts.Domain.FinancialMovements.MovementInstallment", "Installment", b1 =>
-                        {
-                            b1.Property<Guid>("FinancialMovementId")
-                                .HasColumnType("uniqueidentifier");
-
-                            b1.Property<Guid>("GroupId")
-                                .HasColumnType("uniqueidentifier")
-                                .HasColumnName("InstallmentGroupId");
-
-                            b1.Property<int>("Number")
-                                .HasColumnType("int")
-                                .HasColumnName("InstallmentNumber");
-
-                            b1.Property<int>("Total")
-                                .HasColumnType("int")
-                                .HasColumnName("InstallmentTotal");
-
-                            b1.HasKey("FinancialMovementId");
-
-                            b1.ToTable("FinancialMovement", "Accounts");
-
-                            b1.WithOwner()
-                                .HasForeignKey("FinancialMovementId");
-                        });
-
                     b.Navigation("Account");
-
-                    b.Navigation("Installment");
 
                     b.Navigation("PaymentMethod");
 

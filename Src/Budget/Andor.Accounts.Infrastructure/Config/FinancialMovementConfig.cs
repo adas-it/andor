@@ -55,15 +55,14 @@ public class FinancialMovementConfig : IEntityTypeConfiguration<FinancialMovemen
                 id => id == null ? (Guid?)null : id.Value.Value,
                 value => value == null ? (PaymentMethodId?)null : PaymentMethodId.Load(value.Value));
 
-        _ = entity.OwnsOne(x => x.Installment, installment =>
-        {
-            _ = installment.Property(i => i.Number).HasColumnName("InstallmentNumber");
-            _ = installment.Property(i => i.Total).HasColumnName("InstallmentTotal");
-            _ = installment.Property(i => i.GroupId).HasColumnName("InstallmentGroupId");
-        });
-
-        // Columns of the movement itself, not an owned entity: movements are saved with manual state management, which
-        // would skip an owned entry (nothing written on insert, the old values kept when the discount is removed).
+        // Columns of the movement itself, not owned entities: movements are saved with manual state management, which
+        // would skip an owned entry (nothing written on insert, the old values kept when removed).
+        _ = entity.Ignore(k => k.Installment);
+        _ = entity.Property(k => k.InstallmentNumber);
+        _ = entity.Property(k => k.InstallmentTotal);
+        _ = entity.Property(k => k.InstallmentGroupId);
+        _ = entity.HasIndex(x => new { x.AccountId, x.InstallmentGroupId })
+            .HasFilter("[InstallmentGroupId] IS NOT NULL");
         _ = entity.Ignore(k => k.Discount);
         _ = entity.Property(k => k.DiscountValue).HasPrecision(18, 2);
         _ = entity.Property(k => k.DiscountKind).HasConversion<int?>();
