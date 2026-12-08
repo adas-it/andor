@@ -1,0 +1,125 @@
+using Andor.Accounts.Domain.Accounts;
+using Andor.Accounts.Domain.FinancialMovements;
+using Andor.Accounts.Domain.FinancialMovements.Errors;
+using Andor.Accounts.Domain.FinancialMovements.ValueObjects;
+using Andor.Accounts.Domain.MovementStatuses;
+using Andor.Foundation.Domain.ValuesObjects;
+
+namespace Andor.Accounts.Domain.Tests.FinancialMovements;
+
+public class AccountInstallmentPurchaseTests
+{
+    private static readonly DateTime Now = MovementFixture.Now;
+
+    private static (DomainResult Result, IReadOnlyList<FinancialMovement> Movements) Build(MovementFixture f, MovementDetails details,
+        InstallmentPurchase plan)
+        => f.Account.BuildInstallmentPurchase(FinancialMovementId.New(), details, plan, f.OwnerId, Now);
+
+    [Theory]
+    [InlineData(899, 10, 89.90, 89.90)]
+    [InlineData(100, 3, 33.34, 33.33)]
+    [InlineData(0.05, 2, 0.03, 0.02)]
+    public void What_does_not_divide_goes_to_the_first(double total, int count, double first, double others)
+    {
+        var parts = InstallmentPurchase.Split((decimal)total, count);
+
+        Assert.Equal(count, parts.Count);
+        Assert.Equal((decimal)first, parts[0]);
+        Assert.All(parts.Skip(1), p => Assert.Equal((decimal)others, p));
+        Assert.Equal((decimal)total, parts.Sum());
+    }
+
+    [Fact]
+    public async Task Creates_one_movement_per_month_each_in_the_following_invoice()
+    {
+        var f = await MovementFixture.CreateAsync();
+        // bought on the 20th, after the closing day (18): the first invoice is October, the last crosses the year
+        var (result, movements) = Build(f, f.Simple(899m, f.Card), new InstallmentPurchase(10));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(Enumerable.Range(0, 10).Select(i => Now.AddMonths(i)), movements.Select(m => m.Date));
+        Assert.Equal((2026, 10), (movements[0].InvoiceYear, movements[0].InvoiceMonth));
+        Assert.Equal((2027, 1), (movements[3].InvoiceYear, movements[3].InvoiceMonth));
+        Assert.Equal((2027, 7), (movements[9].InvoiceYear, movements[9].InvoiceMonth));
+        Assert.Equal(Enumerable.Range(1, 10), movements.Select(m => m.Installment!.Number));
+        Assert.All(movements, m => Assert.Equal(10, m.Installment!.Total));
+        Assert.Single(movements.Select(m => m.Installment!.GroupId).Distinct());
+        Assert.All(movements, m => Assert.Equal(89.90m, m.Value));
+        Assert.Equal(MovementStatus.Accomplished, movements[0].Status);
+        Assert.All(movements.Skip(1), m => Assert.Equal(MovementStatus.Expected, m.Status));
+    }
+
+    [Fact]
+    public async Task A_day_the_month_does_not_have_becomes_its_last_day()
+    {
+        var f = await MovementFixture.CreateAsync();
+        var january = new DateTime(2026, 1, 31, 12, 0, 0, DateTimeKind.Utc);
+
+        var (_, movements) = Build(f, f.Simple(90m, f.Card, january), new InstallmentPurchase(3));
+
+        Assert.Equal([31, 28, 31], movements.Select(m => m.Date.Day));
+        Assert.Equal([2, 3, 4], movements.Select(m => m.InvoiceMonth!.Value));
+    }
+
+    [Fact]
+    public async Task With_interest_each_part_has_the_value_given()
+    {
+        var f = await MovementFixture.CreateAsync();
+
+        var (_, movements) = Build(f, f.Simple(100m, f.Card), new InstallmentPurchase(3, [35m, 35m, 35m]));
+
+        Assert.Equal(105m, movements.Sum(m => m.Value));
+    }
+
+    [Fact]
+    public async Task A_discount_stays_in_the_first()
+    {
+        var f = await MovementFixture.CreateAsync();
+        var details = f.Simple(100m, f.Card) with { Discount = new(10m, DiscountKind.Coupon) };
+
+        var (_, movements) = Build(f, details, new InstallmentPurchase(2));
+
+        Assert.Equal(10m, movements[0].Discount!.Value);
+        Assert.Null(movements[1].Discount);
+    }
+
+    [Fact]
+    public async Task Only_a_card_expense_in_2_to_48_parts_can_be_split()
+    {
+        var f = await MovementFixture.CreateAsync();
+        var card = f.Simple(100m, f.Card);
+        (MovementDetails Details, InstallmentPurchase Plan)[] refused =
+        [
+            (card, new(1)),
+            (card, new(49)),
+            (card, new(3, [10m, 10m])),
+            (card, new(2, [10m, 0m])),
+            (f.Simple(100m, f.Debit), new(2)),
+            (f.Simple(100m, f.Card, sub: f.Salary), new(2)),
+            (card with { RecurrenceId = Guid.NewGuid() }, new(2)),
+            (f.Split((f.Tv, 50m), (f.Internet, 50m)) with { PaymentMethod = f.Card }, new(2)),
+            (f.Simple(0.01m, f.Card), new(2)),
+        ];
+
+        foreach (var (details, plan) in refused)
+        {
+            var (result, movements) = Build(f, details, plan);
+
+            Assert.Empty(movements);
+            Assert.Contains(result.Errors, e => e.Error == FinancialMovementErrorCode.InvalidInstallment);
+        }
+    }
+
+    [Fact]
+    public async Task All_of_them_are_added_together_with_one_event_each()
+    {
+        var f = await MovementFixture.CreateAsync();
+        var (_, movements) = Build(f, f.Simple(90m, f.Card), new InstallmentPurchase(3));
+        f.Account.ClearEvents();
+
+        var result = f.Account.AddInstallmentPurchase(movements, f.OwnerId);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(3, f.Account.Events.Count);
+    }
+}

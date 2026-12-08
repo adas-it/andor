@@ -85,6 +85,22 @@ public class FinancialMovementQueriesRepository :
             .OrderBy(x => x.Date)
             .ToListAsync(cancellationToken);
 
+    public async Task<Dictionary<Guid, decimal>> InstallmentTotalsAsync(IReadOnlyCollection<Guid> groupIds,
+        CancellationToken cancellationToken)
+    {
+        if (groupIds.Count == 0)
+        {
+            return [];
+        }
+
+        var groups = groupIds.Select(id => (Guid?)id).ToList();
+        var rows = await DbSet.AsNoTracking()
+            .Where(x => !x.IsDeleted && groups.Contains(x.InstallmentGroupId))
+            .Select(x => new { x.InstallmentGroupId, x.Value })
+            .ToListAsync(cancellationToken);
+        return rows.GroupBy(x => x.InstallmentGroupId.GetValueOrDefault()).ToDictionary(g => g.Key, g => g.Sum(x => x.Value));
+    }
+
     public async Task<Dictionary<Guid, CashbackCreditState>> CashbackCreditsAsync(IReadOnlyCollection<Guid> purchaseIds,
         CancellationToken cancellationToken)
     {

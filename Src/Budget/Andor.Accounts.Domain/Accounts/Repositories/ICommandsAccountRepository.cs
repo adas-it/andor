@@ -14,6 +14,9 @@ public interface ICommandsAccountRepository : ICommandRepository<Account, Accoun
     /// <summary>The children of a movement (the fee of a card cash advance), deleted ones included.</summary>
     Task<IReadOnlyList<FinancialMovement>> GetChildMovementsAsync(FinancialMovementId parentId, CancellationToken cancellationToken);
 
+    /// <summary>The movements of an installment purchase, the deleted ones included.</summary>
+    Task<IReadOnlyList<FinancialMovement>> InstallmentMovementsAsync(AccountId accountId, Guid groupId, CancellationToken cancellationToken);
+
     /// <summary>Whether the user is a member of any account (the personal account was already provisioned).</summary>
     Task<bool> UserHasAnyAccountAsync(Guid userId, CancellationToken cancellationToken);
 

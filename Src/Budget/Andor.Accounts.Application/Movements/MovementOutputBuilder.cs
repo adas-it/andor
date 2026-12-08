@@ -80,14 +80,23 @@ public class MovementOutputBuilder(IMemberProfileRepository members,
             : await queries.LiveChildrenAsync(advances, cancellationToken);
         var credits = await queries.CashbackCreditsAsync(movements.Where(m => m.Cashback is not null).Select(m => m.Id.Value).ToList(),
             cancellationToken);
+        var installments = await queries.InstallmentTotalsAsync(
+            movements.Select(m => m.InstallmentGroupId).OfType<Guid>().Distinct().ToList(), cancellationToken);
         return movements.Select(m =>
         {
             var output = Map(account, m, profiles, attachments?.GetValueOrDefault(m.Id.Value), fees);
             output.Discount = DiscountOf(m, credits);
+            output.Installment = InstallmentOf(m, installments);
             output.CashbackOf = m.IsCashbackCredit ? m.ParentMovementId?.Value.ToString() : null;
             return output;
         }).ToList();
     }
+
+    private static MovementInstallmentOutput? InstallmentOf(FinancialMovement m, IReadOnlyDictionary<Guid, decimal> totals)
+        => m.Installment is { } i
+            ? new MovementInstallmentOutput(i.Number, i.Total, i.GroupId.ToString(),
+                totals.TryGetValue(i.GroupId, out var total) ? total : null)
+            : null;
 
     private static MovementDiscountOutput? DiscountOf(FinancialMovement m, IReadOnlyDictionary<Guid, CashbackCreditState> credits)
     {
@@ -187,7 +196,6 @@ public class MovementOutputBuilder(IMemberProfileRepository members,
             Split = split,
             Invoice = invoice,
             IsInvoicePayment = m.IsInvoicePayment,
-            Installment = m.Installment is { } i ? new MovementInstallmentOutput(i.Number, i.Total) : null,
             GrossValue = m.GrossValue,
             IsRecurring = m.RecurrenceId.HasValue,
             Origin = OriginCode(m.Origin),

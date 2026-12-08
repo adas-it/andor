@@ -61,6 +61,9 @@ public record MovementInvoiceInput(int Year, int Month);
 
 public record MovementInstallmentInput(int Number, int Total, Guid? GroupId = null);
 
+/// <summary>A card purchase in installments; <paramref name="Values"/> only when each part has its own value (interest).</summary>
+public record MovementInstallmentsInput(int Count, List<decimal>? Values = null);
+
 public record RegisterFinancialMovementInput : MovementFieldsInput
 {
     /// <summary>From "Importar de PDF": the file becomes the attachment and the origin is <c>pdf_import_ai</c>.</summary>
@@ -71,6 +74,9 @@ public record RegisterFinancialMovementInput : MovementFieldsInput
 
     /// <summary>"Lançar taxa": the card cash advance this expense is the fee of.</summary>
     public Guid? ParentMovementId { get; init; }
+
+    /// <summary>Creates the whole series of a card purchase in installments (the value is the total).</summary>
+    public MovementInstallmentsInput? Installments { get; init; }
 }
 
 public record MovementFeeInput(decimal Value);

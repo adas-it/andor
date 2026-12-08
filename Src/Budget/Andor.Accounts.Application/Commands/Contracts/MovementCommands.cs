@@ -61,6 +61,9 @@ public record AddFinancialMovementCommand(
 
     /// <summary>The fee launched later for a card cash advance ("Lançar taxa"): the advance it belongs to.</summary>
     public FinancialMovementId? ParentMovementId { get; init; }
+
+    /// <summary>A card purchase in installments: one movement per invoice, created together.</summary>
+    public Andor.Accounts.Domain.Accounts.InstallmentPurchase? Installments { get; init; }
 }
 
 public record EditFinancialMovementCommand(
@@ -78,6 +81,9 @@ public record EditFinancialMovementCommand(
 
     /// <summary>"Este e os próximos": the recurrence and its future planned movements follow this edit.</summary>
     public bool ApplyToFuture { get; init; }
+
+    /// <summary>Installments: the following ones of the series get the same edit.</summary>
+    public bool FollowingInstallments { get; init; }
 }
 
 /// <summary>Keeps the planned movements of the next months of each active recurrence (daily job, idempotent).</summary>
@@ -98,6 +104,9 @@ public record DeleteFinancialMovementCommand(
     CancellationToken CancellationToken) : ICommands<AccountId>
 {
     public bool Mobile { get; init; }
+
+    /// <summary>Installments: the following ones of the series are deleted too.</summary>
+    public bool FollowingInstallments { get; init; }
 }
 
 public record RestoreFinancialMovementCommand(

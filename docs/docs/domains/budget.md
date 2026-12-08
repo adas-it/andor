@@ -548,6 +548,21 @@ It stores a planned amount **per subcategory and month** (`AnnualBudgetLine`: `S
   removes it.
 - Planned values only: the actual amounts and the "planned x actual" view are a later step.
 
+## Installment purchases
+
+A card expense can be bought in 2–48 installments (`POST .../financial-movement` with
+`installments: { count, values? }`; `value` is the total). All the movements are created in one unit of work, share a
+group id and are numbered 1..N:
+
+- movement *i* is dated *i − 1* months after the purchase (the last day of the month when the day does not exist) and
+  goes to the card invoice *i − 1* months after the first one;
+- the value is split in cents and the remainder goes to the first; with interest, `values` gives each part;
+- a discount stays in the first movement. A split by category, a recurrence and a transfer cannot be in installments.
+
+`PUT` and `DELETE` take `?scope=following` to include the later installments of the series (the default is only that
+one). An edit of the following ones changes what was bought (name, value, category, card), not when each one is paid.
+The output has `installment: { number, total, groupId, groupTotal }`, where `groupTotal` adds up the live movements.
+
 ## Invites
 
 `InvitesController` (`v1/account/{accountId}/invites`) exposes the invite lifecycle that already
