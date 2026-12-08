@@ -40,6 +40,7 @@ public static class FinancialMovementErrorMessages
     public const string TransferFeeSubCategoryUnavailable = "The account has no bank fees subcategory for the fee.";
     public const string TransferParentInvalid = "The fee must belong to a card cash advance of the account that has no fee yet and is not in the trash.";
     public const string TransferFeeFollowsAdvance = "The date, card and invoice of a fee are the ones of its cash advance: change them there.";
+    public const string AdvanceInInstallmentsIsFixed = "The amount and card of a cash advance in installments do not change: delete it and record it again.";
 }
 
 /// <summary>
@@ -79,4 +80,5 @@ public sealed record FinancialMovementErrorCode
     public static readonly DomainErrorCode TransferFeeFollowsAdvance = DomainErrorCode.New(5_029);
     public static readonly DomainErrorCode InvalidDiscount = DomainErrorCode.New(5_027);
     public static readonly DomainErrorCode DiscountOnlyOnExpense = DomainErrorCode.New(5_028);
+    public static readonly DomainErrorCode AdvanceInInstallmentsIsFixed = DomainErrorCode.New(5_030);
 }

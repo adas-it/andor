@@ -135,7 +135,7 @@ public class FinancialMovementQueriesRepository :
 
         var parents = parentIds.Select(id => (FinancialMovementId?)FinancialMovementId.Load(id)).ToList();
         var rows = await DbSet.AsNoTracking()
-            .Where(x => !x.IsDeleted && parents.Contains(x.ParentMovementId))
+            .Where(x => !x.IsDeleted && x.PrincipalValue == null && parents.Contains(x.ParentMovementId))
             .Select(x => new { x.ParentMovementId, x.Id, x.CreatedAt })
             .ToListAsync(cancellationToken);
         return rows

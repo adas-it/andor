@@ -36,7 +36,10 @@ public partial class AccountActor
         var now = DateTime.UtcNow;
         // a transfer is never repeated: asking for it is refused by the transfer's own rules
         var (created, advance) = FinancialMovement.Create(cmd.FinancialMovementId,
-            cmd.RepeatMonthly ? details with { RecurrenceId = Guid.NewGuid() } : details,
+            (cmd.RepeatMonthly ? details with { RecurrenceId = Guid.NewGuid() } : details) with
+            {
+                RepaidInInstallments = cmd.Installments is not null,
+            },
             _account!, cmd.CurrentUser.UserId, now, cmd.Origin, cmd.OriginDetail);
         if (advance == null)
         {
@@ -58,13 +61,20 @@ public partial class AccountActor
             fee = feeMovement;
         }
 
+        var (planned, repayments) = RepaymentOf(advance, cmd, now);
+        if (planned.IsFailure)
+        {
+            Sender.Tell((planned, (FinancialMovement?)null));
+            return;
+        }
+
         using var scope = _serviceProvider.CreateScope();
         var monthlyLimit = await LimitAsync(scope.ServiceProvider, _account!.BillingOwnerUserId,
             EntitlementCatalog.Limits.MonthlyTransactionsMax, cmd.CancellationToken);
         var inMonth = await scope.ServiceProvider.GetRequiredService<IAccountUsageQueries>()
             .CountTransactionsInMonthAsync(_account.Id.Value, advance.Date, cmd.CancellationToken);
 
-        var result = _account.AddCardCashAdvance(advance, fee, cmd.CurrentUser.UserId, monthlyLimit, inMonth);
+        var result = _account.AddCardCashAdvance(advance, fee, cmd.CurrentUser.UserId, monthlyLimit, inMonth, repayments);
         if (result.IsSuccess)
         {
             var repo = scope.ServiceProvider.GetRequiredService<ICommandsAccountRepository>();
@@ -85,10 +95,33 @@ public partial class AccountActor
                     MovementState.Diff(null, MovementState.Of(fee)), cmd.OriginDetail));
             }
 
+            foreach (var repayment in repayments)
+            {
+                await repo.UpsertFinancialMovement(repayment, cmd.CancellationToken);
+                _account.RecordMovementHistory(repayment, Entry(MovementEventAction.Created, cmd.CurrentUser.UserId, origin, now,
+                    MovementState.Diff(null, MovementState.Of(repayment)), cmd.OriginDetail));
+            }
+
             await repo.PersistAsync(_account, cmd.CancellationToken);
         }
 
         Sender.Tell((result, result.IsSuccess ? advance : null));
+    }
+
+    /// <summary>The installments of an advance recorded to be repaid in parts; none otherwise.</summary>
+    private (DomainResult, IReadOnlyList<FinancialMovement>) RepaymentOf(FinancialMovement advance, AddFinancialMovementCommand cmd,
+        DateTime now)
+    {
+        if (cmd.Installments is not { } plan)
+        {
+            return (DomainResult.Success(), []);
+        }
+
+        var subCategory = _account!.TransferFeeSubCategory();
+        return subCategory is null
+            ? (Refused("installments", FinancialMovementErrorMessages.TransferFeeSubCategoryUnavailable,
+                FinancialMovementErrorCode.TransferFeeSubCategoryUnavailable), [])
+            : _account.BuildAdvanceRepayment(advance, plan, subCategory, cmd.CurrentUser.UserId, now, cmd.Origin, cmd.OriginDetail);
     }
 
     /// <summary>The fee of an advance: an expense in the bank fees template subcategory, same card, date and invoice.</summary>
@@ -252,8 +285,10 @@ public partial class AccountActor
         }
 
         var fee = (await repo.GetChildMovementsAsync(advance.Id, cancellationToken)).FirstOrDefault(x => x.IsAdvanceFee && !x.IsDeleted);
+        // an advance in installments is on no invoice: its fee is in the one of its date
         if (fee is null || (fee.Date == advance.Date && fee.PaymentMethodId == advance.PaymentMethodId &&
-                            fee.InvoiceYear == advance.InvoiceYear && fee.InvoiceMonth == advance.InvoiceMonth))
+                            (advance.IsRepaidInInstallments ||
+                             (fee.InvoiceYear == advance.InvoiceYear && fee.InvoiceMonth == advance.InvoiceMonth))))
         {
             return DomainResult.Success();
         }

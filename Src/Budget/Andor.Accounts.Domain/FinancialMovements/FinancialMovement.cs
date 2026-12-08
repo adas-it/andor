@@ -39,7 +39,11 @@ public sealed record MovementDetails(
     TransferKind? TransferKind = null,
     MovementDiscount? Discount = null,
     /// <summary>Links the movements of one payslip. Taken when the movement is created; an edit never changes it.</summary>
-    Guid? PayslipId = null);
+    Guid? PayslipId = null,
+    /// <summary>A card cash advance whose debt is paid by installments, so it is on no invoice. Taken on creation.</summary>
+    bool RepaidInInstallments = false,
+    /// <summary>An installment of an advance: how much of the advance it gives back. Taken on creation.</summary>
+    decimal? Principal = null);
 
 /// <summary>
 /// An income or expense of an account. Simple (one subcategory) or split in lines; a credit card purchase lands in an
@@ -131,7 +135,16 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
 
     public MovementType ResultType => IsCashbackCredit ? MovementType.MoneySpending : Type;
 
-    public decimal ResultValue => IsCashbackCredit ? -Value : Value;
+    /// <summary>What counts as spending or income: of an installment of an advance, only what is above the part repaid.</summary>
+    public decimal ResultValue => IsCashbackCredit ? -Value : Value - (PrincipalValue ?? 0);
+
+    /// <summary>A card cash advance repaid in installments: its money is in the balance and its debt in those.</summary>
+    public bool IsRepaidInInstallments { get; private set; }
+
+    /// <summary>An installment of an advance: the part of the amount advanced that it gives back.</summary>
+    public decimal? PrincipalValue { get; private set; }
+
+    public bool IsAdvanceRepayment => PrincipalValue is not null;
 
     /// <summary>The spreadsheet import that created it (<c>Origin = SpreadsheetImport</c>).</summary>
     public Guid? ImportBatchId { get; private set; }
@@ -172,10 +185,10 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
     public bool IsCardCashAdvance => IsTransfer && TransferKind == FinancialMovements.TransferKind.CardCashAdvance;
 
     /// <summary>The fee of a card cash advance: an expense whose parent is the advance.</summary>
-    public bool IsAdvanceFee => ParentMovementId is not null && !IsCashbackCredit;
+    public bool IsAdvanceFee => ParentMovementId is not null && !IsCashbackCredit && !IsAdvanceRepayment;
 
     /// <summary>Paid with a credit card, so it lands in an invoice: a card purchase or a card cash advance.</summary>
-    public bool IsOnCardInvoice => PaymentMethod?.Kind == PaymentMethodKind.Credit;
+    public bool IsOnCardInvoice => PaymentMethod?.Kind == PaymentMethodKind.Credit && !IsRepaidInInstallments;
 
     /// <summary>A purchase with a credit card (not a cash advance, which is a transfer).</summary>
     public bool IsCreditPurchase => IsOnCardInvoice && !IsTransfer;
@@ -253,6 +266,8 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
             OriginDetail = string.IsNullOrWhiteSpace(originDetail) ? null : originDetail.Trim()[..Math.Min(originDetail.Trim().Length, 260)],
         };
         entity.PayslipId = details.PayslipId;
+        entity.IsRepaidInInstallments = details.RepaidInInstallments && details.Type == MovementType.Transfer;
+        entity.PrincipalValue = details.Principal;
         entity.Apply(details, utcNow);
         entity.TransferKind = entity.IsTransfer ? details.TransferKind : null;
         entity.ValidateTransferDate(utcNow);
@@ -311,6 +326,14 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
         if (IsTransfer != (details.Type == MovementType.Transfer) || (IsTransfer && details.TransferKind != TransferKind))
         {
             AddNotification(nameof(Type), FinancialMovementErrorMessages.TransferTypeImmutable, FinancialMovementErrorCode.TransferTypeImmutable);
+            return Validate();
+        }
+
+        // the installments were made from this amount and card
+        if (IsRepaidInInstallments && (details.Value != Value || details.PaymentMethod.Id != PaymentMethodId))
+        {
+            AddNotification(nameof(Value), FinancialMovementErrorMessages.AdvanceInInstallmentsIsFixed,
+                FinancialMovementErrorCode.AdvanceInInstallmentsIsFixed);
             return Validate();
         }
 
@@ -544,6 +567,11 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
         if (Installment is { } installment && (installment.Total is < 2 or > 120 || installment.Number < 1 || installment.Number > installment.Total))
         {
             AddNotification(nameof(Installment), FinancialMovementErrorMessages.InvalidInstallment, FinancialMovementErrorCode.InvalidInstallment);
+        }
+
+        if (PrincipalValue is { } principal && (!IsOnCardInvoice || Type != MovementType.MoneySpending || IsSplit || Value < principal))
+        {
+            AddNotification(nameof(PrincipalValue), FinancialMovementErrorMessages.InvalidInstallment, FinancialMovementErrorCode.InvalidInstallment);
         }
 
         ValidateDiscount();

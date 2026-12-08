@@ -204,7 +204,8 @@ public partial class Account
     /// advance, saved in the same unit of work. Each one counts in the monthly transactions limit.
     /// </summary>
     public DomainResult AddCardCashAdvance(FinancialMovement advance, FinancialMovement? fee, Guid userId,
-        LimitValue? monthlyTransactionLimit = null, long transactionsInMovementMonth = 0)
+        LimitValue? monthlyTransactionLimit = null, long transactionsInMovementMonth = 0,
+        IReadOnlyList<FinancialMovement>? repayments = null)
     {
         if (!advance.IsCardCashAdvance || (fee is not null && (fee.IsTransfer || fee.IsInvoicePayment)))
         {
@@ -223,6 +224,12 @@ public partial class Account
             ValidateMovementParts(fee, previousPaymentMethodId: null);
         }
 
+        foreach (var repayment in repayments ?? [])
+        {
+            repayment.AttachTo(advance);
+            ValidateMovementParts(repayment, previousPaymentMethodId: null);
+        }
+
         var result = Validate();
         if (result.IsSuccess)
         {
@@ -230,6 +237,11 @@ public partial class Account
             if (fee is not null)
             {
                 RaiseDomainEvent(AccountFinancialMovementAddedDomainEvent.FromAggregator(this, fee, userId));
+            }
+
+            foreach (var repayment in repayments ?? [])
+            {
+                RaiseDomainEvent(AccountFinancialMovementAddedDomainEvent.FromAggregator(this, repayment, userId));
             }
 
             LastUpdate = DateTime.UtcNow;
@@ -246,7 +258,7 @@ public partial class Account
     {
         if (parent is null || parent.AccountId != Id || parent.IsDeleted || !parent.IsCardCashAdvance || fee.IsTransfer ||
             fee.IsInvoicePayment || fee.Type != MovementTypes.MovementType.MoneySpending ||
-            parentChildren.Any(c => c.ParentMovementId == parent.Id && !c.IsDeleted))
+            parentChildren.Any(c => c.ParentMovementId == parent.Id && c.IsAdvanceFee && !c.IsDeleted))
         {
             AddNotification(nameof(FinancialMovement.ParentMovementId), FinancialMovementErrorMessages.TransferParentInvalid,
                 FinancialMovementErrorCode.TransferParentInvalid);

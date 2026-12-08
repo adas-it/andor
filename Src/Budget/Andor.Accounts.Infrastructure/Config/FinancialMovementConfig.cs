@@ -128,6 +128,10 @@ public class FinancialMovementConfig : IEntityTypeConfiguration<FinancialMovemen
 
         _ = entity.Property(k => k.TransferKind).HasConversion<int?>();
 
+        _ = entity.Property(k => k.IsRepaidInInstallments);
+        _ = entity.Property(k => k.PrincipalValue).HasColumnType("decimal(18,2)");
+        _ = entity.Ignore(k => k.IsAdvanceRepayment);
+
         // The fee of a card cash advance points to the advance. No cascade in the database: deleting, restoring and
         // purging the parent takes its children along in the domain (and in the purge job).
         _ = entity.Property(k => k.ParentMovementId)

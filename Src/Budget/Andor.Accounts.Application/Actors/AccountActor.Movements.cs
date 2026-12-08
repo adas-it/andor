@@ -107,7 +107,7 @@ public partial class AccountActor
             return;
         }
 
-        if (cmd.Installments is not null)
+        if (cmd.Installments is not null && details.Type != Andor.Accounts.Domain.MovementTypes.MovementType.Transfer)
         {
             // a repeating or fee-carrying purchase is refused by the domain through these details
             await AddInstallmentPurchaseAsync(cmd, cmd.RepeatMonthly || cmd.FeeValue is not null || cmd.ParentMovementId is not null

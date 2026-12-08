@@ -557,7 +557,13 @@ It stores a planned amount **per subcategory and month** (`AnnualBudgetLine`: `S
 An advance is a transfer, and its optional fee an expense in bank fees that is its child. The two are one row of the list
 (the totals and category reports still count the fee); a filter that leaves the advance out shows the fee by itself. The
 date, card and invoice of the fee are the advance's: editing or reverting the advance moves the fee in the same unit of
-work, and a change of those fields on the fee is refused.
+work, and a change of those fields on the fee is refused. The `PUT` of the advance takes `fee`: a value sets it,
+zero removes it.
+
+An advance can be repaid in installments (`installments` on its `POST`). The money still enters the balance once, and
+the advance is on no invoice; each installment is a card expense in bank fees, child of the advance, that gives back a
+part of it (`advanceRepayment.principal`, shared in proportion to the amounts). Only what is above that part counts as
+spending. The installments add up to at least the amount advanced, which, like the card, cannot be changed afterwards.
 
 ## Installment purchases
 
@@ -571,11 +577,14 @@ group id and are numbered 1..N:
 - with the bank's `plan` (`[{ number, date, value }]`: numbers 1..N, dates that never go back, positive values) each
   movement takes that date and value and goes to the invoice its date falls in, so two may share one. The AI draft
   returns it as `installmentPlan` when the document prints the schedule;
-- a discount stays in the first movement. A split by category, a recurrence and a transfer cannot be in installments.
+- a discount stays in the first movement. A split by category and a recurrence cannot be in installments; a cash
+  advance in installments has its own rule (above).
 
 `PUT` and `DELETE` take `?scope=following` to include the later installments of the series (the default is only that
 one). An edit of the following ones changes what was bought (name, category, card, and the value only when the edit
 changed it), not when each one is paid.
+`GET .../financial-movement/{id}/installments` returns the series, and the `PUT` of one of them takes
+`plan: [{ number, date, value }]` to change dates and amounts of the others in the same unit of work.
 The output has `installment: { number, total, groupId, groupTotal }`, where `groupTotal` adds up the live movements.
 
 ## Invites

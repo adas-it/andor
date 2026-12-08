@@ -276,7 +276,7 @@ public class AccountFinancialMovementsQueriesService(
             x.Id.ToString(), x.Date, x.Name, x.Category?.Name, x.SubCategory?.Name,
             MovementOutputBuilder.Member(purchases[i].CreatedByUserId, profiles), x.Value, x.Category?.Icon, x.Category?.Color)
         {
-            Kind = purchases[i].IsCardCashAdvance ? "cash_advance" : "purchase",
+            Kind = purchases[i].IsCardCashAdvance || purchases[i].IsAdvanceRepayment ? "cash_advance" : "purchase",
         }).ToList());
     }
 

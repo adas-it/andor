@@ -188,6 +188,58 @@ public sealed class CardCashAdvanceEndpointsTests : IAsyncLifetime
         removed.Should().BeNull();
     }
 
+    /// <summary>500 advanced on the first day of last year, given back in 5 × 120: 100 of fees in the end.</summary>
+    [Fact]
+    public async Task AnAdvanceInInstallments_EntersTheBalanceOnce_AndOnlyWhatIsAboveItCounts()
+    {
+        var b = await CreateAsync();
+        var plan = Enumerable.Range(1, 5).Select(n => new MovementInstallmentRowInput(n, On(LastYear, n, 10), 120m)).ToList();
+
+        var advance = await AddAsync(b, Advance(b, 500m, date: On(LastYear, 1, 5)) with { Installments = new MovementInstallmentsInput(5, plan) });
+        var (january, summary) = await ListAsync(b, month: On(LastYear, 1, 1));
+        var installment = january.Single(m => m.Id != advance.Id);
+        var dashboard = await DashboardAsync(b, LastYear, 1);
+
+        advance.Invoice.Should().BeNull();
+        advance.Transfer!.RepaidInInstallments.Should().BeTrue();
+        advance.Transfer.FeeMovementId.Should().BeNull();
+        installment.Value.Should().Be(120m);
+        installment.AdvanceRepayment!.Should().Be(new MovementAdvanceRepaymentOutput(advance.Id.ToString(), 100m));
+        installment.Transfer.Should().BeNull();
+        installment.Invoice!.Month.Should().Be(1);
+        summary.Month.Expenses.Should().Be(20m);
+        summary.Month.Transfers!.Total.Should().Be(500m);
+        dashboard.Spending!.Month.Should().Be(20m);
+        dashboard.Spending.OnCard.Should().Be(20m);
+    }
+
+    [Fact]
+    public async Task AnAdvanceInInstallments_KeepsItsAmount_AndDeletingItTakesTheInstallments()
+    {
+        var b = await CreateAsync();
+        var advance = await AddAsync(b, Advance(b, 500m, date: On(LastYear, 1, 5)) with { Installments = new MovementInstallmentsInput(5) });
+
+        var changed = await PutAsync(b, advance.Id.ToString(), Advance(b, 600m, date: On(LastYear, 1, 5)));
+        var deleted = await b.Owner.DeleteAsync(Url(b, $"/{advance.Id}"), TestContext.Current.CancellationToken);
+        var (march, _) = await ListAsync(b, month: On(LastYear, 3, 1));
+
+        changed.StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest);
+        deleted.StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
+        march.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task InstallmentsThatGiveBackLessThanTheAdvance_AreRefused()
+    {
+        var b = await CreateAsync();
+        var plan = Enumerable.Range(1, 2).Select(n => new MovementInstallmentRowInput(n, On(LastYear, n, 10), 200m)).ToList();
+
+        var response = await PostAsync(b, Advance(b, 500m, date: On(LastYear, 1, 5)) with { Installments = new MovementInstallmentsInput(2, plan) });
+
+        response.StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest);
+        (await ListAsync(b, month: On(LastYear, 1, 1))).Items.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task Post_WithAFee_CreatesTheAdvanceAndItsFee_LinkedBothWays()
     {

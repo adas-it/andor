@@ -33,6 +33,9 @@ public record FinancialMovementOutput
     /// <summary>Response of the creation of a card cash advance only: the fee created with it.</summary>
     public Guid? FeeId { get; set; }
 
+    /// <summary>Installments of a card cash advance only.</summary>
+    public MovementAdvanceRepaymentOutput? AdvanceRepayment { get; set; }
+
     /// <summary><c>realized</c> | <c>planned</c>.</summary>
     public string StatusCode { get; set; } = "planned";
 
@@ -85,7 +88,14 @@ public record MovementSplitOutput(int Count, List<MovementSplitLineOutput> Lines
 public record MovementInvoiceOutput(string CardId, int Year, int Month);
 
 /// <summary>The transfer side of a movement: the kind, the advance's live fee, or (on the fee) the advance.</summary>
-public record MovementTransferOutput(string Kind, string? FeeMovementId, string? ParentId);
+public record MovementTransferOutput(string Kind, string? FeeMovementId, string? ParentId)
+{
+    /// <summary>On the advance: its debt is paid by installments, so it is on no invoice.</summary>
+    public bool RepaidInInstallments { get; init; }
+}
+
+/// <summary>On an installment of a cash advance: the advance and the part of it that this one gives back.</summary>
+public record MovementAdvanceRepaymentOutput(string AdvanceId, decimal Principal);
 
 /// <summary>
 /// In the list, the main income of a payslip carries its deductions and what actually arrives (<c>Net</c>), and the
