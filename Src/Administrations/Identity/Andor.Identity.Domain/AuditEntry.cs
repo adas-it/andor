@@ -75,6 +75,7 @@ public static class AuditActions
 
     public const string UserCreated = "user.created";
     public const string UserPasswordReset = "user.password-reset";
+    public const string UserPasswordChanged = "user.password-changed";
     public const string UserInitialPasswordSet = "user.initial-password-set";
     public const string UserPasswordResetRequested = "user.password-reset-requested";
     public const string UserPasswordRecovered = "user.password-recovered";

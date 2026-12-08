@@ -200,6 +200,14 @@ public sealed class AccountService(
 
         SetPassword(user, newPassword!, mustChangePassword: false);
         await db.SaveChangesAsync(cancellationToken);
+
+        if (audit is not null)
+            await audit.RecordAsync(
+                new AuditRecord(
+                    AuditCategories.Account, AuditActions.UserPasswordChanged, AuditOutcomes.Success, user.Id, user.UserName,
+                    AuditTargets.User, user.Id.ToString("D"), user.UserName),
+                cancellationToken);
+
         return AccountResult.Ok;
     }
 

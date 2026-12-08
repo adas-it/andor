@@ -16,9 +16,18 @@ public sealed record TwoStepCode(string? Code);
 
 public sealed record TwoStepRecoveryCodes(IReadOnlyList<string> RecoveryCodes);
 
+public sealed record OwnPasswordChange(string? CurrentPassword, string? NewPassword);
+
+public sealed record OwnPasswordError(string Error, IReadOnlyList<string>? Details = null)
+{
+    public const string WrongCurrentPassword = "wrong_current_password";
+    public const string WeakPassword = "weak_password";
+    public const string TooManyAttempts = "too_many_attempts";
+}
+
 /// <summary>
 /// What a signed-in person does to their own sign-in, with their token. Deactivation is called by Accounts (after it
-/// checked that no shared budget depends on them); two-step verification by the app's own screens.
+/// checked that no shared budget depends on them); two-step verification and the password by the app's own screens.
 /// </summary>
 [ApiController]
 [Route("api/account")]
@@ -114,6 +123,39 @@ public sealed class OwnAccountController(AccountService accounts, TotpMfaService
     {
         await accounts.RecordFailureAsync(user, cancellationToken);
         return BadRequest(new { error = "invalid_mfa_code" });
+    }
+
+    /// <summary>
+    /// The person's own password, from the app. Changing it ends every session's renewal, this one included: the app
+    /// signs in again with the new password. The body is never logged.
+    /// </summary>
+    [HttpPost("password")]
+    [EnableRateLimiting(SignInRateLimits.IpPolicy)]
+    [RequestSizeLimit(8_192)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> ChangePassword(
+        [FromBody] OwnPasswordChange input, [FromServices] InitialPasswordUserLimiter userLimiter, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (await SignedInUserAsync(cancellationToken) is not { } user)
+            return NotFound();
+
+        using var lease = userLimiter.Acquire(user.Id);
+        if (!lease.IsAcquired || IsLocked(user))
+            return StatusCode(StatusCodes.Status429TooManyRequests, new OwnPasswordError(OwnPasswordError.TooManyAttempts));
+
+        var result = await accounts.ChangeOwnPasswordAsync(user, input.CurrentPassword, input.NewPassword, forced: false, cancellationToken);
+        if (result.Succeeded)
+            return NoContent();
+        if (result.Errors.Contains(AccountErrors.AccountLocked))
+            return StatusCode(StatusCodes.Status429TooManyRequests, new OwnPasswordError(OwnPasswordError.TooManyAttempts));
+
+        return BadRequest(result.Errors.Contains(AccountErrors.CurrentPasswordIncorrect)
+            ? new OwnPasswordError(OwnPasswordError.WrongCurrentPassword)
+            : new OwnPasswordError(OwnPasswordError.WeakPassword, result.Errors));
     }
 
     [HttpPost("deactivate")]
