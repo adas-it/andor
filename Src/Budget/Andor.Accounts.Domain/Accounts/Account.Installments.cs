@@ -104,6 +104,29 @@ public partial class Account
         return result;
     }
 
+    /// <summary>
+    /// A change of dates and values of a series: rows of live installments, once each, positive values in cents, and the
+    /// series that results still in date order.
+    /// </summary>
+    public DomainResult ValidatePlanEdit(IReadOnlyList<FinancialMovement> series, IReadOnlyList<InstallmentPlanRow> rows)
+    {
+        var live = series.ToDictionary(m => m.Installment!.Number, m => new InstallmentPlanRow(m.Installment!.Number, m.Date, m.Value));
+        if (rows.Select(r => r.Number).Distinct().Count() != rows.Count || rows.Any(r => !live.ContainsKey(r.Number)))
+        {
+            return InvalidInstallments();
+        }
+
+        foreach (var row in rows)
+        {
+            live[row.Number] = row;
+        }
+
+        var ordered = live.Values.OrderBy(r => r.Number).ToList();
+        var valid = ordered.All(r => r.Value > 0 && decimal.Round(r.Value, 2) == r.Value) &&
+                    ordered.Zip(ordered.Skip(1)).All(pair => pair.First.Date.Date <= pair.Second.Date.Date);
+        return valid ? DomainResult.Success() : InvalidInstallments();
+    }
+
     /// <summary>Only a card expense with one category, and enough for a cent in each part.</summary>
     private static bool CanBeSplit(MovementDetails purchase, InstallmentPurchase plan)
     {

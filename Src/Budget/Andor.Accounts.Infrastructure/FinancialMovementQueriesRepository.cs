@@ -85,6 +85,12 @@ public class FinancialMovementQueriesRepository :
             .OrderBy(x => x.Date)
             .ToListAsync(cancellationToken);
 
+    public Task<List<FinancialMovement>> InstallmentSeriesAsync(AccountId accountId, Guid groupId, CancellationToken cancellationToken)
+        => DbSet.AsNoTracking()
+            .Where(x => x.AccountId == accountId && x.InstallmentGroupId == groupId && !x.IsDeleted)
+            .OrderBy(x => x.InstallmentNumber)
+            .ToListAsync(cancellationToken);
+
     public async Task<Dictionary<Guid, decimal>> InstallmentTotalsAsync(IReadOnlyCollection<Guid> groupIds,
         CancellationToken cancellationToken)
     {

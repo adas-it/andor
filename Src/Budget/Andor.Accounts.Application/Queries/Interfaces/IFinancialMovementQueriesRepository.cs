@@ -24,6 +24,9 @@ public interface IFinancialMovementQueriesRepository :
     /// <summary>What each installment purchase adds up to (its live movements).</summary>
     Task<Dictionary<Guid, decimal>> InstallmentTotalsAsync(IReadOnlyCollection<Guid> groupIds, CancellationToken cancellationToken);
 
+    /// <summary>The live movements of an installment series, in order.</summary>
+    Task<List<FinancialMovement>> InstallmentSeriesAsync(AccountId accountId, Guid groupId, CancellationToken cancellationToken);
+
     /// <summary>The live child (the fee) of each given movement that has one: parent id → child id.</summary>
     Task<Dictionary<Guid, Guid>> LiveChildrenAsync(IReadOnlyCollection<Guid> parentIds, CancellationToken cancellationToken);
 

@@ -39,6 +39,11 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
 {
     private bool FromMobile => Request.IsFromMobile();
 
+    /// <summary>Whether the role of the caller in this budget also grants <paramref name="permission"/>.</summary>
+    private async Task<bool> CanAsync(string permission, CancellationToken cancellationToken)
+        => HttpContext.Items[AccountOperationHandler.AccessItemKey] is AccountAccess access &&
+           (await permissions.GetPermissionsAsync(access.Role, cancellationToken)).Contains(permission);
+
     internal static MovementData DataOf(MovementFieldsInput input)
         => new(
             input.Date,
@@ -130,14 +135,27 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
         [FromRoute] Guid id,
         CancellationToken cancellationToken,
         [FromQuery] string? scope = null)
-        => Result(await movements.EditAsync(new EditFinancialMovementCommand(AccountId.Load(accountId), FinancialMovementId.Load(id),
+    {
+        // removing the fee through the advance is still deleting a movement
+        if (input.Fee is { Value: 0 } && !await CanAsync(AccountPermissions.Transactions.Delete, cancellationToken))
+        {
+            return Forbid();
+        }
+
+        return Result(await movements.EditAsync(new EditFinancialMovementCommand(AccountId.Load(accountId), FinancialMovementId.Load(id),
             DataOf(input), currentUserService.GetCurrentUser(), cancellationToken)
         {
             Mobile = FromMobile,
             RepeatMonthly = input.RepeatMonthly,
             ApplyToFuture = input.ApplyToFuture,
             FollowingInstallments = IsFollowing(scope),
+            Plan = input.Plan is { Count: > 0 } plan
+                ? plan.Select(r => new Andor.Accounts.Domain.Accounts.InstallmentPlanRow(r.Number, r.Date, r.Value)).ToList()
+                : null,
+            FeeValue = input.Fee?.Value,
+            FeeName = FeeName(Request.Headers.AcceptLanguage.ToString()),
         }));
+    }
 
     /// <summary>Moves the movement to the trash (30 days, restorable).</summary>
     [HttpDelete("{accountId:guid}/financial-movement/{id:guid}")]
@@ -204,16 +222,21 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
     public async Task<IActionResult> History([FromRoute] Guid accountId, [FromRoute] Guid financialMovementId,
         CancellationToken cancellationToken)
     {
-        var canEdit = false;
-        if (HttpContext.Items[AccountOperationHandler.AccessItemKey] is AccountAccess access)
-        {
-            var granted = await permissions.GetPermissionsAsync(access.Role, cancellationToken);
-            canEdit = granted.Contains(AccountPermissions.Transactions.Edit);
-        }
+        var canEdit = await CanAsync(AccountPermissions.Transactions.Edit, cancellationToken);
 
         return Result(await service.GetHistoryAsync(AccountId.Load(accountId), FinancialMovementId.Load(financialMovementId), canEdit,
             cancellationToken));
     }
+
+    /// <summary>The whole series of an installment; empty for any other movement.</summary>
+    [HttpGet("{accountId:guid}/financial-movement/{financialMovementId:guid}/installments")]
+    [Authorize(Policy = AccountOperations.TransactionsView)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<List<InstallmentSeriesRowOutput>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> InstallmentSeries([FromRoute] Guid accountId, [FromRoute] Guid financialMovementId,
+        CancellationToken cancellationToken)
+        => Result(await service.GetInstallmentSeriesAsync(AccountId.Load(accountId), FinancialMovementId.Load(financialMovementId),
+            cancellationToken));
 
     [HttpGet("{accountId:guid}/financial-movement/{financialMovementId:guid}/invoice-purchases")]
     [Authorize(Policy = AccountOperations.TransactionsView)]

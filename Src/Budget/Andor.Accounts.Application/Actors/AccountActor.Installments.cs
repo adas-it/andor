@@ -76,6 +76,78 @@ public partial class AccountActor
     private static Domain.PaymentMethods.InvoicePeriod.Invoice? InvoiceOf(FinancialMovement movement)
         => movement is { InvoiceYear: { } year, InvoiceMonth: { } month } ? new(year, month) : null;
 
+    /// <summary>The live series of the movement, when the edit brings a plan; refused before anything changes.</summary>
+    private async Task<(DomainResult Result, IReadOnlyList<FinancialMovement> Series)> PlanSeriesAsync(ICommandsAccountRepository repo,
+        FinancialMovement movement, IReadOnlyList<Domain.Accounts.InstallmentPlanRow>? plan, CancellationToken cancellationToken)
+    {
+        if (plan is null)
+        {
+            return (DomainResult.Success(), []);
+        }
+
+        var series = movement.Installment is { } installment
+            ? (await repo.InstallmentMovementsAsync(movement.AccountId, installment.GroupId, cancellationToken))
+                .Where(m => !m.IsDeleted).ToList()
+            : [];
+        return (_account!.ValidatePlanEdit(series, plan), series);
+    }
+
+    /// <summary>The edited installment takes the date and value of its row; a new date picks its invoice.</summary>
+    private static MovementDetails WithOwnRow(MovementDetails details, FinancialMovement movement,
+        IReadOnlyList<Domain.Accounts.InstallmentPlanRow>? plan)
+    {
+        var row = plan?.FirstOrDefault(r => r.Number == movement.Installment?.Number);
+        return row is null
+            ? details
+            : details with
+            {
+                Date = row.Date,
+                Value = row.Value,
+                Invoice = row.Date.Date == movement.Date.Date ? details.Invoice : null,
+            };
+    }
+
+    /// <summary>The other installments of the plan, each one in the invoice its new date falls in.</summary>
+    private async Task<DomainResult> ApplyPlanAsync(ICommandsAccountRepository repo, FinancialMovement edited,
+        IReadOnlyList<FinancialMovement> series, IReadOnlyList<Domain.Accounts.InstallmentPlanRow>? plan, Guid userId, DateTime now,
+        CancellationToken cancellationToken)
+    {
+        foreach (var row in plan ?? [])
+        {
+            var movement = series.First(m => m.Installment!.Number == row.Number);
+            var sameDay = row.Date.Date == movement.Date.Date;
+            if (movement.Id == edited.Id || (sameDay && row.Value == movement.Value))
+            {
+                continue;
+            }
+
+            var before = MovementState.Of(movement);
+            var (resolved, details) = Resolve(DataOf(movement, before));
+            if (details is null)
+            {
+                return resolved;
+            }
+
+            var result = _account!.ReviseFinancialMovement(movement, details with
+            {
+                Date = row.Date,
+                Value = row.Value,
+                Invoice = sameDay ? InvoiceOf(movement) : null,
+                Installment = movement.Installment,
+            }, userId, now);
+            if (result.IsFailure)
+            {
+                return result;
+            }
+
+            await repo.UpsertFinancialMovement(movement, cancellationToken);
+            _account.RecordMovementHistory(movement, Entry(MovementEventAction.Edited, userId, MovementEventOrigin.Web, now,
+                MovementState.Diff(before, MovementState.Of(movement)), before: before));
+        }
+
+        return DomainResult.Success();
+    }
+
     /// <summary>The live installments after this one.</summary>
     private static async Task<IReadOnlyList<FinancialMovement>> FollowingInstallmentsAsync(ICommandsAccountRepository repo,
         FinancialMovement movement, CancellationToken cancellationToken)

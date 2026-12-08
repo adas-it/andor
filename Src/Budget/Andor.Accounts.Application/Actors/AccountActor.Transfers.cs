@@ -47,7 +47,8 @@ public partial class AccountActor
         FinancialMovement? fee = null;
         if (cmd.FeeValue is { } value)
         {
-            var (feeResult, feeMovement) = CreateFee(advance, value, cmd, now);
+            var (feeResult, feeMovement) = CreateFee(advance, value, cmd.FeeName, cmd.CurrentUser.UserId, now, cmd.Origin,
+                cmd.OriginDetail);
             if (feeMovement == null)
             {
                 Sender.Tell((feeResult, (FinancialMovement?)null));
@@ -91,7 +92,8 @@ public partial class AccountActor
     }
 
     /// <summary>The fee of an advance: an expense in the bank fees template subcategory, same card, date and invoice.</summary>
-    private (DomainResult, FinancialMovement?) CreateFee(FinancialMovement advance, decimal value, AddFinancialMovementCommand cmd, DateTime now)
+    private (DomainResult, FinancialMovement?) CreateFee(FinancialMovement advance, decimal value, string name, Guid userId, DateTime now,
+        MovementOrigin origin, string? originDetail)
     {
         var subCategory = _account!.TransferFeeSubCategory();
         if (subCategory == null)
@@ -101,10 +103,96 @@ public partial class AccountActor
         }
 
         InvoicePeriod.Invoice? invoice = advance.InvoiceYear is { } year && advance.InvoiceMonth is { } month ? new InvoicePeriod.Invoice(year, month) : null;
-        var details = new MovementDetails(advance.Date, cmd.FeeName, null, value, advance.RequiredPaymentMethod, MovementStatus.Accomplished,
+        var details = new MovementDetails(advance.Date, name, null, value, advance.RequiredPaymentMethod, MovementStatus.Accomplished,
             SubCategory: subCategory, Invoice: invoice);
-        return FinancialMovement.Create(FinancialMovementId.New(), details, _account, cmd.CurrentUser.UserId, now, cmd.Origin,
-            cmd.OriginDetail);
+        return FinancialMovement.Create(FinancialMovementId.New(), details, _account, userId, now, origin, originDetail);
+    }
+
+    /// <summary>The fee typed in the edit of an advance: created, changed or (zero) removed in the same unit of work.</summary>
+    private async Task<DomainResult> SetFeeAsync(ICommandsAccountRepository repo, IServiceProvider services, FinancialMovement advance,
+        EditFinancialMovementCommand cmd, DateTime now)
+    {
+        if (cmd.FeeValue is not { } value || !advance.IsCardCashAdvance)
+        {
+            return DomainResult.Success();
+        }
+
+        var userId = cmd.CurrentUser.UserId;
+        var origin = cmd.Mobile ? MovementEventOrigin.Mobile : MovementEventOrigin.Web;
+        var children = await repo.GetChildMovementsAsync(advance.Id, cmd.CancellationToken);
+        var fee = children.FirstOrDefault(x => x.IsAdvanceFee && !x.IsDeleted);
+        if (fee is null)
+        {
+            return value == 0 ? DomainResult.Success() : await LaunchFeeAsync(repo, services, advance, value, children, cmd, now);
+        }
+
+        if (value == fee.Value)
+        {
+            return DomainResult.Success();
+        }
+
+        var before = MovementState.Of(fee);
+        if (value == 0)
+        {
+            var (removed, _) = _account!.RemoveFinancialMovementWithChildren(fee, userId, []);
+            if (removed.IsSuccess)
+            {
+                await repo.UpsertFinancialMovement(fee, cmd.CancellationToken);
+                _account.RecordMovementHistory(fee, Entry(MovementEventAction.Deleted, userId, origin, fee.DeletedAt ?? now,
+                    before: before));
+            }
+
+            return removed;
+        }
+
+        var (resolved, details) = Resolve(DataOf(fee, before));
+        if (details is null)
+        {
+            return resolved;
+        }
+
+        var result = _account!.ReviseFinancialMovement(fee,
+            Domain.Accounts.Account.FeeFollowing(details, advance) with { Value = value }, userId, now);
+        if (result.IsSuccess)
+        {
+            await repo.UpsertFinancialMovement(fee, cmd.CancellationToken);
+            _account.RecordMovementHistory(fee, Entry(MovementEventAction.Edited, userId, origin, now,
+                MovementState.Diff(before, MovementState.Of(fee)), before: before));
+        }
+
+        return result;
+    }
+
+    private async Task<DomainResult> LaunchFeeAsync(ICommandsAccountRepository repo, IServiceProvider services, FinancialMovement advance,
+        decimal value, IReadOnlyList<FinancialMovement> children, EditFinancialMovementCommand cmd, DateTime now)
+    {
+        var userId = cmd.CurrentUser.UserId;
+        var (created, fee) = CreateFee(advance, value, cmd.FeeName, userId, now,
+            cmd.Mobile ? MovementOrigin.Mobile : MovementOrigin.Manual, null);
+        if (fee is null)
+        {
+            return created;
+        }
+
+        var attached = _account!.AttachFee(fee, advance, children);
+        if (attached.IsFailure)
+        {
+            return attached;
+        }
+
+        var monthlyLimit = await LimitAsync(services, _account.BillingOwnerUserId, EntitlementCatalog.Limits.MonthlyTransactionsMax,
+            cmd.CancellationToken);
+        var inMonth = await services.GetRequiredService<IAccountUsageQueries>()
+            .CountTransactionsInMonthAsync(_account.Id.Value, fee.Date, cmd.CancellationToken);
+        var result = _account.AddFinancialMovement(fee, userId, monthlyLimit, inMonth);
+        if (result.IsSuccess)
+        {
+            await repo.UpsertFinancialMovement(fee, cmd.CancellationToken);
+            _account.RecordMovementHistory(fee, Entry(MovementEventAction.Created, userId, FinancialMovementEvent.OriginOf(fee.Origin),
+                now, MovementState.Diff(null, MovementState.Of(fee))));
+        }
+
+        return result;
     }
 
     /// <summary>"Lançar taxa": an expense launched later as the fee of a live card cash advance that has none.</summary>

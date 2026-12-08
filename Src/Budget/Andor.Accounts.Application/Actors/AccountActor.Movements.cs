@@ -271,7 +271,14 @@ public partial class AccountActor
         var stop = previousRecurrence is not null && cmd.RepeatMonthly == false;
         var start = previousRecurrence is null && cmd.RepeatMonthly == true;
         var recurrenceId = RecurrenceAfterEdit(previousRecurrence, stop, start);
-        details = KeepingInstallment(details with { RecurrenceId = recurrenceId }, movement);
+        var (planned, series) = await PlanSeriesAsync(repo, movement, cmd.Plan, cmd.CancellationToken);
+        if (planned.IsFailure)
+        {
+            Sender.Tell((planned, (FinancialMovement?)null));
+            return;
+        }
+
+        details = WithOwnRow(KeepingInstallment(details with { RecurrenceId = recurrenceId }, movement), movement, cmd.Plan);
         if (movement.IsAdvanceFee)
         {
             details = details with { Invoice = details.Invoice ?? InvoiceOf(movement) };
@@ -302,6 +309,11 @@ public partial class AccountActor
             }
 
             var moved = await MoveFeeWithAsync(repo, movement, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
+            if (moved.IsSuccess)
+            {
+                moved = await SetFeeAsync(repo, scope.ServiceProvider, movement, cmd, now);
+            }
+
             if (moved.IsFailure)
             {
                 Sender.Tell((moved, (FinancialMovement?)null));
@@ -310,8 +322,16 @@ public partial class AccountActor
 
             if (cmd.FollowingInstallments)
             {
-                await ApplyToFollowingInstallmentsAsync(repo, movement, details, before.Value, cmd.CurrentUser.UserId, now,
-                    cmd.CancellationToken);
+                // with a plan the values come from it, so the following ones keep theirs here
+                await ApplyToFollowingInstallmentsAsync(repo, movement, details, cmd.Plan is null ? before.Value : details.Value,
+                    cmd.CurrentUser.UserId, now, cmd.CancellationToken);
+            }
+
+            var replanned = await ApplyPlanAsync(repo, movement, series, cmd.Plan, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
+            if (replanned.IsFailure)
+            {
+                Sender.Tell((replanned, (FinancialMovement?)null));
+                return;
             }
 
             await ApplyToPayslipAsync(repo, movement, before, start, stop, cmd.CurrentUser.UserId, now, cmd.CancellationToken);

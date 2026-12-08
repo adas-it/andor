@@ -145,6 +145,62 @@ public sealed class InstallmentPurchaseEndpointsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TheSeries_IsReadFromAnyInstallment_AndItsDatesAndValuesSavedWithTheEdit()
+    {
+        var b = await CreateAsync();
+        await PostAsync(b, b.Sofa() with { Installments = new MovementInstallmentsInput(3), Value = 300m });
+        var second = (await InMonthAsync(b, 1))!;
+        var before = await SeriesAsync(b, second.Id.ToString()!);
+        var plan = new List<MovementInstallmentRowInput>
+        {
+            new(2, before[1].Date.AddDays(-20), 90m),
+            new(3, before[1].Date.AddDays(-20).AddMonths(1), 110m),
+        };
+
+        var response = await b.Owner.PutAsJsonAsync($"{b.Movements}/{second.Id}", new ModifyFinancialMovementInput
+        {
+            Date = second.Date, Name = "IKEA SOFA", Value = second.Value, PaymentMethodId = b.Card, StatusId = 2, SubCategoryId = b.Home,
+            Plan = plan,
+        }, ComponentTestJson.Options, Ct);
+        var after = await SeriesAsync(b, before[0].Id);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        before.Select(r => (r.Number, r.Value)).Should().Equal((1, 100m), (2, 100m), (3, 100m));
+        after.Select(r => r.Value).Should().Equal(100m, 90m, 110m);
+        after.Select(r => r.Date.Date).Should().Equal(before[0].Date.Date, plan[0].Date.Date, plan[1].Date.Date);
+        var expected = InvoiceOfDay(plan[1].Date);
+        (after[2].Invoice!.Year, after[2].Invoice!.Month).Should().Be(expected);
+    }
+
+    [Fact]
+    public async Task APlanThatGoesBackInTime_IsRefused_AndNothingChanges()
+    {
+        var b = await CreateAsync();
+        var first = await PostAsync(b, b.Sofa() with { Installments = new MovementInstallmentsInput(3), Value = 300m });
+        var before = await SeriesAsync(b, first.Id.ToString()!);
+
+        var response = await b.Owner.PutAsJsonAsync($"{b.Movements}/{first.Id}", new ModifyFinancialMovementInput
+        {
+            Date = first.Date, Name = "IKEA SOFA", Value = first.Value, PaymentMethodId = b.Card, StatusId = 1, SubCategoryId = b.Home,
+            Plan = [new(3, before[0].Date.AddDays(-1), 100m)],
+        }, ComponentTestJson.Options, Ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ErrorAsync(response)).Code.Should().Be(16_057);
+        (await SeriesAsync(b, first.Id.ToString()!)).Should().BeEquivalentTo(before);
+    }
+
+    private static async Task<List<InstallmentSeriesRowOutput>> SeriesAsync(Budget b, string id)
+        => await ReadAsync<List<InstallmentSeriesRowOutput>>(await b.Owner.GetAsync($"{b.Movements}/{id}/installments", Ct));
+
+    /// <summary>The card closes on day 28.</summary>
+    private static (int, int) InvoiceOfDay(DateTime day)
+    {
+        var month = day.Day > 28 ? day.AddMonths(1) : day;
+        return (month.Year, month.Month);
+    }
+
+    [Fact]
     public async Task InstallmentsWithoutACard_AreRefused()
     {
         var b = await CreateAsync();

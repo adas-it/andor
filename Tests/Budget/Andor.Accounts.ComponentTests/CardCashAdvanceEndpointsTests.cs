@@ -159,6 +159,36 @@ public sealed class CardCashAdvanceEndpointsTests : IAsyncLifetime
             TestContext.Current.CancellationToken));
 
     [Fact]
+    public async Task EditingTheAdvance_AddsChangesAndRemovesItsFee()
+    {
+        var b = await CreateAsync();
+        var advance = await AddAsync(b, Advance(b, 500m));
+        Task<HttpResponseMessage> Edit(decimal? fee) => b.Owner.PutAsJsonAsync(Url(b, $"/{advance.Id}"), new ModifyFinancialMovementInput
+        {
+            Date = advance.Date, Name = advance.Name, Value = 500m, PaymentMethodId = Guid.Parse(b.Card), Type = "transfer",
+            TransferKind = "card_cash_advance", Fee = fee is { } value ? new MovementFeeInput(value) : null,
+        }, ComponentTestJson.Options, TestContext.Current.CancellationToken);
+        async Task<string?> FeeIdAsync() => (await GetAsync(b, advance.Id)).Transfer!.FeeMovementId;
+
+        (await Edit(30m)).StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
+        var feeId = await FeeIdAsync();
+        var added = await GetAsync(b, Guid.Parse(feeId!));
+        await Edit(null);
+        var kept = await FeeIdAsync();
+        await Edit(12.5m);
+        var changed = await GetAsync(b, Guid.Parse(feeId!));
+        await Edit(0m);
+        var removed = await FeeIdAsync();
+
+        added.Value.Should().Be(30m);
+        added.Date.Should().Be(advance.Date);
+        added.Invoice.Should().Be((await GetAsync(b, advance.Id)).Invoice);
+        kept.Should().Be(feeId);
+        changed.Value.Should().Be(12.5m);
+        removed.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Post_WithAFee_CreatesTheAdvanceAndItsFee_LinkedBothWays()
     {
         var b = await CreateAsync();
