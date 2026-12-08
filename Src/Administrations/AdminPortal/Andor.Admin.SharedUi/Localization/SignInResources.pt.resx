@@ -109,4 +109,11 @@
   <data name="ForgotPassword.Back" xml:space="preserve"><value>Voltar para o login</value></data>
   <data name="ResetPassword.Description" xml:space="preserve"><value>Escolha uma nova senha. As sessões abertas serão encerradas.</value></data>
   <data name="ResetPassword.InvalidLink" xml:space="preserve"><value>Este link não é mais válido. Peça um novo na tela de login.</value></data>
+  <data name="Mfa.OpenAuthenticator" xml:space="preserve"><value>Abrir no aplicativo autenticador</value></data>
+  <data name="Mfa.ConfirmOptionalDescription" xml:space="preserve"><value>Digite o código de seis dígitos gerado pelo aplicativo para ativar a verificação em duas etapas.</value></data>
+  <data name="Mfa.Back" xml:space="preserve"><value>Voltar</value></data>
+  <data name="Mfa.ManageTitle" xml:space="preserve"><value>A verificação em duas etapas está ativada</value></data>
+  <data name="Mfa.ManageDescription" xml:space="preserve"><value>Para desativar, digite um código do seu aplicativo autenticador.</value></data>
+  <data name="Mfa.RequiredDescription" xml:space="preserve"><value>Sua conta precisa usar a verificação em duas etapas, por isso ela não pode ser desativada.</value></data>
+  <data name="Mfa.DisableButton" xml:space="preserve"><value>Desativar</value></data>
 </root>

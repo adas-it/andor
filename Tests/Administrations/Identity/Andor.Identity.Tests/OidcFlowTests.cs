@@ -157,24 +157,30 @@ public sealed class OidcFlowTests(IdentityApiFactory factory) : IClassFixture<Id
     }
 
     [Fact]
-    public async Task The_password_grant_is_blocked_for_MFA_users_only_when_configured()
+    public async Task The_password_grant_asks_MFA_users_for_their_code_or_blocks_them_when_configured()
     {
         await factory.CreateUserAsync("oidc-mfa");
-        await factory.InScopeAsync(async services =>
+        var secret = await factory.InScopeAsync(async services =>
         {
             var db = services.GetRequiredService<AppDbContext>();
             var mfa = services.GetRequiredService<TotpMfaService>();
             var tracked = await db.Users.SingleAsync(item => item.UserName == "oidc-mfa", Ct);
-            mfa.CompleteEnrollment(tracked, TotpMfaService.ComputeCode(mfa.BeginEnrollment(tracked)!.Secret, factory.Clock.Now)).Should().NotBeNull();
+            var enrolled = mfa.BeginEnrollment(tracked)!.Secret;
+            mfa.CompleteEnrollment(tracked, TotpMfaService.ComputeCode(enrolled, factory.Clock.Now)).Should().NotBeNull();
             await db.SaveChangesAsync(Ct);
-            return 0;
+            return enrolled;
         });
+        // each time step is accepted once, and the enrollment used this one
+        factory.Clock.Advance(TimeSpan.FromMinutes(5));
         var options = factory.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<AccountOptions>>().Value;
         var client = factory.CreateBrowser();
         (string, string)[] request =
             [("grant_type", "password"), ("client_id", "kenobi"), ("username", "oidc-mfa"), ("password", AccountFixture.StrongPassword), ("scope", "openid")];
 
-        var allowed = await TokenAsync(client, request);
+        var asked = await TokenAsync(client, request);
+        var wrong = await TokenAsync(client, [.. request, ("mfa_code", "000000")]);
+        var failures = (await factory.ReloadUserAsync("oidc-mfa")).AccessFailedCount;
+        var allowed = await TokenAsync(client, [.. request, ("mfa_code", TotpMfaService.ComputeCode(secret, factory.Clock.Now))]);
         options.Mfa.BlockPasswordGrantWhenEnabled = true;
         try
         {
@@ -188,6 +194,9 @@ public sealed class OidcFlowTests(IdentityApiFactory factory) : IClassFixture<Id
             options.Mfa.BlockPasswordGrantWhenEnabled = false;
         }
 
+        (await JsonAsync(asked)).GetProperty("error").GetString().Should().Be("mfa_required");
+        (await JsonAsync(wrong)).GetProperty("error").GetString().Should().Be("invalid_mfa_code");
+        failures.Should().Be(1);
         allowed.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 

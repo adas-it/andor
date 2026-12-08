@@ -211,6 +211,103 @@ public sealed class AccountController(
         return View("MfaRecoveryCodes", new ProviderMfaRecoveryCodesViewModel(recoveryCodes, ReturnUrlOf(principal)));
     }
 
+    /// <summary>
+    /// Two-step verification chosen by the person (linked from their profile): sets up an authenticator, or turns it
+    /// off with a current code unless the account is one that must have it.
+    /// </summary>
+    [HttpGet("two-step")]
+    public async Task<IActionResult> TwoStep([FromQuery] string? returnUrl, CancellationToken cancellationToken)
+    {
+        var safeReturnUrl = await SafeVoluntaryReturnUrlAsync(returnUrl, cancellationToken);
+        var user = await SignedInUserAsync(cancellationToken);
+        if (user is null)
+        {
+            // Sign in first, then come back here.
+            return RedirectToAction(nameof(Login), new { returnUrl = TwoStepUrl("two-step", safeReturnUrl) });
+        }
+
+        NoStore();
+        if (user.MfaEnabled)
+            return View("TwoStep", TwoStepModel(user, safeReturnUrl, null, null));
+
+        var enrollment = mfa.BeginEnrollment(user)!;
+        await accounts.SaveAsync(cancellationToken);
+        return View("TwoStep", TwoStepModel(user, safeReturnUrl, enrollment, null));
+    }
+
+    [HttpPost("two-step")]
+    [ValidateAntiForgeryToken]
+    [EnableRateLimiting(SignInRateLimits.IpPolicy)]
+    [RequestSizeLimit(MaximumFormSize)]
+    public async Task<IActionResult> EnableTwoStep(
+        [FromForm] string? code, [FromQuery] string? returnUrl, CancellationToken cancellationToken)
+    {
+        var safeReturnUrl = await SafeVoluntaryReturnUrlAsync(returnUrl, cancellationToken);
+        var user = await SignedInUserAsync(cancellationToken);
+        if (user is null || user.MfaEnabled)
+            return RedirectToAction(nameof(TwoStep), new { returnUrl = safeReturnUrl });
+
+        var recoveryCodes = mfa.CompleteEnrollment(user, code);
+        if (recoveryCodes is null)
+        {
+            var enrollment = mfa.GetPendingEnrollment(user);
+            if (enrollment is null)
+                return RedirectToAction(nameof(TwoStep), new { returnUrl = safeReturnUrl });
+
+            await accounts.RecordFailureAsync(user, cancellationToken);
+            Response.StatusCode = StatusCodes.Status400BadRequest;
+            NoStore();
+            return View("TwoStep", TwoStepModel(user, safeReturnUrl, enrollment, "InvalidCode"));
+        }
+
+        await accounts.SaveAsync(cancellationToken);
+        await SignInSessionAsync(user, mfaVerified: true, cancellationToken);
+        NoStore();
+        return View("MfaRecoveryCodes",
+            new ProviderMfaRecoveryCodesViewModel(recoveryCodes, safeReturnUrl ?? Url.Content("~/")));
+    }
+
+    [HttpPost("two-step/disable")]
+    [ValidateAntiForgeryToken]
+    [EnableRateLimiting(SignInRateLimits.IpPolicy)]
+    [RequestSizeLimit(MaximumFormSize)]
+    public async Task<IActionResult> DisableTwoStep(
+        [FromForm] string? code, [FromQuery] string? returnUrl, CancellationToken cancellationToken)
+    {
+        var safeReturnUrl = await SafeVoluntaryReturnUrlAsync(returnUrl, cancellationToken);
+        var user = await SignedInUserAsync(cancellationToken);
+        if (user is null || !user.MfaEnabled || accounts.Options.IsMfaRequired(user))
+            return RedirectToAction(nameof(TwoStep), new { returnUrl = safeReturnUrl });
+
+        if (!mfa.Verify(user, code))
+        {
+            await accounts.RecordFailureAsync(user, cancellationToken);
+            Response.StatusCode = StatusCodes.Status400BadRequest;
+            NoStore();
+            return View("TwoStep", TwoStepModel(user, safeReturnUrl, null, "InvalidCode"));
+        }
+
+        TotpMfaService.Reset(user);
+        await accounts.SaveAsync(cancellationToken);
+        await SignInSessionAsync(user, mfaVerified: false, cancellationToken);
+        return safeReturnUrl is null ? RedirectToAction(nameof(TwoStep)) : Redirect(safeReturnUrl);
+    }
+
+    private async Task<ApplicationUser?> SignedInUserAsync(CancellationToken cancellationToken)
+        => User.Identity?.IsAuthenticated == true && Guid.TryParse(User.FindFirst(Claims.Subject)?.Value, out var userId)
+            ? await accounts.FindByIdAsync(userId, cancellationToken)
+            : null;
+
+    private string TwoStepUrl(string path, string? returnUrl)
+        => Url.Content($"~/account/{path}")
+            + (returnUrl is null ? string.Empty : $"?returnUrl={Uri.EscapeDataString(returnUrl)}");
+
+    private ProviderTwoStepViewModel TwoStepModel(
+        ApplicationUser user, string? returnUrl, MfaEnrollment? enrollment, string? errorCode)
+        => new(AntiForgeryToken(), TwoStepUrl(user.MfaEnabled ? "two-step/disable" : "two-step", returnUrl),
+            returnUrl ?? Url.Content("~/"), user.MfaEnabled, !accounts.Options.IsMfaRequired(user),
+            enrollment?.Secret ?? string.Empty, enrollment?.ProvisioningUri ?? string.Empty, errorCode);
+
     [HttpGet("change-password")]
     public async Task<IActionResult> ChangePassword([FromQuery] string? returnUrl, CancellationToken cancellationToken)
     {
@@ -461,6 +558,10 @@ public sealed record ProviderMfaEnrollmentViewModel(
     string AntiForgeryToken, string Secret, string ProvisioningUri, string ReturnUrl, string? ErrorCode);
 
 public sealed record ProviderMfaRecoveryCodesViewModel(IReadOnlyList<string> RecoveryCodes, string ReturnUrl);
+
+public sealed record ProviderTwoStepViewModel(
+    string AntiForgeryToken, string SubmitUrl, string ReturnUrl, bool Enabled, bool CanDisable,
+    string Secret, string ProvisioningUri, string? ErrorCode);
 
 public sealed record ProviderChangePasswordViewModel(
     bool Forced,
