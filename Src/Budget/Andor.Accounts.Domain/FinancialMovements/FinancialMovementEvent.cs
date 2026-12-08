@@ -49,7 +49,9 @@ public sealed record MovementState(
     int? InvoiceYear,
     int? InvoiceMonth,
     int Type = 0,
-    TransferKind? TransferKind = null)
+    TransferKind? TransferKind = null,
+    decimal? DiscountValue = null,
+    DiscountKind? DiscountKind = null)
 {
     /// <summary>The <c>transferKind</c> value of the history and the API.</summary>
     public static string TransferKindCode(TransferKind kind) => kind switch
@@ -81,13 +83,22 @@ public sealed record MovementState(
         m.InvoiceYear,
         m.InvoiceMonth,
         m.Type.Key,
-        m.TransferKind);
+        m.TransferKind,
+        m.Discount?.Value,
+        m.Discount?.Kind);
 
     private static string Money(decimal value) => value.ToString("0.00", CultureInfo.InvariantCulture);
 
     private string LinesText() => string.Join("; ", Lines.Select(l => $"{l.SubCategory} {Money(l.Value)}"));
 
     private string? InvoiceText() => InvoiceYear is { } y && InvoiceMonth is { } mo ? $"{y:0000}-{mo:00}" : null;
+
+    /// <summary>The discount of this state; null without one (also in histories written before discounts existed).</summary>
+    public MovementDiscount? Discount()
+        => DiscountValue is { } value && DiscountKind is { } kind ? new MovementDiscount(value, kind) : null;
+
+    private static string? DiscountText(MovementState? state)
+        => state?.Discount() is { } discount ? $"{Money(discount.Value)} {MovementDiscount.CodeOf(discount.Kind)}" : null;
 
     private static string? LinesOf(MovementState? state) => state is null || state.Lines.Count == 0 ? null : state.LinesText();
 
@@ -104,6 +115,12 @@ public sealed record MovementState(
         }
 
         Add("value", before is null ? null : Money(before.Value), Money(after.Value));
+        // Only when there is or was one: most movements have no discount.
+        if (DiscountText(before) is not null || DiscountText(after) is not null)
+        {
+            Add("discount", DiscountText(before), DiscountText(after));
+        }
+
         Add("name", before?.Name, after.Name);
         Add("description", before?.Description, after.Description);
         Add("date", before?.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), after.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));

@@ -59,7 +59,10 @@ public sealed class MovementStatusService(IFinancialMovementQueriesRepository mo
             movement.InvoiceYear is { } y && movement.InvoiceMonth is { } m ? new InvoicePeriod.Invoice(y, m) : null,
             movement.InvoiceCardId,
             movement.Installment,
-            movement.RecurrenceId);
+            movement.RecurrenceId)
+        {
+            Discount = movement.Discount,
+        };
 
         return await commands.EditAsync(new EditFinancialMovementCommand(accountId, movement.Id, data, user, cancellationToken));
     }

@@ -854,6 +854,16 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         .HasMaxLength(250)
                         .HasColumnType("nvarchar(250)");
 
+                    b.Property<DateOnly?>("DiscountExpectedAt")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("DiscountKind")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("DiscountValue")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<Guid?>("ImportBatchId")
                         .HasColumnType("uniqueidentifier");
 

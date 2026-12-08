@@ -102,6 +102,38 @@ public sealed class AnthropicExtractorExternalTests(Xunit.ITestOutputHelper outp
         draft.Status.Should().Be("planned");
     }
 
+    /// <summary>A real supermarket receipt paid partly with the store's loyalty balance.</summary>
+    [Fact]
+    public async Task RealApi_ReadsTheStoreBalanceOfAReceiptAsADiscount()
+    {
+        var key = ApiKey();
+        var path = PrivateFixture("Fatura_Cartao_Continente_20261207_2008.pdf");
+        Assert.SkipWhen(key is null, NoKey);
+        Assert.SkipUnless(File.Exists(path), $"Needs the private fixture {Path.GetFileName(path)} in Fixtures/Private/ (git-ignored).");
+
+        var logger = new ListLogger();
+        var extractor = new AnthropicDocumentExtractor(Options.Create(new AiOptions { ApiKey = key! }), logger);
+        var market = Guid.NewGuid();
+        var visa = Guid.NewGuid();
+        var context = new ExtractionContext("EUR", new DateOnly(2026, 12, 8),
+            [new ContextSubCategory(market, "Supermercado", Guid.NewGuid(), "Alimentação", "expense", null, null)],
+            [new ContextPaymentMethod(visa, "VISA", 3, "credit", 18, 25, null)],
+            []);
+
+        var result = await extractor.ExtractAsync(
+            new DocumentFile(await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken), "application/pdf", "receipt.pdf"),
+            context, CancellationToken.None);
+
+        result.Status.Should().Be(ExtractionStatus.Ok, string.Join(" | ", logger.Messages));
+        var draft = MovementDraftBuilder.Build(result.Proposal!, context).Draft;
+        draft.Value.Should().Be(23.09m);
+        draft.Discount.Should().Be(new Andor.Accounts.Contracts.FinancialMovements.Response.DraftDiscountOutput(18.17m, "store_balance"));
+        draft.GrossValue.Should().Be(41.26m);
+        DateOnly.FromDateTime(draft.Date!.Value).Should().Be(new DateOnly(2026, 12, 7));
+        draft.SubCategory!.Name.Should().Be("Supermercado");
+        draft.PaymentMethod!.Name.Should().Be("VISA");
+    }
+
     /// <summary>
     /// A real payslip (income) read by the AI. Skipped when the key or the file is missing; the file lives only in the
     /// git-ignored <c>Fixtures/Private/</c>. The draft goes to the test output, never to an assertion message in CI.

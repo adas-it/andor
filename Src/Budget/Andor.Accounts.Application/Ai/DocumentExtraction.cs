@@ -69,6 +69,15 @@ public sealed record ProposedMovement
 
     /// <summary>Payslip: the net pay printed on the document (gross − withholdings).</summary>
     public decimal? NetAmount { get; init; }
+
+    /// <summary>Purchase partly settled with store balance: what was not paid with money.</summary>
+    public ProposedDiscount? Discount { get; init; }
+}
+
+public sealed record ProposedDiscount
+{
+    public decimal Amount { get; init; }
+    public string? Kind { get; init; }
 }
 
 public sealed record ProposedWithholding

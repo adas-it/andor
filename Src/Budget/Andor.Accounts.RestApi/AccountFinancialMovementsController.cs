@@ -58,6 +58,10 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
         {
             Type = TypeOf(input.Type),
             TransferKind = TransferKindOf(input.TransferKind),
+            // an unknown kind goes on as an invalid one, so the domain refuses it instead of dropping the discount
+            Discount = input.Discount is { } discount
+                ? new MovementDiscount(discount.Value, MovementDiscount.KindOf(discount.Kind) ?? default, discount.ExpectedAt)
+                : null,
         };
 
     /// <summary>The <c>type</c> of the body; unknown or absent: derived from the subcategory or lines.</summary>

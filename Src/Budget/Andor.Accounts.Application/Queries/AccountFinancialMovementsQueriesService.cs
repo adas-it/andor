@@ -160,6 +160,7 @@ public class AccountFinancialMovementsQueriesService(
                     .OrderByDescending(x => x.Expenses).ToList())
             {
                 Transfers = new MovementsTransfersTotal(transfers.Count, transfers.Sum(x => x.Value)),
+                Savings = live.Sum(x => x.Discount?.Value ?? 0),
             },
             new MovementsFilteredSummary(
                 filtered.Count,
