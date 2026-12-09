@@ -21,4 +21,10 @@ public record ModifyFinancialMovementInput : MovementFieldsInput
     /// removes it.
     /// </summary>
     public MovementFeeInput? Fee { get; init; }
+
+    /// <summary>
+    /// A purchase paid with more than one method: all its payments after the edit (2 or 3, the last may leave the value out).
+    /// The purchase is edited at once, from its first movement; the movements of the payments that stay are kept.
+    /// </summary>
+    public List<MovementPaymentInput>? Payments { get; init; }
 }

@@ -163,21 +163,113 @@ public partial class AccountActor
         return DomainResult.Success();
     }
 
-    /// <summary>A purchase paid with more than one method: one movement per payment, created together.</summary>
-    private async Task AddSplitPurchaseAsync(AddFinancialMovementCommand cmd, MovementDetails details)
+    /// <summary>The payments of a request with their methods of the account; the failure when one is not found.</summary>
+    private (List<Domain.Accounts.SplitPayment> Payments, DomainResult? Failure) ResolvePayments(IReadOnlyList<MovementPaymentRequest> requests)
     {
         var payments = new List<Domain.Accounts.SplitPayment>();
-        foreach (var request in cmd.Payments!)
+        foreach (var request in requests)
         {
             var method = _account!.PaymentMethods.FirstOrDefault(x => x.PaymentMethodId == request.PaymentMethodId)?.RequiredPaymentMethod;
             if (method is null)
             {
-                Sender.Tell((NotFound("payments", "PaymentMethod not found.", Domain.Accounts.Errors.AccountErrorCode.FinancialMovementPaymentMethodNotFound),
-                    (FinancialMovement?)null));
-                return;
+                return ([], NotFound("payments", "PaymentMethod not found.", Domain.Accounts.Errors.AccountErrorCode.FinancialMovementPaymentMethodNotFound));
             }
 
-            payments.Add(new Domain.Accounts.SplitPayment(method, request.Value));
+            payments.Add(new Domain.Accounts.SplitPayment(method, request.Value, request.Installments, request.Invoice));
+        }
+
+        return (payments, null);
+    }
+
+    /// <summary>
+    /// The edit of a purchase paid with more than one method: the whole purchase is edited at once (its payments are a
+    /// request of their own), only from its first movement.
+    /// </summary>
+    private async Task EditSplitPurchaseAsync(EditFinancialMovementCommand cmd, FinancialMovement root,
+        Domain.Accounts.Repositories.ICommandsAccountRepository repo, IServiceProvider services)
+    {
+        if (root.IsExtraPayment)
+        {
+            Sender.Tell((Refused("financialMovementId", FinancialMovementErrorMessages.SplitPaymentIsFixed, FinancialMovementErrorCode.SplitPaymentIsFixed),
+                (FinancialMovement?)null));
+            return;
+        }
+
+        if (cmd.Payments is not { Count: > 0 } requests || cmd.Installments is not null || cmd.RepeatMonthly == true || cmd.Plan is not null ||
+            cmd.FeeValue is not null)
+        {
+            Sender.Tell((Refused("payments", FinancialMovementErrorMessages.InvalidSplitPayment, FinancialMovementErrorCode.InvalidSplitPayment),
+                (FinancialMovement?)null));
+            return;
+        }
+
+        var (payments, missing) = ResolvePayments(requests);
+        if (missing is not null)
+        {
+            Sender.Tell((missing, (FinancialMovement?)null));
+            return;
+        }
+
+        // the purchase's own method is the first payment's
+        var (resolved, details) = Resolve(KeepingType(cmd.Data with { PaymentMethodId = requests[0].PaymentMethodId }, root));
+        if (details == null)
+        {
+            Sender.Tell((resolved, (FinancialMovement?)null));
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        var children = (await repo.GetChildMovementsAsync(root.Id, cmd.CancellationToken)).ToList();
+        var before = children.Prepend(root).ToDictionary(m => m.Id, MovementState.Of);
+        var monthlyLimit = await LimitAsync(services, _account!.BillingOwnerUserId, EntitlementCatalog.Limits.MonthlyTransactionsMax, cmd.CancellationToken);
+        var inMonth = await services.GetRequiredService<IAccountUsageQueries>()
+            .CountTransactionsInMonthAsync(_account.Id.Value, details.Date, cmd.CancellationToken);
+        var (result, edit) = _account.EditSplitPurchase(root, children, details, payments, cmd.CurrentUser.UserId, now, monthlyLimit, inMonth);
+        if (edit is null)
+        {
+            Sender.Tell((result, (FinancialMovement?)null));
+            return;
+        }
+
+        var origin = cmd.Mobile ? MovementEventOrigin.Mobile : MovementEventOrigin.Web;
+        foreach (var movement in edit.Removed.Concat(edit.Kept).Concat(edit.Added))
+        {
+            await repo.UpsertFinancialMovement(movement, cmd.CancellationToken);
+        }
+
+        foreach (var movement in edit.Kept)
+        {
+            var was = before[movement.Id];
+            _account.RecordMovementHistory(movement, Entry(MovementEventAction.Edited, cmd.CurrentUser.UserId, origin, now,
+                MovementState.Diff(was, MovementState.Of(movement)), before: was), direct: movement == root);
+        }
+
+        foreach (var movement in edit.Added)
+        {
+            _account.RecordMovementHistory(movement, Entry(MovementEventAction.Created, cmd.CurrentUser.UserId, origin, now,
+                MovementState.Diff(null, MovementState.Of(movement))));
+        }
+
+        var cashback = await SyncCashbackAsync(repo, root, await CashbackCreditOfAsync(repo, root, cmd.CancellationToken), cmd.CurrentUser.UserId, now,
+            MovementOrigin.System, cmd.CancellationToken);
+        if (cashback.IsFailure)
+        {
+            Sender.Tell((cashback, (FinancialMovement?)null));
+            return;
+        }
+
+        await repo.PersistAsync(_account, cmd.CancellationToken);
+        Sender.Tell((result, root));
+    }
+
+    /// <summary>A purchase paid with more than one method: one movement per payment, created together.</summary>
+    private async Task AddSplitPurchaseAsync(AddFinancialMovementCommand cmd, MovementDetails details)
+    {
+        var (payments, missing) = ResolvePayments(cmd.Payments!);
+        if (missing is not null)
+        {
+            Sender.Tell((missing, (FinancialMovement?)null));
+            return;
         }
 
         var now = DateTime.UtcNow;

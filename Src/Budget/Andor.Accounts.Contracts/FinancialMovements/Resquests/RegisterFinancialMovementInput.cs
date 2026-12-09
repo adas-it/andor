@@ -97,5 +97,10 @@ public record RegisterFinancialMovementInput : MovementFieldsInput
 
 public record MovementFeeInput(decimal Value);
 
-/// <summary>One payment of a purchase paid with more than one method; the last one may leave the value out (it takes the rest).</summary>
-public record MovementPaymentInput(Guid PaymentMethodId, decimal? Value = null);
+/// <summary>
+/// One payment of a purchase paid with more than one method; the last one may leave the value out (it takes the rest). A credit
+/// card payment may state its <c>Installments</c> (a count, and the bank's dates and values when they are not equal parts) and
+/// the <c>Invoice</c> it goes to.
+/// </summary>
+public record MovementPaymentInput(Guid PaymentMethodId, decimal? Value = null, MovementInstallmentsInput? Installments = null,
+    MovementInvoiceInput? Invoice = null);

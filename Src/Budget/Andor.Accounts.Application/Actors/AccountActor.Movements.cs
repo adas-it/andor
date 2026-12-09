@@ -267,6 +267,12 @@ public partial class AccountActor
             return;
         }
 
+        if (movement.IsMultiPayment)
+        {
+            await EditSplitPurchaseAsync(cmd, movement, repo, scope.ServiceProvider);
+            return;
+        }
+
         var (resolved, details) = Resolve(KeepingType(cmd.Data, movement));
         if (details == null)
         {
