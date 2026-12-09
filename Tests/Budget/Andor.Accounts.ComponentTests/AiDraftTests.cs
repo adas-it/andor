@@ -54,6 +54,13 @@ public sealed class FakeDocumentExtractor : IDocumentExtractor
                 IssueDate = today.ToString("yyyy-MM-dd"), PaymentMethodId = Method("Nubank"), SubCategoryId = Sub("TV a Cabo"),
                 Confidence = sure,
             },
+            // the document only shows "final 1234": the method is the one of the context with that last4
+            "last4-card" => new ProposedMovement
+            {
+                DocumentType = "receipt", Type = "expense", Name = "CONTINENTE", Amount = 40m, Currency = context.Currency,
+                IssueDate = today.ToString("yyyy-MM-dd"), SubCategoryId = Sub("TV a Cabo"),
+                PaymentMethodId = context.PaymentMethods.FirstOrDefault(m => m.Last4 == "1234")?.Id.ToString(), Confidence = sure,
+            },
             "other-account" => meo with { Lines = null, SubCategoryId = Guid.NewGuid().ToString(), PaymentMethodId = Guid.NewGuid().ToString() },
             // paid with the store's loyalty balance and a card; the promotions are already inside the total
             "store-balance" => new ProposedMovement
@@ -122,6 +129,20 @@ public sealed class AiDraftTests : IAsyncLifetime
     {
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         return (await ErrorAsync(response)).Code;
+    }
+
+    [Fact]
+    public async Task TheCardIsRecognizedByItsLast4()
+    {
+        var b = await CreateAsync();
+        _ = await CreatePaymentMethodAsync(b.Owner, b.AccountId, new CreatePaymentMethodInput
+        {
+            Name = "Visa do trabalho", Kind = 3, ClosingDay = 10, DueDay = 20, Last4 = "1234",
+        });
+
+        var result = await ReadAsync<AiDraftOutput>(await DraftAsync(b, File("last4-card.pdf")));
+
+        result.Draft.PaymentMethod!.Name.Should().Be("Visa do trabalho");
     }
 
     [Fact]

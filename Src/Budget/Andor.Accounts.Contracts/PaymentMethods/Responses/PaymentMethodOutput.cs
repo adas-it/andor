@@ -13,6 +13,9 @@ public record PaymentMethodOutput
     /// <summary><c>PaymentMethodKind</c> (1–9).</summary>
     public int Kind { get; set; }
     public int? ClosingDay { get; set; }
+
+    /// <summary>Credit and debit: the last 4 digits, when informed.</summary>
+    public string? Last4 { get; set; }
     public int? DueDay { get; set; }
     public decimal? Limit { get; set; }
     public PaymentMethodHolderOutput? Holder { get; set; }

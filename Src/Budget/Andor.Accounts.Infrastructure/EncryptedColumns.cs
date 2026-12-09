@@ -19,6 +19,7 @@ public static class EncryptedColumns
         new("Accounts", "RecurringMovement", "LinesJson"),
         new("Accounts", "Category", "Name"),
         new("Accounts", "SubCategory", "Name"),
+        new("Accounts", "PaymentMethod", "Last4"),
         new("Accounts", "AccountEvent", "Subject"),
         new("Accounts", "AccountEvent", "Meta"),
     ];

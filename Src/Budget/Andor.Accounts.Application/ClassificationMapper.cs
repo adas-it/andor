@@ -84,6 +84,7 @@ internal static class ClassificationMapper
             IsTemplate = pm.IsTemplate,
             Kind = (int)pm.Kind,
             ClosingDay = pm.ClosingDay,
+            Last4 = pm.Last4,
             DueDay = pm.DueDay,
             Limit = pm.Limit,
             Holder = holder,

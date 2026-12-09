@@ -36,6 +36,9 @@ public class PaymentMethodConfig : IEntityTypeConfiguration<PaymentMethod>
             .HasConversion(id => id.Key, value => MovementType.GetByKey<MovementType>(value));
 
         _ = entity.Property(k => k.Kind).HasConversion<int>();
+        _ = entity.Property(k => k.Last4)
+            .HasConversion(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.Converter("Accounts.PaymentMethod.Last4"))
+            .HasMaxLength(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.EncryptedLength(4));
 
         _ = entity.Property(k => k.Limit).HasPrecision(18, 2);
 

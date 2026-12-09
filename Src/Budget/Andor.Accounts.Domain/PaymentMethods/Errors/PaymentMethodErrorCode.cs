@@ -13,6 +13,7 @@ public static class PaymentMethodErrorMessages
     public const string InvalidCardDays = "A credit card needs a closing day and a due day between 1 and 31.";
     public const string InvalidLimit = "The card limit cannot be negative.";
     public const string InvalidColor = "The color must be #RRGGBB.";
+    public const string InvalidLast4 = "The last digits must be exactly 4 numbers.";
 }
 
 /// <summary>
@@ -28,4 +29,5 @@ public sealed record PaymentMethodErrorCode
     public static readonly DomainErrorCode InvalidCardDays = DomainErrorCode.New(7_003);
     public static readonly DomainErrorCode InvalidLimit = DomainErrorCode.New(7_004);
     public static readonly DomainErrorCode InvalidColor = DomainErrorCode.New(7_005);
+    public static readonly DomainErrorCode InvalidLast4 = DomainErrorCode.New(7_006);
 }
