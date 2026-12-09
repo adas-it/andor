@@ -131,6 +131,7 @@ public class FinancialMovementConfig : IEntityTypeConfiguration<FinancialMovemen
         _ = entity.Property(k => k.TransferKind).HasConversion<int?>();
 
         _ = entity.Property(k => k.IsRepaidInInstallments);
+        _ = entity.Property(k => k.SplitPayments);
         _ = entity.Property(k => k.AutoRealize);
         _ = entity.HasIndex(k => new { k.AutoRealize, k.Date });
         _ = entity.Property(k => k.PrincipalValue).HasColumnType("decimal(18,2)");
@@ -151,6 +152,8 @@ public class FinancialMovementConfig : IEntityTypeConfiguration<FinancialMovemen
 
         _ = entity.HasIndex(x => x.ParentMovementId);
 
+        _ = entity.Ignore(x => x.IsMultiPayment);
+        _ = entity.Ignore(x => x.IsExtraPayment);
         _ = entity.Ignore(x => x.IsTransfer);
         _ = entity.Ignore(x => x.IsCardCashAdvance);
         _ = entity.Ignore(x => x.IsAdvanceFee);

@@ -934,6 +934,11 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     {
         ValidateMember(userId);
 
+        if (movement is { IsExtraPayment: true })
+        {
+            AddNotification(nameof(FinancialMovement), FinancialMovementErrorMessages.SplitPaymentIsFixed, FinancialMovementErrorCode.SplitPaymentIsFixed);
+        }
+
         if (movement == null)
         {
             AddNotification(nameof(FinancialMovement), AccountErrorMessages.FinancialMovementCannotBeNull, AccountErrorCode.FinancialMovementCannotBeNull);

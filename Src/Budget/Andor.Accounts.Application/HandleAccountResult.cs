@@ -55,6 +55,8 @@ public static class HandleAccountResult
         { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.TransferParentInvalid, AccountErrors.TransferParentInvalid() },
         { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.TransferFeeFollowsAdvance, AccountErrors.TransferFeeFollowsAdvance() },
         { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.AdvanceInInstallmentsIsFixed, AccountErrors.AdvanceInInstallmentsIsFixed() },
+        { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.SplitPaymentIsFixed, AccountErrors.SplitPaymentIsFixed() },
+        { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.InvalidSplitPayment, AccountErrors.InvalidSplitPayment() },
         { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.SubCategoryNotInAccount, AccountErrors.SubCategoryNotFound() },
         { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.PaymentMethodNotInAccount, AccountErrors.PaymentMethodNotFound() },
         { AccountErrorCode.FinancialMovementNotFound, AccountErrors.MovementNotFound() },

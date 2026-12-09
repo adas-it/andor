@@ -26,7 +26,7 @@ public sealed class MovementRows
         var rows = new MovementRows();
         var kept = listed.Select(x => x.Id).ToHashSet();
         rows.Folded.UnionWith(listed
-            .Where(x => x.IsAdvanceFee && kept.Contains(x.ParentMovementId!.Value))
+            .Where(x => (x.IsAdvanceFee || x.IsExtraPayment) && kept.Contains(x.ParentMovementId!.Value))
             .Select(x => x.Id));
         foreach (var payslip in all.Where(x => x.PayslipId != null).GroupBy(x => x.PayslipId))
         {
