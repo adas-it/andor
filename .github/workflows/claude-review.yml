@@ -49,8 +49,9 @@ jobs:
             PR NUMBER: ${{ github.event.pull_request.number }}
 
             Review this pull request. Use CLAUDE.md in the repository root as context.
-            First read the existing comments and reviews of the pull request (gh pr view --comments) and do not post a finding
-            that was already posted and is still open; only comment on what is new in the latest changes.
+            Before commenting, check the existing comments and review comments of the pull request that are already in your
+            context (top-level and inline) and do not post a finding that was already posted; only comment on what is new in the
+            latest changes.
             Focus on:
             - Bugs and edge cases (nulls, empty collections, concurrency, rounding of money, dates and time zones).
             - Input validation at the API boundary and in the domain.
