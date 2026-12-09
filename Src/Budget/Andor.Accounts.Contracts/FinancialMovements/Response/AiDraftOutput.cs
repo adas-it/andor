@@ -50,7 +50,15 @@ public record MovementDraftOutput(
 
     /// <summary>The bank's schedule of a purchase in installments; <c>Value</c> is the purchase.</summary>
     public IReadOnlyList<DraftInstallmentOutput>? InstallmentPlan { get; init; }
+
+    /// <summary>
+    /// A receipt paid with 2 or 3 methods: each one with what it paid, adding up to <c>Value</c>, the first being
+    /// <c>PaymentMethod</c>. The last one takes the rest when the purchase is saved.
+    /// </summary>
+    public IReadOnlyList<DraftPaymentOutput>? Payments { get; init; }
 }
+
+public record DraftPaymentOutput(DraftPaymentMethodOutput PaymentMethod, decimal Value);
 
 public record DraftInstallmentOutput(DateTime Date, decimal Value);
 
