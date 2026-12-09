@@ -59,7 +59,7 @@ public class AccountPaymentMethodController(IAccountPaymentMethodQueriesService 
             new Name(input.Name),
             string.IsNullOrWhiteSpace(input.Description) ? Description.Empty : new Description(input.Description),
             kind,
-            CardOf(input.ClosingDay, input.DueDay, input.Limit, input.HolderUserId, input.Color),
+            CardOf(input.ClosingDay, input.DueDay, input.Limit, input.HolderUserId, input.Color, input.Last4),
             input.Color,
             currentUserService.GetCurrentUser(),
             cancellationToken);
@@ -84,7 +84,7 @@ public class AccountPaymentMethodController(IAccountPaymentMethodQueriesService 
         var command = new UpdatePaymentMethodCommand(AccountId.Load(accountId), PaymentMethodId.Load(paymentMethodId),
             new Name(input.Name),
             string.IsNullOrWhiteSpace(input.Description) ? Description.Empty : new Description(input.Description),
-            CardOf(input.ClosingDay, input.DueDay, input.Limit, input.HolderUserId, input.Color), input.Color,
+            CardOf(input.ClosingDay, input.DueDay, input.Limit, input.HolderUserId, input.Color, input.Last4), input.Color,
             currentUserService.GetCurrentUser(), cancellationToken);
 
         return Result(await commandsService.UpdatePaymentMethodAsync(command));
@@ -114,10 +114,10 @@ public class AccountPaymentMethodController(IAccountPaymentMethodQueriesService 
         => Result(await commandsService.DeletePaymentMethodAsync(new DeletePaymentMethodCommand(AccountId.Load(accountId),
             PaymentMethodId.Load(paymentMethodId), currentUserService.GetCurrentUser(), cancellationToken)));
 
-    private static CreditCardDetails? CardOf(int? closingDay, int? dueDay, decimal? limit, Guid? holderUserId, string? color)
-        => closingDay is null && dueDay is null && limit is null && holderUserId is null
+    private static CreditCardDetails? CardOf(int? closingDay, int? dueDay, decimal? limit, Guid? holderUserId, string? color, string? last4)
+        => closingDay is null && dueDay is null && limit is null && holderUserId is null && string.IsNullOrWhiteSpace(last4)
             ? null
-            : new CreditCardDetails(closingDay ?? 0, dueDay ?? 0, limit, holderUserId, color);
+            : new CreditCardDetails(closingDay ?? 0, dueDay ?? 0, limit, holderUserId, color, last4);
 
     [HttpGet("{accountId:guid}/payment-method/{paymentMethodId:guid}")]
     [Authorize(Policy = AccountOperations.PaymentMethodsView)]

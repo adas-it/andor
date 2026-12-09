@@ -1291,6 +1291,10 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.Property<int>("Kind")
                         .HasColumnType("int");
 
+                    b.Property<string>("Last4")
+                        .HasMaxLength(63)
+                        .HasColumnType("nvarchar(63)");
+
                     b.Property<decimal?>("Limit")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");

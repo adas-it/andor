@@ -41,7 +41,8 @@ public sealed record ExtractionContext(
 public sealed record ContextSubCategory(Guid Id, string Name, Guid CategoryId, string CategoryName, string Type, string? Icon, string? Color);
 
 /// <summary><paramref name="KindCode"/>: cash, debit, credit, pix, …; a card is a method with kind credit.</summary>
-public sealed record ContextPaymentMethod(Guid Id, string Name, int Kind, string KindCode, int? ClosingDay, int? DueDay, string? Color);
+public sealed record ContextPaymentMethod(Guid Id, string Name, int Kind, string KindCode, int? ClosingDay, int? DueDay, string? Color,
+    string? Last4 = null);
 
 /// <summary>Name as in the statement → the subcategory and method most used with it in this account.</summary>
 public sealed record KnownMerchant(string Name, Guid? SubCategoryId, Guid? PaymentMethodId, int Count);

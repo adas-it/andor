@@ -11,7 +11,7 @@ using Andor.Foundation.Domain.ValuesObjects;
 namespace Andor.Accounts.Domain.PaymentMethods;
 
 /// <summary>Card fields of a <see cref="PaymentMethodKind.Credit"/> payment method.</summary>
-public sealed record CreditCardDetails(int ClosingDay, int DueDay, decimal? Limit, Guid? HolderUserId, string? Color);
+public sealed record CreditCardDetails(int ClosingDay, int DueDay, decimal? Limit, Guid? HolderUserId, string? Color, string? Last4 = null);
 
 public class PaymentMethod : Entity<PaymentMethodId>, ISoftDeletableEntity
 {
@@ -40,6 +40,11 @@ public class PaymentMethod : Entity<PaymentMethodId>, ISoftDeletableEntity
 
     /// <summary><c>#RRGGBB</c>, optional.</summary>
     public string? Color { get; private set; }
+
+    /// <summary>Credit and debit only, optional: the last 4 digits of the card, so a statement or receipt can be matched to it (stored encrypted).</summary>
+    public string? Last4 { get; private set; }
+
+    public bool HasCardNumber => Kind is PaymentMethodKind.Credit or PaymentMethodKind.Debit;
 
     public bool IsDeleted { get; private set; }
 
@@ -96,7 +101,7 @@ public class PaymentMethod : Entity<PaymentMethodId>, ISoftDeletableEntity
     /// <summary>Edits a custom payment method. The kind never changes after creation.</summary>
     public DomainResult Update(Name name, Description? description, CreditCardDetails? card, string? color)
     {
-        var previous = (Name, Description, ClosingDay, DueDay, Limit, HolderUserId, Color);
+        var previous = (Name, Description, ClosingDay, DueDay, Limit, HolderUserId, Color, Last4);
 
         Name = name;
         Description = description ?? Description.Empty;
@@ -105,7 +110,7 @@ public class PaymentMethod : Entity<PaymentMethodId>, ISoftDeletableEntity
         var result = Validate();
         if (result.IsFailure)
         {
-            (Name, Description, ClosingDay, DueDay, Limit, HolderUserId, Color) = previous;
+            (Name, Description, ClosingDay, DueDay, Limit, HolderUserId, Color, Last4) = previous;
         }
 
         return result;
@@ -121,6 +126,8 @@ public class PaymentMethod : Entity<PaymentMethodId>, ISoftDeletableEntity
         {
             Color = color;
         }
+
+        Last4 = HasCardNumber && !string.IsNullOrWhiteSpace(card?.Last4) ? card.Last4.Trim() : null;
 
         if (IsCredit && card != null)
         {
@@ -170,6 +177,11 @@ public class PaymentMethod : Entity<PaymentMethodId>, ISoftDeletableEntity
             {
                 AddNotification(nameof(Limit), PaymentMethodErrorMessages.InvalidLimit, PaymentMethodErrorCode.InvalidLimit);
             }
+        }
+
+        if (Last4 is not null && !(Last4.Length == 4 && Last4.All(char.IsAsciiDigit)))
+        {
+            AddNotification(nameof(Last4), PaymentMethodErrorMessages.InvalidLast4, PaymentMethodErrorCode.InvalidLast4);
         }
 
         if (Color != null && !HexColor.IsValid(Color))

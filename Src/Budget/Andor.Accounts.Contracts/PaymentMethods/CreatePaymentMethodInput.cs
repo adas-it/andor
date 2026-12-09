@@ -22,6 +22,9 @@ public record CreatePaymentMethodInput
 
     public string? Color { get; set; }
 
+    /// <summary>Credit and debit only: the last 4 digits of the card (used by the AI import to recognize it).</summary>
+    public string? Last4 { get; set; }
+
     /// <summary>Discontinued (entrada/saída); ignored.</summary>
     public int? TypeId { get; set; }
 }
@@ -36,6 +39,7 @@ public record UpdatePaymentMethodInput
     public decimal? Limit { get; set; }
     public Guid? HolderUserId { get; set; }
     public string? Color { get; set; }
+    public string? Last4 { get; set; }
 }
 
 public record SetPaymentMethodActiveInput(bool IsActive);
