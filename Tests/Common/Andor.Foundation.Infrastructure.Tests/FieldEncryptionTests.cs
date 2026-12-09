@@ -123,3 +123,86 @@ public sealed class FieldEncryptionTests : IDisposable
         (await EncryptionBackfill.RunAsync(context, [new("Accounts", "FinancialMovement", "Name")], CancellationToken.None)).Should().Be(0);
     }
 }
+
+[Collection("FieldEncryption")]
+public sealed class EncryptionBackfillTests : IDisposable
+{
+    private sealed class FakeStore(Dictionary<(string Column, Guid Id), string> cells) : IPlainCellStore
+    {
+        public int Replaced { get; private set; }
+
+        public Task<IReadOnlyList<PlainCell>> NextBatchAsync(EncryptedColumn column, int take, CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<PlainCell>>(cells
+                .Where(c => c.Key.Column == column.Purpose && !FieldEncryption.IsEncrypted(c.Value))
+                .Take(take).Select(c => new PlainCell { Id = c.Key.Id, Value = c.Value }).ToList());
+
+        public Task ReplaceAsync(EncryptedColumn column, Guid id, string old, string encrypted, CancellationToken cancellationToken)
+        {
+            if (cells[(column.Purpose, id)] == old)
+            {
+                cells[(column.Purpose, id)] = encrypted;
+                Replaced++;
+            }
+
+            return Task.CompletedTask;
+        }
+    }
+
+    public EncryptionBackfillTests() => FieldEncryption.Configure(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+
+    public void Dispose() => FieldEncryption.Configure(null);
+
+    [Fact]
+    public async Task EncryptsEveryPlainCellInBatches_AndASecondRunDoesNothing()
+    {
+        var column = new EncryptedColumn("Accounts", "FinancialMovement", "Name");
+        var cells = Enumerable.Range(0, 450).ToDictionary(i => (column.Purpose, Guid.NewGuid()), i => $"Escola {i}");
+        var store = new FakeStore(cells);
+
+        (await EncryptionBackfill.RunAsync(store, [column], CancellationToken.None)).Should().Be(450);
+
+        cells.Values.Should().OnlyContain(v => FieldEncryption.IsEncrypted(v));
+        cells.Select(c => FieldEncryption.Unprotect(c.Value, column.Purpose)).Should().Contain("Escola 449");
+        (await EncryptionBackfill.RunAsync(store, [column], CancellationToken.None)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task DoesNothingWithoutAKey()
+    {
+        FieldEncryption.Configure(null);
+        var column = new EncryptedColumn("Accounts", "FinancialMovement", "Name");
+
+        (await EncryptionBackfill.RunAsync(new FakeStore(new() { [(column.Purpose, Guid.NewGuid())] = "x" }), [column], CancellationToken.None))
+            .Should().Be(0);
+    }
+
+    [Fact]
+    public async Task TheJobRunsTheBackfillOfItsContext()
+    {
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        _ = Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddScoped(services,
+            _ => new DbContext(new DbContextOptionsBuilder<DbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options));
+        var provider = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services);
+        var job = new EncryptionBackfillJob<DbContext>(
+            Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>(provider),
+            [new("Accounts", "FinancialMovement", "Name")],
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<EncryptionBackfillJob<DbContext>>.Instance)
+        { FirstDelay = TimeSpan.Zero };
+
+        await job.StartAsync(CancellationToken.None);
+        await Task.Delay(300);
+        await job.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public void TheEncryptedNameConverterRoundTripsAName()
+    {
+        var converter = Converters.GetEncryptedNameConverter("Accounts.Category.Name");
+
+        var stored = (string)converter.ConvertToProvider(new Andor.Foundation.Domain.ValuesObjects.Name("Escola"))!;
+
+        stored.Should().StartWith(FieldEncryption.Prefix);
+        ((Andor.Foundation.Domain.ValuesObjects.Name)converter.ConvertFromProvider(stored)!).Value.Should().Be("Escola");
+        ((Andor.Foundation.Domain.ValuesObjects.Name)converter.ConvertFromProvider("Plain")!).Value.Should().Be("Plain");
+    }
+}

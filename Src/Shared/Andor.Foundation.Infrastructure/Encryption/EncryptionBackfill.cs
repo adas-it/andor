@@ -19,6 +19,31 @@ public sealed class PlainCell
     public string? Value { get; set; }
 }
 
+/// <summary>Where the plain cells are read and replaced (the database; a fake in tests).</summary>
+public interface IPlainCellStore
+{
+    /// <summary>The next rows of <paramref name="column"/> that are not encrypted yet.</summary>
+    Task<IReadOnlyList<PlainCell>> NextBatchAsync(EncryptedColumn column, int take, CancellationToken cancellationToken);
+
+    /// <summary>Replaces the value of one row, only if it is still <paramref name="old"/> (nobody wrote meanwhile).</summary>
+    Task ReplaceAsync(EncryptedColumn column, Guid id, string old, string encrypted, CancellationToken cancellationToken);
+}
+
+/// <summary>The SQL Server store: plain SQL on the table, so the context's converters and filters do not get in the way.</summary>
+public sealed class RelationalPlainCellStore(DbContext context) : IPlainCellStore
+{
+    public async Task<IReadOnlyList<PlainCell>> NextBatchAsync(EncryptedColumn column, int take, CancellationToken cancellationToken)
+        => await context.Database.SqlQueryRaw<PlainCell>(
+                $"SELECT TOP ({take}) [Id], [{column.Column}] AS [Value] FROM [{column.Schema}].[{column.Table}] " +
+                $"WHERE [{column.Column}] IS NOT NULL AND [{column.Column}] NOT LIKE '{FieldEncryption.Prefix}%'")
+            .ToListAsync(cancellationToken);
+
+    public async Task ReplaceAsync(EncryptedColumn column, Guid id, string old, string encrypted, CancellationToken cancellationToken)
+        => _ = await context.Database.ExecuteSqlRawAsync(
+            $"UPDATE [{column.Schema}].[{column.Table}] SET [{column.Column}] = {{0}} WHERE [Id] = {{1}} AND [{column.Column}] = {{2}}",
+            [encrypted, id, old], cancellationToken);
+}
+
 /// <summary>
 /// Encrypts the plain text that is already in the database, in batches. Idempotent: a value that already starts with
 /// <see cref="FieldEncryption.Prefix"/> is skipped, and each update checks that the value did not change meanwhile, so it is safe
@@ -28,10 +53,15 @@ public static class EncryptionBackfill
 {
     private const int Batch = 200;
 
-    /// <summary>Encrypts every plain value of <paramref name="columns"/>; returns how many were encrypted.</summary>
+    /// <summary>Encrypts every plain value of <paramref name="columns"/> of a SQL Server context; returns how many were encrypted.</summary>
     public static async Task<int> RunAsync(DbContext context, IEnumerable<EncryptedColumn> columns, CancellationToken cancellationToken)
+        => FieldEncryption.Enabled && context.Database.IsRelational()
+            ? await RunAsync(new RelationalPlainCellStore(context), columns, cancellationToken)
+            : 0;
+
+    public static async Task<int> RunAsync(IPlainCellStore store, IEnumerable<EncryptedColumn> columns, CancellationToken cancellationToken)
     {
-        if (!FieldEncryption.Enabled || !context.Database.IsRelational())
+        if (!FieldEncryption.Enabled)
         {
             return 0;
         }
@@ -41,10 +71,7 @@ public static class EncryptionBackfill
         {
             while (true)
             {
-                var rows = await context.Database.SqlQueryRaw<PlainCell>(
-                        $"SELECT TOP ({Batch}) [Id], [{column.Column}] AS [Value] FROM [{column.Schema}].[{column.Table}] " +
-                        $"WHERE [{column.Column}] IS NOT NULL AND [{column.Column}] NOT LIKE '{FieldEncryption.Prefix}%'")
-                    .ToListAsync(cancellationToken);
+                var rows = await store.NextBatchAsync(column, Batch, cancellationToken);
                 if (rows.Count == 0)
                 {
                     break;
@@ -52,9 +79,7 @@ public static class EncryptionBackfill
 
                 foreach (var row in rows)
                 {
-                    _ = await context.Database.ExecuteSqlRawAsync(
-                        $"UPDATE [{column.Schema}].[{column.Table}] SET [{column.Column}] = {{0}} WHERE [Id] = {{1}} AND [{column.Column}] = {{2}}",
-                        [FieldEncryption.Protect(row.Value, column.Purpose)!, row.Id, row.Value!], cancellationToken);
+                    await store.ReplaceAsync(column, row.Id, row.Value!, FieldEncryption.Protect(row.Value, column.Purpose)!, cancellationToken);
                     total++;
                 }
             }
