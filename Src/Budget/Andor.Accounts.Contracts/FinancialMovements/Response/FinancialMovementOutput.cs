@@ -53,6 +53,9 @@ public record FinancialMovementOutput
     public int? InvoicePurchaseCount { get; set; }
     public MovementInstallmentOutput? Installment { get; set; }
 
+    /// <summary>A purchase paid with more than one method: its payments in order. <c>value</c> is then the total.</summary>
+    public List<MovementPaymentOutput>? Payments { get; set; }
+
     /// <summary>Set on every movement of a payslip.</summary>
     public MovementPayslipOutput? Payslip { get; set; }
 
@@ -105,6 +108,8 @@ public record MovementAdvanceRepaymentOutput(string AdvanceId, decimal Principal
 /// deductions do not come as rows of their own. Both are null on any other movement of the payslip.
 /// </summary>
 public record MovementPayslipOutput(string Id, decimal? Net = null, List<FinancialMovementOutput>? Deductions = null);
+
+public record MovementPaymentOutput(string PaymentMethodId, string Name, decimal Value);
 
 public record MovementInstallmentOutput(int Number, int Total, string? GroupId = null, decimal? GroupTotal = null);
 

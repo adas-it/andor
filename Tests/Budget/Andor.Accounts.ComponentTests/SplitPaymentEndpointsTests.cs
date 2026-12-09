@@ -1,0 +1,129 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Andor.Accounts.Contracts.FinancialMovements.Response;
+using Andor.Accounts.Contracts.FinancialMovements.Resquests;
+using Andor.Accounts.Contracts.PaymentMethods;
+using Andor.ComponentTests.Common;
+using FluentAssertions;
+using static Andor.Accounts.ComponentTests.AccountsTestApi;
+
+namespace Andor.Accounts.ComponentTests;
+
+/// <summary>A purchase paid with more than one method (a meal card and a credit card): one row, one movement per method.</summary>
+public sealed class SplitPaymentEndpointsTests : IAsyncLifetime
+{
+    private readonly AccountsApiFactory _factory = new();
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync() => await _factory.PublishPlansAsync(1, FreePlan);
+
+    public async ValueTask DisposeAsync() => await _factory.DisposeAsync();
+
+    private sealed record Budget(Guid AccountId, HttpClient Owner, Guid Food, Guid Meal, Guid Card, Guid Other)
+    {
+        public string Movements => $"v1/account/{AccountId}/financial-movement";
+
+        public RegisterFinancialMovementInput Receipt(decimal total, params MovementPaymentInput[] payments) => new()
+        {
+            Date = DateTime.UtcNow, Name = "CONTINENTE", Value = total, PaymentMethodId = Meal, StatusId = 1, SubCategoryId = Food,
+            Payments = [.. payments],
+        };
+    }
+
+    private async Task<Budget> CreateAsync()
+    {
+        var (accountId, owner, _) = await new AccountsTestApi(_factory).CreateBudgetAsync();
+        var category = await CreateCategoryAsync(owner, accountId, "Alimentação");
+        var market = await CreateSubCategoryAsync(owner, accountId, category.Id, "Supermercado");
+        var meal = await CreatePaymentMethodAsync(owner, accountId, new CreatePaymentMethodInput { Name = "Vale Alimentação", Kind = 2 });
+        var card = await CreatePaymentMethodAsync(owner, accountId, new CreatePaymentMethodInput { Name = "Visa", Kind = 3, ClosingDay = 28, DueDay = 5 });
+        var other = await CreatePaymentMethodAsync(owner, accountId, new CreatePaymentMethodInput { Name = "Dinheiro vivo", Kind = 1 });
+        return new Budget(accountId, owner, Guid.Parse(market.Id), Guid.Parse(meal.Id), Guid.Parse(card.Id), Guid.Parse(other.Id));
+    }
+
+    private static Task<HttpResponseMessage> PostAsync(Budget b, RegisterFinancialMovementInput input)
+        => b.Owner.PostAsJsonAsync(b.Movements, input, ComponentTestJson.Options, Ct);
+
+    private static async Task<List<FinancialMovementOutput>> ListAsync(Budget b)
+    {
+        var now = DateTime.UtcNow;
+        var body = await b.Owner.GetStringAsync($"{b.Movements}?year={now.Year}&month={now.Month}", Ct);
+        var items = JsonDocument.Parse(body).RootElement.GetProperty("data").GetProperty("items");
+        return JsonSerializer.Deserialize<List<FinancialMovementOutput>>(items.GetRawText(), ComponentTestJson.Options)!;
+    }
+
+    [Fact]
+    public async Task ThePurchaseIsOneRow_WithItsPayments_AndTheLastTakesTheRest()
+    {
+        var b = await CreateAsync();
+
+        var response = await PostAsync(b, b.Receipt(200m, new(b.Meal, 165m), new(b.Card)));
+        var rows = await ListAsync(b);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var row = rows.Should().ContainSingle().Subject;
+        row.Value.Should().Be(200m);
+        row.Payments!.Select(p => (p.Name, p.Value)).Should().Equal(("Vale Alimentação", 165m), ("Visa", 35m));
+    }
+
+    [Fact]
+    public async Task EachPaymentIsInItsOwnMethod_TheCardOnesLandInAnInvoice()
+    {
+        var b = await CreateAsync();
+        await PostAsync(b, b.Receipt(200m, new(b.Meal, 165m), new(b.Card)));
+
+        var methods = JsonDocument.Parse(await b.Owner.GetStringAsync($"v1/account/{b.AccountId}/payment-method", Ct));
+        var card = methods.RootElement.GetProperty("data").GetProperty("items").EnumerateArray()
+            .First(m => m.GetProperty("name").GetString() == "Visa");
+
+        card.GetProperty("openInvoice").GetProperty("used").GetDecimal().Should().Be(35m);
+    }
+
+    [Fact]
+    public async Task DeletingThePurchaseTakesAllItsPayments_AndRestoringBringsThemBack()
+    {
+        var b = await CreateAsync();
+        var created = JsonDocument.Parse(await (await PostAsync(b, b.Receipt(200m, new(b.Meal, 165m), new(b.Card)))).Content.ReadAsStringAsync(Ct));
+        var id = created.RootElement.GetProperty("data").GetProperty("id").GetString();
+
+        (await b.Owner.DeleteAsync($"{b.Movements}/{id}", Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await ListAsync(b)).Should().BeEmpty();
+
+        (await b.Owner.PostAsync($"{b.Movements}/{id}/restore", null, Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await ListAsync(b)).Should().ContainSingle().Which.Payments.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task APurchaseInPaymentsDoesNotChange()
+    {
+        var b = await CreateAsync();
+        var created = JsonDocument.Parse(await (await PostAsync(b, b.Receipt(200m, new(b.Meal, 165m), new(b.Card)))).Content.ReadAsStringAsync(Ct));
+        var id = created.RootElement.GetProperty("data").GetProperty("id").GetString();
+
+        var response = await b.Owner.PutAsJsonAsync($"{b.Movements}/{id}", new ModifyFinancialMovementInput
+        {
+            Date = DateTime.UtcNow, Name = "CONTINENTE", Value = 190m, PaymentMethodId = b.Meal, StatusId = 1, SubCategoryId = b.Food,
+        }, ComponentTestJson.Options, Ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Refusals_OneMethodTooManyMethodsRepeatedOnesNoRoomForTheLast_Installments()
+    {
+        var b = await CreateAsync();
+        MovementPaymentInput[] four = [new(b.Meal, 10m), new(b.Card, 10m), new(b.Other, 10m), new(Guid.NewGuid())];
+
+        (await PostAsync(b, b.Receipt(100m, new MovementPaymentInput(b.Meal)))).StatusCode.Should().Be(HttpStatusCode.BadRequest, "one payment is not a split");
+        (await PostAsync(b, b.Receipt(100m, four))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await PostAsync(b, b.Receipt(100m, new(b.Meal, 10m), new(b.Meal)))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await PostAsync(b, b.Receipt(100m, new(b.Meal, 100m), new(b.Card)))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await PostAsync(b, b.Receipt(100m, new(b.Meal, 10m), new(b.Card)) with { Installments = new MovementInstallmentsInput(3) }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await PostAsync(b, b.Receipt(100m, new(b.Meal, 10m), new(b.Card)) with { RepeatMonthly = true }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await PostAsync(b, b.Receipt(100m, new(b.Meal, 10m), new(b.Card)) with { StatusId = 2, Date = DateTime.UtcNow.AddDays(10) }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest, "a planned one would never realize: parts do not change");
+    }
+}

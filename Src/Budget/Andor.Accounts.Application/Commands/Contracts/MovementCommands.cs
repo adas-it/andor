@@ -70,7 +70,13 @@ public record AddFinancialMovementCommand(
 
     /// <summary>A card purchase in installments: one movement per invoice, created together.</summary>
     public Andor.Accounts.Domain.Accounts.InstallmentPurchase? Installments { get; init; }
+
+    /// <summary>A purchase paid with 2 or 3 methods: one movement per payment (the last takes the rest of the total).</summary>
+    public IReadOnlyList<MovementPaymentRequest>? Payments { get; init; }
 }
+
+/// <summary>One payment of a split purchase; a null value is "the rest" (only the last one).</summary>
+public sealed record MovementPaymentRequest(PaymentMethodId PaymentMethodId, decimal? Value);
 
 public record EditFinancialMovementCommand(
     AccountId Id,

@@ -200,7 +200,18 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
     public bool IsCardCashAdvance => IsTransfer && TransferKind == FinancialMovements.TransferKind.CardCashAdvance;
 
     /// <summary>The fee of a card cash advance: an expense whose parent is the advance.</summary>
-    public bool IsAdvanceFee => ParentMovementId is not null && !IsCashbackCredit && !IsAdvanceRepayment;
+    public bool IsAdvanceFee => ParentMovementId is not null && !IsCashbackCredit && !IsAdvanceRepayment && SplitPayments is null;
+
+    /// <summary>
+    /// A purchase paid with more than one method: how many payments it has, on each of its movements. The first one is the
+    /// purchase (it holds the others as children); the rest follow it (delete, restore) and are shown inside it.
+    /// </summary>
+    public int? SplitPayments { get; private set; }
+
+    public bool IsMultiPayment => SplitPayments is not null;
+
+    /// <summary>One of the payments after the first of a split purchase.</summary>
+    public bool IsExtraPayment => SplitPayments is not null && ParentMovementId is not null;
 
     /// <summary>Paid with a credit card, so it lands in an invoice: a card purchase or a card cash advance.</summary>
     public bool IsOnCardInvoice => PaymentMethod?.Kind == PaymentMethodKind.Credit && !IsRepaidInInstallments;
@@ -345,6 +356,12 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
             return Validate();
         }
 
+        if (IsMultiPayment)
+        {
+            AddNotification(nameof(Value), FinancialMovementErrorMessages.SplitPaymentIsFixed, FinancialMovementErrorCode.SplitPaymentIsFixed);
+            return Validate();
+        }
+
         // the installments were made from this amount and card
         if (IsRepaidInInstallments && (details.Value != Value || details.PaymentMethod.Id != PaymentMethodId))
         {
@@ -435,6 +452,9 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
 
     /// <summary>Makes this movement a child of <paramref name="parent"/> (the fee of a card cash advance).</summary>
     public void AttachTo(FinancialMovement parent) => ParentMovementId = parent.Id;
+
+    /// <summary>Marks this movement as one of <paramref name="payments"/> payments of the same purchase.</summary>
+    public void MarkSplit(int payments) => SplitPayments = payments;
 
     /// <summary>
     /// A card cash advance already recorded will be repaid in installments: from now on the card invoices get the

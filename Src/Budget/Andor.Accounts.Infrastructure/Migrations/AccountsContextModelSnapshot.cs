@@ -928,6 +928,9 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.Property<Guid?>("RecurrenceId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int?>("SplitPayments")
+                        .HasColumnType("int");
+
                     b.Property<int>("Status")
                         .HasColumnType("int");
 

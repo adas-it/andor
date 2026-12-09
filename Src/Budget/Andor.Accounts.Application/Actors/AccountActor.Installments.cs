@@ -154,6 +154,67 @@ public partial class AccountActor
         return DomainResult.Success();
     }
 
+    /// <summary>A purchase paid with more than one method: one movement per payment, created together.</summary>
+    private async Task AddSplitPurchaseAsync(AddFinancialMovementCommand cmd, MovementDetails details)
+    {
+        var payments = new List<Domain.Accounts.SplitPayment>();
+        foreach (var request in cmd.Payments!)
+        {
+            var method = _account!.PaymentMethods.FirstOrDefault(x => x.PaymentMethodId == request.PaymentMethodId)?.RequiredPaymentMethod;
+            if (method is null)
+            {
+                Sender.Tell((NotFound("payments", "PaymentMethod not found.", Domain.Accounts.Errors.AccountErrorCode.FinancialMovementPaymentMethodNotFound),
+                    (FinancialMovement?)null));
+                return;
+            }
+
+            payments.Add(new Domain.Accounts.SplitPayment(method, request.Value));
+        }
+
+        var now = DateTime.UtcNow;
+        var (built, movements) = cmd.Installments is not null || cmd.RepeatMonthly || cmd.FeeValue is not null || cmd.ParentMovementId is not null
+            ? (Refused("payments", FinancialMovementErrorMessages.InvalidSplitPayment, FinancialMovementErrorCode.InvalidSplitPayment),
+                (IReadOnlyList<FinancialMovement>)[])
+            : _account!.BuildSplitPurchase(cmd.FinancialMovementId, details, payments, cmd.CurrentUser.UserId, now, cmd.Origin, cmd.OriginDetail);
+        if (built.IsFailure)
+        {
+            Sender.Tell((built, (FinancialMovement?)null));
+            return;
+        }
+
+        var first = movements[0];
+        using var scope = _serviceProvider.CreateScope();
+        var monthlyLimit = await LimitAsync(scope.ServiceProvider, _account!.BillingOwnerUserId,
+            EntitlementCatalog.Limits.MonthlyTransactionsMax, cmd.CancellationToken);
+        var inMonth = await scope.ServiceProvider.GetRequiredService<IAccountUsageQueries>()
+            .CountTransactionsInMonthAsync(_account.Id.Value, first.Date, cmd.CancellationToken);
+
+        var result = _account.AddSplitPurchase(movements, cmd.CurrentUser.UserId, monthlyLimit, inMonth);
+        if (result.IsSuccess)
+        {
+            var repo = scope.ServiceProvider.GetRequiredService<ICommandsAccountRepository>();
+            foreach (var movement in movements)
+            {
+                await repo.UpsertFinancialMovement(movement, cmd.CancellationToken);
+                // only the first one is "what the person did": one notice for the whole purchase
+                _account.RecordMovementHistory(movement, Entry(MovementEventAction.Created, cmd.CurrentUser.UserId,
+                    FinancialMovementEvent.OriginOf(cmd.Origin), now, MovementState.Diff(null, MovementState.Of(movement)),
+                    cmd.OriginDetail), direct: movement == first);
+            }
+
+            var cashback = await SyncCashbackAsync(repo, first, null, cmd.CurrentUser.UserId, now, cmd.Origin, cmd.CancellationToken);
+            if (cashback.IsFailure)
+            {
+                Sender.Tell((cashback, (FinancialMovement?)null));
+                return;
+            }
+
+            await repo.PersistAsync(_account, cmd.CancellationToken);
+        }
+
+        Sender.Tell((result, result.IsSuccess ? first : null));
+    }
+
     /// <summary>An edit keeps the place in the series and, with the same date and card, the invoice.</summary>
     private static MovementDetails KeepingInstallment(MovementDetails details, FinancialMovement movement)
     {

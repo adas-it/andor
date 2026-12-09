@@ -101,10 +101,17 @@ public partial class AccountActor
 
     private async Task HandleAddFinancialMovementAsync(AddFinancialMovementCommand cmd)
     {
-        var (resolved, details) = Resolve(cmd.Data);
+        // the purchase's own method is the first payment's
+        var (resolved, details) = Resolve(cmd.Payments is { Count: > 0 } first ? cmd.Data with { PaymentMethodId = first[0].PaymentMethodId } : cmd.Data);
         if (details == null)
         {
             Sender.Tell((resolved, (FinancialMovement?)null));
+            return;
+        }
+
+        if (cmd.Payments is { Count: > 0 })
+        {
+            await AddSplitPurchaseAsync(cmd, details);
             return;
         }
 

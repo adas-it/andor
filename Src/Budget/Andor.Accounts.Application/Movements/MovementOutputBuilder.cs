@@ -83,6 +83,8 @@ public class MovementOutputBuilder(IMemberProfileRepository members,
             : await queries.LiveChildrenAsync(advances, cancellationToken);
         var credits = await queries.CashbackCreditsAsync(movements.Where(m => m.Cashback is not null).Select(m => m.Id.Value).ToList(),
             cancellationToken);
+        var splits = await queries.SplitPaymentsAsync(movements.Where(m => m.IsMultiPayment)
+            .Select(m => m.ParentMovementId?.Value ?? m.Id.Value).Distinct().ToList(), cancellationToken);
         var installments = await queries.InstallmentTotalsAsync(
             movements.Select(m => m.InstallmentGroupId).OfType<Guid>().Distinct().ToList(), cancellationToken);
         return movements.Select(m =>
@@ -90,6 +92,14 @@ public class MovementOutputBuilder(IMemberProfileRepository members,
             var output = Map(account, m, profiles, attachments?.GetValueOrDefault(m.Id.Value), fees);
             output.Discount = DiscountOf(m, credits);
             output.Installment = InstallmentOf(m, installments);
+            if (m is { IsMultiPayment: true, IsExtraPayment: false } && splits.GetValueOrDefault(m.Id.Value) is { Count: > 1 } payments)
+            {
+                output.Payments = payments.Select(p => new MovementPaymentOutput(p.PaymentMethodId.ToString(),
+                    account.PaymentMethods.FirstOrDefault(x => x.PaymentMethodId.Value == p.PaymentMethodId)?.RequiredPaymentMethod.Name.Value ?? string.Empty,
+                    p.Value)).ToList();
+                output.Value = payments.Sum(p => p.Value);
+            }
+
             output.Payslip = m.PayslipId is { } payslip ? new MovementPayslipOutput(payslip.ToString()) : null;
             output.AdvanceRepayment = m is { PrincipalValue: { } principal, ParentMovementId: { } advance }
                 ? new MovementAdvanceRepaymentOutput(advance.Value.ToString(), principal)

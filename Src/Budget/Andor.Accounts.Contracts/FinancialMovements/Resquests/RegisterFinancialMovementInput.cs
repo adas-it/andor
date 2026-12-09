@@ -86,6 +86,16 @@ public record RegisterFinancialMovementInput : MovementFieldsInput
 
     /// <summary>Creates the whole series of a card purchase in installments (the value is the total).</summary>
     public MovementInstallmentsInput? Installments { get; init; }
+
+    /// <summary>
+    /// A purchase paid with 2 or 3 different methods (the value is the total): one payment each, in this order; the last
+    /// takes what is left. Only a realized one-off expense with one category, with no installments. The movement's own
+    /// <c>paymentMethodId</c> is the first payment's.
+    /// </summary>
+    public List<MovementPaymentInput>? Payments { get; init; }
 }
 
 public record MovementFeeInput(decimal Value);
+
+/// <summary>One payment of a purchase paid with more than one method; the last one may leave the value out (it takes the rest).</summary>
+public record MovementPaymentInput(Guid PaymentMethodId, decimal? Value = null);
