@@ -25,21 +25,30 @@ public partial class AccountActor
             return;
         }
 
+        await SaveMovementGroupAsync(cmd, movements, now, extraInMonth: 0);
+    }
+
+    /// <summary>
+    /// Saves the movements of one purchase (installments, or payments with more than one method) in one unit of work; only
+    /// the first one is "what the person did", so one notice for the whole purchase.
+    /// </summary>
+    private async Task SaveMovementGroupAsync(AddFinancialMovementCommand cmd, IReadOnlyList<FinancialMovement> movements, DateTime now,
+        int extraInMonth)
+    {
         var first = movements[0];
         using var scope = _serviceProvider.CreateScope();
-        var monthlyLimit = await LimitAsync(scope.ServiceProvider, _account.BillingOwnerUserId,
+        var monthlyLimit = await LimitAsync(scope.ServiceProvider, _account!.BillingOwnerUserId,
             EntitlementCatalog.Limits.MonthlyTransactionsMax, cmd.CancellationToken);
         var inMonth = await scope.ServiceProvider.GetRequiredService<IAccountUsageQueries>()
             .CountTransactionsInMonthAsync(_account.Id.Value, first.Date, cmd.CancellationToken);
 
-        var result = _account.AddInstallmentPurchase(movements, cmd.CurrentUser.UserId, monthlyLimit, inMonth);
+        var result = _account.AddInstallmentPurchase(movements, cmd.CurrentUser.UserId, monthlyLimit, inMonth + extraInMonth);
         if (result.IsSuccess)
         {
             var repo = scope.ServiceProvider.GetRequiredService<ICommandsAccountRepository>();
             foreach (var movement in movements)
             {
                 await repo.UpsertFinancialMovement(movement, cmd.CancellationToken);
-                // only the first one is "what the person did": one notice for the whole purchase
                 _account.RecordMovementHistory(movement, Entry(MovementEventAction.Created, cmd.CurrentUser.UserId,
                     FinancialMovementEvent.OriginOf(cmd.Origin), now, MovementState.Diff(null, MovementState.Of(movement)),
                     cmd.OriginDetail), direct: movement == first);
@@ -182,37 +191,7 @@ public partial class AccountActor
             return;
         }
 
-        var first = movements[0];
-        using var scope = _serviceProvider.CreateScope();
-        var monthlyLimit = await LimitAsync(scope.ServiceProvider, _account!.BillingOwnerUserId,
-            EntitlementCatalog.Limits.MonthlyTransactionsMax, cmd.CancellationToken);
-        var inMonth = await scope.ServiceProvider.GetRequiredService<IAccountUsageQueries>()
-            .CountTransactionsInMonthAsync(_account.Id.Value, first.Date, cmd.CancellationToken);
-
-        var result = _account.AddSplitPurchase(movements, cmd.CurrentUser.UserId, monthlyLimit, inMonth);
-        if (result.IsSuccess)
-        {
-            var repo = scope.ServiceProvider.GetRequiredService<ICommandsAccountRepository>();
-            foreach (var movement in movements)
-            {
-                await repo.UpsertFinancialMovement(movement, cmd.CancellationToken);
-                // only the first one is "what the person did": one notice for the whole purchase
-                _account.RecordMovementHistory(movement, Entry(MovementEventAction.Created, cmd.CurrentUser.UserId,
-                    FinancialMovementEvent.OriginOf(cmd.Origin), now, MovementState.Diff(null, MovementState.Of(movement)),
-                    cmd.OriginDetail), direct: movement == first);
-            }
-
-            var cashback = await SyncCashbackAsync(repo, first, null, cmd.CurrentUser.UserId, now, cmd.Origin, cmd.CancellationToken);
-            if (cashback.IsFailure)
-            {
-                Sender.Tell((cashback, (FinancialMovement?)null));
-                return;
-            }
-
-            await repo.PersistAsync(_account, cmd.CancellationToken);
-        }
-
-        Sender.Tell((result, result.IsSuccess ? first : null));
+        await SaveMovementGroupAsync(cmd, movements, now, extraInMonth: 0);
     }
 
     /// <summary>An edit keeps the place in the series and, with the same date and card, the invoice.</summary>

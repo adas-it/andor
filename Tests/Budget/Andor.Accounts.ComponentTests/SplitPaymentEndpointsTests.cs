@@ -53,6 +53,13 @@ public sealed class SplitPaymentEndpointsTests : IAsyncLifetime
         return JsonSerializer.Deserialize<List<FinancialMovementOutput>>(items.GetRawText(), ComponentTestJson.Options)!;
     }
 
+    /// <summary>The usual receipt: 200 paid 165 with the meal card and the rest on the credit card; returns the id.</summary>
+    private static async Task<string?> CreateSplitAsync(Budget b)
+    {
+        var created = JsonDocument.Parse(await (await PostAsync(b, b.Receipt(200m, new(b.Meal, 165m), new(b.Card)))).Content.ReadAsStringAsync(Ct));
+        return created.RootElement.GetProperty("data").GetProperty("id").GetString();
+    }
+
     [Fact]
     public async Task ThePurchaseIsOneRow_WithItsPayments_AndTheLastTakesTheRest()
     {
@@ -84,8 +91,7 @@ public sealed class SplitPaymentEndpointsTests : IAsyncLifetime
     public async Task DeletingThePurchaseTakesAllItsPayments_AndRestoringBringsThemBack()
     {
         var b = await CreateAsync();
-        var created = JsonDocument.Parse(await (await PostAsync(b, b.Receipt(200m, new(b.Meal, 165m), new(b.Card)))).Content.ReadAsStringAsync(Ct));
-        var id = created.RootElement.GetProperty("data").GetProperty("id").GetString();
+        var id = await CreateSplitAsync(b);
 
         (await b.Owner.DeleteAsync($"{b.Movements}/{id}", Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
         (await ListAsync(b)).Should().BeEmpty();
@@ -98,8 +104,7 @@ public sealed class SplitPaymentEndpointsTests : IAsyncLifetime
     public async Task APurchaseInPaymentsDoesNotChange()
     {
         var b = await CreateAsync();
-        var created = JsonDocument.Parse(await (await PostAsync(b, b.Receipt(200m, new(b.Meal, 165m), new(b.Card)))).Content.ReadAsStringAsync(Ct));
-        var id = created.RootElement.GetProperty("data").GetProperty("id").GetString();
+        var id = await CreateSplitAsync(b);
 
         var response = await b.Owner.PutAsJsonAsync($"{b.Movements}/{id}", new ModifyFinancialMovementInput
         {

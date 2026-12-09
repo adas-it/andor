@@ -100,31 +100,10 @@ public partial class Account
         return values;
     }
 
-    /// <summary>Adds the payments of a split purchase in one unit of work; each one counts in the monthly limit.</summary>
+    /// <summary>Adds the payments of a split purchase in one unit of work, like the installments of a purchase.</summary>
     public DomainResult AddSplitPurchase(IReadOnlyList<FinancialMovement> movements, Guid userId,
         LimitValue? monthlyTransactionLimit = null, long transactionsInMovementMonth = 0)
-    {
-        ValidateMember(userId);
-        EnsureWithinPlanLimit(EntitlementCatalog.Limits.MonthlyTransactionsMax, monthlyTransactionLimit,
-            transactionsInMovementMonth + movements.Count - 1);
-        foreach (var movement in movements)
-        {
-            ValidateMovementParts(movement, previousPaymentMethodId: null);
-        }
-
-        var result = Validate();
-        if (result.IsSuccess)
-        {
-            foreach (var movement in movements)
-            {
-                RaiseDomainEvent(AccountFinancialMovementAddedDomainEvent.FromAggregator(this, movement, userId));
-            }
-
-            LastUpdate = DateTime.UtcNow;
-        }
-
-        return result;
-    }
+        => AddInstallmentPurchase(movements, userId, monthlyTransactionLimit, transactionsInMovementMonth);
 
     private DomainResult InvalidSplit()
     {
