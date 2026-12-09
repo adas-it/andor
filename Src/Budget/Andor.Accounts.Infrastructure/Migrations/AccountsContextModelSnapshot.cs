@@ -910,8 +910,8 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         .HasDefaultValue(1);
 
                     b.Property<string>("OriginDetail")
-                        .HasMaxLength(260)
-                        .HasColumnType("nvarchar(260)");
+                        .HasMaxLength(1087)
+                        .HasColumnType("nvarchar(1087)");
 
                     b.Property<Guid?>("ParentMovementId")
                         .HasColumnType("uniqueidentifier");
@@ -1069,8 +1069,8 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<string>("OriginDetail")
-                        .HasMaxLength(260)
-                        .HasColumnType("nvarchar(260)");
+                        .HasMaxLength(1087)
+                        .HasColumnType("nvarchar(1087)");
 
                     b.Property<Guid?>("RevertOfEventId")
                         .HasColumnType("uniqueidentifier");

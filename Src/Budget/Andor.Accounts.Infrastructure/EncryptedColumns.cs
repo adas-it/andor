@@ -9,9 +9,11 @@ public static class EncryptedColumns
     [
         new("Accounts", "FinancialMovement", "Name"),
         new("Accounts", "FinancialMovement", "Description"),
+        new("Accounts", "FinancialMovement", "OriginDetail"),
         new("Accounts", "FinancialMovementLine", "Description"),
         new("Accounts", "FinancialMovementAttachment", "FileName"),
         new("Accounts", "FinancialMovementEvent", "FileName"),
+        new("Accounts", "FinancialMovementEvent", "OriginDetail"),
         new("Accounts", "FinancialMovementEvent", "DiffsJson"),
         new("Accounts", "FinancialMovementEvent", "BeforeJson"),
         new("Accounts", "RecurringMovement", "Name"),
