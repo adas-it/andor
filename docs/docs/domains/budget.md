@@ -628,3 +628,18 @@ gained a `ToString()` override (it was missing, unlike `AccountId`/`UserId`), si
   `movements-due-soon` (e-mail, what falls in the next 3 days, ⏰ = schedule it, 🤖 = Larito marks it). Idempotency keys carry the
   day and a digest of the movements, so replicas and re-runs do not repeat them. Types and templates (br/en/es) are seeded by the
   Communications migration `SeedPlannedMovementNotices`.
+
+## Encrypted text columns
+
+- Names, descriptions, history (diffs and the state before an edit), attachment file names, recurrence templates, custom category
+  and subcategory names, account event subjects and chat messages are stored encrypted (AES-256-GCM, `enc:v1:` + nonce, tag and
+  ciphertext). One key per column is derived (HKDF) from the data key and the column is the associated data, so a value cannot be
+  moved to another column. Amounts, dates, ids and the links between rows stay in clear for the SQL aggregations.
+- The data key is the ConfigVault secret `data-encryption-key` (`Encryption:DataKey`, base64, 32 bytes, **the same for accounts and
+  chat**). Without it nothing is encrypted and the app works as before; an encrypted value without the key fails loudly.
+  **Losing the key loses those texts: back the secret up before setting it.**
+- Setting the key turns it on: new writes are encrypted and `EncryptionBackfillJob` encrypts what is already stored, in batches,
+  idempotently (2 minutes after start, then hourly). Reads accept both formats during the transition.
+- The values carry a version, so a rotation is: add `v2`, read both, re-encrypt in the background (not built yet).
+- Searches on names (autocomplete, the list search) run in memory over the account's movements of the period.
+

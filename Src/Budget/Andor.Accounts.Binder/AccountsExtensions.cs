@@ -18,6 +18,7 @@ public static class AccountsExtensions
 {
     public static WebApplicationBuilder UseAccounts(this WebApplicationBuilder builder, IConfiguration configuration)
     {
+        Andor.Foundation.Infrastructure.Encryption.FieldEncryption.Configure(configuration["Encryption:DataKey"]);
         _ = builder.Services.AddScoped<ITenantService, TenantService>();
 
         _ = builder.Services.UseApi()

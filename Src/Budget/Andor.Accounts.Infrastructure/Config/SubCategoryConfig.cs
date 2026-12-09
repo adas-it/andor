@@ -26,8 +26,8 @@ public class SubCategoryConfig : IEntityTypeConfiguration<SubCategory>
                 value => value == null ? (AccountId?)null : AccountId.Load(value.Value));
 
         _ = entity.Property(k => k.Name)
-            .HasConversion(Converters.GetNameConverter())
-            .HasMaxLength(Name.MaxLength);
+            .HasConversion(Converters.GetEncryptedNameConverter("Accounts.SubCategory.Name"))
+            .HasMaxLength(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.EncryptedLength(Name.MaxLength));
 
         _ = entity.Property(k => k.Description)
             .HasConversion(Converters.GetDescriptionConverter())

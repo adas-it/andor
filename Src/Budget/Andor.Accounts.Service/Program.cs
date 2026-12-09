@@ -132,6 +132,11 @@ builder.Services.AddHostedService<Andor.Accounts.Service.Jobs.RecurringMovementJ
 // Larito, the personal assistant: realizes the planned movements set to realize themselves and sends the morning notices.
 builder.Services.AddHostedService<Andor.Accounts.Service.Jobs.PlannedMovementsJob>();
 
+// Encrypts the text that is still plain in the database (only when Encryption:DataKey is set).
+builder.Services.AddHostedService(sp => new Andor.Foundation.Infrastructure.Encryption.EncryptionBackfillJob<Andor.Accounts.Infrastructure.Context.AccountsContext>(
+    sp.GetRequiredService<IServiceScopeFactory>(), Andor.Accounts.Infrastructure.EncryptedColumns.All,
+    sp.GetRequiredService<ILogger<Andor.Foundation.Infrastructure.Encryption.EncryptionBackfillJob<Andor.Accounts.Infrastructure.Context.AccountsContext>>>()));
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.

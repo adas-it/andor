@@ -49,8 +49,8 @@ public class ChatContext(DbContextOptions<ChatContext> options)
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Id).ValueGeneratedNever();
             entity.Property(x => x.Kind).HasConversion<int>();
-            entity.Property(x => x.Text).HasMaxLength(4000);
-            entity.Property(x => x.SystemPayload).HasMaxLength(8000);
+            entity.Property(x => x.Text).HasConversion(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.Converter("Chat.Messages.Text"));
+            entity.Property(x => x.SystemPayload).HasConversion(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.Converter("Chat.Messages.SystemPayload"));
             entity.HasIndex(x => new { x.AccountId, x.TopicId, x.CreatedAt });
             entity.HasIndex(x => new { x.AccountId, x.OpenedTopicId });
             entity.HasIndex(x => new { x.AccountId, x.MovementId, x.Kind, x.CreatedAt });
