@@ -105,7 +105,7 @@ public sealed class SplitPaymentEndpointsTests : IAsyncLifetime
     {
         var b = await CreateAsync();
 
-        var response = await PostAsync(b, b.Receipt(200m, new(b.Meal, 80m), new(b.Card, null, 4)));
+        var response = await PostAsync(b, b.Receipt(200m, new(b.Meal, 80m), new(b.Card, null, new MovementInstallmentsInput(4))));
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
         var row = (await ListAsync(b)).Should().ContainSingle().Subject;
         row.Value.Should().Be(200m);
@@ -119,13 +119,29 @@ public sealed class SplitPaymentEndpointsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ACardPaymentCanFollowTheBanksOwnPlan_ItsValuesAreWhatIsCharged()
+    {
+        var b = await CreateAsync();
+        var today = DateTime.UtcNow;
+        MovementInstallmentRowInput[] plan = [new(1, today, 62m), new(2, today.AddMonths(1), 62m)];
+
+        var response = await PostAsync(b, b.Receipt(200m, new(b.Meal, 80m), new(b.Card, null, new MovementInstallmentsInput(2, [.. plan]))));
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
+        var row = (await ListAsync(b)).Should().ContainSingle().Subject;
+        row.Payments!.Select(p => (p.Name, p.Value, p.Installments)).Should().Equal(("Vale Alimentação", 80m, (int?)null), ("Visa", 124m, 2));
+        (await PostAsync(b, b.Receipt(200m, new(b.Meal, 80m), new(b.Card, null, new MovementInstallmentsInput(3, [.. plan])))))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest, "the plan must have one row per installment");
+    }
+
+    [Fact]
     public async Task InstallmentsOnlyOnACreditCard_FromTwoToFortyEight()
     {
         var b = await CreateAsync();
 
-        (await PostAsync(b, b.Receipt(100m, new(b.Meal, 10m, 3), new(b.Card)))).StatusCode.Should().Be(HttpStatusCode.BadRequest, "a meal card has no installments");
-        (await PostAsync(b, b.Receipt(100m, new(b.Meal, 10m), new(b.Card, null, 1)))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await PostAsync(b, b.Receipt(100m, new(b.Meal, 10m), new(b.Card, null, 49)))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await PostAsync(b, b.Receipt(100m, new(b.Meal, 10m, new MovementInstallmentsInput(3)), new(b.Card)))).StatusCode.Should().Be(HttpStatusCode.BadRequest, "a meal card has no installments");
+        (await PostAsync(b, b.Receipt(100m, new(b.Meal, 10m), new(b.Card, null, new MovementInstallmentsInput(1))))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await PostAsync(b, b.Receipt(100m, new(b.Meal, 10m), new(b.Card, null, new MovementInstallmentsInput(49))))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await ListAsync(b)).Should().BeEmpty("nothing is saved when a payment is refused");
     }
 

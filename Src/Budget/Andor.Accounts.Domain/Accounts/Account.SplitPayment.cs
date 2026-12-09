@@ -11,9 +11,11 @@ namespace Andor.Accounts.Domain.Accounts;
 
 /// <summary>
 /// One payment of a purchase paid with more than one method; a null value is "the rest" (only the last one). A credit card
-/// payment may be in <paramref name="Installments"/> equal parts and, like any card payment, in a chosen invoice.
+/// payment may be in <paramref name="Installments"/> (equal parts, or the bank's own dates and values) and, like any card
+/// payment, in a chosen invoice.
 /// </summary>
-public sealed record SplitPayment(PaymentMethod Method, decimal? Value, int? Installments = null, InvoicePeriod.Invoice? Invoice = null);
+public sealed record SplitPayment(PaymentMethod Method, decimal? Value, InstallmentPurchase? Installments = null,
+    InvoicePeriod.Invoice? Invoice = null);
 
 public partial class Account
 {
@@ -79,11 +81,11 @@ public partial class Account
 
     /// <summary>One payment of a split purchase: a movement, or the installments of a card payment.</summary>
     private (DomainResult Result, IReadOnlyList<FinancialMovement> Movements) BuildPayment(FinancialMovementId id, MovementDetails part,
-        int? installments, Guid userId, DateTime utcNow, MovementOrigin origin, string? originDetail)
+        InstallmentPurchase? installments, Guid userId, DateTime utcNow, MovementOrigin origin, string? originDetail)
     {
-        if (installments is { } count)
+        if (installments is not null)
         {
-            return BuildInstallmentPurchase(id, part, new InstallmentPurchase(count), userId, utcNow, origin, originDetail);
+            return BuildInstallmentPurchase(id, part, installments, userId, utcNow, origin, originDetail);
         }
 
         var (created, movement) = FinancialMovement.Create(id, part, this, userId, utcNow, origin, originDetail);
