@@ -76,18 +76,17 @@ When adding a new aggregate command, follow this Manager→Actor→Stash pattern
 
 Aggregates that need to publish integration events persist an `OutboxMessage` transactionally alongside the aggregate (see `Andor.Communications.Binder/Outbox/CommunicationOutboxContextProvider.cs` for the per-module wiring). The shared `OutboxDispatcher` background service (woken by the save through `OutboxSignal`, polling every 5 seconds as a safety net, registered with `AddOutboxDispatcher()`) reads all registered `IOutboxContextProvider`s and relays pending messages through `IMessageSenderInterface` (Azure Service Bus in production, configured via `ServiceBusIoc`). Don't publish to Service Bus directly from application code inside a request — write to the Outbox instead so publish is transactionally consistent with the DB write.
 
-In Accounts, a command saves the change and raises one domain event per thing changed; history, balance, chat and
-notices are separate consumers, one job each (see `docs/docs/domains/budget.md`). A new account domain event must be
-mapped in `AccountChanges` (unmapped ones save the whole aggregate), and a new topic subscription has to be created in
-the Service Bus namespace (`<topic>` and `<topic>-dev`) before the deploy.
-
 ### Local orchestration
 
 `Src/Administrations/Aspire/Andor.AppHost/AppHost.cs` is the single source of truth for which services exist and how they're wired together locally (configvault-service, users-api, accounts-api, subscriptions-api, all fronted by a YARP reverse-proxy project). When adding a new deployable service, register it here too.
 
 ### Secrets: ConfigVault
 
-Secrets never live in `appsettings*.json`. `Src/Administrations/Configurations` is the ConfigVault module (see its README): services call `await builder.Configuration.AddConfigVaultAsync()` right after `CreateBuilder`, and the AppHost passes `ConfigVault:Url` + `ConfigVault:Token` via `WithVault(...)`. A new secret is declared in `ConfigVault:Catalog` and set through the Admin portal.
+Secrets never live in `appsettings*.json`; they come from ConfigVault (`Src/Administrations/Configurations`, see its `CLAUDE.md`).
+
+### Per-folder guidance
+
+Rules that only matter inside one area live in that folder's own `CLAUDE.md`, loaded when you work there: `Src/Budget/CLAUDE.md` (Accounts: domain events, field encryption) and `Src/Administrations/Configurations/CLAUDE.md` (ConfigVault).
 
 ### Tests
 
