@@ -118,7 +118,10 @@ public sealed class DashboardService(
 
         var output = new DashboardOutput(currency, false)
         {
-            Balance = Forecast(current, invoices, dueUntilMonthEnd, monthEnd, PlannedOut(untilMonthEnd), PlannedIn(untilMonthEnd), closed),
+            Balance = Forecast(current, invoices, dueUntilMonthEnd, monthEnd, PlannedOut(untilMonthEnd), PlannedIn(untilMonthEnd), closed) with
+            {
+                Series = BalanceSeries(previousMonthBalance, current, inMonth, untilMonthEnd, dueUntilMonthEnd, monthStart, monthEnd, today, closed),
+            },
             Spending = new DashboardSpendingOutput(realizedExpenses.Sum(m => m.ResultValue), realizedExpenses.Where(m => m.IsCreditPurchase).Sum(m => m.ResultValue),
                 outflows, plannedExpenses),
             Kpis = new DashboardKpisOutput(plannedOut + dueInMonth.Sum(i => i.Total), plannedIncomeAhead, previousMonthBalance,
@@ -255,6 +258,80 @@ public sealed class DashboardService(
         return new DashboardBalanceOutput(current, current - due.Sum(i => i.Total) - plannedOut + plannedIn,
             new DashboardForecastBreakdownOutput(bills, plannedOut, plannedIn, notes))
         { Closed = closed };
+    }
+
+    /// <summary>
+    /// The balance at the end of each day: realized up to today (the month's opening balance plus what left or entered the
+    /// account), then projected with the same planned movements and invoices by due date the forecast adds up, so the last
+    /// point is the forecast. What is planned for a day that has passed (overdue) lands on the first projected day.
+    /// </summary>
+    private static List<DashboardBalancePointOutput> BalanceSeries(decimal opening, decimal current, List<DashboardMovement> inMonth,
+        List<DashboardMovement> untilMonthEnd, List<InvoiceState> due, DateOnly monthStart, DateOnly monthEnd, DateOnly today, bool closed)
+    {
+        var points = new List<DashboardBalancePointOutput>();
+
+        if (monthStart <= today)
+        {
+            var lastActual = Earlier(today, monthEnd);
+            var running = opening;
+            var byDay = inMonth
+                .Where(m => IsRealized(m) && !m.IsCreditPurchase)
+                .GroupBy(m => DateOnly.FromDateTime(m.Date))
+                .ToDictionary(g => g.Key,
+                    g => g.Sum(m => m.Type == MovementType.MoneyDeposit || m.Type == MovementType.Transfer ? m.Value : -m.Value));
+            for (var day = monthStart; day <= lastActual; day = day.AddDays(1))
+            {
+                running += byDay.GetValueOrDefault(day);
+                points.Add(new DashboardBalancePointOutput(Day(day), running, false));
+            }
+        }
+
+        if (closed)
+        {
+            return points;
+        }
+
+        var firstProjected = today.AddDays(1);
+        var effects = new Dictionary<DateOnly, decimal>();
+
+        void Add(DateOnly date, decimal amount)
+        {
+            var day = Later(date, firstProjected);
+            effects[day] = effects.GetValueOrDefault(day) + amount;
+        }
+
+        foreach (var m in untilMonthEnd.Where(m => !IsRealized(m)))
+        {
+            var date = DateOnly.FromDateTime(m.Date);
+            if (m.Type == MovementType.MoneyDeposit)
+            {
+                Add(date, m.Value);
+            }
+            else if (IsExpense(m) && !m.IsCreditPurchase && m.CountsInResult)
+            {
+                Add(date, -m.Value);
+            }
+        }
+
+        foreach (var invoice in due)
+        {
+            Add(invoice.Due, -invoice.Total);
+        }
+
+        // a month ahead starts from what the days before it add to the balance
+        var projected = current;
+        for (var day = firstProjected; day < monthStart; day = day.AddDays(1))
+        {
+            projected += effects.GetValueOrDefault(day);
+        }
+
+        for (var day = Later(firstProjected, monthStart); day <= monthEnd; day = day.AddDays(1))
+        {
+            projected += effects.GetValueOrDefault(day);
+            points.Add(new DashboardBalancePointOutput(Day(day), projected, true));
+        }
+
+        return points;
     }
 
     // ==============================|| UPCOMING ||============================== //

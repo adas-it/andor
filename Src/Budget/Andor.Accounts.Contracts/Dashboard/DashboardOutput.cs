@@ -35,7 +35,13 @@ public record DashboardOutput(string? Currency, bool Locked)
 public record DashboardBalanceOutput(decimal Current, decimal Forecast, DashboardForecastBreakdownOutput ForecastBreakdown)
 {
     public bool Closed { get; init; }
+
+    /// <summary>The balance at the end of each day of the month: realized up to today, projected after (see <see cref="DashboardBalancePointOutput"/>).</summary>
+    public IReadOnlyList<DashboardBalancePointOutput> Series { get; init; } = [];
 }
+
+/// <summary><c>Date</c> is yyyy-MM-dd. <c>Projected</c>: the point is a forecast (planned movements and invoices by due date), not realized.</summary>
+public record DashboardBalancePointOutput(string Date, decimal Balance, bool Projected);
 
 public record DashboardForecastBreakdownOutput(
     IReadOnlyList<DashboardForecastInvoiceOutput> Invoices,
