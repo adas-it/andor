@@ -112,7 +112,7 @@ public class FinancialMovementQueriesRepository :
         return rows.GroupBy(x => x.InstallmentGroupId.GetValueOrDefault()).ToDictionary(g => g.Key, g => g.Sum(x => x.Value));
     }
 
-    public async Task<Dictionary<Guid, List<(Guid PaymentMethodId, decimal Value)>>> SplitPaymentsAsync(IReadOnlyCollection<Guid> rootIds,
+    public async Task<Dictionary<Guid, List<(Guid PaymentMethodId, decimal Value, int? Installments)>>> SplitPaymentsAsync(IReadOnlyCollection<Guid> rootIds,
         CancellationToken cancellationToken)
     {
         if (rootIds.Count == 0)
@@ -124,12 +124,13 @@ public class FinancialMovementQueriesRepository :
         var rootKeys = rootIds.Select(FinancialMovementId.Load).ToList();
         var rows = await DbSet.AsNoTracking()
             .Where(x => !x.IsDeleted && x.SplitPayments != null && (rootKeys.Contains(x.Id) || roots.Contains(x.ParentMovementId)))
-            .Select(x => new { x.Id, x.ParentMovementId, x.PaymentMethodId, x.Value, x.CreatedAt })
+            .Select(x => new { x.Id, x.ParentMovementId, x.PaymentMethodId, x.Value, x.InstallmentTotal, x.CreatedAt })
             .ToListAsync(cancellationToken);
         return rows
             .GroupBy(x => x.ParentMovementId is { } parent ? parent.Value : x.Id.Value)
             .ToDictionary(g => g.Key, g => g.OrderBy(x => x.ParentMovementId is null ? 0 : 1).ThenBy(x => x.CreatedAt)
-                .Select(x => (x.PaymentMethodId.Value, x.Value)).ToList());
+                .GroupBy(x => x.PaymentMethodId.Value) // the installments of a card payment are one payment
+                .Select(p => (p.Key, p.Sum(x => x.Value), p.Max(x => x.InstallmentTotal))).ToList());
     }
 
     public async Task<Dictionary<Guid, CashbackCreditState>> CashbackCreditsAsync(IReadOnlyCollection<Guid> purchaseIds,

@@ -96,7 +96,7 @@ public class MovementOutputBuilder(IMemberProfileRepository members,
             {
                 output.Payments = payments.Select(p => new MovementPaymentOutput(p.PaymentMethodId.ToString(),
                     account.PaymentMethods.FirstOrDefault(x => x.PaymentMethodId.Value == p.PaymentMethodId)?.RequiredPaymentMethod.Name.Value ?? string.Empty,
-                    p.Value)).ToList();
+                    p.Value, p.Installments)).ToList();
                 output.Value = payments.Sum(p => p.Value);
             }
 

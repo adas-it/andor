@@ -22,7 +22,7 @@ public interface IFinancialMovementQueriesRepository :
     Task<Dictionary<Guid, CashbackCreditState>> CashbackCreditsAsync(IReadOnlyCollection<Guid> purchaseIds, CancellationToken cancellationToken);
 
     /// <summary>The live payments of each split purchase of the given movements, the purchase's first: root id → (method id, value).</summary>
-    Task<Dictionary<Guid, List<(Guid PaymentMethodId, decimal Value)>>> SplitPaymentsAsync(IReadOnlyCollection<Guid> rootIds,
+    Task<Dictionary<Guid, List<(Guid PaymentMethodId, decimal Value, int? Installments)>>> SplitPaymentsAsync(IReadOnlyCollection<Guid> rootIds,
         CancellationToken cancellationToken);
 
     /// <summary>What each installment purchase adds up to (its live movements).</summary>

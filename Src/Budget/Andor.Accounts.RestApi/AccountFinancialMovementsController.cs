@@ -119,7 +119,8 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
                     plan.Plan?.Select(r => new Andor.Accounts.Domain.Accounts.InstallmentPlanRow(r.Number, r.Date, r.Value)).ToList())
                 : null,
             Payments = input.Payments is { Count: > 0 } payments
-                ? payments.Select(p => new MovementPaymentRequest(PaymentMethodId.Load(p.PaymentMethodId), p.Value)).ToList()
+                ? payments.Select(p => new MovementPaymentRequest(PaymentMethodId.Load(p.PaymentMethodId), p.Value, p.Installments,
+                    p.Invoice is { } invoice ? new InvoicePeriod.Invoice(invoice.Year, invoice.Month) : null)).ToList()
                 : null,
         };
 

@@ -109,7 +109,8 @@ public record MovementAdvanceRepaymentOutput(string AdvanceId, decimal Principal
 /// </summary>
 public record MovementPayslipOutput(string Id, decimal? Net = null, List<FinancialMovementOutput>? Deductions = null);
 
-public record MovementPaymentOutput(string PaymentMethodId, string Name, decimal Value);
+/// <summary>One payment of a purchase paid with more than one method; <c>Value</c> is all of it, and <c>Installments</c> the parts of a card payment in installments.</summary>
+public record MovementPaymentOutput(string PaymentMethodId, string Name, decimal Value, int? Installments = null);
 
 public record MovementInstallmentOutput(int Number, int Total, string? GroupId = null, decimal? GroupTotal = null);
 

@@ -101,6 +101,35 @@ public sealed class SplitPaymentEndpointsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ACardPaymentInInstallments_IsOnePayment_AndTheWholePurchaseGoesAndComesBackTogether()
+    {
+        var b = await CreateAsync();
+
+        var response = await PostAsync(b, b.Receipt(200m, new(b.Meal, 80m), new(b.Card, null, 4)));
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
+        var row = (await ListAsync(b)).Should().ContainSingle().Subject;
+        row.Value.Should().Be(200m);
+        row.Payments!.Select(p => (p.Name, p.Value, p.Installments)).Should().Equal(("Vale Alimentação", 80m, (int?)null), ("Visa", 120m, 4));
+
+        var id = row.Id;
+        (await b.Owner.DeleteAsync($"{b.Movements}/{id}", Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await ListAsync(b)).Should().BeEmpty();
+        (await b.Owner.PostAsync($"{b.Movements}/{id}/restore", null, Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await ListAsync(b)).Should().ContainSingle().Which.Payments!.Last().Installments.Should().Be(4);
+    }
+
+    [Fact]
+    public async Task InstallmentsOnlyOnACreditCard_FromTwoToFortyEight()
+    {
+        var b = await CreateAsync();
+
+        (await PostAsync(b, b.Receipt(100m, new(b.Meal, 10m, 3), new(b.Card)))).StatusCode.Should().Be(HttpStatusCode.BadRequest, "a meal card has no installments");
+        (await PostAsync(b, b.Receipt(100m, new(b.Meal, 10m), new(b.Card, null, 1)))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await PostAsync(b, b.Receipt(100m, new(b.Meal, 10m), new(b.Card, null, 49)))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ListAsync(b)).Should().BeEmpty("nothing is saved when a payment is refused");
+    }
+
+    [Fact]
     public async Task APurchaseInPaymentsDoesNotChange()
     {
         var b = await CreateAsync();

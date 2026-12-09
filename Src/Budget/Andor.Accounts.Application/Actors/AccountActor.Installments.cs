@@ -177,7 +177,7 @@ public partial class AccountActor
                 return;
             }
 
-            payments.Add(new Domain.Accounts.SplitPayment(method, request.Value));
+            payments.Add(new Domain.Accounts.SplitPayment(method, request.Value, request.Installments, request.Invoice));
         }
 
         var now = DateTime.UtcNow;

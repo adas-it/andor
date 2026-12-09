@@ -76,7 +76,8 @@ public record AddFinancialMovementCommand(
 }
 
 /// <summary>One payment of a split purchase; a null value is "the rest" (only the last one).</summary>
-public sealed record MovementPaymentRequest(PaymentMethodId PaymentMethodId, decimal? Value);
+public sealed record MovementPaymentRequest(PaymentMethodId PaymentMethodId, decimal? Value, int? Installments = null,
+    InvoicePeriod.Invoice? Invoice = null);
 
 public record EditFinancialMovementCommand(
     AccountId Id,

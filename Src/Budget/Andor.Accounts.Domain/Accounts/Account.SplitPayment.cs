@@ -9,8 +9,11 @@ using Andor.Foundation.Domain.ValuesObjects;
 
 namespace Andor.Accounts.Domain.Accounts;
 
-/// <summary>One payment of a purchase paid with more than one method; a null value is "the rest" (only the last one).</summary>
-public sealed record SplitPayment(PaymentMethod Method, decimal? Value);
+/// <summary>
+/// One payment of a purchase paid with more than one method; a null value is "the rest" (only the last one). A credit card
+/// payment may be in <paramref name="Installments"/> equal parts and, like any card payment, in a chosen invoice.
+/// </summary>
+public sealed record SplitPayment(PaymentMethod Method, decimal? Value, int? Installments = null, InvoicePeriod.Invoice? Invoice = null);
 
 public partial class Account
 {
@@ -19,8 +22,9 @@ public partial class Account
     /// <summary>
     /// A purchase paid with more than one method (a meal card and a credit card, for instance): one movement per payment,
     /// each in its own method (its balance or card invoice), all with the name, date and category of the purchase. The
-    /// first one is the purchase and holds the rest as children. The last payment takes what is left of the total; a
-    /// discount belongs to the first one. Only a realized, single, one-off expense.
+    /// first one is the purchase and holds the rest as children (the installments of a card payment are movements of the
+    /// purchase too). The last payment takes what is left of the total; a discount belongs to the first one. Only a
+    /// realized, single, one-off expense.
     /// </summary>
     public (DomainResult Result, IReadOnlyList<FinancialMovement> Movements) BuildSplitPurchase(FinancialMovementId firstId,
         MovementDetails purchase, IReadOnlyList<SplitPayment> payments, Guid userId, DateTime utcNow,
@@ -36,35 +40,54 @@ public partial class Account
         var movements = new List<FinancialMovement>(payments.Count);
         for (var index = 0; index < payments.Count; index++)
         {
-            var details = purchase with
+            var payment = payments[index];
+            var part = purchase with
             {
-                PaymentMethod = payments[index].Method,
+                PaymentMethod = payment.Method,
                 Value = values[index],
-                Invoice = index == 0 && purchase.PaymentMethod.Id == payments[0].Method.Id ? purchase.Invoice : null,
+                Invoice = payment.Invoice ?? (index == 0 && purchase.PaymentMethod.Id == payment.Method.Id ? purchase.Invoice : null),
                 Discount = index == 0 ? purchase.Discount : null,
             };
-            var (created, movement) = FinancialMovement.Create(index == 0 ? firstId : FinancialMovementId.New(), details, this, userId,
-                utcNow, origin, originDetail);
-            if (movement is null)
+            var (made, built) = BuildPayment(index == 0 ? firstId : FinancialMovementId.New(), part, payment.Installments, userId, utcNow,
+                origin, originDetail);
+            if (made.IsFailure)
             {
-                return (created, []);
+                return (made, []);
             }
 
-            if (movement.Type != MovementTypes.MovementType.MoneySpending || movement.Status != MovementStatus.Accomplished)
+            foreach (var movement in built)
             {
-                return (InvalidSplit(), []);
-            }
+                // the installments after the first are expected until their date arrives, like any card purchase
+                if (movement.Type != MovementTypes.MovementType.MoneySpending ||
+                    (movement.Status != MovementStatus.Accomplished && movement.Installment is not { Number: > 1 }))
+                {
+                    return (InvalidSplit(), []);
+                }
 
-            movement.MarkSplit(payments.Count);
-            if (index > 0)
-            {
-                movement.AttachTo(movements[0]);
-            }
+                movement.MarkSplit(payments.Count);
+                if (movements.Count > 0)
+                {
+                    movement.AttachTo(movements[0]);
+                }
 
-            movements.Add(movement);
+                movements.Add(movement);
+            }
         }
 
         return (DomainResult.Success(), movements);
+    }
+
+    /// <summary>One payment of a split purchase: a movement, or the installments of a card payment.</summary>
+    private (DomainResult Result, IReadOnlyList<FinancialMovement> Movements) BuildPayment(FinancialMovementId id, MovementDetails part,
+        int? installments, Guid userId, DateTime utcNow, MovementOrigin origin, string? originDetail)
+    {
+        if (installments is { } count)
+        {
+            return BuildInstallmentPurchase(id, part, new InstallmentPurchase(count), userId, utcNow, origin, originDetail);
+        }
+
+        var (created, movement) = FinancialMovement.Create(id, part, this, userId, utcNow, origin, originDetail);
+        return movement is null ? (created, []) : (DomainResult.Success(), [movement]);
     }
 
     /// <summary>
