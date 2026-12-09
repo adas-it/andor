@@ -22,10 +22,12 @@ public class FinancialMovementConfig : IEntityTypeConfiguration<FinancialMovemen
         _ = entity.Property(k => k.Date);
 
         _ = entity.Property(k => k.Description)
-            .HasMaxLength(250);
+            .HasConversion(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.Converter("Accounts.FinancialMovement.Description"))
+            .HasMaxLength(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.EncryptedLength(250));
 
         _ = entity.Property(k => k.Name)
-            .HasMaxLength(FinancialMovement.NameMaxLength)
+            .HasConversion(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.Converter("Accounts.FinancialMovement.Name"))
+            .HasMaxLength(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.EncryptedLength(120))
             .IsRequired();
 
         _ = entity.Property(k => k.Type)

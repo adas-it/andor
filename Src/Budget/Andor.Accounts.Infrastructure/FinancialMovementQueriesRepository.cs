@@ -67,13 +67,18 @@ public class FinancialMovementQueriesRepository :
             .OrderByDescending(x => x.Date)
             .ToListAsync(cancellationToken);
 
-    public Task<List<FinancialMovement>> SearchByNameAsync(AccountId accountId, string term, DateTime since, int take,
+    /// <summary>
+    /// Names are stored encrypted, so the match is made here, on the account's movements of the period, and not by the database.
+    /// </summary>
+    public async Task<List<FinancialMovement>> SearchByNameAsync(AccountId accountId, string term, DateTime since, int take,
         CancellationToken cancellationToken)
-        => Full(false)
-            .Where(x => x.AccountId == accountId && !x.IsDeleted && x.Date >= since && x.Name.ToUpper().Contains(term.ToUpper()))
+    {
+        var period = await Full(false)
+            .Where(x => x.AccountId == accountId && !x.IsDeleted && x.Date >= since)
             .OrderByDescending(x => x.Date)
-            .Take(take)
             .ToListAsync(cancellationToken);
+        return period.Where(x => x.Name.Contains(term, StringComparison.OrdinalIgnoreCase)).Take(take).ToList();
+    }
 
     public Task<FinancialMovement?> GetAnyAsync(AccountId accountId, FinancialMovementId id, CancellationToken cancellationToken)
         => Full(true).FirstOrDefaultAsync(x => x.AccountId == accountId && x.Id == id, cancellationToken);

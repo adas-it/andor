@@ -78,6 +78,7 @@ public static class ChatExtensions
             });
         }
 
+        Andor.Foundation.Infrastructure.Encryption.FieldEncryption.Configure(configuration["Encryption:DataKey"]);
         services.AddDbContext<ChatContext>(options =>
         {
             // Component tests blank this key and use the EF Core InMemory provider instead.
@@ -93,6 +94,10 @@ public static class ChatExtensions
         services.AddOutboxDispatcher();
         services.Configure<ChatAccountsSubscriptionOptions>(configuration.GetSection(ChatAccountsSubscriptionOptions.SectionName));
         services.AddHostedService<AccountsEventsConsumer>();
+        services.AddHostedService(sp => new Andor.Foundation.Infrastructure.Encryption.EncryptionBackfillJob<ChatContext>(
+            sp.GetRequiredService<IServiceScopeFactory>(),
+            [new("Chat", "Messages", "Text"), new("Chat", "Messages", "SystemPayload")],
+            sp.GetRequiredService<ILogger<Andor.Foundation.Infrastructure.Encryption.EncryptionBackfillJob<ChatContext>>>()));
 
         return builder;
     }

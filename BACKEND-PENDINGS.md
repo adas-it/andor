@@ -580,3 +580,12 @@ Hub SignalR `/accounts/hubs/account` (JWT em `access_token`); `JoinAccount` exig
   `RequestNotification` queue from the job.
 - Optional setting `PlannedMovements:RunAtUtc` (default `10:00`, UTC): all accounts use UTC days; per-account time zones are
   not modelled yet.
+
+## 26. Field encryption ✅ implemented, off until the key is set
+
+1. Back up the ConfigVault, then create the secret `data-encryption-key` (32 random bytes in base64: `openssl rand -base64 32`) in the Admin
+   portal; it is granted to `accounts` and `chat`. **Keep an offline copy of the value.**
+2. Restart accounts and chat: new writes are encrypted and the backfill encrypts the existing text (see the logs "Field encryption: N values").
+3. Apply the migrations `EncryptedTextColumns` (Accounts) and `EncryptedMessageText` (Chat) before step 2: they only widen columns.
+4. Not covered: the link of a movement to a template subcategory (public ids), amounts and dates, Service Bus/Outbox messages in transit, payment
+   method and account names. Key rotation is prepared by the value version but not built.

@@ -14,10 +14,15 @@ public class RecurringMovementConfig : IEntityTypeConfiguration<RecurringMovemen
         _ = entity.ToTable(nameof(RecurringMovement), "Accounts");
         _ = entity.HasKey(x => x.Id);
         _ = entity.Property(x => x.Id).ValueGeneratedNever();
-        _ = entity.Property(x => x.Name).HasMaxLength(120).IsRequired();
-        _ = entity.Property(x => x.Description).HasMaxLength(500);
+        _ = entity.Property(x => x.Name)
+            .HasConversion(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.Converter("Accounts.RecurringMovement.Name"))
+            .HasMaxLength(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.EncryptedLength(120))
+            .IsRequired();
+        _ = entity.Property(x => x.Description)
+            .HasConversion(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.Converter("Accounts.RecurringMovement.Description"))
+            .HasMaxLength(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.EncryptedLength(500));
         _ = entity.Property(x => x.Value).HasPrecision(18, 2);
-        _ = entity.Property(x => x.LinesJson).IsRequired();
+        _ = entity.Property(x => x.LinesJson).HasConversion(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.Converter("Accounts.RecurringMovement.LinesJson")).IsRequired();
         _ = entity.Ignore(x => x.Lines);
         _ = entity.HasIndex(x => new { x.AccountId, x.IsActive });
     }

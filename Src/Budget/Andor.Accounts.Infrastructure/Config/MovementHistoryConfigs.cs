@@ -14,8 +14,11 @@ public class FinancialMovementEventConfig : IEntityTypeConfiguration<FinancialMo
         _ = entity.Property(x => x.Action).HasConversion<int>();
         _ = entity.Property(x => x.Origin).HasConversion<int>();
         _ = entity.Property(x => x.OriginDetail).HasMaxLength(260);
-        _ = entity.Property(x => x.FileName).HasMaxLength(200);
-        _ = entity.Property(x => x.DiffsJson).IsRequired();
+        _ = entity.Property(x => x.FileName)
+            .HasConversion(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.Converter("Accounts.FinancialMovementEvent.FileName"))
+            .HasMaxLength(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.EncryptedLength(200));
+        _ = entity.Property(x => x.DiffsJson).HasConversion(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.Converter("Accounts.FinancialMovementEvent.DiffsJson")).IsRequired();
+        _ = entity.Property(x => x.BeforeJson).HasConversion(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.Converter("Accounts.FinancialMovementEvent.BeforeJson"));
         _ = entity.Ignore(x => x.Diffs);
         _ = entity.Ignore(x => x.Before);
         _ = entity.HasIndex(x => new { x.FinancialMovementId, x.OccurredAt });
@@ -32,7 +35,10 @@ public class FinancialMovementAttachmentConfig : IEntityTypeConfiguration<Financ
         _ = entity.HasKey(x => x.Id);
         _ = entity.Property(x => x.Id).ValueGeneratedNever();
         _ = entity.Property(x => x.Kind).HasConversion<int>();
-        _ = entity.Property(x => x.FileName).HasMaxLength(200).IsRequired();
+        _ = entity.Property(x => x.FileName)
+            .HasConversion(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.Converter("Accounts.FinancialMovementAttachment.FileName"))
+            .HasMaxLength(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.EncryptedLength(200))
+            .IsRequired();
         _ = entity.Property(x => x.ContentType).HasMaxLength(100).IsRequired();
         _ = entity.Property(x => x.BlobName).HasMaxLength(300).IsRequired();
         _ = entity.HasIndex(x => x.FinancialMovementId);

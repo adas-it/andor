@@ -366,8 +366,8 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         .HasColumnType("nvarchar(20)");
 
                     b.Property<string>("Meta")
-                        .HasMaxLength(300)
-                        .HasColumnType("nvarchar(300)");
+                        .HasMaxLength(1247)
+                        .HasColumnType("nvarchar(1247)");
 
                     b.Property<DateTime>("OccurredAt")
                         .HasColumnType("datetime2");
@@ -380,8 +380,8 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         .HasColumnType("nvarchar(30)");
 
                     b.Property<string>("Subject")
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
+                        .HasMaxLength(847)
+                        .HasColumnType("nvarchar(847)");
 
                     b.HasKey("Id");
 
@@ -786,8 +786,8 @@ namespace Andor.Accounts.Infrastructure.Migrations
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasMaxLength(70)
-                        .HasColumnType("nvarchar(70)");
+                        .HasMaxLength(327)
+                        .HasColumnType("nvarchar(327)");
 
                     b.Property<Guid?>("Owner")
                         .HasColumnType("uniqueidentifier");
@@ -854,8 +854,8 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Description")
-                        .HasMaxLength(250)
-                        .HasColumnType("nvarchar(250)");
+                        .HasMaxLength(1047)
+                        .HasColumnType("nvarchar(1047)");
 
                     b.Property<DateOnly?>("DiscountExpectedAt")
                         .HasColumnType("date");
@@ -901,8 +901,8 @@ namespace Andor.Accounts.Infrastructure.Migrations
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasMaxLength(120)
-                        .HasColumnType("nvarchar(120)");
+                        .HasMaxLength(527)
+                        .HasColumnType("nvarchar(527)");
 
                     b.Property<int>("Origin")
                         .ValueGeneratedOnAdd()
@@ -1004,8 +1004,8 @@ namespace Andor.Accounts.Infrastructure.Migrations
 
                     b.Property<string>("FileName")
                         .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
+                        .HasMaxLength(847)
+                        .HasColumnType("nvarchar(847)");
 
                     b.Property<Guid>("FinancialMovementId")
                         .HasColumnType("uniqueidentifier");
@@ -1053,8 +1053,8 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("FileName")
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
+                        .HasMaxLength(847)
+                        .HasColumnType("nvarchar(847)");
 
                     b.Property<Guid>("FinancialMovementId")
                         .HasColumnType("uniqueidentifier");
@@ -1087,8 +1087,8 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Description")
-                        .HasMaxLength(250)
-                        .HasColumnType("nvarchar(250)");
+                        .HasMaxLength(1047)
+                        .HasColumnType("nvarchar(1047)");
 
                     b.Property<Guid>("FinancialMovementId")
                         .HasColumnType("uniqueidentifier");
@@ -1334,8 +1334,8 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<string>("Description")
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
+                        .HasMaxLength(2047)
+                        .HasColumnType("nvarchar(2047)");
 
                     b.Property<DateOnly?>("EndMonth")
                         .HasColumnType("date");
@@ -1352,8 +1352,8 @@ namespace Andor.Accounts.Infrastructure.Migrations
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasMaxLength(120)
-                        .HasColumnType("nvarchar(120)");
+                        .HasMaxLength(527)
+                        .HasColumnType("nvarchar(527)");
 
                     b.Property<Guid>("PaymentMethodId")
                         .HasColumnType("uniqueidentifier");
@@ -1407,8 +1407,8 @@ namespace Andor.Accounts.Infrastructure.Migrations
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasMaxLength(70)
-                        .HasColumnType("nvarchar(70)");
+                        .HasMaxLength(327)
+                        .HasColumnType("nvarchar(327)");
 
                     b.Property<Guid?>("Owner")
                         .HasColumnType("uniqueidentifier");
