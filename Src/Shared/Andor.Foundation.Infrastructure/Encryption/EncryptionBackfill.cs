@@ -30,27 +30,34 @@ public interface IPlainCellStore
 }
 
 /// <summary>The SQL Server store: plain SQL on the table, so the context's converters and filters do not get in the way.</summary>
-public sealed partial class RelationalPlainCellStore(DbContext context) : IPlainCellStore
+public sealed class RelationalPlainCellStore(DbContext context) : IPlainCellStore
 {
-    [System.Text.RegularExpressions.GeneratedRegex("^[A-Za-z][A-Za-z0-9_]*$")]
-    private static partial System.Text.RegularExpressions.Regex Identifier();
+    // Constant statements: the table and column reach them as parameters and are quoted by the server (QUOTENAME), so no
+    // SQL text is ever built from a value.
+    private const string Next = """
+        DECLARE @sql nvarchar(max) = N'SELECT TOP (' + CAST(@take AS nvarchar(10)) + N') [Id], ' + QUOTENAME(@column) + N' AS [Value] FROM '
+            + QUOTENAME(@schema) + N'.' + QUOTENAME(@table) + N' WHERE ' + QUOTENAME(@column) + N' IS NOT NULL AND '
+            + QUOTENAME(@column) + N' NOT LIKE @prefix + N''%''';
+        EXEC sp_executesql @sql, N'@prefix nvarchar(20)', @prefix = @prefix;
+        """;
 
-    /// <summary>Table and column names come from the code's own list, never from input; anything but a plain name is refused anyway.</summary>
-    private static string Quote(string name)
-        => Identifier().IsMatch(name) ? $"[{name}]" : throw new ArgumentException("Invalid SQL identifier.", nameof(name));
-
-    private static string Target(EncryptedColumn column) => $"{Quote(column.Schema)}.{Quote(column.Table)}";
+    private const string Replace = """
+        DECLARE @sql nvarchar(max) = N'UPDATE ' + QUOTENAME(@schema) + N'.' + QUOTENAME(@table) + N' SET ' + QUOTENAME(@column)
+            + N' = @value WHERE [Id] = @id AND ' + QUOTENAME(@column) + N' = @old';
+        EXEC sp_executesql @sql, N'@value nvarchar(max), @id uniqueidentifier, @old nvarchar(max)', @value = @value, @id = @id, @old = @old;
+        """;
 
     public async Task<IReadOnlyList<PlainCell>> NextBatchAsync(EncryptedColumn column, int take, CancellationToken cancellationToken)
-        => await context.Database.SqlQueryRaw<PlainCell>(
-                $"SELECT TOP ({take}) [Id], {Quote(column.Column)} AS [Value] FROM {Target(column)} " +
-                $"WHERE {Quote(column.Column)} IS NOT NULL AND {Quote(column.Column)} NOT LIKE '{FieldEncryption.Prefix}%'")
+        => await context.Database.SqlQueryRaw<PlainCell>(Next, Params(column, ("take", take), ("prefix", FieldEncryption.Prefix)))
             .ToListAsync(cancellationToken);
 
     public async Task ReplaceAsync(EncryptedColumn column, Guid id, string old, string encrypted, CancellationToken cancellationToken)
-        => _ = await context.Database.ExecuteSqlRawAsync(
-            $"UPDATE {Target(column)} SET {Quote(column.Column)} = {{0}} WHERE [Id] = {{1}} AND {Quote(column.Column)} = {{2}}",
-            [encrypted, id, old], cancellationToken);
+        => _ = await context.Database.ExecuteSqlRawAsync(Replace, Params(column, ("value", encrypted), ("id", id), ("old", old)),
+            cancellationToken);
+
+    private static object[] Params(EncryptedColumn column, params (string Name, object Value)[] more)
+        => [.. new (string Name, object Value)[] { ("schema", column.Schema), ("table", column.Table), ("column", column.Column) }
+                .Concat(more).Select(p => new Microsoft.Data.SqlClient.SqlParameter(p.Name, p.Value))];
 }
 
 /// <summary>
