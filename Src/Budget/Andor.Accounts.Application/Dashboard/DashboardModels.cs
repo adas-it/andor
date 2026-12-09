@@ -24,10 +24,10 @@ public interface IDashboardQueries
     Task<decimal> BalanceBeforeAsync(Guid accountId, DateTime before, CancellationToken cancellationToken);
 
     /// <summary>
-    /// The invoices of these cards from <paramref name="fromIndex"/> to <paramref name="toIndex"/> (<see cref="MonthIndex"/>)
-    /// that have a realized invoice payment (any date, not deleted).
+    /// The realized invoice payments (any date, not deleted) of the invoices of these cards from <paramref name="fromIndex"/>
+    /// to <paramref name="toIndex"/> (<see cref="MonthIndex"/>), ordered by date then id. An invoice can have several (partial payments).
     /// </summary>
-    Task<List<DashboardInvoice>> PaidInvoicesAsync(Guid accountId, IReadOnlyCollection<Guid> cardIds, int fromIndex, int toIndex,
+    Task<List<DashboardInvoicePayment>> InvoicePaymentsAsync(Guid accountId, IReadOnlyCollection<Guid> cardIds, int fromIndex, int toIndex,
         CancellationToken cancellationToken);
 
     /// <summary>Card purchases of these invoices, whatever their date (not deleted), ordered by date then id.</summary>
@@ -50,6 +50,9 @@ public sealed record DateWindow(DateTime From, DateTime To);
 
 /// <summary>An invoice of a card.</summary>
 public sealed record DashboardInvoice(Guid CardId, int Year, int Month);
+
+/// <summary>A realized payment of an invoice.</summary>
+public sealed record DashboardInvoicePayment(Guid CardId, int Year, int Month, Guid MovementId, DateTime Date, string Name, decimal Value);
 
 /// <summary>The category of a subcategory, as the dashboard shows it.</summary>
 public sealed record DashboardCategory(string? Name, string? Avatar, string? Color);
