@@ -65,4 +65,5 @@ jobs:
             summary, be concise, and do not comment on style that the formatter or linter already enforces. Do not
             repeat what the author already explained in the PR description. If there is nothing worth saying, say so in one line.
           claude_args: |
+            --model claude-opus-5-5
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
