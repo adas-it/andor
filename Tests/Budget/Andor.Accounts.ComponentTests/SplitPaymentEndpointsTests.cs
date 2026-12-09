@@ -145,8 +145,72 @@ public sealed class SplitPaymentEndpointsTests : IAsyncLifetime
         (await ListAsync(b)).Should().BeEmpty("nothing is saved when a payment is refused");
     }
 
+    private static Task<HttpResponseMessage> EditAsync(Budget b, string? id, decimal total, string name, params MovementPaymentInput[] payments)
+        => b.Owner.PutAsJsonAsync($"{b.Movements}/{id}", new ModifyFinancialMovementInput
+        {
+            Date = DateTime.UtcNow, Name = name, Value = total, PaymentMethodId = payments[0].PaymentMethodId, StatusId = 1, SubCategoryId = b.Food,
+            Payments = [.. payments],
+        }, ComponentTestJson.Options, Ct);
+
     [Fact]
-    public async Task APurchaseInPaymentsDoesNotChange()
+    public async Task EditingThePurchase_ChangesItsNameAndValues_AndKeepsOneRow()
+    {
+        var b = await CreateAsync();
+        var id = await CreateSplitAsync(b);
+
+        var response = await EditAsync(b, id, 220m, "PINGO DOCE", new(b.Meal, 150m), new(b.Card));
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
+        var row = (await ListAsync(b)).Should().ContainSingle().Subject;
+        row.Name.Should().Be("PINGO DOCE");
+        row.Value.Should().Be(220m);
+        row.Payments!.Select(p => (p.Name, p.Value)).Should().Equal(("Vale Alimentação", 150m), ("Visa", 70m));
+    }
+
+    [Fact]
+    public async Task EditingThePurchase_CanChangeMethodsAddAPaymentAndPutTheCardInInstallments()
+    {
+        var b = await CreateAsync();
+        var id = await CreateSplitAsync(b);
+
+        var response = await EditAsync(b, id, 200m, "CONTINENTE", new(b.Other, 20m), new(b.Meal, 80m), new(b.Card, null, new MovementInstallmentsInput(3)));
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
+        var row = (await ListAsync(b)).Should().ContainSingle().Subject;
+        row.Payments!.Select(p => (p.Name, p.Value, p.Installments)).Should()
+            .BeEquivalentTo([("Dinheiro vivo", 20m, (int?)null), ("Vale Alimentação", 80m, (int?)null), ("Visa", 100m, (int?)3)]);
+    }
+
+    [Fact]
+    public async Task EditingThePurchase_ThePaymentThatLeftDoesNotComeBack_AndTheWholeStillGoesAndComes()
+    {
+        var b = await CreateAsync();
+        var id = await CreateSplitAsync(b);
+        await EditAsync(b, id, 200m, "CONTINENTE", new(b.Meal, 100m), new(b.Other, 60m), new(b.Card));
+
+        var response = await EditAsync(b, id, 200m, "CONTINENTE", new(b.Meal, 150m), new(b.Card));
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
+        (await ListAsync(b)).Should().ContainSingle().Which.Payments.Should().HaveCount(2);
+
+        (await b.Owner.DeleteAsync($"{b.Movements}/{id}", Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await b.Owner.PostAsync($"{b.Movements}/{id}/restore", null, Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await ListAsync(b)).Should().ContainSingle().Which.Payments!.Select(p => p.Name).Should().Equal("Vale Alimentação", "Visa");
+    }
+
+    [Fact]
+    public async Task EditingThePurchase_RefusesOnePaymentOnly()
+    {
+        var b = await CreateAsync();
+        var id = await CreateSplitAsync(b);
+
+        var response = await EditAsync(b, id, 200m, "CONTINENTE", new MovementPaymentInput(b.Meal));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ListAsync(b)).Should().ContainSingle().Which.Payments.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task APurchaseInPayments_CannotBeEditedWithoutItsPayments()
     {
         var b = await CreateAsync();
         var id = await CreateSplitAsync(b);

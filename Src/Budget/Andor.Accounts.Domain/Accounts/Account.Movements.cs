@@ -147,6 +147,13 @@ public partial class Account
             return (result, []);
         }
 
+        if (movement.IsExtraPayment && parent is { IsDeleted: false })
+        {
+            // a payment that left the purchase (or one deleted by itself) never comes back alone: only with its purchase
+            AddNotification(nameof(FinancialMovement), FinancialMovementErrorMessages.SplitPaymentIsFixed, FinancialMovementErrorCode.SplitPaymentIsFixed);
+            return (Validate(), []);
+        }
+
         var deletedAt = movement.DeletedAt;
         var restored = movement.RestoreFromTrash(userId, utcNow);
         if (restored.IsFailure)

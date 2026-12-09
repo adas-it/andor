@@ -17,6 +17,9 @@ namespace Andor.Accounts.Domain.Accounts;
 public sealed record SplitPayment(PaymentMethod Method, decimal? Value, InstallmentPurchase? Installments = null,
     InvoicePeriod.Invoice? Invoice = null);
 
+/// <summary>What editing a split purchase did: the movements that stay (changed), the new ones and the ones that left.</summary>
+public sealed record SplitEdit(IReadOnlyList<FinancialMovement> Kept, IReadOnlyList<FinancialMovement> Added, IReadOnlyList<FinancialMovement> Removed);
+
 public partial class Account
 {
     public const int MaxSplitPayments = 3;
@@ -123,6 +126,121 @@ public partial class Account
 
         values.Add(rest);
         return values;
+    }
+
+    /// <summary>
+    /// Edits a split purchase as a whole: the new version is built like a new purchase, then matched with the movements it
+    /// has. The first movement (the root) stays the root; the others stay when they are the same method and installment, are
+    /// created when they are new and leave when they are not in the new version (they are not restorable on their own).
+    /// </summary>
+    public (DomainResult Result, SplitEdit? Edit) EditSplitPurchase(FinancialMovement root, IReadOnlyList<FinancialMovement> children,
+        MovementDetails purchase, IReadOnlyList<SplitPayment> payments, Guid userId, DateTime utcNow, LimitValue? monthlyTransactionLimit = null,
+        long transactionsInMovementMonth = 0)
+    {
+        ValidateMember(userId);
+        var member = Validate();
+        if (member.IsFailure)
+        {
+            return (member, null);
+        }
+
+        if (root is not { IsMultiPayment: true, IsExtraPayment: false, IsDeleted: false })
+        {
+            return (InvalidSplit(), null);
+        }
+
+        var (built, templates) = BuildSplitPurchase(root.Id, purchase, payments, userId, utcNow, root.Origin, root.OriginDetail);
+        if (built.IsFailure)
+        {
+            return (built, null);
+        }
+
+        var live = children.Where(c => c.ParentMovementId == root.Id && !c.IsDeleted).ToList();
+        var current = live.Prepend(root).ToList();
+        foreach (var payment in templates.Where(t => t.Installment is not null).GroupBy(t => t.PaymentMethodId))
+        {
+            // the installments of a payment that stays keep their group
+            if (current.FirstOrDefault(c => c.PaymentMethodId == payment.Key && c.InstallmentGroupId is not null)?.InstallmentGroupId is { } group)
+            {
+                foreach (var part in payment)
+                {
+                    part.KeepInstallmentGroup(group);
+                }
+            }
+        }
+
+        var before = current.ToDictionary(c => c.Id, c => (c.Date, c.Type, c.AffectsBalance, c.Value, c.Status, c.PaymentMethodId));
+        var unmatched = live.ToList();
+        var pairs = new List<(FinancialMovement Existing, FinancialMovement Part)> { (root, templates[0]) };
+        var added = new List<FinancialMovement>();
+        foreach (var part in templates.Skip(1))
+        {
+            var match = unmatched.FirstOrDefault(c => c.PaymentMethodId == part.PaymentMethodId && c.InstallmentNumber == part.InstallmentNumber);
+            if (match is null)
+            {
+                added.Add(part);
+                continue;
+            }
+
+            _ = unmatched.Remove(match);
+            pairs.Add((match, part));
+        }
+
+        foreach (var (existing, part) in pairs)
+        {
+            existing.TakeSplitPartFrom(part, userId, utcNow);
+        }
+
+        // out of the purchase for good: past the trash window so the purge takes them, and never restorable on their own
+        foreach (var gone in unmatched)
+        {
+            _ = gone.Delete(userId, utcNow.AddDays(-(FinancialMovement.TrashDays + 1)));
+        }
+
+        if (added.Count > 0)
+        {
+            EnsureWithinPlanLimit(EntitlementCatalog.Limits.MonthlyTransactionsMax, monthlyTransactionLimit, transactionsInMovementMonth);
+        }
+
+        foreach (var (existing, _) in pairs)
+        {
+            ValidateMovementParts(existing, before[existing.Id].PaymentMethodId);
+        }
+
+        foreach (var movement in added)
+        {
+            ValidateMovementParts(movement, previousPaymentMethodId: null);
+        }
+
+        var result = Validate();
+        if (result.IsFailure)
+        {
+            return (result, null);
+        }
+
+        foreach (var (existing, _) in pairs)
+        {
+            var was = before[existing.Id];
+            var edited = AccountFinancialMovementEditedDomainEvent.FromAggregator(this, existing, was.Value, was.Status, userId);
+            var moved = was.Date.Year != existing.Date.Year || was.Date.Month != existing.Date.Month || was.Type != existing.Type ||
+                        was.AffectsBalance != existing.AffectsBalance;
+            RaiseDomainEvent(moved
+                ? edited with { PreviousDate = was.Date, PreviousType = was.Type.Key, PreviousAffectsBalance = was.AffectsBalance }
+                : edited);
+        }
+
+        foreach (var movement in added)
+        {
+            RaiseDomainEvent(AccountFinancialMovementAddedDomainEvent.FromAggregator(this, movement, userId));
+        }
+
+        foreach (var gone in unmatched)
+        {
+            RaiseDomainEvent(AccountFinancialMovementRemovedDomainEvent.FromAggregator(this, gone, userId));
+        }
+
+        LastUpdate = utcNow;
+        return (result, new SplitEdit([.. pairs.Select(p => p.Existing)], added, unmatched));
     }
 
     /// <summary>Adds the payments of a split purchase in one unit of work, like the installments of a purchase.</summary>

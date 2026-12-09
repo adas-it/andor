@@ -457,6 +457,42 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
     public void MarkSplit(int payments) => SplitPayments = payments;
 
     /// <summary>
+    /// A payment of a split purchase that stays when the purchase is edited: it takes what the new version of that payment has.
+    /// The purchase is edited as a whole, so this skips the rules of a single movement (which refuse the edit of one payment).
+    /// </summary>
+    public void TakeSplitPartFrom(FinancialMovement part, Guid userId, DateTime utcNow)
+    {
+        Date = part.Date;
+        Name = part.Name;
+        Description = part.Description;
+        Value = part.Value;
+        PaymentMethod = part.PaymentMethod;
+        PaymentMethodId = part.PaymentMethodId;
+        SubCategory = part.SubCategory;
+        SubCategoryId = part.SubCategoryId;
+        Type = part.Type;
+        Status = part.Status;
+        InvoiceYear = part.InvoiceYear;
+        InvoiceMonth = part.InvoiceMonth;
+        Installment = part.Installment;
+        Discount = part.Discount;
+        AutoRealize = part.AutoRealize;
+        SplitPayments = part.SplitPayments;
+        _lines.Clear();
+        UpdatedByUserId = userId;
+        UpdatedAt = utcNow;
+    }
+
+    /// <summary>The installments of a payment that stays in an edited purchase keep the group they had.</summary>
+    public void KeepInstallmentGroup(Guid groupId)
+    {
+        if (Installment is { } installment)
+        {
+            Installment = installment with { GroupId = groupId };
+        }
+    }
+
+    /// <summary>
     /// A card cash advance already recorded will be repaid in installments: from now on the card invoices get the
     /// installments instead of the advance, and its amount and card stay fixed.
     /// </summary>

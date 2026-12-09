@@ -39,6 +39,13 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
 {
     private bool FromMobile => Request.IsFromMobile();
 
+    /// <summary>The payments of a purchase paid with more than one method; null when the request has none.</summary>
+    private static List<MovementPaymentRequest>? PaymentRequestsOf(List<MovementPaymentInput>? payments)
+        => payments is { Count: > 0 }
+            ? [.. payments.Select(p => new MovementPaymentRequest(PaymentMethodId.Load(p.PaymentMethodId), p.Value, InstallmentPurchaseOf(p.Installments),
+                p.Invoice is { } invoice ? new InvoicePeriod.Invoice(invoice.Year, invoice.Month) : null))]
+            : null;
+
     /// <summary>The installments of a request: the count, and the bank's dates and values when it states them.</summary>
     private static Andor.Accounts.Domain.Accounts.InstallmentPurchase? InstallmentPurchaseOf(MovementInstallmentsInput? input)
         => input is null
@@ -122,11 +129,7 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
             FeeName = FeeName(Request.Headers.AcceptLanguage.ToString()),
             ParentMovementId = input.ParentMovementId is { } parent && parent != Guid.Empty ? FinancialMovementId.Load(parent) : null,
             Installments = InstallmentPurchaseOf(input.Installments),
-            Payments = input.Payments is { Count: > 0 } payments
-                ? payments.Select(p => new MovementPaymentRequest(PaymentMethodId.Load(p.PaymentMethodId), p.Value,
-                    InstallmentPurchaseOf(p.Installments),
-                    p.Invoice is { } invoice ? new InvoicePeriod.Invoice(invoice.Year, invoice.Month) : null)).ToList()
-                : null,
+            Payments = PaymentRequestsOf(input.Payments),
         };
 
         return Result(input.DraftId is { } draftId
@@ -163,6 +166,7 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
                 ? plan.Select(r => new Andor.Accounts.Domain.Accounts.InstallmentPlanRow(r.Number, r.Date, r.Value)).ToList()
                 : null,
             Installments = InstallmentPurchaseOf(input.Installments),
+            Payments = PaymentRequestsOf(input.Payments),
             FeeValue = input.Fee?.Value,
             FeeName = FeeName(Request.Headers.AcceptLanguage.ToString()),
         }));

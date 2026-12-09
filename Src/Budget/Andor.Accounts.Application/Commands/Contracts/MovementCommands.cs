@@ -101,6 +101,9 @@ public record EditFinancialMovementCommand(
     /// <summary>Installments: new dates and values of the series.</summary>
     public IReadOnlyList<Domain.Accounts.InstallmentPlanRow>? Plan { get; init; }
 
+    /// <summary>A purchase paid with more than one method: all its payments, as they should be after the edit.</summary>
+    public IReadOnlyList<MovementPaymentRequest>? Payments { get; init; }
+
     /// <summary>
     /// Turns a single card expense, or a card cash advance, into installments: the edited movement becomes the first
     /// installment (or the advance is repaid in parts) and the others are created.
