@@ -110,7 +110,13 @@ public record DashboardInvoiceOutput(
     string DueDate,
     string ClosingDate,
     decimal? StatementAmount,
-    IReadOnlyList<DashboardPurchaseOutput> Purchases);
+    IReadOnlyList<DashboardPurchaseOutput> Purchases)
+{
+    /// <summary>The realized payments of the invoice (partial payments make several), by date.</summary>
+    public IReadOnlyList<DashboardInvoicePaymentOutput> Payments { get; init; } = [];
+}
+
+public record DashboardInvoicePaymentOutput(string MovementId, string Date, string Name, decimal Amount);
 
 public record DashboardPurchaseOutput(string MovementId, string Date, string Name, string? Category, decimal Amount)
 {

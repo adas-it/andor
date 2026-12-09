@@ -155,6 +155,7 @@ public sealed class DashboardService(
         decimal Total,
         decimal? StatementAmount,
         List<DashboardMovement> Purchases,
+        List<DashboardInvoicePayment> Payments,
         bool Shown)
     {
         public string Status(DateOnly today)
@@ -184,8 +185,8 @@ public sealed class DashboardService(
         var fromIndex = Math.Min(selected, MonthIndex.Of(today.Year, today.Month)) - 2;
         var toIndex = Math.Max(selected, MonthIndex.Of(today.Year, today.Month)) + 3;
         var purchases = await queries.InvoicePurchasesAsync(account.Id.Value, cards.Select(c => c.Id).ToList(), fromIndex, toIndex, cancellationToken);
-        var paidInvoices = (await queries.PaidInvoicesAsync(account.Id.Value, cards.Select(c => c.Id).ToList(), fromIndex, toIndex, cancellationToken))
-            .ToHashSet();
+        var payments = await queries.InvoicePaymentsAsync(account.Id.Value, cards.Select(c => c.Id).ToList(), fromIndex, toIndex, cancellationToken);
+        var paidInvoices = payments.Select(p => new DashboardInvoice(p.CardId, p.Year, p.Month)).ToHashSet();
         var statements = await queries.StatementsAsync(account.Id.Value, fromIndex, toIndex, cancellationToken);
 
         var result = new List<InvoiceState>();
@@ -202,7 +203,7 @@ public sealed class DashboardService(
                     InvoicePeriod.DueDate(y, m, card.ClosingDay, card.DueDay), paid,
                     own.Where(IsRealized).Sum(p => p.Type == MovementType.MoneyDeposit ? -p.Value : p.Value),
                     statements.FirstOrDefault(s => s.CardId == card.Id && s.Year == y && s.Month == m)?.Amount,
-                    own, index == anchor || index == anchor + 1));
+                    own, payments.Where(p => p.CardId == card.Id && p.Year == y && p.Month == m).ToList(), index == anchor || index == anchor + 1));
             }
         }
 
@@ -222,7 +223,11 @@ public sealed class DashboardService(
                         {
                             Kind = p.Type == MovementType.Transfer ? "cash_advance" : null,
                         })
-                        .ToList()))
+                        .ToList())
+                {
+                    Payments = i.Payments.Select(p => new DashboardInvoicePaymentOutput(p.MovementId.ToString(), Day(DateOnly.FromDateTime(p.Date)), p.Name, p.Value))
+                        .ToList(),
+                })
                 .ToList());
     }
 

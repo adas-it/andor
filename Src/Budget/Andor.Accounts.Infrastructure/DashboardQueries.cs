@@ -124,7 +124,7 @@ public sealed class DashboardQueries(AccountsContext context) : IDashboardQuerie
         return rows.Sum(r => r.Key == MovementType.MoneyDeposit || r.Key == MovementType.Transfer ? r.Total : -r.Total);
     }
 
-    public async Task<List<DashboardInvoice>> PaidInvoicesAsync(Guid accountId, IReadOnlyCollection<Guid> cardIds, int fromIndex, int toIndex,
+    public async Task<List<DashboardInvoicePayment>> InvoicePaymentsAsync(Guid accountId, IReadOnlyCollection<Guid> cardIds, int fromIndex, int toIndex,
         CancellationToken cancellationToken)
     {
         var cards = cardIds.Select(id => (PaymentMethodId?)PaymentMethodId.Load(id)).ToList();
@@ -136,12 +136,13 @@ public sealed class DashboardQueries(AccountsContext context) : IDashboardQuerie
                         (x.InvoiceYear.Value * 12) + x.InvoiceMonth.Value - 1 >= fromIndex &&
                         (x.InvoiceYear.Value * 12) + x.InvoiceMonth.Value - 1 <= toIndex)
             .Where(x => x.Status == realized && x.PaymentMethod != null && x.PaymentMethod.Kind == PaymentMethodKind.InvoicePayment)
-            .Select(x => new { x.InvoiceCardId, x.InvoiceYear, x.InvoiceMonth })
+            .Select(x => new { x.Id, x.Date, x.Name, x.Value, x.InvoiceCardId, x.InvoiceYear, x.InvoiceMonth })
             .ToListAsync(cancellationToken);
         return rows
             .Where(r => r is { InvoiceCardId: not null, InvoiceYear: not null, InvoiceMonth: not null })
-            .Select(r => new DashboardInvoice(r.InvoiceCardId.GetValueOrDefault().Value, r.InvoiceYear.GetValueOrDefault(), r.InvoiceMonth.GetValueOrDefault()))
-            .Distinct()
+            .OrderBy(r => r.Date).ThenBy(r => new SqlGuid(r.Id.Value))
+            .Select(r => new DashboardInvoicePayment(r.InvoiceCardId.GetValueOrDefault().Value, r.InvoiceYear.GetValueOrDefault(),
+                r.InvoiceMonth.GetValueOrDefault(), r.Id.Value, r.Date, r.Name, r.Value))
             .ToList();
     }
 

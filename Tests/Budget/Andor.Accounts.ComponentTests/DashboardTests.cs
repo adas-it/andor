@@ -106,6 +106,8 @@ public sealed class DashboardTests : IAsyncLifetime
         paid.Spending!.Month.Should().Be(180, "invoice payments never count as spending");
         paid.Spending.AccountOutflows.Should().Be(130);
         paid.Cards.Single(c => c.CardId == b.Card).Invoices.First().Status.Should().Be("paid");
+        paid.Cards.Single(c => c.CardId == b.Card).Invoices.First().Payments.Select(p => (p.Name, p.Amount)).Should()
+            .Equal(("PAGAMENTO FATURA", 100m));
         paid.OpenCardsTotal.Should().Be(50);
     }
 
@@ -384,11 +386,11 @@ public sealed class DashboardTests : IAsyncLifetime
         (await queries.InvoicePurchasesAsync(b.AccountId, [card], january, january, TestContext.Current.CancellationToken))
             .Select(p => p.Name).Should().Equal("DEZEMBRO TARDE", "JANEIRO");
 
-        (await queries.PaidInvoicesAsync(b.AccountId, [card], december, january, TestContext.Current.CancellationToken))
-            .Should().Equal([new DashboardInvoice(card, before, 12)], "January's payment is only planned and the other card was not asked");
-        (await queries.PaidInvoicesAsync(b.AccountId, [card, Guid.Parse(other.Id)], january, MonthIndex.Of(LastYear, 2),
+        (await queries.InvoicePaymentsAsync(b.AccountId, [card], december, january, TestContext.Current.CancellationToken))
+            .Select(p => new DashboardInvoice(p.CardId, p.Year, p.Month)).Distinct().Should().Equal([new DashboardInvoice(card, before, 12)], "January's payment is only planned and the other card was not asked");
+        (await queries.InvoicePaymentsAsync(b.AccountId, [card, Guid.Parse(other.Id)], january, MonthIndex.Of(LastYear, 2),
                 TestContext.Current.CancellationToken))
-            .Should().BeEquivalentTo(new[] { new DashboardInvoice(card, LastYear, 2), new DashboardInvoice(Guid.Parse(other.Id), LastYear, 1) });
+            .Select(p => new DashboardInvoice(p.CardId, p.Year, p.Month)).Distinct().Should().BeEquivalentTo(new[] { new DashboardInvoice(card, LastYear, 2), new DashboardInvoice(Guid.Parse(other.Id), LastYear, 1) });
     }
 
     private async Task<Guid> SeedInvoicePaymentAsync(Budget b)
