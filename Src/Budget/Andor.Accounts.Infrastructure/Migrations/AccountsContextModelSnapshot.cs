@@ -835,6 +835,9 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.Property<Guid>("AccountId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("AutoRealize")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -963,6 +966,8 @@ namespace Andor.Accounts.Infrastructure.Migrations
 
                     b.HasIndex("AccountId", "PayslipId")
                         .HasFilter("[PayslipId] IS NOT NULL");
+
+                    b.HasIndex("AutoRealize", "Date");
 
                     b.HasIndex("AccountId", "InvoiceCardId", "InvoiceYear", "InvoiceMonth");
 
@@ -1315,6 +1320,9 @@ namespace Andor.Accounts.Infrastructure.Migrations
 
                     b.Property<Guid>("AccountId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("AutoRealize")
+                        .HasColumnType("bit");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");

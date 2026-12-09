@@ -129,6 +129,9 @@ builder.Services.AddHostedService<MovementNoticesConsumer>();
 // "Repeat every month": planned movements of the next months + card purchases realized on their day.
 builder.Services.AddHostedService<Andor.Accounts.Service.Jobs.RecurringMovementJob>();
 
+// Larito, the personal assistant: realizes the planned movements set to realize themselves and sends the morning notices.
+builder.Services.AddHostedService<Andor.Accounts.Service.Jobs.PlannedMovementsJob>();
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.

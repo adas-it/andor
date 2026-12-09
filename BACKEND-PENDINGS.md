@@ -570,3 +570,13 @@ Hub SignalR `/accounts/hubs/account` (JWT em `access_token`); `JoinAccount` exig
    not started on either side yet.
 8. §8 (Chat via SignalR) — scheduled for later, not started.
 9. §9 — a documentation/cleanup task, no functional urgency.
+
+## 25. Larito: planned movements that realize themselves ✅ implemented
+
+- Per environment: apply the Accounts migration `PlannedAutoRealize` (backfills `AutoRealize` for planned automatic-debit
+  movements) and the Communications migration `SeedPlannedMovementNotices` (types `movements-due-soon`,
+  `movements-auto-realized`).
+- No new domain event or topic subscription: the status change uses the existing edited event; the two notices go straight to the
+  `RequestNotification` queue from the job.
+- Optional setting `PlannedMovements:RunAtUtc` (default `10:00`, UTC): all accounts use UTC days; per-account time zones are
+  not modelled yet.

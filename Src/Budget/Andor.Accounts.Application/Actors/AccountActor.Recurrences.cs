@@ -27,6 +27,7 @@ public partial class AccountActor
             Sender.Tell((DomainResult.Success(), changed));
         });
         ReceiveAsync<StopRecurringMovementCommand>(HandleStopRecurrenceAsync);
+        ReceiveAsync<RealizeDueMovementsCommand>(HandleRealizeDueAsync);
     }
 
     private static DateOnly MonthOf(DateTime date) => new(date.Year, date.Month, 1);
@@ -85,6 +86,7 @@ public partial class AccountActor
             recurrence.InvoiceCardId is { } card ? PaymentMethodId.Load(card) : null, null, recurrence.Id)
         {
             PayslipId = recurrence.PayslipIn(MonthOf(date)),
+            AutoRealize = recurrence.AutoRealize,
         };
         var (_, details) = Resolve(data);
         if (details == null)
@@ -106,7 +108,7 @@ public partial class AccountActor
     }
 
     private async Task RealizeAsync(ICommandsAccountRepository repo, FinancialMovement due, Guid userId, DateTime now,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, string originDetail = "recurrence")
     {
         var before = MovementState.Of(due);
         var previous = due.Status;
@@ -114,7 +116,32 @@ public partial class AccountActor
         _account!.RecordStatusChange(due, previous, userId);
         await repo.UpsertFinancialMovement(due, cancellationToken);
         _account.RecordMovementHistory(due, Entry(MovementEventAction.StatusChanged, null, MovementEventOrigin.System, now,
-            MovementState.Diff(before, MovementState.Of(due)), "recurrence"));
+            MovementState.Diff(before, MovementState.Of(due)), originDetail));
+    }
+
+    /// <summary>
+    /// The planned movements that realize themselves: each goes through <see cref="RealizeAsync"/> (status, history as
+    /// "Assistente Pessoal: Larito" and the events of any status change). Replies with what was realized.
+    /// </summary>
+    private async Task HandleRealizeDueAsync(RealizeDueMovementsCommand cmd)
+    {
+        using var scope = _serviceProvider.CreateScope();
+        var repo = scope.ServiceProvider.GetRequiredService<ICommandsAccountRepository>();
+        var due = await repo.AutoRealizableMovementsAsync(_account!.Id, cmd.Today, cmd.CancellationToken);
+        var now = DateTime.UtcNow;
+        var realized = new List<RealizedMovement>();
+        foreach (var movement in due.Where(m => m.IsDueForAutoRealize(cmd.Today)))
+        {
+            await RealizeAsync(repo, movement, movement.CreatedByUserId, now, cmd.CancellationToken, FinancialMovementOriginDetails.Larito);
+            realized.Add(new RealizedMovement(movement.Id.Value, movement.Name, movement.Value, movement.Date));
+        }
+
+        if (realized.Count > 0)
+        {
+            await repo.PersistAsync(_account, cmd.CancellationToken);
+        }
+
+        Sender.Tell((DomainResult.Success(), (IReadOnlyList<RealizedMovement>)realized));
     }
 
     /// <summary>Stops after the month of <paramref name="lastDate"/> and deletes the later planned ones nobody edited.</summary>

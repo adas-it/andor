@@ -50,6 +50,12 @@ public record MovementFieldsInput
     /// edit, removes it).
     /// </summary>
     public MovementDiscountInput? Discount { get; set; }
+
+    /// <summary>
+    /// Planned movement: Larito marks it as realized on its date. Absent: on creation, true for an automatic debit method;
+    /// on an edit, keeps the current value.
+    /// </summary>
+    public bool? AutoRealize { get; set; }
 }
 
 /// <summary><c>kind</c>: <c>promotion</c> | <c>coupon</c> | <c>store_balance</c> | <c>cashback</c>.</summary>

@@ -615,3 +615,16 @@ gained a `ToString()` override (it was missing, unlike `AccountId`/`UserId`), si
 - Bridge Onboarding/signup with pending e-mail invites: today, verifying a new signup never checks
   for a pending `Invite` for that e-mail and calls `LinkUserToInvite` automatically.
 - Document `FinancialSummariesOutput` / `CategorySummariesOutput` and the `/ws` protocol.
+
+## Larito: planned movements that realize themselves
+
+- A movement has `autoRealize` (planned only). Default on creation: `true` for an automatic debit method, `false` for the others
+  (the dialog then reminds the person to schedule it); an edit without the field keeps it. A recurrence copies it to every
+  month it generates.
+- `PlannedMovementsJob` (accounts-api, once a day at `PlannedMovements:RunAtUtc`, default 10:00 UTC) calls the account's actor
+  (`RealizeDueMovementsCommand`), never the database: each movement becomes realized with the normal status event and a
+  history entry with origin `system` and `originDetail: larito`, shown as "Assistente Pessoal: Larito".
+- Then two notices go to the Communications queue, to every member: `movements-auto-realized` (bell + e-mail) and
+  `movements-due-soon` (e-mail, what falls in the next 3 days, ⏰ = schedule it, 🤖 = Larito marks it). Idempotency keys carry the
+  day and a digest of the movements, so replicas and re-runs do not repeat them. Types and templates (br/en/es) are seeded by the
+  Communications migration `SeedPlannedMovementNotices`.

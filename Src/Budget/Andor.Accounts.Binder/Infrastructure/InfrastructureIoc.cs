@@ -79,6 +79,7 @@ internal static class InfrastructureIoc
         _ = services.AddScoped<Andor.Accounts.Application.Movements.IAttachmentQueries, AttachmentQueries>();
 
         _ = services.AddScoped<Andor.Accounts.Application.Movements.IRecurringMovementQueries, RecurringMovementQueries>();
+        _ = services.AddScoped<Andor.Accounts.Application.Movements.IPlannedMovementQueries, PlannedMovementQueries>();
 
         // spreadsheet import (ClosedXML / CsvHelper)
         _ = services.AddSingleton<Andor.Accounts.Application.Import.ISpreadsheetReader, Andor.Accounts.Infrastructure.Import.SpreadsheetReader>();
