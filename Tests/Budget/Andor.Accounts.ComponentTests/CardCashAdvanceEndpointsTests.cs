@@ -229,6 +229,29 @@ public sealed class CardCashAdvanceEndpointsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AnAdvanceAlreadyRecorded_CanBeRepaidInInstallmentsOnEdit()
+    {
+        var b = await CreateAsync();
+        var advance = await AddAsync(b, Advance(b, 500m, date: On(LastYear, 1, 5)));
+        var edit = new ModifyFinancialMovementInput
+        {
+            Date = advance.Date, Name = advance.Name, Value = 500m, PaymentMethodId = Guid.Parse(b.Card), StatusId = 1,
+            Type = "transfer", TransferKind = "card_cash_advance", Installments = new MovementInstallmentsInput(5),
+        };
+
+        var response = await b.Owner.PutAsJsonAsync(Url(b, $"/{advance.Id}"), edit, ComponentTestJson.Options, TestContext.Current.CancellationToken);
+        var after = await GetAsync(b, advance.Id);
+        var (march, _) = await ListAsync(b, month: On(LastYear, 3, 1));
+        var again = await b.Owner.PutAsJsonAsync(Url(b, $"/{advance.Id}"), edit, ComponentTestJson.Options, TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
+        after.Transfer!.RepaidInInstallments.Should().BeTrue();
+        after.Invoice.Should().BeNull();
+        march.Single().AdvanceRepayment!.AdvanceId.Should().Be(advance.Id.ToString());
+        again.StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task InstallmentsThatGiveBackLessThanTheAdvance_AreRefused()
     {
         var b = await CreateAsync();

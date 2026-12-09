@@ -436,6 +436,22 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
     /// <summary>Makes this movement a child of <paramref name="parent"/> (the fee of a card cash advance).</summary>
     public void AttachTo(FinancialMovement parent) => ParentMovementId = parent.Id;
 
+    /// <summary>
+    /// A card cash advance already recorded will be repaid in installments: from now on the card invoices get the
+    /// installments instead of the advance, and its amount and card stay fixed.
+    /// </summary>
+    public DomainResult RepayInInstallments()
+    {
+        if (!IsCardCashAdvance || IsRepaidInInstallments || IsDeleted || Installment is not null)
+        {
+            AddNotification(nameof(Installment), FinancialMovementErrorMessages.InvalidInstallment, FinancialMovementErrorCode.InvalidInstallment);
+            return Validate();
+        }
+
+        IsRepaidInInstallments = true;
+        return DomainResult.Success();
+    }
+
     /// <summary>A transfer is always realized: it cannot be dated after today.</summary>
     private void ValidateTransferDate(DateTime utcNow)
     {

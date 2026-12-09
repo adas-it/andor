@@ -55,6 +55,40 @@ public sealed class InstallmentPurchaseEndpointsTests : IAsyncLifetime
         return JsonSerializer.Deserialize<List<FinancialMovementOutput>>(items.GetRawText(), ComponentTestJson.Options)!.SingleOrDefault();
     }
 
+    private static Task<HttpResponseMessage> ConvertAsync(Budget b, FinancialMovementOutput single, int count, Guid? method = null)
+        => b.Owner.PutAsJsonAsync($"{b.Movements}/{single.Id}", new ModifyFinancialMovementInput
+        {
+            Date = single.Date, Name = single.Name, Value = single.Value, PaymentMethodId = method ?? b.Card, StatusId = 1,
+            SubCategoryId = b.Home, Installments = new MovementInstallmentsInput(count),
+        }, ComponentTestJson.Options, Ct);
+
+    [Fact]
+    public async Task ASingleCardExpense_CanBeTurnedIntoInstallmentsOnEdit()
+    {
+        var b = await CreateAsync();
+        var single = await PostAsync(b, b.Sofa() with { Installments = null, Value = 300m });
+
+        var response = await ConvertAsync(b, single, 3);
+        var series = await SeriesAsync(b, single.Id.ToString()!);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        series.Select(r => (r.Number, r.Value)).Should().Equal((1, 100m), (2, 100m), (3, 100m));
+        series[0].Id.Should().Be(single.Id.ToString());
+        (await InMonthAsync(b, 1))!.Value.Should().Be(100m);
+    }
+
+    [Fact]
+    public async Task OnlyASingleCardExpenseCanBeConverted_NotADebitOneNorAnInstallmentAlready()
+    {
+        var b = await CreateAsync();
+        var debit = await PostAsync(b, b.Sofa(b.Debit) with { Installments = null, Value = 300m });
+        var inInstallments = await PostAsync(b, b.Sofa() with { Installments = new MovementInstallmentsInput(3), Value = 300m });
+
+        (await ConvertAsync(b, debit, 3, b.Debit)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ConvertAsync(b, inInstallments, 4)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ConvertAsync(b, await PostAsync(b, b.Sofa() with { Installments = null }), 1)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
     /// <summary>A real 12× plan with interest and stamp duty: decreasing values, two payments before the first closing.</summary>
     [Fact]
     public async Task TheBankPlan_IsSavedAsPrinted_WithTwoInstallmentsInTheFirstInvoice()
