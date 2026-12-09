@@ -76,6 +76,15 @@ public sealed record ProposedMovement
 
     /// <summary>The bank's schedule of a purchase in installments, in order; empty when the document has none.</summary>
     public List<ProposedInstallment>? InstallmentPlan { get; init; }
+
+    /// <summary>A receipt paid with more than one method (meal card + credit card…): each method and what it paid; empty otherwise.</summary>
+    public List<ProposedPayment>? Payments { get; init; }
+}
+
+public sealed record ProposedPayment
+{
+    public string? PaymentMethodId { get; init; }
+    public decimal Amount { get; init; }
 }
 
 public sealed record ProposedInstallment

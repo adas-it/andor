@@ -54,6 +54,18 @@ public sealed class FakeDocumentExtractor : IDocumentExtractor
                 IssueDate = today.ToString("yyyy-MM-dd"), PaymentMethodId = Method("Nubank"), SubCategoryId = Sub("TV a Cabo"),
                 Confidence = sure,
             },
+            // one receipt, two tenders: the debit method pays 165 and the card the rest
+            "split-receipt" or "split-mismatch" => new ProposedMovement
+            {
+                DocumentType = "receipt", Type = "expense", Name = "CONTINENTE", Amount = 200m, Currency = context.Currency,
+                IssueDate = today.ToString("yyyy-MM-dd"), SubCategoryId = Sub("TV a Cabo"), PaymentMethodId = Method("Débito automático"),
+                Payments =
+                [
+                    new ProposedPayment { PaymentMethodId = Method("Débito automático"), Amount = 165m },
+                    new ProposedPayment { PaymentMethodId = Method("Nubank"), Amount = Path.GetFileNameWithoutExtension(file.FileName) == "split-mismatch" ? 30m : 35m },
+                ],
+                Confidence = sure,
+            },
             // the document only shows "final 1234": the method is the one of the context with that last4
             "last4-card" => new ProposedMovement
             {
@@ -129,6 +141,21 @@ public sealed class AiDraftTests : IAsyncLifetime
     {
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         return (await ErrorAsync(response)).Code;
+    }
+
+    [Fact]
+    public async Task AReceiptPaidWithTwoMethods_ProposesTheSplit_OnlyWhenTheAmountsAddUp()
+    {
+        var b = await CreateAsync();
+
+        var split = (await ReadAsync<AiDraftOutput>(await DraftAsync(b, File("split-receipt.pdf")))).Draft;
+        var mismatch = (await ReadAsync<AiDraftOutput>(await DraftAsync(b, File("split-mismatch.pdf")))).Draft;
+
+        split.Payments!.Select(p => (p.PaymentMethod.Name, p.Value)).Should().Equal(("Débito automático", 165m), ("Nubank", 35m));
+        split.PaymentMethod!.Name.Should().Be("Débito automático");
+        split.AiFields.Should().Contain("payments");
+        mismatch.Payments.Should().BeNull();
+        mismatch.PaymentMethod!.Name.Should().Be("Débito automático");
     }
 
     [Fact]
