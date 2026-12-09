@@ -4,6 +4,7 @@ using Andor.Accounts.Application.Entitlements;
 using Andor.Accounts.Domain.Accounts.DomainEvents;
 using Andor.Accounts.Domain.Accounts.Repositories;
 using Andor.Accounts.Domain.FinancialMovements;
+using Andor.Accounts.Domain.FinancialMovements.Errors;
 using Andor.Authorizations.Domain.Entitlements;
 using Andor.Foundation.Domain.ValuesObjects;
 using Microsoft.Extensions.DependencyInjection;
@@ -55,6 +56,102 @@ public partial class AccountActor
         }
 
         Sender.Tell((result, result.IsSuccess ? first : null));
+    }
+
+    /// <summary>
+    /// Before an edit that turns a movement into installments: refuses what cannot be, and prepares the edited movement as
+    /// the first installment with the others ready to be added (a purchase); or marks the card cash advance as repaid in
+    /// parts after checking the plan (the repayments are built once the advance has its new date).
+    /// </summary>
+    private (DomainResult Result, MovementDetails Details, IReadOnlyList<FinancialMovement> NewOnes) StartConversion(
+        FinancialMovement movement, MovementDetails details, EditFinancialMovementCommand cmd, DateTime now)
+    {
+        if (cmd.Installments is not { } plan)
+        {
+            return (DomainResult.Success(), details, []);
+        }
+
+        DomainResult Refuse() => Refused("installments", FinancialMovementErrorMessages.InvalidInstallment,
+            FinancialMovementErrorCode.InvalidInstallment);
+
+        if (movement.IsCardCashAdvance)
+        {
+            var bankFees = _account!.TransferFeeSubCategory();
+            if (bankFees is null)
+            {
+                return (Refused("installments", FinancialMovementErrorMessages.TransferFeeSubCategoryUnavailable,
+                    FinancialMovementErrorCode.TransferFeeSubCategoryUnavailable), details, []);
+            }
+
+            var flagged = movement.RepayInInstallments();
+            if (flagged.IsFailure)
+            {
+                return (flagged, details, []);
+            }
+
+            var (dry, _) = _account.BuildAdvanceRepayment(movement, plan, bankFees, cmd.CurrentUser.UserId, now);
+            return (dry, details, []);
+        }
+
+        if (movement.Installment is not null || movement.IsTransfer || movement.IsAdvanceFee || movement.IsAdvanceRepayment ||
+            movement.IsInvoicePayment || movement.IsCashbackCredit)
+        {
+            return (Refuse(), details, []);
+        }
+
+        var (built, series) = _account!.BuildInstallmentPurchase(movement.Id, details, plan, cmd.CurrentUser.UserId, now);
+        if (built.IsFailure)
+        {
+            return (built, details, []);
+        }
+
+        var first = series[0];
+        return (DomainResult.Success(), details with
+        {
+            Date = first.Date,
+            Value = first.Value,
+            Invoice = InvoiceOf(first),
+            Installment = first.Installment,
+            Discount = first.Discount,
+        }, series.Skip(1).ToList());
+    }
+
+    /// <summary>After the edit: adds the other installments of the purchase, or the repayments of the advance.</summary>
+    private async Task<DomainResult> AddConversionAsync(ICommandsAccountRepository repo, IServiceProvider services,
+        FinancialMovement movement, EditFinancialMovementCommand cmd, IReadOnlyList<FinancialMovement> newOnes, DateTime now)
+    {
+        if (cmd.Installments is not { } plan)
+        {
+            return DomainResult.Success();
+        }
+
+        if (movement.IsCardCashAdvance)
+        {
+            var bankFees = _account!.TransferFeeSubCategory()!;
+            (_, newOnes) = _account.BuildAdvanceRepayment(movement, plan, bankFees, cmd.CurrentUser.UserId, now);
+        }
+
+        var monthlyLimit = await LimitAsync(services, _account!.BillingOwnerUserId, EntitlementCatalog.Limits.MonthlyTransactionsMax,
+            cmd.CancellationToken);
+        var inMonth = await services.GetRequiredService<IAccountUsageQueries>()
+            .CountTransactionsInMonthAsync(_account.Id.Value, movement.Date, cmd.CancellationToken);
+        var result = movement.IsCardCashAdvance
+            ? _account.AddAdvanceRepayments(movement, newOnes, cmd.CurrentUser.UserId, monthlyLimit, inMonth)
+            : _account.AddInstallmentPurchase(newOnes, cmd.CurrentUser.UserId, monthlyLimit, inMonth);
+        if (result.IsFailure)
+        {
+            return result;
+        }
+
+        var origin = cmd.Mobile ? MovementEventOrigin.Mobile : MovementEventOrigin.Web;
+        foreach (var added in newOnes)
+        {
+            await repo.UpsertFinancialMovement(added, cmd.CancellationToken);
+            _account.RecordMovementHistory(added, Entry(MovementEventAction.Created, cmd.CurrentUser.UserId, origin, now,
+                MovementState.Diff(null, MovementState.Of(added))));
+        }
+
+        return DomainResult.Success();
     }
 
     /// <summary>An edit keeps the place in the series and, with the same date and card, the invoice.</summary>

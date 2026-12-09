@@ -1,4 +1,6 @@
+using Andor.Accounts.Domain.Accounts.DomainEvents;
 using Andor.Accounts.Domain.FinancialMovements;
+using Andor.Authorizations.Domain.Entitlements;
 using Andor.Accounts.Domain.PaymentMethods;
 using Andor.Foundation.Domain.ValuesObjects;
 
@@ -49,6 +51,32 @@ public partial class Account
         }
 
         return (DomainResult.Success(), movements);
+    }
+
+    /// <summary>The installments of an advance recorded before: attached to it and added in one unit of work.</summary>
+    public DomainResult AddAdvanceRepayments(FinancialMovement advance, IReadOnlyList<FinancialMovement> repayments, Guid userId,
+        LimitValue? monthlyTransactionLimit = null, long transactionsInMovementMonth = 0)
+    {
+        ValidateMember(userId);
+        EnsureWithinPlanLimit(EntitlementCatalog.Limits.MonthlyTransactionsMax, monthlyTransactionLimit, transactionsInMovementMonth);
+        foreach (var repayment in repayments)
+        {
+            repayment.AttachTo(advance);
+            ValidateMovementParts(repayment, previousPaymentMethodId: null);
+        }
+
+        var result = Validate();
+        if (result.IsSuccess)
+        {
+            foreach (var repayment in repayments)
+            {
+                RaiseDomainEvent(AccountFinancialMovementAddedDomainEvent.FromAggregator(this, repayment, userId));
+            }
+
+            LastUpdate = DateTime.UtcNow;
+        }
+
+        return result;
     }
 
     /// <summary>The advance shared out in proportion to each installment, in cents, never more than the installment.</summary>

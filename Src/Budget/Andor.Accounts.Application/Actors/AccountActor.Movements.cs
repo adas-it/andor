@@ -291,6 +291,14 @@ public partial class AccountActor
             }
         }
 
+        var (started, converted, newOnes) = StartConversion(movement, details, cmd, now);
+        if (started.IsFailure)
+        {
+            Sender.Tell((started, (FinancialMovement?)null));
+            return;
+        }
+
+        details = converted;
         var before = MovementState.Of(movement);
         var result = _account!.ReviseFinancialMovement(movement, details, cmd.CurrentUser.UserId, now);
 
@@ -326,6 +334,13 @@ public partial class AccountActor
                 // with a plan the values come from it, so the following ones keep theirs here
                 await ApplyToFollowingInstallmentsAsync(repo, movement, details, cmd.Plan is null ? before.Value : details.Value,
                     cmd.CurrentUser.UserId, now, cmd.CancellationToken);
+            }
+
+            var converting = await AddConversionAsync(repo, scope.ServiceProvider, movement, cmd, newOnes, now);
+            if (converting.IsFailure)
+            {
+                Sender.Tell((converting, (FinancialMovement?)null));
+                return;
             }
 
             var replanned = await ApplyPlanAsync(repo, movement, series, cmd.Plan, cmd.CurrentUser.UserId, now, cmd.CancellationToken);

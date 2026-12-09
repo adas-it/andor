@@ -11,6 +11,12 @@ public record ModifyFinancialMovementInput : MovementFieldsInput
     public List<MovementInstallmentRowInput>? Plan { get; init; }
 
     /// <summary>
+    /// A single card expense or a card cash advance that is not in installments yet: turns it into <c>count</c> installments
+    /// (the edited movement is the first one). Refused for anything else.
+    /// </summary>
+    public MovementInstallmentsInput? Installments { get; init; }
+
+    /// <summary>
     /// Card cash advance only: absent keeps the fee as it is, a value sets it (creating it when there is none) and zero
     /// removes it.
     /// </summary>

@@ -153,6 +153,10 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
             Plan = input.Plan is { Count: > 0 } plan
                 ? plan.Select(r => new Andor.Accounts.Domain.Accounts.InstallmentPlanRow(r.Number, r.Date, r.Value)).ToList()
                 : null,
+            Installments = input.Installments is { } installments
+                ? new Andor.Accounts.Domain.Accounts.InstallmentPurchase(installments.Count,
+                    installments.Plan?.Select(r => new Andor.Accounts.Domain.Accounts.InstallmentPlanRow(r.Number, r.Date, r.Value)).ToList())
+                : null,
             FeeValue = input.Fee?.Value,
             FeeName = FeeName(Request.Headers.AcceptLanguage.ToString()),
         }));
