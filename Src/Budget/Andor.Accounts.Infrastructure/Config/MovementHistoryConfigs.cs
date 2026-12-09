@@ -13,7 +13,9 @@ public class FinancialMovementEventConfig : IEntityTypeConfiguration<FinancialMo
         _ = entity.Property(x => x.Id).ValueGeneratedNever();
         _ = entity.Property(x => x.Action).HasConversion<int>();
         _ = entity.Property(x => x.Origin).HasConversion<int>();
-        _ = entity.Property(x => x.OriginDetail).HasMaxLength(260);
+        _ = entity.Property(x => x.OriginDetail)
+            .HasConversion(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.Converter("Accounts.FinancialMovementEvent.OriginDetail"))
+            .HasMaxLength(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.EncryptedLength(260));
         _ = entity.Property(x => x.FileName)
             .HasConversion(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.Converter("Accounts.FinancialMovementEvent.FileName"))
             .HasMaxLength(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.EncryptedLength(200));

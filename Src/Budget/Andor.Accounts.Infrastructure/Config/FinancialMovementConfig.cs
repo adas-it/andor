@@ -80,7 +80,9 @@ public class FinancialMovementConfig : IEntityTypeConfiguration<FinancialMovemen
 
         _ = entity.Property(k => k.Origin).HasConversion<int>().HasDefaultValue(Andor.Accounts.Domain.FinancialMovements.MovementOrigin.Manual);
 
-        _ = entity.Property(k => k.OriginDetail).HasMaxLength(260);
+        _ = entity.Property(x => x.OriginDetail)
+            .HasConversion(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.Converter("Accounts.FinancialMovement.OriginDetail"))
+            .HasMaxLength(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.EncryptedLength(260));
 
         // The dashboard reads (DashboardQueries, BudgetActualsQueries) seek on these and read no other column, so the
         // columns they use are included (no key lookup, no scan of the other accounts' movements).
