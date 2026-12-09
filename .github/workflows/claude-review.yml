@@ -1,0 +1,68 @@
+name: Claude PR review
+
+# Reviews every non-draft pull request opened from this repository. The review is skipped (not failed) when the
+# ANTHROPIC_API_KEY secret is not set, and for pull requests from forks (they never get the secret).
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  # a newer push waits for the running review instead of cancelling it (a cancelled run leaves its progress comment stuck)
+  cancel-in-progress: false
+
+jobs:
+  review:
+    if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Check the API key
+        id: key
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -n "$ANTHROPIC_API_KEY" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::ANTHROPIC_API_KEY is not set: the Claude review was skipped."
+          fi
+
+      - name: Checkout repository
+        if: steps.key.outputs.present == 'true'
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Claude review
+        if: steps.key.outputs.present == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          track_progress: true
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            Review this pull request. Use CLAUDE.md in the repository root as context.
+            Before commenting, check the existing comments and review comments of the pull request that are already in your
+            context (top-level and inline) and do not post a finding that was already posted; only comment on what is new in the
+            latest changes.
+            Focus on:
+            - Bugs and edge cases (nulls, empty collections, concurrency, rounding of money, dates and time zones).
+            - Input validation at the API boundary and in the domain.
+            - Authentication and authorization: every endpoint has the right policy; no data of another account is reachable.
+            - Security: injection (SQL, command, log), secrets or personal data exposed, unsafe deserialization, weak crypto.
+            - Database migrations: destructive or locking changes, data backfills, rollbacks, the migration matching the model.
+            - Changes to API contracts used by third parties or by the kenobi frontend (removed or renamed fields, new required fields, error codes).
+            - Error handling: expected failures use the Result pattern, no swallowed exceptions, errors mapped to the right status.
+
+            Rules: point to the file and line in each comment, use inline comments for specific issues and a short top-level
+            summary, be concise, and do not comment on style that the formatter or linter already enforces. Do not
+            repeat what the author already explained in the PR description. If there is nothing worth saying, say so in one line.
+          claude_args: |
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
