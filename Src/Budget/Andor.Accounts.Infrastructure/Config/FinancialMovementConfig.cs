@@ -129,6 +129,8 @@ public class FinancialMovementConfig : IEntityTypeConfiguration<FinancialMovemen
         _ = entity.Property(k => k.TransferKind).HasConversion<int?>();
 
         _ = entity.Property(k => k.IsRepaidInInstallments);
+        _ = entity.Property(k => k.AutoRealize);
+        _ = entity.HasIndex(k => new { k.AutoRealize, k.Date });
         _ = entity.Property(k => k.PrincipalValue).HasColumnType("decimal(18,2)");
         _ = entity.Ignore(k => k.IsAdvanceRepayment);
 

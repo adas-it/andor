@@ -43,6 +43,9 @@ internal static class ApplicationIoc
         _ = services.AddScoped<Andor.Accounts.Application.Import.IMovementImportService, Andor.Accounts.Application.Import.MovementImportService>();
 
         _ = services.AddScoped<Andor.Accounts.Application.Movements.IRecurringMovementsService, Andor.Accounts.Application.Movements.RecurringMovementsService>();
+        _ = services.AddScoped<Andor.Accounts.Application.Movements.IPlannedMovementsService, Andor.Accounts.Application.Movements.PlannedMovementsService>();
+        _ = services.AddScoped<Andor.Accounts.Application.Movements.PlannedMovementNotices>();
+        _ = services.AddScoped<Andor.Accounts.Application.Movements.PlannedMovementsRunner>();
 
         _ = services.AddScoped<IAccountQueriesService, AccountQueriesService>();
 

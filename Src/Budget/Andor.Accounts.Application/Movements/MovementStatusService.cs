@@ -62,6 +62,7 @@ public sealed class MovementStatusService(IFinancialMovementQueriesRepository mo
             movement.RecurrenceId)
         {
             Discount = movement.Discount,
+            AutoRealize = movement.AutoRealize,
         };
 
         return await commands.EditAsync(new EditFinancialMovementCommand(accountId, movement.Id, data, user, cancellationToken));

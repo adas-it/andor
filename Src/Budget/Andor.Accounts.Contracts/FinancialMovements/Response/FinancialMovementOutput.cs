@@ -65,6 +65,9 @@ public record FinancialMovementOutput
     public string? CashbackOf { get; set; }
     public bool IsRecurring { get; set; }
 
+    /// <summary>Planned: Larito marks it as realized on its date. When false, the person has to schedule it.</summary>
+    public bool AutoRealize { get; set; }
+
     /// <summary><c>manual</c>, <c>mobile</c>, <c>recurrence</c>, <c>spreadsheet_import</c>, <c>pdf_import_ai</c>, <c>system</c>.</summary>
     public string Origin { get; set; } = "manual";
     public string? OriginDetail { get; set; }

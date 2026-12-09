@@ -43,7 +43,12 @@ public sealed record MovementDetails(
     /// <summary>A card cash advance whose debt is paid by installments, so it is on no invoice. Taken on creation.</summary>
     bool RepaidInInstallments = false,
     /// <summary>An installment of an advance: how much of the advance it gives back. Taken on creation.</summary>
-    decimal? Principal = null);
+    decimal? Principal = null,
+    /// <summary>
+    /// Planned movement only: the system marks it realized on its date (Larito). Null: on creation, true for an automatic
+    /// debit method; on an edit, keeps the movement's own.
+    /// </summary>
+    bool? AutoRealize = null);
 
 /// <summary>
 /// An income or expense of an account. Simple (one subcategory) or split in lines; a credit card purchase lands in an
@@ -145,6 +150,16 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
     public decimal? PrincipalValue { get; private set; }
 
     public bool IsAdvanceRepayment => PrincipalValue is not null;
+
+    /// <summary>
+    /// Planned and set to be realized by itself on its date (the daily job, as "Assistente Pessoal: Larito"). The default is
+    /// true for an automatic debit method; for the others, the person is reminded to schedule it.
+    /// </summary>
+    public bool AutoRealize { get; private set; }
+
+    /// <summary>True when the daily job must realize it: planned, set to realize itself and its day has come.</summary>
+    public bool IsDueForAutoRealize(DateOnly today)
+        => !IsDeleted && AutoRealize && Status == MovementStatus.Expected && !IsTransfer && DateOnly.FromDateTime(Date) <= today;
 
     /// <summary>The spreadsheet import that created it (<c>Origin = SpreadsheetImport</c>).</summary>
     public Guid? ImportBatchId { get; private set; }
@@ -268,6 +283,7 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
         entity.PayslipId = details.PayslipId;
         entity.IsRepaidInInstallments = details.RepaidInInstallments && details.Type == MovementType.Transfer;
         entity.PrincipalValue = details.Principal;
+        entity.AutoRealize = details.AutoRealize ?? details.PaymentMethod?.Kind == PaymentMethodKind.AutomaticDebit;
         entity.Apply(details, utcNow);
         entity.TransferKind = entity.IsTransfer ? details.TransferKind : null;
         entity.ValidateTransferDate(utcNow);
@@ -440,6 +456,10 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
         Installment = details.Installment;
         RecurrenceId = details.RecurrenceId;
         Discount = details.Discount;
+        if (details.AutoRealize is { } autoRealize)
+        {
+            AutoRealize = autoRealize;
+        }
 
         ApplyClassification(details);
         ApplyInvoice(details);
@@ -521,15 +541,15 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
 
     private object Snapshot()
         => (Date, Name, Description, Value, PaymentMethod, PaymentMethodId, SubCategory, SubCategoryId, Type, Status,
-            InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, RecurrenceId, _lines.ToList(), Discount);
+            InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, RecurrenceId, _lines.ToList(), Discount, AutoRealize);
 
     private void Restore(object snapshot)
     {
         var s = ((DateTime, string, string?, decimal, PaymentMethod, PaymentMethodId, SubCategory?, SubCategoryId?, MovementType,
             MovementStatus, PaymentMethodId?, int?, int?, MovementInstallment?, Guid?, List<FinancialMovementLine>,
-            MovementDiscount?))snapshot;
+            MovementDiscount?, bool))snapshot;
         (Date, Name, Description, Value, PaymentMethod, PaymentMethodId, SubCategory, SubCategoryId, Type, Status,
-            InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, RecurrenceId, _, Discount) = s;
+            InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, RecurrenceId, _, Discount, AutoRealize) = s;
         _lines.Clear();
         _lines.AddRange(s.Item16);
     }

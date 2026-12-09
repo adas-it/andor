@@ -41,6 +41,9 @@ public sealed record MovementData(
 
     /// <summary>What was not paid; on an edit, null removes it.</summary>
     public MovementDiscount? Discount { get; init; }
+
+    /// <summary>Planned movement realized by itself on its date; null: the default of the method on creation, the current value on an edit.</summary>
+    public bool? AutoRealize { get; init; }
 }
 
 public record AddFinancialMovementCommand(
@@ -104,6 +107,18 @@ public record GenerateRecurringMovementsCommand(AccountId Id, CancellationToken 
     /// <summary>The job acts as the system; movements are authored by whoever created each recurrence.</summary>
     public ApplicationUser CurrentUser { get; init; } = new(Guid.Empty, "system", false, string.Empty);
 }
+
+/// <summary>
+/// The daily job: realizes the planned movements set to realize themselves whose day has come, through the account's
+/// actor so history and events are raised as for any edit. Replies with the movements realized.
+/// </summary>
+public record RealizeDueMovementsCommand(AccountId Id, DateOnly Today, CancellationToken CancellationToken) : ICommands<AccountId>
+{
+    public ApplicationUser CurrentUser { get; init; } = new(Guid.Empty, "system", false, string.Empty);
+}
+
+/// <summary>A planned movement that the system marked as realized.</summary>
+public sealed record RealizedMovement(Guid Id, string Name, decimal Value, DateTime Date);
 
 /// <summary>Stops a recurrence from this month and removes its future planned movements nobody edited.</summary>
 public record StopRecurringMovementCommand(AccountId Id, Guid RecurrenceId, ApplicationUser CurrentUser,

@@ -62,6 +62,7 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
             input.RecurrenceId)
         {
             Type = TypeOf(input.Type),
+            AutoRealize = input.AutoRealize,
             TransferKind = TransferKindOf(input.TransferKind),
             // an unknown kind goes on as an invalid one, so the domain refuses it instead of dropping the discount
             Discount = input.Discount is { } discount

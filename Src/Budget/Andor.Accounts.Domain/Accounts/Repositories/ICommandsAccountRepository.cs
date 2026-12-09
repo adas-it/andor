@@ -45,6 +45,9 @@ public interface ICommandsAccountRepository : ICommandRepository<Account, Accoun
     Task<IReadOnlyList<FinancialMovement>> PayslipMovementsAsync(AccountId accountId, Guid payslipId, CancellationToken cancellationToken);
     Task<IReadOnlyList<FinancialMovement>> RecurrenceMovementsAsync(Guid recurrenceId, CancellationToken cancellationToken);
 
+    /// <summary>The planned movements set to realize themselves whose day has come (<see cref="FinancialMovement.IsDueForAutoRealize"/>).</summary>
+    Task<IReadOnlyList<FinancialMovement>> AutoRealizableMovementsAsync(AccountId accountId, DateOnly today, CancellationToken cancellationToken);
+
     void RemoveAttachment(FinancialMovementAttachment attachment);
 
     Task<FinancialMovementAttachment?> GetAttachmentAsync(Guid attachmentId, CancellationToken cancellationToken);

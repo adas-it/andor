@@ -95,7 +95,8 @@ public partial class AccountActor
         }
 
         return (DomainResult.Success(), new MovementDetails(data.Date, data.Name, data.Description, data.Value, pmLink!.RequiredPaymentMethod,
-            data.Status, sub, lines, data.Type, data.Invoice, card, data.Installment, data.RecurrenceId, data.TransferKind, data.Discount, data.PayslipId));
+            data.Status, sub, lines, data.Type, data.Invoice, card, data.Installment, data.RecurrenceId, data.TransferKind, data.Discount, data.PayslipId,
+            AutoRealize: data.AutoRealize));
     }
 
     private async Task HandleAddFinancialMovementAsync(AddFinancialMovementCommand cmd)

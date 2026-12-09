@@ -16,6 +16,13 @@ public enum MovementEventAction
     Reverted = 8,
 }
 
+/// <summary>The <c>originDetail</c> values the system writes in the history.</summary>
+public static class FinancialMovementOriginDetails
+{
+    /// <summary>Larito, the personal assistant, marked a planned movement as realized on its day.</summary>
+    public const string Larito = "larito";
+}
+
 public enum MovementEventOrigin
 {
     Web = 1,

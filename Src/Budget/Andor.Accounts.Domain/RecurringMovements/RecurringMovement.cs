@@ -26,6 +26,9 @@ public class RecurringMovement
     public Guid PaymentMethodId { get; private set; }
     public Guid? InvoiceCardId { get; private set; }
 
+    /// <summary>Each planned movement of the recurrence is realized by itself on its date.</summary>
+    public bool AutoRealize { get; private set; }
+
     /// <summary>The payslip that started to repeat; the same for the recurrences of its income and deductions.</summary>
     public Guid? PayslipId { get; private set; }
 
@@ -80,6 +83,7 @@ public class RecurringMovement
             .ToList());
         PaymentMethodId = movement.PaymentMethodId.Value;
         InvoiceCardId = movement.InvoiceCardId?.Value;
+        AutoRealize = movement.AutoRealize;
         DayOfMonth = movement.Date.Day;
     }
 
