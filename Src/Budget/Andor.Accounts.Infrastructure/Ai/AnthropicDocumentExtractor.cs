@@ -88,6 +88,11 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
           interest plus taxes) as printed. Copy the printed amounts; never calculate them from the interest rate. Then
           the document is about that purchase: name = its merchant, amount = the purchase value, type "expense",
           paymentMethodId = the card, paidDate = null, lines = null. Without such a schedule installmentPlan = [].
+        - payments: only when a receipt shows that ONE purchase was paid with two or three different payment methods
+          (e.g. "Cartão Refeição 165,00" and "Visa ····1234 35,00"): one item per method with the amount it paid, in the
+          order printed, adding up to amount (the total paid with those methods); paymentMethodId = the first one. Use only
+          methods of the context (match by name or last4). If a method does not match any, or the amounts do not add up,
+          payments = []. A purchase paid with a single method, installments or a store balance (discount) is not this.
         - confidence: 0..1 for each field you filled (0 for a field you left null); lower it when you are guessing.
         """;
 
@@ -161,6 +166,17 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
                 [AmountField] = new { type = NumberType },
             },
         };
+        var payment = new
+        {
+            type = ObjectType,
+            additionalProperties = false,
+            required = new[] { PaymentMethodField, AmountField },
+            properties = new Dictionary<string, object>
+            {
+                [PaymentMethodField] = new { type = StringType },
+                [AmountField] = new { type = NumberType },
+            },
+        };
         var properties = new Dictionary<string, object>
         {
             ["documentType"] = new { type = StringType, @enum = new[] { "invoice", "receipt", "payment_proof", "payslip", "other" } },
@@ -181,6 +197,7 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
             ["discount"] = new { anyOf = new object[] { discount, new { type = "null" } } },
             // not nullable (empty when there is none): the API allows at most 16 union-typed parameters
             ["installmentPlan"] = new { type = "array", items = installment },
+            ["payments"] = new { type = "array", items = payment },
             ["confidence"] = confidence,
         };
 
