@@ -85,7 +85,7 @@ public static class MovementDraftBuilder
         var discount = ReadDiscount(reading, kind, value);
         var plan = ReadInstallmentPlan(reading, kind);
         var payments = plan is null && !repeat && classification.Lines is null && documentType != Payslip && when.Status == Realized
-            ? ReadPayments(reading, kind, value)
+            ? ReadPayments(reading, kind, value, paymentMethod)
             : null;
 
         var draft = new MovementDraftOutput(
@@ -367,9 +367,10 @@ public static class MovementDraftBuilder
     /// A receipt paid with 2 or 3 different methods whose amounts add up to the total: all of it or nothing (a payment that
     /// cannot be read would shift the others). An invoice payment is never one of them.
     /// </summary>
-    private static List<DraftPaymentOutput>? ReadPayments(Reading reading, string kind, decimal? total)
+    private static List<DraftPaymentOutput>? ReadPayments(Reading reading, string kind, decimal? total, ContextPaymentMethod? resolved)
     {
-        if (kind != Expense || total is null || reading.Proposal.Payments is not { Count: >= 2 and <= 3 } proposed)
+        // the date, status and invoice were read for the proposal's own method: the first payment must be that one
+        if (kind != Expense || total is null || resolved is null || reading.Proposal.Payments is not { Count: >= 2 and <= 3 } proposed)
         {
             return null;
         }
@@ -387,13 +388,12 @@ public static class MovementDraftBuilder
             rows.Add(new DraftPaymentOutput(new DraftPaymentMethodOutput(method.Id.ToString(), method.Name, method.Kind), Cents(item.Amount)));
         }
 
-        if (rows.Sum(r => r.Value) != total || !Sure(reading.Confidence.PaymentMethod))
+        if (rows.Sum(r => r.Value) != total || rows[0].PaymentMethod.Id != resolved.Id.ToString())
         {
             return null;
         }
 
         reading.AiFields.Add("payments");
-        reading.AiFields.Add("paymentMethod");
         return rows;
     }
 

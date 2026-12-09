@@ -55,10 +55,10 @@ public sealed class FakeDocumentExtractor : IDocumentExtractor
                 Confidence = sure,
             },
             // one receipt, two tenders: the debit method pays 165 and the card the rest
-            "split-receipt" or "split-mismatch" => new ProposedMovement
+            "split-receipt" or "split-mismatch" or "split-other-first" => new ProposedMovement
             {
                 DocumentType = "receipt", Type = "expense", Name = "CONTINENTE", Amount = 200m, Currency = context.Currency,
-                IssueDate = today.ToString("yyyy-MM-dd"), SubCategoryId = Sub("TV a Cabo"), PaymentMethodId = Method("Débito automático"),
+                IssueDate = today.ToString("yyyy-MM-dd"), SubCategoryId = Sub("TV a Cabo"), PaymentMethodId = Method(Path.GetFileNameWithoutExtension(file.FileName) == "split-other-first" ? "Nubank" : "Débito automático"),
                 Payments =
                 [
                     new ProposedPayment { PaymentMethodId = Method("Débito automático"), Amount = 165m },
@@ -156,6 +156,12 @@ public sealed class AiDraftTests : IAsyncLifetime
         split.AiFields.Should().Contain("payments");
         mismatch.Payments.Should().BeNull();
         mismatch.PaymentMethod!.Name.Should().Be("Débito automático");
+
+        // the first payment is not the method the date and invoice were read for: no split
+        var other = (await ReadAsync<AiDraftOutput>(await DraftAsync(b, File("split-other-first.pdf")))).Draft;
+        other.Payments.Should().BeNull();
+        other.PaymentMethod!.Name.Should().Be("Nubank");
+        split.AiFields.Count(f => f == "paymentMethod").Should().Be(1);
     }
 
     [Fact]
