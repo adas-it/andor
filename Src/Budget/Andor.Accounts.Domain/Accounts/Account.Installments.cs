@@ -9,7 +9,7 @@ using Andor.Foundation.Domain.ValuesObjects;
 namespace Andor.Accounts.Domain.Accounts;
 
 /// <summary>One line of the bank's plan: when the installment is paid and how much, interest and taxes included.</summary>
-public sealed record InstallmentPlanRow(int Number, DateTime Date, decimal Value);
+public sealed record InstallmentPlanRow(int Number, DateTime Date, decimal Value, InvoicePeriod.Invoice? Invoice = null);
 
 /// <summary>
 /// A card purchase in installments: <paramref name="Count"/> equal parts of the value, one a month, or the bank's own
@@ -123,7 +123,9 @@ public partial class Account
 
         var ordered = live.Values.OrderBy(r => r.Number).ToList();
         var valid = ordered.All(r => r.Value > 0 && decimal.Round(r.Value, 2) == r.Value) &&
-                    ordered.Zip(ordered.Skip(1)).All(pair => pair.First.Date.Date <= pair.Second.Date.Date);
+                    ordered.Zip(ordered.Skip(1)).All(pair => pair.First.Date.Date <= pair.Second.Date.Date) &&
+                    // the installments of a cash advance give back at least what they carry of it
+                    ordered.Sum(r => r.Value) >= series.Sum(m => m.PrincipalValue ?? 0);
         return valid ? DomainResult.Success() : InvalidInstallments();
     }
 

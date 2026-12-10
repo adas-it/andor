@@ -251,6 +251,63 @@ public sealed class CardCashAdvanceEndpointsTests : IAsyncLifetime
         again.StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest);
     }
 
+    private static async Task<List<InstallmentSeriesRowOutput>> InstallmentsAsync(Budget b, Guid id)
+        => await ReadAsync<List<InstallmentSeriesRowOutput>>(
+            await b.Owner.GetAsync(Url(b, $"/{id}/installments"), TestContext.Current.CancellationToken));
+
+    private static ModifyFinancialMovementInput EditOfAdvance(Budget b, FinancialMovementOutput advance,
+        List<MovementInstallmentRowInput>? plan = null, string? name = null)
+        => new()
+        {
+            Date = advance.Date, Name = name ?? advance.Name, Value = advance.Value, PaymentMethodId = Guid.Parse(b.Card), StatusId = 1,
+            Type = "transfer", TransferKind = "card_cash_advance", Plan = plan,
+        };
+
+    private static Task<HttpResponseMessage> EditAsync(Budget b, Guid id, ModifyFinancialMovementInput input)
+        => b.Owner.PutAsJsonAsync(Url(b, $"/{id}"), input, ComponentTestJson.Options, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public async Task TheAdvance_ListsItsInstallments_AndEditsThemFromItself()
+    {
+        var b = await CreateAsync();
+        var plan = Enumerable.Range(1, 5).Select(n => new MovementInstallmentRowInput(n, On(LastYear, n, 10), 120m)).ToList();
+        var advance = await AddAsync(b, Advance(b, 500m, date: On(LastYear, 1, 5)) with { Installments = new MovementInstallmentsInput(5, plan) });
+
+        var listed = await InstallmentsAsync(b, advance.Id);
+        var changed = plan.Select(r => r.Number switch
+        {
+            1 => r with { Invoice = new MovementInvoiceInput(LastYear, 2) },
+            5 => r with { Value = 620m },
+            _ => r,
+        }).ToList();
+        var response = await EditAsync(b, advance.Id, EditOfAdvance(b, advance, changed, "SAQUE REVOLUT"));
+        var after = await InstallmentsAsync(b, advance.Id);
+        var renamed = await GetAsync(b, Guid.Parse(after[1].Id));
+
+        listed.Select(r => r.Number).Should().Equal(1, 2, 3, 4, 5);
+        listed.Select(r => r.Principal).Should().AllBeEquivalentTo(100m);
+        response.StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
+        after[0].Invoice!.Month.Should().Be(2);
+        after[4].Value.Should().Be(620m);
+        after.Sum(r => r.Principal).Should().Be(500m);
+        after[4].Principal.Should().BeGreaterThan(after[0].Principal!.Value);
+        renamed.Name.Should().Be("SAQUE REVOLUT");
+    }
+
+    [Fact]
+    public async Task APlanOfTheAdvance_ThatGivesBackLessThanIt_IsRefused()
+    {
+        var b = await CreateAsync();
+        var advance = await AddAsync(b, Advance(b, 500m, date: On(LastYear, 1, 5)) with { Installments = new MovementInstallmentsInput(5) });
+        var rows = (await InstallmentsAsync(b, advance.Id))
+            .Select(r => new MovementInstallmentRowInput(r.Number, r.Date, r.Number == 5 ? 50m : r.Value)).ToList();
+
+        var response = await EditAsync(b, advance.Id, EditOfAdvance(b, advance, rows));
+
+        response.StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest);
+        (await InstallmentsAsync(b, advance.Id))[4].Value.Should().Be(100m);
+    }
+
     [Fact]
     public async Task InstallmentsThatGiveBackLessThanTheAdvance_AreRefused()
     {

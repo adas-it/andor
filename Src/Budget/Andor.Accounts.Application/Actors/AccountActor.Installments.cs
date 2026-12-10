@@ -314,12 +314,22 @@ public partial class AccountActor
             return (DomainResult.Success(), []);
         }
 
-        var series = movement.Installment is { } installment
-            ? (await repo.InstallmentMovementsAsync(movement.AccountId, installment.GroupId, cancellationToken))
-                .Where(m => !m.IsDeleted).ToList()
-            : [];
+        IReadOnlyList<FinancialMovement> series = movement.IsRepaidInInstallments
+            ? await RepaymentsOfAsync(repo, movement, cancellationToken)
+            : movement.Installment is { } installment
+                ? (await repo.InstallmentMovementsAsync(movement.AccountId, installment.GroupId, cancellationToken))
+                    .Where(m => !m.IsDeleted).ToList()
+                : [];
         return (_account!.ValidatePlanEdit(series, plan), series);
     }
+
+    /// <summary>The live installments of a card cash advance.</summary>
+    private static async Task<IReadOnlyList<FinancialMovement>> RepaymentsOfAsync(ICommandsAccountRepository repo,
+        FinancialMovement advance, CancellationToken cancellationToken)
+        => (await repo.GetChildMovementsAsync(advance.Id, cancellationToken))
+            .Where(m => m.IsAdvanceRepayment && !m.IsDeleted)
+            .OrderBy(m => m.Installment!.Number)
+            .ToList();
 
     /// <summary>The edited installment takes the date and value of its row; a new date picks its invoice.</summary>
     private static MovementDetails WithOwnRow(MovementDetails details, FinancialMovement movement,
@@ -332,7 +342,7 @@ public partial class AccountActor
             {
                 Date = row.Date,
                 Value = row.Value,
-                Invoice = row.Date.Date == movement.Date.Date ? details.Invoice : null,
+                Invoice = row.Invoice ?? (row.Date.Date == movement.Date.Date ? details.Invoice : null),
             };
     }
 
@@ -344,37 +354,97 @@ public partial class AccountActor
         foreach (var row in plan ?? [])
         {
             var movement = series.First(m => m.Installment!.Number == row.Number);
-            var sameDay = row.Date.Date == movement.Date.Date;
-            if (movement.Id == edited.Id || (sameDay && row.Value == movement.Value))
+            if (movement.Id == edited.Id || IsAsPlanned(movement, row))
             {
                 continue;
             }
 
-            var before = MovementState.Of(movement);
-            var (resolved, details) = Resolve(DataOf(movement, before));
-            if (details is null)
-            {
-                return resolved;
-            }
-
-            var result = _account!.ReviseFinancialMovement(movement, details with
-            {
-                Date = row.Date,
-                Value = row.Value,
-                Invoice = sameDay ? InvoiceOf(movement) : null,
-                Installment = movement.Installment,
-            }, userId, now);
+            var result = await ReviseInstallmentAsync(repo, movement, row, userId, now, cancellationToken);
             if (result.IsFailure)
             {
                 return result;
             }
+        }
 
+        return DomainResult.Success();
+    }
+
+    /// <summary>
+    /// What an edit of a card cash advance takes to its installments: the rows of the plan, the amount advanced shared
+    /// out again over the new values, and the new name (an installment renamed by itself keeps its own).
+    /// </summary>
+    private async Task<DomainResult> ApplyToRepaymentsAsync(ICommandsAccountRepository repo, FinancialMovement advance,
+        string previousName, IReadOnlyList<Domain.Accounts.InstallmentPlanRow>? plan, Guid userId, DateTime now,
+        CancellationToken cancellationToken)
+    {
+        var renamed = advance.Name != previousName;
+        if (!advance.IsRepaidInInstallments || (plan is null && !renamed))
+        {
+            return DomainResult.Success();
+        }
+
+        var repayments = await RepaymentsOfAsync(repo, advance, cancellationToken);
+        var rows = repayments
+            .Select(m => plan?.FirstOrDefault(r => r.Number == m.Installment!.Number) ??
+                         new Domain.Accounts.InstallmentPlanRow(m.Installment!.Number, m.Date, m.Value))
+            .ToList();
+        var principals = plan is null
+            ? repayments.Select(m => m.PrincipalValue!.Value).ToList()
+            : Domain.Accounts.Account.Principals(repayments.Sum(m => m.PrincipalValue!.Value), rows.Select(r => r.Value).ToList());
+
+        for (var index = 0; index < repayments.Count; index++)
+        {
+            var movement = repayments[index];
+            var name = renamed && movement.Name == previousName ? advance.Name : movement.Name;
+            if (IsAsPlanned(movement, rows[index]) && principals[index] == movement.PrincipalValue && name == movement.Name)
+            {
+                continue;
+            }
+
+            var result = await ReviseInstallmentAsync(repo, movement, rows[index], userId, now, cancellationToken,
+                principals[index], name);
+            if (result.IsFailure)
+            {
+                return result;
+            }
+        }
+
+        return DomainResult.Success();
+    }
+
+    private static bool IsAsPlanned(FinancialMovement movement, Domain.Accounts.InstallmentPlanRow row)
+        => row.Date.Date == movement.Date.Date && row.Value == movement.Value &&
+           (row.Invoice is null || row.Invoice == InvoiceOf(movement));
+
+    /// <summary>One installment takes the date and value of its row, in the invoice chosen or the one of a new date.</summary>
+    private async Task<DomainResult> ReviseInstallmentAsync(ICommandsAccountRepository repo, FinancialMovement movement,
+        Domain.Accounts.InstallmentPlanRow row, Guid userId, DateTime now, CancellationToken cancellationToken,
+        decimal? principal = null, string? name = null)
+    {
+        var before = MovementState.Of(movement);
+        var (resolved, details) = Resolve(DataOf(movement, before));
+        if (details is null)
+        {
+            return resolved;
+        }
+
+        var result = _account!.ReviseFinancialMovement(movement, details with
+        {
+            Name = name ?? details.Name,
+            Date = row.Date,
+            Value = row.Value,
+            Invoice = row.Invoice ?? (row.Date.Date == movement.Date.Date ? InvoiceOf(movement) : null),
+            Installment = movement.Installment,
+            Principal = principal,
+        }, userId, now);
+        if (result.IsSuccess)
+        {
             await repo.UpsertFinancialMovement(movement, cancellationToken);
             _account.RecordMovementHistory(movement, Entry(MovementEventAction.Edited, userId, MovementEventOrigin.Web, now,
                 MovementState.Diff(before, MovementState.Of(movement)), before: before));
         }
 
-        return DomainResult.Success();
+        return result;
     }
 
     /// <summary>The live installments after this one.</summary>

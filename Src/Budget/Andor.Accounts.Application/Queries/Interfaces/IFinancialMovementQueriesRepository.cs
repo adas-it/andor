@@ -31,6 +31,10 @@ public interface IFinancialMovementQueriesRepository :
     /// <summary>The live movements of an installment series, in order.</summary>
     Task<List<FinancialMovement>> InstallmentSeriesAsync(AccountId accountId, Guid groupId, CancellationToken cancellationToken);
 
+    /// <summary>The live installments of a card cash advance, in order.</summary>
+    Task<List<FinancialMovement>> AdvanceRepaymentsAsync(AccountId accountId, FinancialMovementId advanceId,
+        CancellationToken cancellationToken);
+
     /// <summary>The live child (the fee) of each given movement that has one: parent id → child id.</summary>
     Task<Dictionary<Guid, Guid>> LiveChildrenAsync(IReadOnlyCollection<Guid> parentIds, CancellationToken cancellationToken);
 

@@ -150,7 +150,7 @@ public record MovementsAuditCounts(int EditedByOthers, int Deleted);
 /// <summary>One purchase (or cash advance) of the invoice an invoice payment pays.</summary>
 /// <summary>One live movement of an installment series.</summary>
 public record InstallmentSeriesRowOutput(string Id, int Number, int Total, DateTime Date, decimal Value, MovementInvoiceOutput? Invoice,
-    int StatusId);
+    int StatusId, decimal? Principal = null);
 
 public record InvoicePurchaseOutput(string Id, DateTime Date, string Name, string? Category, string? SubCategory, MovementMemberOutput? Member,
     decimal Value, string? SubCategoryIcon, string? SubCategoryColor)

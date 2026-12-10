@@ -356,7 +356,12 @@ public partial class AccountActor
                 return;
             }
 
-            var replanned = await ApplyPlanAsync(repo, movement, series, cmd.Plan, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
+            var replanned = movement.IsRepaidInInstallments
+                // one just turned into installments already has what the edit says
+                ? cmd.Installments is null
+                    ? await ApplyToRepaymentsAsync(repo, movement, before.Name, cmd.Plan, cmd.CurrentUser.UserId, now, cmd.CancellationToken)
+                    : DomainResult.Success()
+                : await ApplyPlanAsync(repo, movement, series, cmd.Plan, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
             if (replanned.IsFailure)
             {
                 Sender.Tell((replanned, (FinancialMovement?)null));

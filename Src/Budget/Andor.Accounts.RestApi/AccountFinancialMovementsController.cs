@@ -163,7 +163,8 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
             ApplyToFuture = input.ApplyToFuture,
             FollowingInstallments = IsFollowing(scope),
             Plan = input.Plan is { Count: > 0 } plan
-                ? plan.Select(r => new Andor.Accounts.Domain.Accounts.InstallmentPlanRow(r.Number, r.Date, r.Value)).ToList()
+                ? plan.Select(r => new Andor.Accounts.Domain.Accounts.InstallmentPlanRow(r.Number, r.Date, r.Value,
+                    r.Invoice is { } invoice ? new InvoicePeriod.Invoice(invoice.Year, invoice.Month) : null)).ToList()
                 : null,
             Installments = InstallmentPurchaseOf(input.Installments),
             Payments = PaymentRequestsOf(input.Payments),
