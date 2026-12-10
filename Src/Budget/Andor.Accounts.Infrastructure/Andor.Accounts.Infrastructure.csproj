@@ -33,5 +33,9 @@
     <EmbeddedResource Include="Import\Templates\labels.*.json" WithCulture="false" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Andor.Accounts.ComponentTests" />
+  </ItemGroup>
+
 </Project>
 

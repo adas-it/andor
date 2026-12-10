@@ -22,6 +22,7 @@ nav:
       - Communications: domains/communications.md
       - Subscriptions: domains/subscriptions.md
       - Chat: domains/chat.md
+      - Assistant (Larito): domains/assistant.md
   - Architecture (arc42):
       - architecture/index.md
       - 1. Introduction & Goals: architecture/01-introduction-and-goals.md
