@@ -22,17 +22,22 @@ public sealed class AnthropicAssistantModel : IAssistantModel
     private readonly AnthropicClient? _client;
 
     public AnthropicAssistantModel(IOptions<AiOptions> ai, IOptions<AssistantOptions> options, ILogger<AnthropicAssistantModel> logger)
+        : this(ai, options, logger, null)
+    {
+    }
+
+    /// <summary>With the HTTP client of the tests (answers of the API recorded by hand).</summary>
+    internal AnthropicAssistantModel(IOptions<AiOptions> ai, IOptions<AssistantOptions> options, ILogger<AnthropicAssistantModel> logger,
+        HttpClient? httpClient)
     {
         _options = options.Value;
         _logger = logger;
         if (!string.IsNullOrWhiteSpace(ai.Value.ApiKey))
         {
-            _client = new AnthropicClient
-            {
-                ApiKey = ai.Value.ApiKey,
-                Timeout = TimeSpan.FromSeconds(_options.TimeoutSeconds + 15),
-                MaxRetries = 1,
-            };
+            var timeout = TimeSpan.FromSeconds(_options.TimeoutSeconds + 15);
+            _client = httpClient is null
+                ? new AnthropicClient { ApiKey = ai.Value.ApiKey, Timeout = timeout, MaxRetries = 1 }
+                : new AnthropicClient { ApiKey = ai.Value.ApiKey, Timeout = timeout, MaxRetries = 0, HttpClient = httpClient };
         }
     }
 
@@ -182,7 +187,7 @@ public sealed class AnthropicAssistantModel : IAssistantModel
                     Messages = messages,
                 }, timeout.Token);
                 _logger.LogInformation("Assistant round {Round}: {Stop}, {Input} input, {Output} output tokens", round,
-                    response.StopReason?.ToString(), response.Usage.InputTokens, response.Usage.OutputTokens);
+                    response.StopReason?.Raw(), response.Usage.InputTokens, response.Usage.OutputTokens);
 
                 if (IsStop(response, "end_turn") is true)
                 {
@@ -233,11 +238,9 @@ public sealed class AnthropicAssistantModel : IAssistantModel
         _ => Effort.Low,
     };
 
-    /// <summary>Compares the stop reason whatever its spelling ("tool_use" or "ToolUse"); null when there is none.</summary>
+    /// <summary>Compares the stop reason as the API wrote it ("tool_use"); null when there is none.</summary>
     private static bool? IsStop(Message response, string reason)
-        => response.StopReason?.ToString() is { } stop
-            ? string.Equals(stop.Replace("_", string.Empty), reason.Replace("_", string.Empty), StringComparison.OrdinalIgnoreCase)
-            : null;
+        => response.StopReason is { } stop ? string.Equals(stop.Raw(), reason, StringComparison.Ordinal) : null;
 
     private static string TextOf(Message response)
         => string.Concat(response.Content.Select(b => b.Value).OfType<TextBlock>().Select(t => t.Text));

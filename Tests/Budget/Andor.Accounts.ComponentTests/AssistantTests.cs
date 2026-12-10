@@ -85,12 +85,17 @@ public sealed class AssistantTests : IAsyncLifetime
         _ = await BudgetWithAsync("OUTRA CONTA");
         _model.Script.Add((AccountAssistantToolbox.ListMovements, $$"""{"year":{{Today.Year}},"month":{{Today.Month}}}"""));
         _model.Script.Add((AccountAssistantToolbox.MonthOverview, $$"""{"year":{{Today.Year}},"month":{{Today.Month}}}"""));
+        _model.Script.Add((AccountAssistantToolbox.BudgetVsActual, $$"""{"year":{{Today.Year}}}"""));
+        _model.Script.Add((AccountAssistantToolbox.ListMovements,
+            $$"""{"year":{{Today.Year}},"month":{{Today.Month}},"type":"income","status":"realized","search":"PAD","category_id":"x","page":1}"""));
 
         var reply = await ReadAsync<AssistantReplyOutput>(await AskAsync(owner, accountId, ("user", "Quanto gastamos este mês?")));
 
         reply.Should().Be(new AssistantReplyOutput("ok", "answer to: Quanto gastamos este mês?"));
         _model.ToolResults[0].Should().Contain("PADARIA").And.Contain("42.5").And.NotContain("OUTRA CONTA");
         _model.ToolResults[1].Should().Contain("\"byCategory\"");
+        _model.ToolResults[2].Should().Contain("\"hasBudget\"");
+        _model.ToolResults[3].Should().Contain("\"items\":[]");
         // no tool can be pointed at another account or user
         _model.Specs.SelectMany(s => s.Properties.Keys).Should().NotContain(k => k.Contains("account") || k.Contains("user"));
     }
