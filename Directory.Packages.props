@@ -5,8 +5,8 @@
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="Akka" Version="1.5.55" />
-    <PackageVersion Include="Akka.Hosting" Version="1.5.55.1" />
+    <PackageVersion Include="Akka" Version="1.5.76" />
+    <PackageVersion Include="Akka.Hosting" Version="1.5.76" />
     <PackageVersion Include="Aspire.Hosting.Azure.Functions" Version="17.0.0" />
     <PackageVersion Include="Azure.Messaging.ServiceBus" Version="7.20.2" />
     <PackageVersion Include="Anthropic" Version="13.14.0" />
