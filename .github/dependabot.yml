@@ -1,12 +1,54 @@
-# To get started with Dependabot version updates, you'll need to specify which
-# package ecosystems to update and where the package manifests are located.
-# Please see the documentation for more information:
-# https://docs.github.com/github/administering-a-repository/configuration-options-for-dependency-updates
-# https://containers.dev/guide/dependabot
+# Dependabot version updates. Security updates (PRs for packages with a known CVE) are turned on separately in
+# Settings > Code security > Dependabot security updates; they ignore the schedule and the grouping below.
+# https://docs.github.com/code-security/dependabot/working-with-dependabot/dependabot-options-reference
 
 version: 2
 updates:
- - package-ecosystem: "devcontainers"
-   directory: "/"
-   schedule:
-     interval: weekly
+  # NuGet: central package management (Directory.Packages.props) at the repository root.
+  - package-ecosystem: "nuget"
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      # Packages released together move together, so one PR updates the whole family.
+      microsoft:
+        patterns: ["Microsoft.*", "System.*"]
+        update-types: ["minor", "patch"]
+      aspire:
+        patterns: ["Aspire.*", "CommunityToolkit.Aspire.*"]
+      akka:
+        patterns: ["Akka*"]
+      openiddict:
+        patterns: ["OpenIddict*"]
+      opentelemetry:
+        patterns: ["OpenTelemetry*"]
+      azure:
+        patterns: ["Azure.*"]
+        update-types: ["minor", "patch"]
+      tests:
+        patterns: ["xunit*", "Moq", "FluentAssertions", "coverlet*", "Microsoft.NET.Test.Sdk", "Bogus"]
+      other-minor-and-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: "devcontainers"
+    directory: "/"
+    schedule:
+      interval: weekly
