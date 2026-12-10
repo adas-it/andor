@@ -101,6 +101,9 @@ internal static class InfrastructureIoc
 
         // AI import: Claude through the official SDK; without the anthropic-api-key secret the endpoint answers "not configured".
         _ = services.Configure<Andor.Accounts.Application.Ai.AiOptions>(configuration.GetSection(Andor.Accounts.Application.Ai.AiOptions.SectionName));
+        _ = services.Configure<Andor.Accounts.Application.Ai.Assistant.AssistantOptions>(
+            configuration.GetSection(Andor.Accounts.Application.Ai.Assistant.AssistantOptions.SectionName));
+        _ = services.AddSingleton<Andor.Accounts.Application.Ai.Assistant.IAssistantModel, Andor.Accounts.Infrastructure.Ai.AnthropicAssistantModel>();
         _ = services.AddSingleton<Andor.Accounts.Infrastructure.Ai.AnthropicDocumentExtractor>();
         _ = services.AddSingleton<Andor.Accounts.Application.Ai.IDocumentExtractor>(sp =>
             sp.GetRequiredService<Andor.Accounts.Infrastructure.Ai.AnthropicDocumentExtractor>());

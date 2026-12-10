@@ -21,6 +21,7 @@ internal static class ApplicationIoc
 
         _ = services.AddScoped<IAnnualBudgetService, AnnualBudgetService>();
         _ = services.AddScoped<IBudgetVsActualService, BudgetVsActualService>();
+        _ = services.AddScoped<Andor.Accounts.Application.Ai.Assistant.IAssistantService, Andor.Accounts.Application.Ai.Assistant.AssistantService>();
         _ = services.AddScoped<Andor.Accounts.Application.Entitlements.IMemberPermissions, Andor.Accounts.Application.Entitlements.MemberPermissions>();
         _ = services.AddScoped<Andor.Accounts.Application.Queries.IAccountHistoryService, Andor.Accounts.Application.Queries.AccountHistoryService>();
         _ = services.AddScoped<Andor.Accounts.Application.Entitlements.IUpgradeRequestService, Andor.Accounts.Application.Entitlements.UpgradeRequestService>();
