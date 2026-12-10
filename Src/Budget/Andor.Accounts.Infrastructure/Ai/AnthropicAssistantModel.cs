@@ -34,7 +34,8 @@ public sealed class AnthropicAssistantModel : IAssistantModel
         _logger = logger;
         if (!string.IsNullOrWhiteSpace(ai.Value.ApiKey))
         {
-            var timeout = TimeSpan.FromSeconds(_options.TimeoutSeconds + 15);
+            // above both deadlines, so they are the ones that end a call
+            var timeout = TimeSpan.FromSeconds(Math.Max(_options.TimeoutSeconds, _options.GateTimeoutSeconds) + 15);
             _client = httpClient is null
                 ? new AnthropicClient { ApiKey = ai.Value.ApiKey, Timeout = timeout, MaxRetries = 1 }
                 : new AnthropicClient { ApiKey = ai.Value.ApiKey, Timeout = timeout, MaxRetries = 0, HttpClient = httpClient };
@@ -198,6 +199,12 @@ public sealed class AnthropicAssistantModel : IAssistantModel
                 {
                     // refusal, max_tokens or anything else: no half answer
                     return new AssistantModelReply(AssistantModelStatus.Unavailable, null);
+                }
+
+                if (round == _options.MaxToolRounds)
+                {
+                    // no round left to read the results: do not run the tools for nothing
+                    break;
                 }
 
                 List<ContentBlockParam> results = [];

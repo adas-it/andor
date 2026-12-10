@@ -117,11 +117,14 @@ public sealed class AnthropicAssistantModelTests
             Content = new StringContent("""{"type":"error","error":{"type":"api_error","message":"boom"}}""", Encoding.UTF8, "application/json"),
         });
 
-        var looped = await Model(loop, rounds: 2).AnswerAsync(Today, [new AssistantTurn(true, "Oi")], new Tools(), CancellationToken.None);
+        var loopTools = new Tools();
+        var looped = await Model(loop, rounds: 2).AnswerAsync(Today, [new AssistantTurn(true, "Oi")], loopTools, CancellationToken.None);
         var failed = await Model(error).AnswerAsync(Today, [new AssistantTurn(true, "Oi")], new Tools(), CancellationToken.None);
 
         looped.Status.Should().Be(AssistantModelStatus.Unavailable);
         loop.Requests.Should().HaveCount(3);
+        // the tools of the last round are not run: their results could not be read
+        loopTools.Calls.Should().HaveCount(2);
         failed.Status.Should().Be(AssistantModelStatus.Unavailable);
     }
 

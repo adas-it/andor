@@ -109,7 +109,9 @@ public sealed class AssistantService(
             // conversation can go on
             if (!fromUser && text.Length > _options.MaxReplyLength)
             {
-                text = text[..Math.Max(_options.MaxReplyLength, 1)];
+                var length = Math.Max(_options.MaxReplyLength, 2);
+                // not in the middle of a surrogate pair (an emoji)
+                text = text[..(char.IsHighSurrogate(text[length - 1]) ? length - 1 : length)];
             }
 
             // the conversation starts with the person

@@ -20,6 +20,7 @@ public sealed class FakeAssistantModel : IAssistantModel
     public List<string> ToolResults { get; } = [];
     public IReadOnlyList<AssistantToolSpec> Specs { get; private set; } = [];
     public int Answers { get; private set; }
+    public IReadOnlyList<AssistantTurn> LastTurns { get; private set; } = [];
 
     public bool IsConfigured => true;
 
@@ -32,6 +33,7 @@ public sealed class FakeAssistantModel : IAssistantModel
         CancellationToken cancellationToken)
     {
         Answers++;
+        LastTurns = turns;
         Specs = tools.Specs;
         foreach (var (name, input) in Script)
         {
@@ -139,7 +141,12 @@ public sealed class AssistantTests : IAsyncLifetime
         // a long reply of the model does not block the conversation: it is cut
         (await AskAsync(owner, accountId, ("user", "Oi"), ("assistant", new string('r', 7000)), ("user", "E agora?")))
             .StatusCode.Should().Be(HttpStatusCode.OK);
-        _model.Answers.Should().Be(2);
+        _model.LastTurns[1].Text.Should().HaveLength(6000);
+        // ...and not in the middle of an emoji
+        (await AskAsync(owner, accountId, ("user", "Oi"), ("assistant", new string('r', 5999) + "😀 fim"), ("user", "E agora?")))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        _model.LastTurns[1].Text.Should().Be(new string('r', 5999));
+        _model.Answers.Should().Be(3);
     }
 }
 
