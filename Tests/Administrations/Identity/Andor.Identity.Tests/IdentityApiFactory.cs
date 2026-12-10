@@ -14,7 +14,11 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using OpenIddict.Abstractions;
+using OpenIddict.Core;
+using OpenIddict.EntityFrameworkCore.Models;
 
 namespace Andor.Identity.Tests;
 
@@ -26,7 +30,11 @@ public sealed class IdentityApiFactory : ComponentTestWebApplicationFactory<Prog
 {
     public static readonly TestUser Administrator = new(Guid.Parse("aaaaaaaa-0000-0000-0000-000000000001"), "Admin");
 
-    private readonly string _identityDatabase = $"identity-tests-{Guid.NewGuid():N}";
+    /// <summary>Two factories given the same name see the same data, like two starts of one deployment.</summary>
+    public string DatabaseName { get; init; } = $"identity-tests-{Guid.NewGuid():N}";
+
+    /// <summary>The hosting environment, when a test needs one other than the component tests' Development.</summary>
+    public string? EnvironmentName { get; init; }
 
     /// <summary>Far in the future so a lockout it sets is still in force for the cookie checks that read the real clock.</summary>
     public ManualTimeProvider Clock { get; } = new(new DateTimeOffset(2099, 1, 15, 12, 0, 0, TimeSpan.Zero));
@@ -57,12 +65,13 @@ public sealed class IdentityApiFactory : ComponentTestWebApplicationFactory<Prog
         services.RemoveAll<DbContextOptions<AppDbContext>>();
         services.RemoveAll<DbContextOptions>();
         services.AddDbContext<AppDbContext>(options => options
-            .UseInMemoryDatabase(_identityDatabase)
+            .UseInMemoryDatabase(DatabaseName)
             .UseOpenIddict()
             .AddNoMigrator()
             .ConfigureWarnings(warnings => warnings.Ignore(InMemoryEventId.TransactionIgnoredWarning)));
 
         services.Replace(ServiceDescriptor.Singleton<TimeProvider>(Clock));
+        services.Replace(ServiceDescriptor.Scoped<IOpenIddictApplicationManager, InMemoryApplicationManager>());
 
         // The shared test authentication makes every request an authenticated one; the browser flows need the real session cookie instead.
         services.PostConfigure<AuthenticationOptions>(options =>
@@ -90,6 +99,8 @@ public sealed class IdentityApiFactory : ComponentTestWebApplicationFactory<Prog
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         base.ConfigureWebHost(builder);
+        if (EnvironmentName is not null)
+            builder.UseEnvironment(EnvironmentName);
         builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(Settings));
     }
 
@@ -159,6 +170,22 @@ internal sealed class NoMigratorOptionsExtension : IDbContextOptionsExtension
         public override void PopulateDebugInfo(IDictionary<string, string> debugInfo)
         {
         }
+    }
+}
+
+/// <summary>OpenIddict deletes with ExecuteDelete, which the in-memory provider does not have.</summary>
+public sealed class InMemoryApplicationManager(
+    IOpenIddictApplicationCache<OpenIddictEntityFrameworkCoreApplication> cache,
+    ILogger<OpenIddictApplicationManager<OpenIddictEntityFrameworkCoreApplication>> logger,
+    IOptionsMonitor<OpenIddictCoreOptions> options,
+    IOpenIddictApplicationStore<OpenIddictEntityFrameworkCoreApplication> store,
+    AppDbContext context)
+    : OpenIddictApplicationManager<OpenIddictEntityFrameworkCoreApplication>(cache, logger, options, store)
+{
+    public override async ValueTask DeleteAsync(OpenIddictEntityFrameworkCoreApplication application, CancellationToken cancellationToken = default)
+    {
+        context.Remove(application);
+        await context.SaveChangesAsync(cancellationToken);
     }
 }
 
