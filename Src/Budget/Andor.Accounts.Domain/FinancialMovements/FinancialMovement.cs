@@ -371,6 +371,11 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
         }
 
         var snapshot = Snapshot();
+        if (IsAdvanceRepayment && details.Principal is { } principal)
+        {
+            PrincipalValue = principal;
+        }
+
         Apply(details, utcNow);
         ValidateTransferDate(utcNow);
         var result = Validate();
@@ -613,15 +618,15 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
 
     private object Snapshot()
         => (Date, Name, Description, Value, PaymentMethod, PaymentMethodId, SubCategory, SubCategoryId, Type, Status,
-            InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, RecurrenceId, _lines.ToList(), Discount, AutoRealize);
+            InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, RecurrenceId, _lines.ToList(), Discount, AutoRealize, PrincipalValue);
 
     private void Restore(object snapshot)
     {
         var s = ((DateTime, string, string?, decimal, PaymentMethod, PaymentMethodId, SubCategory?, SubCategoryId?, MovementType,
             MovementStatus, PaymentMethodId?, int?, int?, MovementInstallment?, Guid?, List<FinancialMovementLine>,
-            MovementDiscount?, bool))snapshot;
+            MovementDiscount?, bool, decimal?))snapshot;
         (Date, Name, Description, Value, PaymentMethod, PaymentMethodId, SubCategory, SubCategoryId, Type, Status,
-            InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, RecurrenceId, _, Discount, AutoRealize) = s;
+            InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, RecurrenceId, _, Discount, AutoRealize, PrincipalValue) = s;
         _lines.Clear();
         _lines.AddRange(s.Item16);
     }

@@ -242,15 +242,18 @@ public class AccountFinancialMovementsQueriesService(
             return ApplicationResult<List<InstallmentSeriesRowOutput>?>.Failure([NotFound(financialMovementId)]);
         }
 
-        var series = movement.Installment is { } installment
-            ? await movements.InstallmentSeriesAsync(accountId, installment.GroupId, cancellationToken)
-            : [];
+        // a card cash advance has no place in the series: its installments are its children
+        var series = movement.IsRepaidInInstallments
+            ? await movements.AdvanceRepaymentsAsync(accountId, movement.Id, cancellationToken)
+            : movement.Installment is { } installment
+                ? await movements.InstallmentSeriesAsync(accountId, installment.GroupId, cancellationToken)
+                : [];
         return ApplicationResult<List<InstallmentSeriesRowOutput>?>.Success().SetData(series.Select(x => new InstallmentSeriesRowOutput(
             x.Id.Value.ToString(), x.InstallmentNumber!.Value, x.InstallmentTotal!.Value, x.Date, x.Value,
             x is { InvoiceYear: { } year, InvoiceMonth: { } month } && x.PaymentMethodId is var card
                 ? new MovementInvoiceOutput(card.Value.ToString(), year, month)
                 : null,
-            x.Status.Key)).ToList());
+            x.Status.Key, x.PrincipalValue)).ToList());
     }
 
     public async Task<ApplicationResult<List<InvoicePurchaseOutput>?>> GetInvoicePurchasesAsync(AccountId accountId,
