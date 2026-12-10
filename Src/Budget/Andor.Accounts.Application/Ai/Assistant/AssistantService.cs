@@ -78,8 +78,9 @@ public sealed class AssistantService(
         => ApplicationResult<AssistantReplyOutput?>.Success().SetData(new AssistantReplyOutput(status, text));
 
     /// <summary>
-    /// The newest turns, starting with a user message and ending with the question; null when the question is missing,
-    /// empty or too long, or a message is too long.
+    /// The newest turns, starting with a user message and ending with the question, replies cut to
+    /// <see cref="AssistantOptions.MaxReplyLength"/>; null when the question is missing, a message is empty or a
+    /// question is too long.
     /// </summary>
     private List<AssistantTurn>? TurnsOf(AssistantAskInput input)
     {
@@ -99,9 +100,16 @@ public sealed class AssistantService(
             }
 
             var text = message.Text.Trim();
-            if (text.Length == 0 || text.Length > (fromUser ? _options.MaxMessageLength : _options.MaxReplyLength))
+            if (text.Length == 0 || (fromUser && text.Length > _options.MaxMessageLength))
             {
                 return null;
+            }
+
+            // a reply can be longer than the limit (the model is not cut by characters): keep its start, so the
+            // conversation can go on
+            if (!fromUser && text.Length > _options.MaxReplyLength)
+            {
+                text = text[..Math.Max(_options.MaxReplyLength, 1)];
             }
 
             // the conversation starts with the person

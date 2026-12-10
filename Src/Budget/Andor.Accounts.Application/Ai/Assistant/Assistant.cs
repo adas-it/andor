@@ -24,14 +24,18 @@ public sealed class AssistantOptions
     /// <summary>Requests with tool results per question; past it the answer is "unavailable".</summary>
     public int MaxToolRounds { get; set; } = 6;
 
+    /// <summary>The answer, tool rounds included.</summary>
     public int TimeoutSeconds { get; set; } = 60;
+
+    /// <summary>The gate; past it the question goes on to the answer.</summary>
+    public int GateTimeoutSeconds { get; set; } = 15;
 
     /// <summary>Messages of the conversation sent with a question (the newest ones are kept).</summary>
     public int MaxTurns { get; set; } = 20;
 
     public int MaxMessageLength { get; set; } = 1000;
 
-    /// <summary>A reply of the assistant sent back as history.</summary>
+    /// <summary>A reply of the assistant sent back as history is cut to this length.</summary>
     public int MaxReplyLength { get; set; } = 6000;
 
     /// <summary>Questions per user in <see cref="RateWindowMinutes"/> (all accounts together).</summary>

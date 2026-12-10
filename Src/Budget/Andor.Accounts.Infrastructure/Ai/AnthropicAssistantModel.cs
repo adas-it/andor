@@ -127,7 +127,7 @@ public sealed class AnthropicAssistantModel : IAssistantModel
 
         try
         {
-            using var timeout = Timeout(cancellationToken);
+            using var timeout = Timeout(cancellationToken, _options.GateTimeoutSeconds);
             var response = await _client.Messages.Create(parameters, timeout.Token);
             _logger.LogInformation("Assistant gate: {Input} input, {Output} output tokens", response.Usage.InputTokens,
                 response.Usage.OutputTokens);
@@ -174,7 +174,7 @@ public sealed class AnthropicAssistantModel : IAssistantModel
 
         try
         {
-            using var timeout = Timeout(cancellationToken);
+            using var timeout = Timeout(cancellationToken, _options.TimeoutSeconds);
             for (var round = 0; round <= _options.MaxToolRounds; round++)
             {
                 var response = await _client.Messages.Create(new MessageCreateParams
@@ -224,10 +224,10 @@ public sealed class AnthropicAssistantModel : IAssistantModel
         }
     }
 
-    private CancellationTokenSource Timeout(CancellationToken cancellationToken)
+    private static CancellationTokenSource Timeout(CancellationToken cancellationToken, int seconds)
     {
         var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(_options.TimeoutSeconds));
+        timeout.CancelAfter(TimeSpan.FromSeconds(Math.Max(seconds, 1)));
         return timeout;
     }
 
