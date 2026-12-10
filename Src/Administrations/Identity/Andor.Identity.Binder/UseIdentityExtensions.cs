@@ -192,30 +192,41 @@ public static class UseIdentityExtensions
 
         var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
 
-        if (await manager.FindByClientIdAsync("console") is null)
+        // Local tooling only: its secret is public (this repository is public), so outside Development the client
+        // is not created and one seeded by an earlier version is removed.
+        var consoleClient = await manager.FindByClientIdAsync(ConsoleClientId);
+        if (app.Environment.IsDevelopment())
         {
-            _ = await manager.CreateAsync(new OpenIddictApplicationDescriptor
+            if (consoleClient is null)
             {
-                ClientId = "console",
-                ClientSecret = "secret",
-                DisplayName = "Console Client",
-                Permissions =
+                _ = await manager.CreateAsync(new OpenIddictApplicationDescriptor
                 {
-                    OpenIddictConstants.Permissions.Endpoints.Token,
-                    OpenIddictConstants.Permissions.GrantTypes.Password
-                }
-            });
+                    ClientId = ConsoleClientId,
+                    ClientSecret = "secret",
+                    DisplayName = "Console Client",
+                    Permissions =
+                    {
+                        OpenIddictConstants.Permissions.Endpoints.Token,
+                        OpenIddictConstants.Permissions.GrantTypes.Password
+                    }
+                });
+            }
+        }
+        else if (consoleClient is not null)
+        {
+            await manager.DeleteAsync(consoleClient);
+            app.Logger.LogWarning("Removed the development-only OpenIddict client '{ClientId}'.", ConsoleClientId);
         }
 
         // Service-to-service client: lets Onboarding call Users.Service's POST /users and
         // Communications.Service's POST /communications/requests with a client-credentials token
-        // instead of those endpoints trusting Service Bus alone. The secret MUST be overridden
-        // outside appsettings.json for any non-local environment (User Secrets / Key Vault / env
-        // var) — this fallback only exists so local dev works out of the box. Upserted (not just
+        // instead of those endpoints trusting Service Bus alone. Outside Development the secret must
+        // come from ConfigVault: the fallback is public, so startup fails without it. Upserted (not just
         // created-once) so adding a new scope here actually reaches an already-seeded client on
         // redeploy, the same way EnsureSpaClientAsync does for the SPA clients below.
         var onboardingServiceConfig = app.Configuration.GetSection("OpenIddictClients:OnboardingService");
-        var onboardingServiceSecret = onboardingServiceConfig["ClientSecret"] ?? "dev-only-onboarding-service-secret";
+        var onboardingServiceSecret = ClientSecretOrDevelopmentFallback(
+            app, "OpenIddictClients:OnboardingService:ClientSecret", "dev-only-onboarding-service-secret");
         var onboardingServiceClientId = onboardingServiceConfig["ClientId"] ?? "onboarding-service";
 
         var existingOnboardingServiceClient = await manager.FindByClientIdAsync(onboardingServiceClientId);
@@ -265,7 +276,8 @@ public static class UseIdentityExtensions
         await EnsureAdminWebClientAsync(
             manager,
             clientId: adminWebConfig["ClientId"] ?? "andor-admin-web",
-            clientSecret: adminWebConfig["ClientSecret"] ?? "dev-only-andor-admin-web-secret",
+            clientSecret: ClientSecretOrDevelopmentFallback(
+                app, "OpenIddictClients:AdminWeb:ClientSecret", "dev-only-andor-admin-web-secret"),
             redirectUris: adminWebConfig.GetSection("RedirectUris").Get<string[]>() ?? ["https://localhost:7158/signin-oidc"],
             postLogoutRedirectUris: adminWebConfig.GetSection("PostLogoutRedirectUris").Get<string[]>()
                 ?? ["https://localhost:7158/signout-callback-oidc"]);
@@ -388,4 +400,23 @@ public static class UseIdentityExtensions
 
     private static bool IsConfigured(string? value)
         => !string.IsNullOrWhiteSpace(value) && !value.Contains("REPLACE_WITH", StringComparison.Ordinal);
+
+    private const string ConsoleClientId = "console";
+
+    /// <summary>
+    /// The configured client secret; in Development only, the given fallback when none is set. The fallbacks are in a
+    /// public repository, so any other environment refuses to start rather than seed a client anyone could use.
+    /// </summary>
+    internal static string ClientSecretOrDevelopmentFallback(WebApplication app, string key, string developmentFallback)
+    {
+        var configured = app.Configuration[key];
+        if (IsConfigured(configured))
+            return configured!;
+
+        if (app.Environment.IsDevelopment())
+            return developmentFallback;
+
+        throw new InvalidOperationException(
+            $"'{key}' is not configured. Outside Development it must come from ConfigVault; the development fallback is public.");
+    }
 }
