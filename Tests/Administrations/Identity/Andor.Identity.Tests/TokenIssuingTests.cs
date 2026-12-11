@@ -103,7 +103,8 @@ public sealed class TokenIssuingTests
         using var db = await AccountFixture.SeededDatabaseAsync(clock);
         var accounts = AccountFixture.Service(db, clock);
         var user = await AccountFixture.CreateAsync(accounts, "ana");
-        var controller = new ConnectController(AccountFixture.Groups(db, clock));
+        var controller = new ConnectController(AccountFixture.Groups(db, clock), Mock.Of<IOpenIddictApplicationManager>(),
+            Mock.Of<IOpenIddictAuthorizationManager>());
         var authentication = ControllerContextFixture.Attach(controller, new OpenIddictRequest { Scope = Scopes.OpenId });
         ControllerContextFixture.SessionIs(authentication, AccountAuthentication.CreateSessionPrincipal(user, false));
 

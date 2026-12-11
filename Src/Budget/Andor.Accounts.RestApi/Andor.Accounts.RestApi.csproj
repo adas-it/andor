@@ -1,9 +1,11 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
     <ItemGroup>
         <PackageReference Include="Asp.Versioning.Mvc" />
+        <PackageReference Include="ModelContextProtocol.AspNetCore" />
     </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\Shared\Andor.Foundation.Api\Andor.Foundation.Api.csproj" />
+    <ProjectReference Include="..\..\Shared\Andor.Authentication.Jwt\Andor.Authentication.Jwt.csproj" />
     <ProjectReference Include="..\..\Shared\Andor.Shared.Lookups\Andor.Shared.Lookups.csproj" />
     <ProjectReference Include="..\Andor.Accounts.Application\Andor.Accounts.Application.csproj" />
     <ProjectReference Include="..\Andor.Accounts.Contracts\Andor.Accounts.Contracts.csproj" />

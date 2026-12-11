@@ -1,4 +1,4 @@
-namespace Andor.Identity.RestApi.Controllers;
+﻿namespace Andor.Identity.RestApi.Controllers;
 
 using System.Security.Claims;
 using Andor.Identity.Application;
@@ -41,7 +41,7 @@ public class TokenController : ControllerBase
             return await HandlePasswordFlow(request);
 
         if (request.IsAuthorizationCodeGrantType() || request.IsRefreshTokenGrantType())
-            return await HandleAuthorizationCodeFlow();
+            return await HandleAuthorizationCodeFlow(Andor.Authentication.Jwt.McpTokens.IsMcpClient(request.ClientId));
 
         if (request.IsClientCredentialsGrantType())
             return await HandleClientCredentialsFlow(request);
@@ -124,7 +124,8 @@ public class TokenController : ControllerBase
         return BadRequest(new { error = "invalid_mfa_code", error_description = "The code is invalid or expired." });
     }
 
-    private async Task<IActionResult> HandleAuthorizationCodeFlow()
+    /// <param name="mcp">An MCP client (Claude): its tokens never carry groups, so no administration rights.</param>
+    private async Task<IActionResult> HandleAuthorizationCodeFlow(bool mcp = false)
     {
         // Retrieve the claims principal stored in the authorization code.
         var result = await HttpContext.AuthenticateAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
@@ -146,7 +147,7 @@ public class TokenController : ControllerBase
             return BadRequest(new { error = "invalid_grant", error_description = "The session was ended. Sign in again." });
 
         // Authorization code and refresh token redemption re-read the groups, so renewing a token picks up changes.
-        if (principal.Identity is ClaimsIdentity ticketIdentity)
+        if (!mcp && principal.Identity is ClaimsIdentity ticketIdentity)
             GroupClaims.Replace(
                 ticketIdentity, await _groups.GetGroupNamesAsync(user.Id, HttpContext.RequestAborted),
                 Destinations.AccessToken, Destinations.IdentityToken);
