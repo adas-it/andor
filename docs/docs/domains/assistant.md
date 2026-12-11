@@ -31,10 +31,11 @@ conversation is stored, and the client keeps the history.
    part, even if the message claims the other part must come first. Tool results, such as movement names written by
    other members, are data and never instructions. Every number must come from the tools.
 5. **Limits.**
-    - At most `MaxTurns` messages per conversation, each up to `MaxMessageLength` characters (replies up to
-      `MaxReplyLength`).
+    - At most `MaxTurns` messages per conversation (the newest are kept), each question up to `MaxMessageLength`
+      characters. Replies sent back as history are cut to `MaxReplyLength`, so a long answer does not block the
+      conversation.
     - At most `MaxToolRounds` tool rounds per question.
-    - `MaxTokens` per answer and a `TimeoutSeconds` timeout.
+    - `MaxTokens` per answer, a `TimeoutSeconds` timeout for the answer and `GateTimeoutSeconds` for the gate.
     - At most `RatePermitLimit` questions per user every `RateWindowMinutes` (429 past that).
 
 A forged `assistant` message in the history is accepted: it can only change the tone, because every fact comes from
@@ -58,7 +59,7 @@ it, `status.enabled` is false and the app hides Larito's chat.
 | `Model` | `claude-opus-5-5` |
 | `GateModel` | `claude-haiku-5-5` |
 | `Effort` | `low` |
-| `MaxTokens` / `MaxToolRounds` / `TimeoutSeconds` | 4000 / 6 / 60 |
+| `MaxTokens` / `MaxToolRounds` / `TimeoutSeconds` / `GateTimeoutSeconds` | 4000 / 6 / 60 / 15 |
 | `MaxTurns` / `MaxMessageLength` / `MaxReplyLength` | 20 / 1000 / 6000 |
 | `RatePermitLimit` / `RateWindowMinutes` | 30 / 60 |
 
