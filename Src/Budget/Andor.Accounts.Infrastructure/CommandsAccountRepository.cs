@@ -159,6 +159,34 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<FinancialMovement>> CardInvoiceMovementsAsync(AccountId accountId, PaymentMethodId cardId,
+        CancellationToken cancellationToken)
+        => await context.Set<FinancialMovement>()
+            .IgnoreQueryFilters()
+            .Include(x => x.SubCategory!.Category)
+            .Include(x => x.Lines).ThenInclude(x => x.SubCategory.Category)
+            .Include(x => x.PaymentMethod)
+            .Include(x => x.Account)
+            .IgnoreAutoIncludes()
+            .AsNoTracking()
+            .Where(x => x.AccountId == accountId && !x.IsDeleted && x.PaymentMethodId == cardId &&
+                        x.InvoiceYear != null && x.InvoiceMonth != null)
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlySet<InvoicePeriod.Invoice>> PaidInvoicesAsync(AccountId accountId, PaymentMethodId cardId,
+        CancellationToken cancellationToken)
+    {
+        var card = (PaymentMethodId?)cardId;
+        var rows = await context.Set<FinancialMovement>()
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(x => x.AccountId == accountId && !x.IsDeleted && x.InvoiceCardId == card &&
+                        x.Status == Andor.Accounts.Domain.MovementStatuses.MovementStatus.Accomplished && x.InvoiceYear != null && x.InvoiceMonth != null)
+            .Select(x => new { Year = x.InvoiceYear!.Value, Month = x.InvoiceMonth!.Value })
+            .ToListAsync(cancellationToken);
+        return rows.Select(r => new InvoicePeriod.Invoice(r.Year, r.Month)).ToHashSet();
+    }
+
     public async Task<IReadOnlyList<FinancialMovement>> InstallmentMovementsAsync(AccountId accountId, Guid groupId,
         CancellationToken cancellationToken)
         => await context.Set<FinancialMovement>()

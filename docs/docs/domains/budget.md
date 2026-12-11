@@ -436,7 +436,10 @@ Spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`. All under `v1/account/{acco
 - **Cards:** a card is a payment method with `Kind = Credit` (`ClosingDay`, `DueDay` 1–31 required; `Limit` ≥ 0;
   `HolderUserId` a member; `Color`). `InvoicePeriod` (domain): the invoice is the **closing month**; a purchase up to the
   closing day (inclusive) is in that month's invoice, after it in the next; a closing day beyond the month is its last
-  day; due date in the closing month when `dueDay > closingDay`, else the next.
+  day; due date in the closing month when `dueDay > closingDay`, else the next. Changing a card's closing day puts its
+  purchases in the invoices of the new day (`InvoiceReassignment`): each in the invoice of its date; an installment
+  purchase without the bank's plan as a whole, from its first date, one invoice per installment; purchases in an invoice
+  already paid (before or after) stay. An invoice chosen by hand is recalculated too. Each moved purchase gets an edit in its history (`originDetail = card_closing_day`).
 - **Templates:** overrides live on the links (`AccountCategory.DisplayName/Avatar/Color`,
   `AccountSubCategory.DisplayName/DefaultPaymentMethodId`, `AccountPaymentMethod.DisplayName/IsActive`); the shared template
   rows never change.
