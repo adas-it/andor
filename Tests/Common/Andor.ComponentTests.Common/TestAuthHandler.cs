@@ -18,6 +18,9 @@ public static class TestAuthHeaders
 
     /// <summary>Space-separated OAuth2 scopes the impersonated token carries (none by default).</summary>
     public const string Scopes = "X-Test-Scopes";
+
+    /// <summary>Space-separated audiences (resources) of the impersonated token (none by default).</summary>
+    public const string Audiences = "X-Test-Audiences";
 }
 
 /// <summary>
@@ -73,6 +76,14 @@ public sealed class TestAuthHandler(
             claims.AddRange(scopesHeader.ToString()
                 .Split(' ', StringSplitOptions.RemoveEmptyEntries)
                 .Select(scope => new Claim("oi_scp", scope)));
+        }
+
+        if (Request.Headers.TryGetValue(TestAuthHeaders.Audiences, out var audiencesHeader))
+        {
+            // "oi_aud" is OpenIddict's private audience claim (OpenIddictConstants.Claims.Private.Audience), read by HasAudience().
+            claims.AddRange(audiencesHeader.ToString()
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Select(audience => new Claim("oi_aud", audience)));
         }
 
         var identity = new ClaimsIdentity(claims, SchemeName);

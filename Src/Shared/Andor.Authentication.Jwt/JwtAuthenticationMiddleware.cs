@@ -32,6 +32,9 @@ public static class JwtAuthenticationMiddleware
 
                 // Register the ASP.NET Core host and the authentication handler.
                 options.UseAspNetCore();
+
+                // A token issued to an MCP client (Claude) is valid on the MCP endpoint only.
+                options.RejectMcpTokensOutsideMcp();
             });
 
         services.AddAuthentication(options =>

@@ -1,3 +1,4 @@
+﻿using Andor.Accounts.RestApi.Mcp;
 using Andor.Accounts.Application;
 using Andor.Accounts.Binder;
 using Andor.Accounts.RestApi;
@@ -47,6 +48,9 @@ builder.Services.AddInviteRateLimits();
 
 // Larito's chat: questions per user (each one calls a paid model).
 builder.Services.AddAssistantRateLimits();
+
+// Lareo's MCP server: Claude reads the person's accounts with a read-only token (docs/docs/domains/mcp.md).
+builder.Services.AddLareoMcp(builder.Configuration);
 
 // Plans and subscriptions from the Subscriptions module (ADR-0010): keeps the local copies used by IEntitlementService.
 builder.Services.Configure<EntitlementsSyncSubscriptionOptions>(
@@ -155,6 +159,7 @@ app.MapDefaultEndpoints();
 
 app.UseAccountHubToken();
 
+app.UseLareoMcpChallenge();
 app.UseAuthentication();
 
 app.UseAuthorization();
@@ -165,6 +170,7 @@ app.UseRateLimiter();
 app.UseMiddleware<MemberProfileFromTokenMiddleware>();
 
 app.MapControllers();
+app.MapLareoMcp();
 
 // Real time of the accounts (AccountHub): movements, balance, categories, members as they are saved.
 app.MapAccountHub();

@@ -1,0 +1,77 @@
+# Claude connector (MCP)
+
+Lareo offers a remote [MCP](https://modelcontextprotocol.io) server so a person can add Lareo as a custom connector in
+Claude and ask about their budget accounts there. It is read only and shows a person only what the app already shows them.
+
+## What Claude can read
+
+The server lives in the Accounts service at `/mcp` (Streamable HTTP, stateless). Through the gateway it is
+`https://<gateway>/accounts/mcp`. Its tools reuse the queries of [Larito's chat](assistant.md):
+
+| Tool | What it returns |
+|---|---|
+| `list_accounts` | The accounts the person is a member of: id, name, currency, member count and the person's role. |
+| `get_month_overview` | Balance, spending, key figures, spending by category, the month's budget (when the person may see budgets) and the open card bills. |
+| `list_movements` | A month's movements, newest first, 50 per page, filtered by type, category, status or name. |
+| `get_budget_vs_actual` | A year's budget against what was realized. Needs the permission to see budgets. |
+
+Every tool but `list_accounts` takes an `account_id`. Before any read, the tool checks that the person may see the account's
+movements (`transactions.view`). An account that doesn't exist and one the person can't see give the same answer,
+`{"error":"not_found_or_no_access"}`. All tools are marked read-only, and none of them changes anything.
+
+## No shared client secret
+
+Claude registers itself through Dynamic Client Registration (RFC 7591). Nobody hands out a client id or secret:
+
+1. Claude calls `/mcp` without a token. The 401 carries
+   `WWW-Authenticate: Bearer resource_metadata="https://<gateway>/.well-known/oauth-protected-resource/accounts/mcp"`.
+2. That protected resource metadata (RFC 9728) names Identity as the authorization server.
+3. Identity's metadata (`/.well-known/oauth-authorization-server`, also in `openid-configuration`) gives
+   `registration_endpoint` = `/connect/register`.
+4. Claude registers a **public client**, with no secret. Identity creates `mcp-<guid>` with PKCE required. It accepts only
+   these registrations:
+   - redirect URIs on the allowlist (`Mcp:RedirectUris`, by default Claude's `https://claude.ai/api/mcp/auth_callback`
+     and `https://claude.com/api/mcp/auth_callback`);
+   - `token_endpoint_auth_method` set to `none`;
+   - the authorization code and refresh token grants.
+
+   Registration is anonymous, so it is rate limited for all callers together (`Mcp:RegistrationPermitLimit` per
+   `Mcp:RegistrationWindowMinutes`).
+5. The person signs in to Lareo as usual and sees a **consent screen**. It names the client and says what it can read,
+   that the data goes to it, and how to end the connection. The screen is in Portuguese, English or Spanish, following
+   the browser's language. A client registered by someone else can therefore never get a token without the person
+   seeing who is asking. The authorization is kept, so the person is asked only once per client.
+
+## The token
+
+The MCP token is narrower than the app's token:
+
+- It carries only `sub`, `name`, `email` and `tenant_id`. It has no groups or roles, so an administrator's connection has
+  no administration rights. Groups are not added when the code is redeemed or when the token is refreshed.
+- Its audience is `lareo-mcp`, plus the resource Claude asked for (RFC 8707, the MCP URL). Its scopes are `lareo.mcp`
+  and `offline_access`.
+- A shared OpenIddict validation handler (`McpTokens.RejectMcpTokensOutsideMcp`, used by every service and by Identity)
+  refuses a token with the `lareo-mcp` audience on any path but `/mcp`. A token given to Claude opens nothing else.
+- In turn, `/mcp` accepts only tokens that have both the audience and the scope. The app's own token gets a 403 there.
+
+## Ending a connection
+
+Identity lists a person's connections with `GET /api/account/mcp-connections`, called with the app token. It ends one
+with `DELETE /api/account/mcp-connections/{id}`, which revokes the authorization and its tokens. Refreshing then fails.
+An access token already issued expires on its own.
+
+## Configuration per environment
+
+| Service | Setting | Value |
+|---|---|---|
+| Accounts | `Mcp__PublicUrl` | The URL people paste in Claude: `https://<gateway>/accounts/mcp` |
+| Identity | `Mcp__Resources__0` | The same URL. OpenIddict refuses resources it does not know (`invalid_target`). |
+| Identity | `Mcp__RedirectUris__N` | Optional; Claude's callbacks by default. |
+
+The gateway routes `/.well-known/oauth-protected-resource/accounts/mcp` to Accounts, and `/accounts/mcp` reaches Accounts
+through the existing `/accounts` route.
+
+## Connecting in Claude
+
+In Claude, go to **Settings → Connectors → Add custom connector** and paste `https://<gateway>/accounts/mcp`. Leave the
+OAuth client id and secret empty. Then sign in to Lareo and allow the connection.

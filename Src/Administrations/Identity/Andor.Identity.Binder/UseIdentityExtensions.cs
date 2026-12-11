@@ -1,3 +1,4 @@
+﻿using Andor.Authentication.Jwt;
 using Andor.Identity.Application;
 using Andor.Identity.Domain;
 using Andor.Identity.Infrastructure;
@@ -86,7 +87,23 @@ public static class UseIdentityExtensions
                     "subscriptions.admin",
                     "accounts.admin",
                     "subscriptions.read",
-                    AdministrationApi.Scope);
+                    AdministrationApi.Scope,
+                    McpTokens.Scope);
+
+                // The MCP URL people paste in Claude is the resource it asks a token for (RFC 8707): only that one is
+                // accepted, by any client (the audience that opens the MCP endpoint is set by the authorization code).
+                // (the list itself is added from McpClientOptions when the options are built, see below)
+                _ = opt.IgnoreResourcePermissions();
+
+                // MCP clients (Claude) look for the OAuth metadata first and register themselves (RFC 7591).
+                _ = opt.SetConfigurationEndpointUris("/.well-known/openid-configuration", "/.well-known/oauth-authorization-server");
+                _ = opt.AddEventHandler<OpenIddict.Server.OpenIddictServerEvents.HandleConfigurationRequestContext>(handler =>
+                    handler.UseInlineHandler(context =>
+                    {
+                        context.Metadata["registration_endpoint"] =
+                            new Uri(context.BaseUri!, McpClientsController.RegistrationPath).AbsoluteUri;
+                        return default;
+                    }));
 
                 _ = opt.AddServerCertificates(builder.Configuration);
 
@@ -101,7 +118,25 @@ public static class UseIdentityExtensions
             {
                 _ = opt.UseLocalServer();
                 _ = opt.UseAspNetCore();
+                // A token issued to Claude (MCP) is for Accounts' MCP endpoint only, never for these APIs.
+                _ = opt.RejectMcpTokensOutsideMcp();
             });
+
+        builder.Services.Configure<McpClientOptions>(
+            builder.Configuration.GetSection(McpClientOptions.SectionName));
+        builder.Services.AddOptions<OpenIddict.Server.OpenIddictServerOptions>()
+            .Configure<Microsoft.Extensions.Options.IOptions<McpClientOptions>>((server, mcp) =>
+            {
+                foreach (var resource in mcp.Value.Resources)
+                {
+                    if (Uri.TryCreate(resource.TrimEnd('/'), UriKind.Absolute, out var uri))
+                    {
+                        server.Resources.Add(uri);
+                        server.Resources.Add(new Uri(uri.AbsoluteUri.TrimEnd('/') + "/"));
+                    }
+                }
+            });
+        builder.Services.AddMcpRegistrationRateLimits();
 
         builder.Services.AddAccountAuthentication().AddExternalProviders();
 

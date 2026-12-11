@@ -1,4 +1,4 @@
-using Andor.ComponentTests.Common;
+﻿using Andor.ComponentTests.Common;
 using Andor.Identity.Application;
 using Andor.Identity.Infrastructure;
 using Microsoft.AspNetCore.Authentication;
@@ -45,6 +45,7 @@ public sealed class IdentityApiFactory : ComponentTestWebApplicationFactory<Prog
     {
         ["TestSupport:Enabled"] = "true",
         ["OpenIddictClients:Kenobi:RedirectUris:0"] = KenobiRedirectUri,
+        ["Mcp:Resources:0"] = "https://gateway.example.test/accounts/mcp",
         ["OpenIddictClients:AdminWeb:RedirectUris:0"] = AdminRedirectUri,
     };
 
