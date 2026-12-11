@@ -123,10 +123,8 @@ public class ConnectController(
     private async Task<object?> ValidMcpAuthorizationAsync(string subject, object application)
     {
         var client = await applications.GetIdAsync(application);
-        await foreach (var authorization in authorizations.FindAsync(subject, client, Statuses.Valid, AuthorizationTypes.Permanent,
-                           McpScopes))
-            return authorization;
-        return null;
+        return await authorizations.FindAsync(subject, client, Statuses.Valid, AuthorizationTypes.Permanent, McpScopes)
+            .FirstOrDefaultAsync();
     }
 
     private async Task<McpConsentViewModel> ConsentAsync(OpenIddictRequest request, object application)

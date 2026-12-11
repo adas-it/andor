@@ -23,6 +23,10 @@ public sealed class McpConnectorTests(IdentityApiFactory factory) : IClassFixtur
 
     private static string Challenge => Base64UrlTextEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(Verifier)));
 
+    private static readonly string[] CallbackList = [Callback];
+    private static readonly string[] Grants = ["authorization_code", "refresh_token"];
+    private static readonly string[] CodeResponse = ["code"];
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private static async Task<JsonElement> JsonAsync(HttpResponseMessage response)
@@ -35,10 +39,10 @@ public sealed class McpConnectorTests(IdentityApiFactory factory) : IClassFixtur
     {
         var response = await factory.CreateBrowser().PostAsJsonAsync("/connect/register", new
         {
-            redirect_uris = new[] { Callback },
+            redirect_uris = CallbackList,
             client_name = "Claude",
-            grant_types = new[] { "authorization_code", "refresh_token" },
-            response_types = new[] { "code" },
+            grant_types = Grants,
+            response_types = CodeResponse,
             token_endpoint_auth_method = "none",
         }, Ct);
         response.StatusCode.Should().Be(HttpStatusCode.Created);

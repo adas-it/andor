@@ -204,7 +204,9 @@ public sealed class McpClientsController(
     internal static string NameOf(string? clientName)
     {
         var name = new string((clientName ?? string.Empty).Where(c => !char.IsControl(c)).ToArray()).Trim();
-        return name.Length == 0 ? "MCP client" : name.Length > 60 ? name[..60] : name;
+        if (name.Length == 0)
+            return "MCP client";
+        return name.Length > 60 ? name[..60] : name;
     }
 }
 
