@@ -52,6 +52,8 @@ public interface IAccountCommandsService
 
     Task<ApplicationResult<PaymentMethodOutput?>> UpdatePaymentMethodAsync(UpdatePaymentMethodCommand command);
 
+    Task<ApplicationResult<object?>> ReassignCardInvoicesAsync(ReassignCardInvoicesCommand command);
+
     Task<ApplicationResult<PaymentMethodOutput?>> SetPaymentMethodActiveAsync(SetPaymentMethodActiveCommand command);
 
     Task<ApplicationResult<CategoryOutput?>> SetCategoryActiveAsync(SetCategoryActiveCommand command);

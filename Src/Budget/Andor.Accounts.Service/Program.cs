@@ -133,6 +133,10 @@ builder.Services.Configure<MovementNoticesSubscriptionOptions>(
     builder.Configuration.GetSection(MovementNoticesSubscriptionOptions.SectionName));
 builder.Services.AddHostedService<MovementNoticesConsumer>();
 
+builder.Services.Configure<CardInvoicesSubscriptionOptions>(
+    builder.Configuration.GetSection(CardInvoicesSubscriptionOptions.SectionName));
+builder.Services.AddHostedService<CardInvoicesConsumer>();
+
 // "Repeat every month": planned movements of the next months + card purchases realized on their day.
 builder.Services.AddHostedService<Andor.Accounts.Service.Jobs.RecurringMovementJob>();
 

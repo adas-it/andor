@@ -51,17 +51,15 @@ public partial class AccountActor
         ReceiveAsync<SetSubCategoryActiveCommand>(cmd => RunAsync(cmd.CancellationToken, _ =>
             Task.FromResult(_account!.SetSubCategoryActive(cmd.SubCategoryId, cmd.IsActive, cmd.CurrentUser.UserId))));
 
-        ReceiveAsync<UpdatePaymentMethodCommand>(cmd => RunAsync(cmd.CancellationToken, async repo =>
-        {
-            var closingBefore = ClosingDayOf(cmd.PaymentMethodId);
-            var result = _account!.UpdatePaymentMethod(cmd.PaymentMethodId, cmd.Name, cmd.Description, cmd.Card, cmd.Color,
-                cmd.CurrentUser.UserId);
-            if (result.IsSuccess && closingBefore is { } before && ClosingDayOf(cmd.PaymentMethodId) is { } after && before != after)
-            {
-                await ReassignCardInvoicesAsync(repo, cmd.PaymentMethodId, before, after, cmd.CurrentUser.UserId, cmd.CancellationToken);
-            }
+        ReceiveAsync<UpdatePaymentMethodCommand>(cmd => RunAsync(cmd.CancellationToken, _ =>
+            Task.FromResult(_account!.UpdatePaymentMethod(cmd.PaymentMethodId, cmd.Name, cmd.Description, cmd.Card, cmd.Color,
+                cmd.CurrentUser.UserId))));
 
-            return result;
+        // CardInvoicesReassigner, after a card's closing day changed
+        ReceiveAsync<ReassignCardInvoicesCommand>(cmd => RunAsync(cmd.CancellationToken, async repo =>
+        {
+            await ReassignCardInvoicesAsync(repo, cmd.PaymentMethodId, cmd.CurrentUser.UserId, cmd.CancellationToken);
+            return DomainResult.Success();
         }));
 
         ReceiveAsync<SetPaymentMethodActiveCommand>(cmd => RunAsync(cmd.CancellationToken, _ =>
@@ -78,12 +76,17 @@ public partial class AccountActor
         => _account!.PaymentMethods.FirstOrDefault(x => x.PaymentMethodId == id)?.PaymentMethod?.ClosingDay;
 
     /// <summary>
-    /// The card's closing day changed: its purchases go to the invoice of the new closing day (see
-    /// <see cref="InvoiceReassignment"/>); the ones in an invoice already paid stay. Each one moved is an edit in its history.
+    /// The card's purchases go to the invoices of its closing day (see <see cref="InvoiceReassignment"/>); the ones in an
+    /// invoice already paid stay. Each one moved is an edit in its history.
     /// </summary>
-    private async Task ReassignCardInvoicesAsync(ICommandsAccountRepository repo, PaymentMethodId cardId, int oldClosingDay,
-        int newClosingDay, Guid userId, CancellationToken cancellationToken)
+    private async Task ReassignCardInvoicesAsync(ICommandsAccountRepository repo, PaymentMethodId cardId, Guid userId,
+        CancellationToken cancellationToken)
     {
+        if (ClosingDayOf(cardId) is not { } closingDay)
+        {
+            return;
+        }
+
         var movements = (await repo.CardInvoiceMovementsAsync(_account!.Id, cardId, cancellationToken))
             .Where(m => m.IsOnCardInvoice)
             .ToList();
@@ -91,7 +94,7 @@ public partial class AccountActor
         var moved = InvoiceReassignment.Plan(
             movements.Select(m => new InvoiceReassignment.Purchase(m.Id.Value, DateOnly.FromDateTime(m.Date),
                 new InvoicePeriod.Invoice(m.InvoiceYear!.Value, m.InvoiceMonth!.Value), m.Installment)).ToList(),
-            paid, oldClosingDay, newClosingDay);
+            paid, closingDay);
 
         var now = DateTime.UtcNow;
         foreach (var movement in movements)

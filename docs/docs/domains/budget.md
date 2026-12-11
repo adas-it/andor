@@ -368,6 +368,7 @@ All published to topic **`andor-accounts-events`** with the event type as the me
 | `MovementHistoryConsumer` | subscription `accounts-movement-history` (events with `MovementHistory`) | Writes `FinancialMovementEvent` (once per entry id). |
 | `AccountHistoryConsumer` | subscription `accounts-account-history` (events with `AccountHistory`) | Writes `AccountEvent` (once per entry id). |
 | `MovementNoticesConsumer` | subscription `accounts-movement-notices` (reverted edit, import) | Sends the notices to Communications' `request-notification` queue. |
+| `CardInvoicesConsumer` | subscription `accounts-card-invoices` (`AccountClassificationChangedDomainEvent` with `ClosingDay`) | Sends `ReassignCardInvoicesCommand`: the card's purchases go to the invoices of its closing day. |
 
 Each change of a movement raises **one** domain event, and each consumer does a single job from it. The history is
 therefore written just after the save (the screens get a second real-time push when the row is there). A save only
@@ -437,9 +438,10 @@ Spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`. All under `v1/account/{acco
   `HolderUserId` a member; `Color`). `InvoicePeriod` (domain): the invoice is the **closing month**; a purchase up to the
   closing day (inclusive) is in that month's invoice, after it in the next; a closing day beyond the month is its last
   day; due date in the closing month when `dueDay > closingDay`, else the next. Changing a card's closing day puts its
-  purchases in the invoices of the new day (`InvoiceReassignment`): each in the invoice of its date; an installment
-  purchase without the bank's plan as a whole, from its first date, one invoice per installment; purchases in an invoice
-  already paid (before or after) stay. An invoice chosen by hand is recalculated too. Each moved purchase gets an edit in its history (`originDetail = card_closing_day`).
+  purchases in the invoices of the new day (`InvoiceReassignment`, run by `CardInvoicesConsumer` from the edit's event):
+  each in the invoice of its date; an installment purchase without the bank's plan as a whole, from its first date, one
+  invoice per installment; purchases in an invoice already paid (before or after) stay. An invoice chosen by hand is
+  recalculated too. Each moved purchase gets an edit in its history (`originDetail = card_closing_day`).
 - **Templates:** overrides live on the links (`AccountCategory.DisplayName/Avatar/Color`,
   `AccountSubCategory.DisplayName/DefaultPaymentMethodId`, `AccountPaymentMethod.DisplayName/IsActive`); the shared template
   rows never change.
