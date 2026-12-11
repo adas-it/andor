@@ -148,7 +148,7 @@ public sealed class McpConnectorTests(IdentityApiFactory factory) : IClassFixtur
         var tokens = await TokensAsync(clientId, query["code"].ToString());
         var access = Claims(tokens.GetProperty("access_token").GetString()!);
 
-        page.Should().Contain("Claude").And.Contain("submit.Accept");
+        page.Should().Contain("Claude").And.Contain("submit.Accept").And.Contain("<html lang=\"pt-BR\">");
         clientId.Should().StartWith(McpTokens.ClientIdPrefix);
         redirect.GetLeftPart(UriPartial.Path).Should().Be(Callback);
         query["state"].ToString().Should().Be("mcp-state");
