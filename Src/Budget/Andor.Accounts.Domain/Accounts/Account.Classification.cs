@@ -77,7 +77,8 @@ public partial class Account
         }
     }
 
-    private void Changed(string entity, Guid id, string change, Guid userId, string? nameBefore = null)
+    private void Changed(string entity, Guid id, string change, Guid userId, string? nameBefore = null,
+        CardClosingDayChange? closingDay = null)
     {
         LastUpdate = DateTime.UtcNow;
         var (prefix, name) = entity switch
@@ -94,6 +95,7 @@ public partial class Account
 
         RaiseDomainEvent(AccountClassificationChangedDomainEvent.FromAggregator(this, entity, id, change, userId) with
         {
+            ClosingDay = closingDay,
             AccountHistory = History(AccountEventKinds.Categories, $"{prefix}_{change}", userId, name ?? nameBefore, diffs,
                 refType: prefix, refId: id),
         });
@@ -447,6 +449,7 @@ public partial class Account
         }
 
         var pm = link.RequiredPaymentMethod;
+        var closingBefore = pm.ClosingDay;
         if (pm.IsTemplate)
         {
             link.DisplayName = string.Equals(name!.Value, pm.Name.Value, StringComparison.Ordinal) ? null : name.Value;
@@ -461,7 +464,8 @@ public partial class Account
         }
 
         _modifiedPaymentMethods.Add(id.Value);
-        Changed(nameof(PaymentMethod), id.Value, "updated", userId, nameBefore);
+        Changed(nameof(PaymentMethod), id.Value, "updated", userId, nameBefore,
+            closingBefore is { } before && pm.ClosingDay is { } after && before != after ? new CardClosingDayChange(before, after) : null);
         return result;
     }
 

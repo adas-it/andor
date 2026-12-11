@@ -265,6 +265,9 @@ public sealed record AccountClassificationChangedDomainEvent : AccountChangeDoma
     public required Guid EntityId { get; init; }
     public required string Change { get; init; }
 
+    /// <summary>A card's closing day changed in this edit: its purchases go to the invoices of the new day.</summary>
+    public CardClosingDayChange? ClosingDay { get; init; }
+
     public static AccountClassificationChangedDomainEvent FromAggregator(Account entity, string kind, Guid entityId, string change, Guid userId)
         => new()
         {
@@ -276,6 +279,8 @@ public sealed record AccountClassificationChangedDomainEvent : AccountChangeDoma
             UserId = userId,
         };
 }
+
+public sealed record CardClosingDayChange(int Before, int After);
 
 /// <summary>A spreadsheet import created <see cref="Count"/> movements (to tell the other members).</summary>
 public sealed record AccountFinancialMovementsImportedDomainEvent : AccountChangeDomainEvent

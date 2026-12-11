@@ -1,3 +1,4 @@
+using Andor.Accounts.Domain.Accounts.DomainEvents;
 using Andor.Accounts.Domain.Accounts.Errors;
 using Andor.Accounts.Domain.PaymentMethods;
 
@@ -20,6 +21,19 @@ public class AccountUpdatePaymentMethodTests
         Assert.Equal(8000, card.Limit);
         Assert.Equal(f.OwnerId, card.HolderUserId);
         Assert.Equal(PaymentMethodKind.Credit, card.Kind);
+    }
+
+    [Fact]
+    public async Task ClosingDayChanged_TheEventCarriesIt_OtherEditsDoNot()
+    {
+        var f = await ClassificationFixture.CreateAsync();
+        var card = f.CustomPaymentMethod("Nubank", PaymentMethodKind.Credit, new CreditCardDetails(9, 25, null, null, null));
+
+        f.Account.UpdatePaymentMethod(card.Id, "Nubank", null, new CreditCardDetails(8, 25, null, null, null), null, f.OwnerId);
+        f.Account.UpdatePaymentMethod(card.Id, "Nubank Roxo", null, new CreditCardDetails(8, 25, null, null, null), null, f.OwnerId);
+
+        var changes = f.Account.Events.OfType<AccountClassificationChangedDomainEvent>().Select(e => e.ClosingDay).ToList();
+        Assert.Equal([new CardClosingDayChange(9, 8), null], changes.TakeLast(2));
     }
 
     [Fact]

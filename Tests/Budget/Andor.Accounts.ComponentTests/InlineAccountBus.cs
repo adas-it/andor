@@ -1,4 +1,5 @@
 using Andor.Accounts.Application.History;
+using Andor.Accounts.Application.Movements;
 using Andor.Foundation.Infrastructure.Outbox;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -8,7 +9,8 @@ namespace Andor.Accounts.ComponentTests;
 
 /// <summary>
 /// Stand-in for the topic and its subscriptions: after a save, the events it put in the Outbox are handed to the history
-/// handlers, so the history is there when the request answers.
+/// handlers, so the history is there when the request answers. The handlers that send a command back to the account actor
+/// run in the background, as the real subscription does (awaited here, the actor would wait for itself).
 /// </summary>
 public sealed class InlineAccountBus(IServiceProvider services) : SaveChangesInterceptor
 {
@@ -35,6 +37,14 @@ public sealed class InlineAccountBus(IServiceProvider services) : SaveChangesInt
             await using var scope = services.CreateAsyncScope();
             await scope.ServiceProvider.GetRequiredService<MovementHistoryWriter>().HandleAsync(subject, body, cancellationToken);
             await scope.ServiceProvider.GetRequiredService<AccountHistoryWriter>().HandleAsync(subject, body, cancellationToken);
+            // the provider given here is the request's scope, gone by then: the background work opens a scope of the root
+            var scopes = services.GetRequiredService<IServiceScopeFactory>();
+            _ = Task.Run(async () =>
+            {
+                await using var background = scopes.CreateAsyncScope();
+                await background.ServiceProvider.GetRequiredService<CardInvoicesReassigner>()
+                    .HandleAsync(subject, body, CancellationToken.None);
+            }, CancellationToken.None);
         }
 
         return result;

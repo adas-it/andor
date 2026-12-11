@@ -25,6 +25,11 @@ public sealed class MovementNoticesSubscriptionOptions : TopicSubscriptionOption
     public const string SectionName = "MovementNoticesSubscription";
 }
 
+public sealed class CardInvoicesSubscriptionOptions : TopicSubscriptionOptions
+{
+    public const string SectionName = "CardInvoicesSubscription";
+}
+
 /// <summary>
 /// A subscription of the "andor-accounts-events" topic with a single job, done by <typeparamref name="THandler"/> in a
 /// fresh scope per message. A failure leaves the message for a retry.
@@ -103,3 +108,7 @@ public sealed class AccountHistoryConsumer(ServiceBusClient client, IOptions<Acc
 public sealed class MovementNoticesConsumer(ServiceBusClient client, IOptions<MovementNoticesSubscriptionOptions> options,
     IServiceScopeFactory scopeFactory, ILogger<MovementNoticesConsumer> logger)
     : AccountEventConsumer<MovementNoticesSender>(client, options.Value, scopeFactory, logger);
+
+public sealed class CardInvoicesConsumer(ServiceBusClient client, IOptions<CardInvoicesSubscriptionOptions> options,
+    IServiceScopeFactory scopeFactory, ILogger<CardInvoicesConsumer> logger)
+    : AccountEventConsumer<Andor.Accounts.Application.Movements.CardInvoicesReassigner>(client, options.Value, scopeFactory, logger);

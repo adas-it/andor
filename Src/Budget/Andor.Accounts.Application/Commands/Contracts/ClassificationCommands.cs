@@ -67,6 +67,13 @@ public record UpdatePaymentMethodCommand(
     ApplicationUser CurrentUser,
     CancellationToken CancellationToken) : ICommands<AccountId>;
 
+/// <summary>Puts the card's purchases in the invoices of its current closing day (after the day changed).</summary>
+public record ReassignCardInvoicesCommand(
+    AccountId Id,
+    PaymentMethodId PaymentMethodId,
+    ApplicationUser CurrentUser,
+    CancellationToken CancellationToken) : ICommands<AccountId>;
+
 public record SetPaymentMethodActiveCommand(
     AccountId Id,
     PaymentMethodId PaymentMethodId,

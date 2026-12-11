@@ -3,7 +3,8 @@ using Andor.Accounts.Domain.FinancialMovements;
 namespace Andor.Accounts.Domain.PaymentMethods;
 
 /// <summary>
-/// A card's closing day changed: each of its purchases goes to the invoice the new closing day gives its date. An installment
+/// A card's closing day changed: each of its purchases goes to the invoice the card's closing day gives its date. Running it
+/// again changes nothing (a message delivered twice is harmless). An installment
 /// purchase without the bank's plan (one installment per invoice, in a row) goes as a whole: the first installment by its
 /// date, each following one an invoice later. A purchase whose invoice, before or after, was already paid stays where it is.
 /// </summary>
@@ -13,13 +14,9 @@ public static class InvoiceReassignment
 
     /// <summary>The new invoice of each purchase that moves.</summary>
     public static IReadOnlyDictionary<Guid, InvoicePeriod.Invoice> Plan(IReadOnlyCollection<Purchase> purchases,
-        IReadOnlySet<InvoicePeriod.Invoice> paid, int oldClosingDay, int newClosingDay)
+        IReadOnlySet<InvoicePeriod.Invoice> paid, int closingDay)
     {
         var moved = new Dictionary<Guid, InvoicePeriod.Invoice>();
-        if (oldClosingDay == newClosingDay)
-        {
-            return moved;
-        }
 
         var firsts = purchases
             .Where(p => p.Installment is not null)
@@ -31,8 +28,8 @@ public static class InvoiceReassignment
         foreach (var purchase in purchases)
         {
             var target = purchase.Installment is { } installment && firsts.TryGetValue(installment.GroupId, out var first)
-                ? FromIndex(Index(InvoicePeriod.ForPurchase(first.Date, newClosingDay)) + installment.Number - 1)
-                : InvoicePeriod.ForPurchase(purchase.Date, newClosingDay);
+                ? FromIndex(Index(InvoicePeriod.ForPurchase(first.Date, closingDay)) + installment.Number - 1)
+                : InvoicePeriod.ForPurchase(purchase.Date, closingDay);
             if (target == purchase.Invoice || paid.Contains(purchase.Invoice) || paid.Contains(target))
             {
                 continue;

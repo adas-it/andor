@@ -80,6 +80,9 @@ public class AccountCommandsService(ActorRegistry registry, ICommandsAccountRepo
     public Task<ApplicationResult<PaymentMethodOutput?>> UpdatePaymentMethodAsync(UpdatePaymentMethodCommand command)
         => Handler<Account, PaymentMethodOutput?>(command, account => PaymentMethodOf(account, command.PaymentMethodId));
 
+    public Task<ApplicationResult<object?>> ReassignCardInvoicesAsync(ReassignCardInvoicesCommand command)
+        => Handler<Account, object?>(command, _ => null);
+
     public Task<ApplicationResult<PaymentMethodOutput?>> SetPaymentMethodActiveAsync(SetPaymentMethodActiveCommand command)
         => Handler<Account, PaymentMethodOutput?>(command, account => PaymentMethodOf(account, command.PaymentMethodId));
 

@@ -246,10 +246,17 @@ public sealed class InstallmentPurchaseEndpointsTests : IAsyncLifetime
 
         (await b.Owner.PutAsJsonAsync($"v1/account/{b.AccountId}/payment-method/{b.Card}",
             new UpdatePaymentMethodInput { Name = "Visa", ClosingDay = 27, DueDay = 5 }, ComponentTestJson.Options, Ct)).EnsureSuccessStatusCode();
-        var after = await SeriesAsync(b, sofa.Id.ToString()!);
-        var lampAfter = await ReadAsync<FinancialMovementOutput>(await b.Owner.GetAsync($"{b.Movements}/{lamp.Id}", Ct));
 
+        // the CardInvoicesReassigner runs after the edit, from the event
         static int Index(MovementInvoiceOutput? i) => (i!.Year * 12) + i.Month;
+        var after = before;
+        for (var attempt = 0; attempt < 50 && Index(after[0].Invoice) == Index(before[0].Invoice); attempt++)
+        {
+            await Task.Delay(100, Ct);
+            after = await SeriesAsync(b, sofa.Id.ToString()!);
+        }
+
+        var lampAfter = await ReadAsync<FinancialMovementOutput>(await b.Owner.GetAsync($"{b.Movements}/{lamp.Id}", Ct));
         after.Select(r => Index(r.Invoice)).Should().Equal(before.Select(r => Index(r.Invoice) + 1),
             "bought on the 28th, after the new closing on the 27th");
         Index(lampAfter.Invoice).Should().Be(Index(lamp.Invoice), "bought before both closing days");
