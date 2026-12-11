@@ -1,6 +1,7 @@
 namespace Andor.Identity.RestApi.Controllers;
 
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Andor.Authentication.Jwt;
@@ -9,6 +10,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OpenIddict.Abstractions;
 using OpenIddict.Validation.AspNetCore;
@@ -54,7 +56,18 @@ public sealed record McpClientRegistered(
     [property: JsonPropertyName("grant_types")] string[] GrantTypes,
     [property: JsonPropertyName("response_types")] string[] ResponseTypes,
     [property: JsonPropertyName("token_endpoint_auth_method")] string TokenEndpointAuthMethod,
-    [property: JsonPropertyName("scope")] string Scope);
+    [property: JsonPropertyName("scope")] string Scope)
+{
+    /// <summary>Only for a confidential client: its own secret, made for this registration and shown only here.</summary>
+    [JsonPropertyName("client_secret")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ClientSecret { get; init; }
+
+    /// <summary>0: the secret does not expire (the connection ends when the person ends it).</summary>
+    [JsonPropertyName("client_secret_expires_at")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? ClientSecretExpiresAt { get; init; }
+}
 
 public sealed record McpRegistrationError(
     [property: JsonPropertyName("error")] string Error,
@@ -65,9 +78,10 @@ public sealed record McpConnection(string Id, string ClientName, DateTimeOffset?
 
 /// <summary>
 /// Dynamic client registration for MCP clients (RFC 7591): Claude registers itself when the person adds the Lareo
-/// connector, so nobody copies a client id or secret. A registered client is public (PKCE, no secret), can only send
-/// codes to <see cref="McpClientOptions.RedirectUris"/> and only gets the read-only MCP scope; each person still has to
-/// sign in and allow it on the consent screen.
+/// connector, so nobody copies a client id or secret. A registered client is public (PKCE only) or, when it asks for
+/// it, confidential with a secret of its own made here (never shared between clients). Either way it can only send codes
+/// to <see cref="McpClientOptions.RedirectUris"/>, must use PKCE and only gets the read-only MCP scope; each person
+/// still has to sign in and allow it on the consent screen.
 /// </summary>
 [ApiController]
 public sealed class McpClientsController(
@@ -75,11 +89,14 @@ public sealed class McpClientsController(
     IOpenIddictAuthorizationManager authorizations,
     IOpenIddictTokenManager tokens,
     IOptions<McpClientOptions> options,
-    TimeProvider clock) : ControllerBase
+    TimeProvider clock,
+    ILogger<McpClientsController> logger) : ControllerBase
 {
     public const string RegistrationPath = "connect/register";
 
     private static readonly string[] Grants = [GrantTypes.AuthorizationCode, GrantTypes.RefreshToken];
+
+    private static readonly string[] SecretMethods = [ClientAuthenticationMethods.ClientSecretPost, ClientAuthenticationMethods.ClientSecretBasic];
 
     [HttpPost(RegistrationPath)]
     [AllowAnonymous]
@@ -92,24 +109,27 @@ public sealed class McpClientsController(
         Response.Headers.CacheControl = "no-store";
         var redirects = registration?.RedirectUris ?? [];
         if (redirects.Length == 0 || redirects.Any(uri => !options.Value.RedirectUris.Contains(uri, StringComparer.Ordinal)))
-            return BadRequest(new McpRegistrationError("invalid_redirect_uri",
-                "Only the redirect URIs of the supported MCP clients can be registered."));
+            return Refuse(registration, "invalid_redirect_uri", "Only the redirect URIs of the supported MCP clients can be registered.");
 
-        if (registration!.TokenEndpointAuthMethod is { } method && method != "none")
-            return BadRequest(new McpRegistrationError("invalid_client_metadata",
-                "Only public clients (token_endpoint_auth_method \"none\", with PKCE) can be registered."));
+        var method = registration!.TokenEndpointAuthMethod ?? ClientAuthenticationMethods.None;
+        if (method != ClientAuthenticationMethods.None && !SecretMethods.Contains(method))
+            return Refuse(registration, "invalid_client_metadata",
+                "token_endpoint_auth_method must be none, client_secret_post or client_secret_basic.");
 
-        if (registration.GrantTypes?.Any(grant => !Grants.Contains(grant)) == true
-            || registration.ResponseTypes?.Any(type => type != ResponseTypes.Code) == true)
-            return BadRequest(new McpRegistrationError("invalid_client_metadata",
-                "Only the authorization code (with refresh tokens) can be used."));
+        // the server may narrow the metadata it registers (RFC 7591 section 3.2.1): authorization code with refresh tokens,
+        // whatever else was asked; only a client that cannot use the code at all is refused
+        if (registration.GrantTypes is { Length: > 0 } grants && !grants.Contains(GrantTypes.AuthorizationCode)
+            || registration.ResponseTypes is { Length: > 0 } types && !types.Contains(ResponseTypes.Code))
+            return Refuse(registration, "invalid_client_metadata", "Only the authorization code (with refresh tokens) can be used.");
 
         var name = NameOf(registration.ClientName);
         var clientId = McpTokens.ClientIdPrefix + Guid.NewGuid().ToString("N");
+        var secret = method == ClientAuthenticationMethods.None ? null : NewSecret();
         var descriptor = new OpenIddictApplicationDescriptor
         {
             ClientId = clientId,
-            ClientType = ClientTypes.Public,
+            ClientType = secret is null ? ClientTypes.Public : ClientTypes.Confidential,
+            ClientSecret = secret,
             ConsentType = ConsentTypes.Explicit,
             DisplayName = name,
             Permissions =
@@ -128,10 +148,28 @@ public sealed class McpClientsController(
             _ = descriptor.RedirectUris.Add(new Uri(uri));
 
         _ = await applications.CreateAsync(descriptor, cancellationToken);
+        logger.LogInformation("MCP client {ClientId} ({ClientName}) registered, token endpoint auth {Method}.", clientId, name, method);
         return StatusCode(StatusCodes.Status201Created, new McpClientRegistered(clientId, clock.GetUtcNow().ToUnixTimeSeconds(), name,
-            [.. descriptor.RedirectUris.Select(uri => uri.AbsoluteUri)], Grants, [ResponseTypes.Code], "none",
-            $"{McpTokens.Scope} {Scopes.OfflineAccess}"));
+            [.. descriptor.RedirectUris.Select(uri => uri.AbsoluteUri)], Grants, [ResponseTypes.Code], method,
+            $"{McpTokens.Scope} {Scopes.OfflineAccess}")
+        {
+            ClientSecret = secret,
+            ClientSecretExpiresAt = secret is null ? null : 0,
+        });
     }
+
+    /// <summary>A refused registration, logged with what was asked (the request has no secret), to find out what a client sends.</summary>
+    private BadRequestObjectResult Refuse(McpClientRegistration? registration, string error, string description)
+    {
+        logger.LogWarning(
+            "MCP client registration refused ({Error}): redirect_uris {RedirectUris}, token_endpoint_auth_method {Method}, grant_types {Grants}, response_types {Types}, client_name {Name}.",
+            error, string.Join(' ', registration?.RedirectUris ?? []), registration?.TokenEndpointAuthMethod,
+            string.Join(' ', registration?.GrantTypes ?? []), string.Join(' ', registration?.ResponseTypes ?? []),
+            NameOf(registration?.ClientName));
+        return BadRequest(new McpRegistrationError(error, description));
+    }
+
+    private static string NewSecret() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
 
     /// <summary>The MCP clients the signed-in person allowed (the app's "Connections" screen).</summary>
     [HttpGet("api/account/mcp-connections")]
