@@ -93,6 +93,16 @@ public class InvoiceReassignmentTests
     }
 
     [Fact]
+    public void PurchasesLeftInTheWrongInvoice_AreFixedByTheNextChange()
+    {
+        // saved while the card closed on the 9th, then the day was changed to 8 before this fix: the card goes 8 → 9 → 8
+        var purchase = Purchase(new DateOnly(2026, 11, 9), 2026, 11);
+
+        Assert.Empty(InvoiceReassignment.Plan([purchase], NonePaid, 8, 9));
+        Assert.Equal(new InvoicePeriod.Invoice(2026, 12), InvoiceReassignment.Plan([purchase], NonePaid, 9, 8)[purchase.Id]);
+    }
+
+    [Fact]
     public void SameClosingDay_MovesNothing()
         => Assert.Empty(InvoiceReassignment.Plan([Purchase(new DateOnly(2026, 11, 9), 2026, 11)], NonePaid, 9, 9));
 }

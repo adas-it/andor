@@ -3,10 +3,9 @@ using Andor.Accounts.Domain.FinancialMovements;
 namespace Andor.Accounts.Domain.PaymentMethods;
 
 /// <summary>
-/// A card's closing day changed: the invoice each of its purchases falls into, recalculated. A purchase moves by as many
-/// invoices as its date moves between the old and the new closing day. An installment purchase without the bank's plan
-/// (one installment per invoice, in a row) moves as a whole, by its first installment's date. A purchase whose invoice,
-/// before or after, was already paid stays where it is.
+/// A card's closing day changed: each of its purchases goes to the invoice the new closing day gives its date. An installment
+/// purchase without the bank's plan (one installment per invoice, in a row) goes as a whole: the first installment by its
+/// date, each following one an invoice later. A purchase whose invoice, before or after, was already paid stays where it is.
 /// </summary>
 public static class InvoiceReassignment
 {
@@ -22,26 +21,19 @@ public static class InvoiceReassignment
             return moved;
         }
 
-        var anchors = purchases
+        var firsts = purchases
             .Where(p => p.Installment is not null)
             .GroupBy(p => p.Installment!.GroupId)
             .Select(g => (GroupId: g.Key, First: InARow(g.ToList())))
             .Where(x => x.First is not null)
-            .ToDictionary(x => x.GroupId, x => x.First!.Date);
+            .ToDictionary(x => x.GroupId, x => x.First!);
 
         foreach (var purchase in purchases)
         {
-            var anchor = purchase.Installment is { } installment && anchors.TryGetValue(installment.GroupId, out var first)
-                ? first
-                : purchase.Date;
-            var shift = Index(InvoicePeriod.ForPurchase(anchor, newClosingDay)) - Index(InvoicePeriod.ForPurchase(anchor, oldClosingDay));
-            if (shift == 0)
-            {
-                continue;
-            }
-
-            var target = FromIndex(Index(purchase.Invoice) + shift);
-            if (paid.Contains(purchase.Invoice) || paid.Contains(target))
+            var target = purchase.Installment is { } installment && firsts.TryGetValue(installment.GroupId, out var first)
+                ? FromIndex(Index(InvoicePeriod.ForPurchase(first.Date, newClosingDay)) + installment.Number - 1)
+                : InvoicePeriod.ForPurchase(purchase.Date, newClosingDay);
+            if (target == purchase.Invoice || paid.Contains(purchase.Invoice) || paid.Contains(target))
             {
                 continue;
             }
