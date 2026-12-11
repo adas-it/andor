@@ -235,6 +235,27 @@ public sealed class InstallmentPurchaseEndpointsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ChangingTheClosingDay_MovesThePurchasesToTheNewInvoices()
+    {
+        var b = await CreateAsync();
+        var next = DateTime.UtcNow.AddMonths(1);
+        var onTheClosingDay = new DateTime(next.Year, next.Month, 28, 12, 0, 0, DateTimeKind.Utc);
+        var sofa = await PostAsync(b, b.Sofa() with { Date = onTheClosingDay, Value = 300m, Installments = new MovementInstallmentsInput(3) });
+        var lamp = await PostAsync(b, b.Sofa() with { Date = onTheClosingDay.AddDays(-10), Name = "LAMP", Value = 50m, Installments = null });
+        var before = await SeriesAsync(b, sofa.Id.ToString()!);
+
+        (await b.Owner.PutAsJsonAsync($"v1/account/{b.AccountId}/payment-method/{b.Card}",
+            new UpdatePaymentMethodInput { Name = "Visa", ClosingDay = 27, DueDay = 5 }, ComponentTestJson.Options, Ct)).EnsureSuccessStatusCode();
+        var after = await SeriesAsync(b, sofa.Id.ToString()!);
+        var lampAfter = await ReadAsync<FinancialMovementOutput>(await b.Owner.GetAsync($"{b.Movements}/{lamp.Id}", Ct));
+
+        static int Index(MovementInvoiceOutput? i) => (i!.Year * 12) + i.Month;
+        after.Select(r => Index(r.Invoice)).Should().Equal(before.Select(r => Index(r.Invoice) + 1),
+            "bought on the 28th, after the new closing on the 27th");
+        Index(lampAfter.Invoice).Should().Be(Index(lamp.Invoice), "bought before both closing days");
+    }
+
+    [Fact]
     public async Task InstallmentsWithoutACard_AreRefused()
     {
         var b = await CreateAsync();

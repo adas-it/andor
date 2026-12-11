@@ -1,6 +1,8 @@
 using Andor.Accounts.Domain.Accounts.ValueObjects;
 using Andor.Accounts.Domain.FinancialMovements;
 using Andor.Accounts.Domain.FinancialMovements.ValueObjects;
+using Andor.Accounts.Domain.PaymentMethods;
+using Andor.Accounts.Domain.PaymentMethods.ValueObjects;
 using Andor.Foundation.Domain.SeedWork.CommandRepository;
 
 namespace Andor.Accounts.Domain.Accounts.Repositories;
@@ -16,6 +18,14 @@ public interface ICommandsAccountRepository : ICommandRepository<Account, Accoun
 
     /// <summary>The movements of an installment purchase, the deleted ones included.</summary>
     Task<IReadOnlyList<FinancialMovement>> InstallmentMovementsAsync(AccountId accountId, Guid groupId, CancellationToken cancellationToken);
+
+    /// <summary>The live movements on a card's invoices (purchases, refunds, installments), to recalculate them.</summary>
+    Task<IReadOnlyList<FinancialMovement>> CardInvoiceMovementsAsync(AccountId accountId, PaymentMethodId cardId,
+        CancellationToken cancellationToken);
+
+    /// <summary>The invoices of a card that already have a realized payment.</summary>
+    Task<IReadOnlySet<InvoicePeriod.Invoice>> PaidInvoicesAsync(AccountId accountId, PaymentMethodId cardId,
+        CancellationToken cancellationToken);
 
     /// <summary>Whether the user is a member of any account (the personal account was already provisioned).</summary>
     Task<bool> UserHasAnyAccountAsync(Guid userId, CancellationToken cancellationToken);
