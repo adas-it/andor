@@ -28,12 +28,18 @@ Claude registers itself through Dynamic Client Registration (RFC 7591). Nobody h
 2. That protected resource metadata (RFC 9728) names Identity as the authorization server.
 3. Identity's metadata (`/.well-known/oauth-authorization-server`, also in `openid-configuration`) gives
    `registration_endpoint` = `/connect/register`.
-4. Claude registers a **public client**, with no secret. Identity creates `mcp-<guid>` with PKCE required. It accepts only
-   these registrations:
+4. Claude registers itself and Identity creates `mcp-<guid>`, with PKCE required either way:
+   - with `token_endpoint_auth_method` `none`, a public client;
+   - with `client_secret_post` or `client_secret_basic`, a confidential client. Identity makes a random secret for that
+     registration alone and returns it once. That is what Claude does, since the metadata advertises these methods.
+
+   No secret is ever shared between clients or handed to people. Registration accepts only:
    - redirect URIs on the allowlist (`Mcp:RedirectUris`, by default Claude's `https://claude.ai/api/mcp/auth_callback`
      and `https://claude.com/api/mcp/auth_callback`);
-   - `token_endpoint_auth_method` set to `none`;
-   - the authorization code and refresh token grants.
+   - clients that can use the authorization code. Identity registers the authorization code and refresh token grants
+     whatever else is asked (RFC 7591 lets the server narrow the metadata) and returns them.
+
+   A refused registration is logged as a warning with what the client asked.
 
    Registration is anonymous, so it is rate limited for all callers together (`Mcp:RegistrationPermitLimit` per
    `Mcp:RegistrationWindowMinutes`).

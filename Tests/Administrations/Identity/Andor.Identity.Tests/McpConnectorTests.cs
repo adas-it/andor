@@ -84,9 +84,9 @@ public sealed class McpConnectorTests(IdentityApiFactory factory) : IClassFixtur
         return (browser, new Uri(answer.Headers.Location!.OriginalString), page);
     }
 
-    private async Task<JsonElement> TokensAsync(string clientId, string code)
+    private async Task<JsonElement> TokensAsync(string clientId, string code, string? secret = null)
     {
-        var response = await factory.CreateBrowser().PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
+        var fields = new Dictionary<string, string>
         {
             ["grant_type"] = "authorization_code",
             ["code"] = code,
@@ -94,7 +94,10 @@ public sealed class McpConnectorTests(IdentityApiFactory factory) : IClassFixtur
             ["redirect_uri"] = Callback,
             ["code_verifier"] = Verifier,
             ["resource"] = Resource,
-        }), Ct);
+        };
+        if (secret is not null)
+            fields["client_secret"] = secret;
+        var response = await factory.CreateBrowser().PostAsync("/connect/token", new FormUrlEncodedContent(fields), Ct);
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
         return await JsonAsync(response);
     }
@@ -127,8 +130,8 @@ public sealed class McpConnectorTests(IdentityApiFactory factory) : IClassFixtur
 
     [Theory]
     [InlineData("https://attacker.example.test/callback", "none", "invalid_redirect_uri")]
-    [InlineData(Callback, "client_secret_post", "invalid_client_metadata")]
-    public async Task Only_public_clients_with_Claudes_callback_can_register(string redirect, string method, string error)
+    [InlineData(Callback, "private_key_jwt", "invalid_client_metadata")]
+    public async Task Only_clients_with_Claudes_callback_and_a_supported_authentication_can_register(string redirect, string method, string error)
     {
         var response = await factory.CreateBrowser().PostAsJsonAsync("/connect/register", new
         {
@@ -139,6 +142,58 @@ public sealed class McpConnectorTests(IdentityApiFactory factory) : IClassFixtur
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await JsonAsync(response)).GetProperty("error").GetString().Should().Be(error);
+    }
+
+    [Fact]
+    public async Task A_confidential_client_gets_a_secret_of_its_own_and_needs_it_for_the_token()
+    {
+        await factory.CreateUserAsync("mcp-confidential");
+        var registered = await factory.CreateBrowser().PostAsJsonAsync("/connect/register", new
+        {
+            redirect_uris = CallbackList,
+            client_name = "Claude",
+            grant_types = new[] { "authorization_code", "refresh_token", "client_credentials" },
+            response_types = CodeResponse,
+            token_endpoint_auth_method = "client_secret_post",
+            scope = "lareo.mcp",
+        }, Ct);
+        registered.StatusCode.Should().Be(HttpStatusCode.Created, await registered.Content.ReadAsStringAsync(Ct));
+        var client = await JsonAsync(registered);
+        var clientId = client.GetProperty("client_id").GetString()!;
+        var secret = client.GetProperty("client_secret").GetString()!;
+        var other = await JsonAsync(await factory.CreateBrowser().PostAsJsonAsync("/connect/register", new
+        {
+            redirect_uris = CallbackList,
+            token_endpoint_auth_method = "client_secret_basic",
+        }, Ct));
+
+        var (_, redirect, _) = await ConsentAsync(clientId, "mcp-confidential", allow: true);
+        var code = QueryHelpers.ParseQuery(redirect.Query)["code"].ToString();
+        var withoutSecret = await factory.CreateBrowser().PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["grant_type"] = "authorization_code", ["code"] = code, ["client_id"] = clientId,
+            ["redirect_uri"] = Callback, ["code_verifier"] = Verifier,
+        }), Ct);
+        var tokens = await TokensAsync(clientId, code, secret);
+
+        client.GetProperty("token_endpoint_auth_method").GetString().Should().Be("client_secret_post");
+        client.GetProperty("client_secret_expires_at").GetInt64().Should().Be(0);
+        client.GetProperty("grant_types").EnumerateArray().Select(g => g.GetString()).Should().BeEquivalentTo("authorization_code", "refresh_token");
+        secret.Should().HaveLength(64).And.NotBe(other.GetProperty("client_secret").GetString());
+        withoutSecret.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        Claims(tokens.GetProperty("access_token").GetString()!).GetProperty("aud").EnumerateArray()
+            .Select(a => a.GetString()).Should().Contain(McpTokens.Audience);
+    }
+
+    [Fact]
+    public async Task A_public_registration_gets_no_secret()
+    {
+        var response = await factory.CreateBrowser().PostAsJsonAsync("/connect/register", new { redirect_uris = CallbackList }, Ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        var client = await JsonAsync(response);
+        client.GetProperty("token_endpoint_auth_method").GetString().Should().Be("none");
+        client.TryGetProperty("client_secret", out _).Should().BeFalse();
     }
 
     [Fact]
