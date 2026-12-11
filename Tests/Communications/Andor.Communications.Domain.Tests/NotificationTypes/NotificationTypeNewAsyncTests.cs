@@ -25,9 +25,26 @@ public class NotificationTypeNewAsyncTests
     }
 
     [Theory]
+    [InlineData("chat.mention")]
+    [InlineData("chat.topic_opened")]
+    [InlineData("movement-edit-reverted")]
+    [InlineData("resource_deleted")]
+    public async Task NewAsync_AcceptsTheKeysTheModulesSend(string key)
+    {
+        var (result, _) = await NotificationType.NewAsync(NotificationTypeId.New(), key, "Welcome",
+            NotificationCategory.Information, [NotificationChannel.Email], false, Guid.NewGuid(),
+            new NotificationTypeValidator(), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+    }
+
+    [Theory]
     [InlineData("Has Space")]
     [InlineData("hífen-key")]
     [InlineData("_leading")]
+    [InlineData("trailing.")]
+    [InlineData("double..dot")]
+    [InlineData("dot-.dash")]
     public async Task NewAsync_WithInvalidKey_FailsWithTheRealValidator(string key)
     {
         var (result, type) = await NotificationType.NewAsync(NotificationTypeId.New(), key, "Welcome",

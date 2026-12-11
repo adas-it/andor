@@ -341,7 +341,7 @@ public partial class NotificationType : AggregateRoot<NotificationTypeId>
         if (!KeyPattern().IsMatch(key) || key.Length > KeyMaxLength)
         {
             errors.Add(new Notification(nameof(Key),
-                $"Key must be lower snake_case (a-z, 0-9, _) with at most {KeyMaxLength} characters.",
+                $"Key must be lower case words (a-z, 0-9) joined by \"_\", \".\" or \"-\", with at most {KeyMaxLength} characters.",
                 CommunicationsErrorCodes.NotificationTypeValidation));
         }
 
@@ -376,7 +376,8 @@ public partial class NotificationType : AggregateRoot<NotificationTypeId>
     private static string JoinChannels(IEnumerable<NotificationChannel> channels)
         => string.Join(',', channels.Where(c => c is not null).Select(c => c.Name).Distinct());
 
-    [GeneratedRegex("^[a-z0-9][a-z0-9_]*$")]
+    // lower case words joined by "_", "." or "-": the modules send keys such as "chat.mention" and "movement-edit-reverted"
+    [GeneratedRegex("^[a-z0-9]+(?:[._-][a-z0-9]+)*$")]
     private static partial Regex KeyPattern();
 }
 

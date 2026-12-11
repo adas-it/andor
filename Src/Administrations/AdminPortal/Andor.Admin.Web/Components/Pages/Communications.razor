@@ -28,7 +28,7 @@
             </div>
             <div class="flex flex-col gap-1.5">
                 <label for="comms-new-key" class="text-sm font-medium">@T["Comms.Event"]</label>
-                <input id="comms-new-key" @bind="_newKey" maxlength="100" required pattern="[a-z0-9][a-z0-9_]*"
+                <input id="comms-new-key" @bind="_newKey" maxlength="100" required pattern="[a-z0-9]+([._\-][a-z0-9]+)*"
                        class="@InputClass font-mono" placeholder="budget_limit_reached" />
                 <p class="text-xs text-muted-foreground">@T["Comms.NewEventHelp"]</p>
             </div>
