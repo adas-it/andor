@@ -133,6 +133,7 @@ public class FinancialMovementConfig : IEntityTypeConfiguration<FinancialMovemen
         _ = entity.Property(k => k.TransferKind).HasConversion<int?>();
 
         _ = entity.Property(k => k.IsRepaidInInstallments);
+        _ = entity.Property(k => k.InvoiceIsManual);
         _ = entity.Property(k => k.SplitPayments);
         _ = entity.Property(k => k.AutoRealize);
         _ = entity.HasIndex(k => new { k.AutoRealize, k.Date });

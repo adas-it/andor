@@ -10,6 +10,7 @@ using Andor.Accounts.Domain.FinancialMovements.ValueObjects;
 using Andor.Accounts.Domain.Members;
 using Andor.Accounts.Domain.MovementStatuses;
 using Andor.Accounts.Domain.MovementTypes;
+using Andor.Accounts.Domain.PaymentMethods;
 using Andor.Authorizations.Domain;
 using Andor.Foundation.Application.Queries;
 using Andor.Foundation.Contracts.Results;
@@ -248,12 +249,24 @@ public class AccountFinancialMovementsQueriesService(
             : movement.Installment is { } installment
                 ? await movements.InstallmentSeriesAsync(accountId, installment.GroupId, cancellationToken)
                 : [];
+        var paid = new Dictionary<Guid, IReadOnlySet<InvoicePeriod.Invoice>>();
+        foreach (var card in series.Where(x => x.InvoiceYear is not null).Select(x => x.PaymentMethodId).Distinct())
+        {
+            paid[card.Value] = await movements.PaidInvoicesAsync(accountId, card, cancellationToken);
+        }
+
         return ApplicationResult<List<InstallmentSeriesRowOutput>?>.Success().SetData(series.Select(x => new InstallmentSeriesRowOutput(
             x.Id.Value.ToString(), x.InstallmentNumber!.Value, x.InstallmentTotal!.Value, x.Date, x.Value,
             x is { InvoiceYear: { } year, InvoiceMonth: { } month } && x.PaymentMethodId is var card
                 ? new MovementInvoiceOutput(card.Value.ToString(), year, month)
                 : null,
-            x.Status.Key, x.PrincipalValue)).ToList());
+            x.Status.Key, x.PrincipalValue)
+        {
+            InvoiceIsManual = x.InvoiceIsManual,
+            Paid = x is { InvoiceYear: { } y, InvoiceMonth: { } m }
+                ? paid[x.PaymentMethodId.Value].Contains(new InvoicePeriod.Invoice(y, m))
+                : x.Status == MovementStatus.Accomplished,
+        }).ToList());
     }
 
     public async Task<ApplicationResult<List<InvoicePurchaseOutput>?>> GetInvoicePurchasesAsync(AccountId accountId,

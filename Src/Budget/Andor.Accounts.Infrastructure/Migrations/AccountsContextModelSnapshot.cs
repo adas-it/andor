@@ -17,7 +17,7 @@ namespace Andor.Accounts.Infrastructure.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -881,6 +881,9 @@ namespace Andor.Accounts.Infrastructure.Migrations
 
                     b.Property<Guid?>("InvoiceCardId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("InvoiceIsManual")
+                        .HasColumnType("bit");
 
                     b.Property<int?>("InvoiceMonth")
                         .HasColumnType("int");

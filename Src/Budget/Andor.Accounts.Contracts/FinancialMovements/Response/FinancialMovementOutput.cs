@@ -150,7 +150,14 @@ public record MovementsAuditCounts(int EditedByOthers, int Deleted);
 /// <summary>One purchase (or cash advance) of the invoice an invoice payment pays.</summary>
 /// <summary>One live movement of an installment series.</summary>
 public record InstallmentSeriesRowOutput(string Id, int Number, int Total, DateTime Date, decimal Value, MovementInvoiceOutput? Invoice,
-    int StatusId, decimal? Principal = null);
+    int StatusId, decimal? Principal = null)
+{
+    /// <summary>The person chose its invoice.</summary>
+    public bool InvoiceIsManual { get; init; }
+
+    /// <summary>Its invoice was paid (card) or it is realized (other methods): only "all" edits change it.</summary>
+    public bool Paid { get; init; }
+}
 
 public record InvoicePurchaseOutput(string Id, DateTime Date, string Name, string? Category, string? SubCategory, MovementMemberOutput? Member,
     decimal Value, string? SubCategoryIcon, string? SubCategoryColor)

@@ -14,9 +14,10 @@ public sealed record InstallmentPlanRow(int Number, DateTime Date, decimal Value
 
 /// <summary>
 /// A purchase in installments, on any payment method: <paramref name="Count"/> equal parts of the value, one a month, or the bank's own
-/// <paramref name="Plan"/>.
+/// <paramref name="Plan"/>. <paramref name="Invoices"/> are the card invoices the person chose, by installment number.
 /// </summary>
-public sealed record InstallmentPurchase(int Count, IReadOnlyList<InstallmentPlanRow>? Plan = null)
+public sealed record InstallmentPurchase(int Count, IReadOnlyList<InstallmentPlanRow>? Plan = null,
+    IReadOnlyDictionary<int, InvoicePeriod.Invoice>? Invoices = null)
 {
     public const int MinCount = 2;
     public const int MaxCount = 48;
@@ -57,12 +58,16 @@ public partial class Account
         {
             var date = rows?[index].Date ?? purchase.Date.AddMonths(index);
             var value = rows?[index].Value ?? values[index];
+            InvoicePeriod.Invoice? computed = closingDay is not { } day ? null : rows is null ? invoice : InvoicePeriod.ForPurchase(date, day);
+            var chosen = closingDay is null ? null : ChosenInvoice(plan, index + 1) ?? rows?[index].Invoice;
             var details = purchase with
             {
                 Date = date,
                 Value = value,
                 Lines = MovementLineValues.Apportion(purchase.Lines, value),
-                Invoice = closingDay is not { } day ? null : rows is null ? invoice : InvoicePeriod.ForPurchase(date, day),
+                Invoice = chosen ?? computed,
+                // without a choice of their own, the following ones only continue the sequence of the first
+                InvoiceIsManual = closingDay is null ? null : chosen is null ? index == 0 ? null : false : chosen != computed,
                 Installment = new MovementInstallment(index + 1, plan.Count, groupId),
                 Discount = index == 0 ? purchase.Discount : null,
             };
@@ -90,6 +95,9 @@ public partial class Account
 
         return (DomainResult.Success(), movements);
     }
+
+    private static InvoicePeriod.Invoice? ChosenInvoice(InstallmentPurchase plan, int number)
+        => plan.Invoices is { } chosen && chosen.TryGetValue(number, out var invoice) ? invoice : null;
 
     /// <summary>Adds all the installments in one unit of work; the monthly limit is of the month of the purchase.</summary>
     public DomainResult AddInstallmentPurchase(IReadOnlyList<FinancialMovement> installments, Guid userId,

@@ -6,11 +6,13 @@ namespace Andor.Accounts.Domain.PaymentMethods;
 /// A card's closing day changed: each of its purchases goes to the invoice the card's closing day gives its date. Running it
 /// again changes nothing (a message delivered twice is harmless). An installment
 /// purchase without the bank's plan (one installment per invoice, in a row) goes as a whole: the first installment by its
-/// date, each following one an invoice later. A purchase whose invoice, before or after, was already paid stays where it is.
+/// date, each following one an invoice later. A purchase whose invoice, before or after, was already paid stays where it is, and
+/// so does one whose invoice the person chose.
 /// </summary>
 public static class InvoiceReassignment
 {
-    public sealed record Purchase(Guid Id, DateOnly Date, InvoicePeriod.Invoice Invoice, MovementInstallment? Installment);
+    public sealed record Purchase(Guid Id, DateOnly Date, InvoicePeriod.Invoice Invoice, MovementInstallment? Installment,
+        bool Manual = false);
 
     /// <summary>The new invoice of each purchase that moves.</summary>
     public static IReadOnlyDictionary<Guid, InvoicePeriod.Invoice> Plan(IReadOnlyCollection<Purchase> purchases,
@@ -30,7 +32,7 @@ public static class InvoiceReassignment
             var target = purchase.Installment is { } installment && firsts.TryGetValue(installment.GroupId, out var first)
                 ? FromIndex(Index(InvoicePeriod.ForPurchase(first.Date, closingDay)) + installment.Number - 1)
                 : InvoicePeriod.ForPurchase(purchase.Date, closingDay);
-            if (target == purchase.Invoice || paid.Contains(purchase.Invoice) || paid.Contains(target))
+            if (purchase.Manual || target == purchase.Invoice || paid.Contains(purchase.Invoice) || paid.Contains(target))
             {
                 continue;
             }
@@ -50,7 +52,9 @@ public static class InvoiceReassignment
             return null;
         }
 
-        return group.All(p => Index(p.Invoice) == Index(first.Invoice) + p.Installment!.Number - 1) ? first : null;
+        // the chosen ones say nothing about the sequence: the others do
+        var starts = group.Where(p => !p.Manual).Select(p => Index(p.Invoice) - (p.Installment!.Number - 1)).Distinct().Count();
+        return starts <= 1 ? first : null;
     }
 
     private static int Index(InvoicePeriod.Invoice invoice) => (invoice.Year * 12) + invoice.Month - 1;
