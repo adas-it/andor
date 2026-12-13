@@ -350,6 +350,28 @@ public sealed class AiDraftTests : IAsyncLifetime
         (await ErrorCodeAsync(again)).Should().Be(16_072);
     }
 
+    [Theory]
+    [InlineData("receipt", "receipt")]
+    [InlineData("Invoice", "invoice")]
+    public async Task SavingWithTheDraft_TheAttachmentGoesWhereThePersonPutIt(string chosen, string expected)
+    {
+        var b = await CreateAsync();
+        var result = await ReadAsync<AiDraftOutput>(await DraftAsync(b, File("meo.pdf")));
+        var d = result.Draft;
+        var input = new RegisterFinancialMovementInput
+        {
+            Date = d.Date!.Value, Name = d.Name, Value = d.Value!.Value, PaymentMethodId = Guid.Parse(d.PaymentMethod!.Id), StatusId = 2,
+            Lines = d.Lines!.Select(l => new MovementLineInput(Guid.Parse(l.SubCategory!.Id!), l.Value)).ToList(),
+            DraftId = Guid.Parse(result.DraftId),
+            DraftAttachmentKind = chosen,
+        };
+
+        var created = await ReadAsync<FinancialMovementOutput>(await b.Owner.PostAsJsonAsync(
+            $"v1/account/{b.AccountId}/financial-movement", input, ComponentTestJson.Options, TestContext.Current.CancellationToken));
+
+        created.Attachments.Should().ContainSingle().Which.Kind.Should().Be(expected);
+    }
+
     [Fact]
     public async Task Discard_AndCleanupJob_RemoveTheDrafts()
     {
