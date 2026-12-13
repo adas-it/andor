@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Andor.Accounts.Application.Actors;
 
-/// <summary>Card purchases in installments: created together, edited and deleted one or "this and the following".</summary>
+/// <summary>Purchases in installments: created together, edited and deleted one or "this and the following".</summary>
 public partial class AccountActor
 {
     private async Task AddInstallmentPurchaseAsync(AddFinancialMovementCommand cmd, MovementDetails details)
@@ -119,6 +119,7 @@ public partial class AccountActor
         {
             Date = first.Date,
             Value = first.Value,
+            Lines = MovementLineValues.Apportion(details.Lines, first.Value),
             Invoice = InvoiceOf(first),
             Installment = first.Installment,
             Discount = first.Discount,
@@ -342,6 +343,7 @@ public partial class AccountActor
             {
                 Date = row.Date,
                 Value = row.Value,
+                Lines = MovementLineValues.Apportion(details.Lines, row.Value),
                 Invoice = row.Invoice ?? (row.Date.Date == movement.Date.Date ? details.Invoice : null),
             };
     }
@@ -433,6 +435,7 @@ public partial class AccountActor
             Name = name ?? details.Name,
             Date = row.Date,
             Value = row.Value,
+            Lines = MovementLineValues.Apportion(details.Lines, row.Value),
             Invoice = row.Invoice ?? (row.Date.Date == movement.Date.Date ? InvoiceOf(movement) : null),
             Installment = movement.Installment,
             Principal = principal,
@@ -467,10 +470,12 @@ public partial class AccountActor
         foreach (var movement in await FollowingInstallmentsAsync(repo, edited, cancellationToken))
         {
             var before = MovementState.Of(movement);
+            var value = details.Value == previousValue ? movement.Value : details.Value;
             var next = details with
             {
                 Date = movement.Date,
-                Value = details.Value == previousValue ? movement.Value : details.Value,
+                Value = value,
+                Lines = MovementLineValues.Apportion(details.Lines, value),
                 Status = movement.Status,
                 Invoice = InvoiceOf(movement),
                 Installment = movement.Installment,

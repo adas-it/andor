@@ -135,14 +135,32 @@ public sealed class SplitPaymentEndpointsTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task InstallmentsOnlyOnACreditCard_FromTwoToFortyEight()
+    public async Task Installments_FromTwoToFortyEight_OnAnyMethod()
     {
         var b = await CreateAsync();
 
-        (await PostAsync(b, b.Receipt(100m, new(b.Meal, 10m, new MovementInstallmentsInput(3)), new(b.Card)))).StatusCode.Should().Be(HttpStatusCode.BadRequest, "a meal card has no installments");
         (await PostAsync(b, b.Receipt(100m, new(b.Meal, 10m), new(b.Card, null, new MovementInstallmentsInput(1))))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await PostAsync(b, b.Receipt(100m, new(b.Meal, 10m), new(b.Card, null, new MovementInstallmentsInput(49))))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await ListAsync(b)).Should().BeEmpty("nothing is saved when a payment is refused");
+        (await PostAsync(b, b.Receipt(100m, new(b.Meal, 30m, new MovementInstallmentsInput(3)), new(b.Card)))).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task APurchaseSplitByCategoryAndMethod_SharesTheCategoriesOverEveryPayment()
+    {
+        var b = await CreateAsync();
+        var category = await CreateCategoryAsync(b.Owner, b.AccountId, "Casa");
+        var cleaning = Guid.Parse((await CreateSubCategoryAsync(b.Owner, b.AccountId, category.Id, "Limpeza")).Id);
+
+        var response = await PostAsync(b, b.Receipt(200m, new(b.Meal, 50m), new(b.Card, null, new MovementInstallmentsInput(3))) with
+        {
+            SubCategoryId = null,
+            Lines = [new MovementLineInput(b.Food, 150m), new MovementLineInput(cleaning, 50m)],
+        });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
+        var row = (await ListAsync(b)).Should().ContainSingle().Subject;
+        row.Split!.Lines.Select(l => l.Value).Should().Equal(37.50m, 12.50m);
     }
 
     private static Task<HttpResponseMessage> EditAsync(Budget b, string? id, decimal total, string name, params MovementPaymentInput[] payments)

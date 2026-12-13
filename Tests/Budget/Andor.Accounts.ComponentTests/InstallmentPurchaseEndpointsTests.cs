@@ -10,7 +10,7 @@ using static Andor.Accounts.ComponentTests.AccountsTestApi;
 
 namespace Andor.Accounts.ComponentTests;
 
-/// <summary>A card purchase in installments: one movement per invoice, deleted or edited one or the following.</summary>
+/// <summary>A purchase in installments: one movement per month, deleted or edited one or the following.</summary>
 public sealed class InstallmentPurchaseEndpointsTests : IAsyncLifetime
 {
     private readonly AccountsApiFactory _factory = new();
@@ -78,13 +78,13 @@ public sealed class InstallmentPurchaseEndpointsTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task OnlyASingleCardExpenseCanBeConverted_NotADebitOneNorAnInstallmentAlready()
+    public async Task ASingleExpenseCanBeConverted_OnAnyMethod_NotAnInstallmentAlready()
     {
         var b = await CreateAsync();
         var debit = await PostAsync(b, b.Sofa(b.Debit) with { Installments = null, Value = 300m });
         var inInstallments = await PostAsync(b, b.Sofa() with { Installments = new MovementInstallmentsInput(3), Value = 300m });
 
-        (await ConvertAsync(b, debit, 3, b.Debit)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ConvertAsync(b, debit, 3, b.Debit)).StatusCode.Should().Be(HttpStatusCode.OK);
         (await ConvertAsync(b, inInstallments, 4)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await ConvertAsync(b, await PostAsync(b, b.Sofa() with { Installments = null }), 1)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
@@ -263,14 +263,81 @@ public sealed class InstallmentPurchaseEndpointsTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task InstallmentsWithoutACard_AreRefused()
+    public async Task OutsideACard_TheFollowingOnesArePlanned_AndOnNoInvoice()
     {
         var b = await CreateAsync();
 
-        var response = await b.Owner.PostAsJsonAsync(b.Movements, b.Sofa(b.Debit), ComponentTestJson.Options, Ct);
+        var first = await PostAsync(b, b.Sofa(b.Debit) with { Value = 300m, Installments = new MovementInstallmentsInput(3) });
+        var third = (await InMonthAsync(b, 2))!;
 
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await ErrorAsync(response)).Code.Should().Be(16_057);
-        (await InMonthAsync(b, 0)).Should().BeNull();
+        first.StatusCode.Should().Be("realized");
+        first.Invoice.Should().BeNull();
+        third.Value.Should().Be(100m);
+        third.Installment!.Number.Should().Be(3);
+        third.StatusCode.Should().Be("planned");
+        third.Invoice.Should().BeNull();
+        third.AutoRealize.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ASplitCategoryPurchase_SharesEveryInstallmentInTheSameProportions()
+    {
+        var b = await CreateAsync();
+        var house = await CreateCategoryAsync(b.Owner, b.AccountId, "Serviços");
+        var warranty = Guid.Parse((await CreateSubCategoryAsync(b.Owner, b.AccountId, house.Id, "Garantia")).Id);
+
+        var first = await PostAsync(b, b.Sofa() with
+        {
+            Value = 100m, SubCategoryId = null, Installments = new MovementInstallmentsInput(3),
+            Lines = [new MovementLineInput(b.Home, 87.50m), new MovementLineInput(warranty, 12.50m)],
+        });
+        var second = (await InMonthAsync(b, 1))!;
+
+        first.Value.Should().Be(33.34m);
+        first.Split!.Lines.Select(l => l.Value).Should().Equal(29.18m, 4.16m);
+        second.Value.Should().Be(33.33m);
+        second.Split!.Lines.Select(l => l.Value).Should().Equal(29.17m, 4.16m);
+    }
+
+    [Fact]
+    public async Task EditingThisAndTheFollowing_WithCategoryLines_KeepsThemAddingUp()
+    {
+        var b = await CreateAsync();
+        var category = await CreateCategoryAsync(b.Owner, b.AccountId, "Serviços");
+        var warranty = Guid.Parse((await CreateSubCategoryAsync(b.Owner, b.AccountId, category.Id, "Garantia")).Id);
+        await PostAsync(b, b.Sofa() with
+        {
+            Value = 300m, SubCategoryId = null, Installments = new MovementInstallmentsInput(3),
+            Lines = [new MovementLineInput(b.Home, 200m), new MovementLineInput(warranty, 100m)],
+        });
+        var second = (await InMonthAsync(b, 1))!;
+
+        var response = await b.Owner.PutAsJsonAsync($"{b.Movements}/{second.Id}?scope=following", new ModifyFinancialMovementInput
+        {
+            Date = second.Date, Name = "IKEA SOFA", Value = 60m, PaymentMethodId = b.Card, StatusId = 2,
+            Lines = [new MovementLineInput(b.Home, 30m), new MovementLineInput(warranty, 30m)],
+        }, ComponentTestJson.Options, Ct);
+        var third = (await InMonthAsync(b, 2))!;
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
+        third.Value.Should().Be(60m);
+        third.Split!.Lines.Select(l => l.Value).Should().Equal(30m, 30m);
+    }
+
+    [Fact]
+    public async Task ACashbackOfTheWholePurchase_MayBeLargerThanOneInstallment()
+    {
+        var b = await CreateAsync();
+        var purchase = b.Sofa(b.Debit) with
+        {
+            Value = 300m, Installments = new MovementInstallmentsInput(10),
+            Discount = new MovementDiscountInput(50m, "cashback", DateOnly.FromDateTime(DateTime.UtcNow.AddDays(10))),
+        };
+
+        var first = await PostAsync(b, purchase);
+
+        first.Value.Should().Be(30m);
+        (await b.Owner.PostAsJsonAsync(b.Movements, purchase with { Value = 40m }, ComponentTestJson.Options, Ct))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest, "it gives back more than the purchase");
     }
 }

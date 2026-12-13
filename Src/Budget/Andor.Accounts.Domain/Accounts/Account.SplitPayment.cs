@@ -36,7 +36,7 @@ public partial class Account
         MovementOrigin origin = MovementOrigin.Manual, string? originDetail = null)
     {
         var values = SplitValues(purchase.Value, payments);
-        if (values is null || purchase.Lines is { Count: > 0 } || purchase.SubCategory is null || purchase.Installment is not null ||
+        if (values is null || (purchase.Lines is not { Count: > 0 } && purchase.SubCategory is null) || purchase.Installment is not null ||
             purchase.RecurrenceId is not null || purchase.Type == MovementTypes.MovementType.Transfer)
         {
             return (InvalidSplit(), []);
@@ -50,6 +50,7 @@ public partial class Account
             {
                 PaymentMethod = payment.Method,
                 Value = values[index],
+                Lines = MovementLineValues.Apportion(purchase.Lines, values[index]),
                 Invoice = payment.Invoice ?? (index == 0 && purchase.PaymentMethod.Id == payment.Method.Id ? purchase.Invoice : null),
                 Discount = index == 0 ? purchase.Discount : null,
             };

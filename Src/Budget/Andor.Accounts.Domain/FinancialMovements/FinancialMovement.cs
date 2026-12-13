@@ -484,6 +484,8 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
         AutoRealize = part.AutoRealize;
         SplitPayments = part.SplitPayments;
         _lines.Clear();
+        _lines.AddRange(part._lines.Select((line, index) =>
+            FinancialMovementLine.New(Id, new MovementLineValues(line.SubCategory, line.Value, line.Description), index + 1)));
         UpdatedByUserId = userId;
         UpdatedAt = utcNow;
     }
@@ -701,7 +703,9 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
     /// </summary>
     private bool ArrivalIsValid(MovementDiscount discount)
         => discount.Kind == FinancialMovements.DiscountKind.Cashback
-            ? discount.ExpectedAt is { } day && day >= DateOnly.FromDateTime(Date) && discount.Value <= Value
+            ? discount.ExpectedAt is { } day && day >= DateOnly.FromDateTime(Date) &&
+              // on the first of the installments it is the cashback of the whole purchase
+              (discount.Value <= Value || Installment is not null)
             : discount.ExpectedAt is null;
 
     private void ValidateValueAndDate()

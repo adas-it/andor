@@ -54,7 +54,31 @@ public sealed record MovementDiscount(decimal Value, DiscountKind Kind, DateOnly
 }
 
 /// <summary>One line of a movement split by category.</summary>
-public sealed record MovementLineValues(SubCategory SubCategory, decimal Value, string? Description = null);
+public sealed record MovementLineValues(SubCategory SubCategory, decimal Value, string? Description = null)
+{
+    /// <summary>
+    /// The lines of a purchase shared out over a part of it (an installment, a payment) in the same proportions; what the
+    /// rounding leaves goes to the largest line.
+    /// </summary>
+    public static IReadOnlyList<MovementLineValues>? Apportion(IReadOnlyList<MovementLineValues>? lines, decimal part)
+    {
+        if (lines is not { Count: > 0 })
+        {
+            return lines;
+        }
+
+        var total = lines.Sum(x => x.Value);
+        if (total <= 0 || total == part)
+        {
+            return lines;
+        }
+
+        var shared = lines.Select(x => x with { Value = Math.Floor(part * x.Value / total * 100) / 100 }).ToList();
+        var largest = lines.Select((x, i) => (x.Value, Index: i)).OrderByDescending(x => x.Value).First().Index;
+        shared[largest] = shared[largest] with { Value = shared[largest].Value + part - shared.Sum(x => x.Value) };
+        return shared;
+    }
+}
 
 /// <summary>
 /// One line of a split movement: a part of the value in one subcategory. The movement is <b>either</b> simple
