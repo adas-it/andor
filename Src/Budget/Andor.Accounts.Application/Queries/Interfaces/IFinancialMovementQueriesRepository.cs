@@ -32,7 +32,7 @@ public interface IFinancialMovementQueriesRepository :
     Task<List<FinancialMovement>> InstallmentSeriesAsync(AccountId accountId, Guid groupId, CancellationToken cancellationToken);
 
     /// <summary>The invoices of the card that have a realized payment.</summary>
-    Task<IReadOnlySet<Domain.PaymentMethods.InvoicePeriod.Invoice>> PaidInvoicesAsync(AccountId accountId,
+    Task<IReadOnlySet<Domain.PaymentMethods.InvoicePeriod.Invoice>> SettledInvoicesAsync(AccountId accountId,
         Domain.PaymentMethods.ValueObjects.PaymentMethodId cardId, CancellationToken cancellationToken);
 
     /// <summary>The live installments of a card cash advance, in order.</summary>

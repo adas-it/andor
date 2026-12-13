@@ -528,7 +528,7 @@ public partial class AccountActor
 
         if (!paidInvoices.TryGetValue(movement.PaymentMethodId, out var paid))
         {
-            paid = await repo.PaidInvoicesAsync(_account!.Id, movement.PaymentMethodId, cancellationToken);
+            paid = await repo.SettledInvoicesAsync(_account!.Id, movement.PaymentMethodId, cancellationToken);
             paidInvoices[movement.PaymentMethodId] = paid;
         }
 

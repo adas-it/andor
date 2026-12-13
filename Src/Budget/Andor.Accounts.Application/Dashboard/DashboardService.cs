@@ -124,7 +124,7 @@ public sealed class DashboardService(
             },
             Spending = new DashboardSpendingOutput(realizedExpenses.Sum(m => m.ResultValue), realizedExpenses.Where(m => m.IsCreditPurchase).Sum(m => m.ResultValue),
                 outflows, plannedExpenses),
-            Kpis = new DashboardKpisOutput(plannedOut + dueInMonth.Sum(i => i.Total), plannedIncomeAhead, previousMonthBalance,
+            Kpis = new DashboardKpisOutput(plannedOut + dueInMonth.Sum(i => i.Remaining), plannedIncomeAhead, previousMonthBalance,
                 realizedIncome - outflows),
             Weekly = Weekly(inMonth, year, month),
             ByCategory = ByCategory(realizedExpenses),
@@ -134,7 +134,7 @@ public sealed class DashboardService(
                 : null,
             Upcoming = Upcoming(loaded, invoices, today, upcomingEnd),
             Cards = cards.Select(c => CardOutput(c, invoices.Where(i => i.Card.Id == c.Id && i.Shown).ToList())).ToList(),
-            OpenCardsTotal = invoices.Where(i => i.Shown && !i.Paid).Sum(i => i.Total),
+            OpenCardsTotal = invoices.Where(i => i.Shown).Sum(i => i.Remaining),
             Recent = await RecentAsync(account, cancellationToken),
         };
 
@@ -151,13 +151,19 @@ public sealed class DashboardService(
         int Month,
         DateOnly Closing,
         DateOnly Due,
-        bool Paid,
         decimal Total,
         decimal? StatementAmount,
         List<DashboardMovement> Purchases,
         List<DashboardInvoicePayment> Payments,
         bool Shown)
     {
+        /// <summary>Every payment made to the invoice, added up: none of them settles it by itself.</summary>
+        public decimal PaidAmount => Payments.Sum(p => p.Value);
+
+        public decimal Remaining => Math.Max(Total - PaidAmount, 0);
+
+        public bool Paid => Payments.Count > 0 && Remaining == 0;
+
         public string Status(DateOnly today)
         {
             if (Paid)
@@ -186,7 +192,6 @@ public sealed class DashboardService(
         var toIndex = Math.Max(selected, MonthIndex.Of(today.Year, today.Month)) + 3;
         var purchases = await queries.InvoicePurchasesAsync(account.Id.Value, cards.Select(c => c.Id).ToList(), fromIndex, toIndex, cancellationToken);
         var payments = await queries.InvoicePaymentsAsync(account.Id.Value, cards.Select(c => c.Id).ToList(), fromIndex, toIndex, cancellationToken);
-        var paidInvoices = payments.Select(p => new DashboardInvoice(p.CardId, p.Year, p.Month)).ToHashSet();
         var statements = await queries.StatementsAsync(account.Id.Value, fromIndex, toIndex, cancellationToken);
 
         var result = new List<InvoiceState>();
@@ -198,9 +203,8 @@ public sealed class DashboardService(
             {
                 var (y, m) = MonthIndex.From(index);
                 var own = purchases.Where(p => p.PaymentMethodId == card.Id && p.InvoiceYear == y && p.InvoiceMonth == m).ToList();
-                var paid = paidInvoices.Contains(new DashboardInvoice(card.Id, y, m));
                 result.Add(new InvoiceState(card, y, m, InvoicePeriod.ClosingDate(y, m, card.ClosingDay),
-                    InvoicePeriod.DueDate(y, m, card.ClosingDay, card.DueDay), paid,
+                    InvoicePeriod.DueDate(y, m, card.ClosingDay, card.DueDay),
                     own.Where(IsRealized).Sum(p => p.Type == MovementType.MoneyDeposit ? -p.Value : p.Value),
                     statements.FirstOrDefault(s => s.CardId == card.Id && s.Year == y && s.Month == m)?.Amount,
                     own, payments.Where(p => p.CardId == card.Id && p.Year == y && p.Month == m).ToList(), index == anchor || index == anchor + 1));
@@ -225,6 +229,8 @@ public sealed class DashboardService(
                         })
                         .ToList())
                 {
+                    PaidAmount = i.PaidAmount,
+                    Remaining = i.Remaining,
                     Payments = i.Payments.Select(p => new DashboardInvoicePaymentOutput(p.MovementId.ToString(), Day(DateOnly.FromDateTime(p.Date)), p.Name, p.Value))
                         .ToList(),
                 })
@@ -239,7 +245,7 @@ public sealed class DashboardService(
 
     /// <summary>The unpaid invoices with something to pay that are due in the range, by due date.</summary>
     private static List<InvoiceState> DueBetween(List<InvoiceState> invoices, DateOnly from, DateOnly to)
-        => invoices.Where(i => !i.Paid && i.Due >= from && i.Due <= to && i.Total > 0).OrderBy(i => i.Due).ToList();
+        => invoices.Where(i => i.Due >= from && i.Due <= to && i.Remaining > 0).OrderBy(i => i.Due).ToList();
 
     /// <summary>Planned expenses that will leave the balance: card purchases leave through their invoice.</summary>
     private static decimal PlannedOut(List<DashboardMovement> movements)
@@ -253,14 +259,14 @@ public sealed class DashboardService(
     {
         // "it only enters the forecast of month X" says nothing about a month that is over
         var notes = invoices
-            .Where(i => !closed && !i.Paid && i.Due > monthEnd && i.Total > 0)
+            .Where(i => !closed && i.Due > monthEnd && i.Remaining > 0)
             .GroupBy(i => i.Card.Id)
             .Select(g => g.OrderBy(i => i.Due).First())
-            .Select(i => new DashboardForecastNoteOutput(i.Card.Id.ToString(), i.Card.Name, i.Total, i.Due.Month, i.Due.Year))
+            .Select(i => new DashboardForecastNoteOutput(i.Card.Id.ToString(), i.Card.Name, i.Remaining, i.Due.Month, i.Due.Year))
             .ToList();
-        var bills = due.Select(i => new DashboardForecastInvoiceOutput(i.Card.Id.ToString(), i.Card.Name, Day(i.Due), i.Total)).ToList();
+        var bills = due.Select(i => new DashboardForecastInvoiceOutput(i.Card.Id.ToString(), i.Card.Name, Day(i.Due), i.Remaining)).ToList();
 
-        return new DashboardBalanceOutput(current, current - due.Sum(i => i.Total) - plannedOut + plannedIn,
+        return new DashboardBalanceOutput(current, current - due.Sum(i => i.Remaining) - plannedOut + plannedIn,
             new DashboardForecastBreakdownOutput(bills, plannedOut, plannedIn, notes))
         { Closed = closed };
     }
@@ -320,7 +326,7 @@ public sealed class DashboardService(
 
         foreach (var invoice in due)
         {
-            Add(invoice.Due, -invoice.Total);
+            Add(invoice.Due, -invoice.Remaining);
         }
 
         // a month ahead starts from what the days before it add to the balance
@@ -350,8 +356,8 @@ public sealed class DashboardService(
             .Select(m => new DashboardUpcomingOutput("movement", m.Id.ToString(), Day(DateOnly.FromDateTime(m.Date)), m.Name,
                 m.SubCategory?.Name ?? m.PaymentMethodName, m.Value, false));
         var cards = invoices
-            .Where(i => !i.Paid && i.Total > 0 && i.Due >= today && i.Due <= end)
-            .Select(i => new DashboardUpcomingOutput("invoice", i.Card.Id.ToString(), Day(i.Due), i.Card.Name, null, i.Total, false)
+            .Where(i => i.Remaining > 0 && i.Due >= today && i.Due <= end)
+            .Select(i => new DashboardUpcomingOutput("invoice", i.Card.Id.ToString(), Day(i.Due), i.Card.Name, null, i.Remaining, false)
             {
                 Invoice = new MovementInvoiceOutput(i.Card.Id.ToString(), i.Year, i.Month),
                 Color = i.Card.Color,

@@ -112,6 +112,37 @@ public sealed class DashboardTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TheInvoice_IsPaidByTheSumOfItsPayments()
+    {
+        var b = await CreateAsync();
+        (await b.Owner.PostAsJsonAsync($"v1/account/{b.AccountId}/financial-movement", new RegisterFinancialMovementInput
+        {
+            Date = On(LastYear, 3, 5), Name = "CONTINENTE", Value = 100, SubCategoryId = Guid.Parse(b.Market),
+            PaymentMethodId = Guid.Parse(b.Card), StatusId = 1, Invoice = new MovementInvoiceInput(LastYear, 3),
+        }, ComponentTestJson.Options, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+        var method = await SeedInvoicePaymentAsync(b);
+
+        async Task<DashboardInvoiceOutput> PayAsync(decimal value)
+        {
+            (await b.Owner.PostAsJsonAsync($"v1/account/{b.AccountId}/financial-movement", new RegisterFinancialMovementInput
+            {
+                Date = On(LastYear, 3, 20), Name = "PAGAMENTO FATURA", Value = value, PaymentMethodId = method, StatusId = 1,
+                InvoiceCardId = Guid.Parse(b.Card), Invoice = new MovementInvoiceInput(LastYear, 3),
+            }, ComponentTestJson.Options, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+            return (await GetAsync(b, LastYear, 3)).Cards.Single(c => c.CardId == b.Card).Invoices.Single(i => i.Month == 3);
+        }
+
+        var partial = await PayAsync(60);
+        partial.Status.Should().Be("closed_unpaid");
+        (partial.PaidAmount, partial.Remaining).Should().Be((60m, 40m));
+
+        var complete = await PayAsync(40);
+        complete.Status.Should().Be("paid");
+        (complete.PaidAmount, complete.Remaining).Should().Be((100m, 0m));
+        complete.Payments.Should().HaveCount(2);
+    }
+
+    [Fact]
     public async Task CurrentMonthForecast_DiscountsTheBillsAndPlanned_AndNotesTheNextInvoice()
     {
         var b = await CreateAsync();

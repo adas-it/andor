@@ -237,7 +237,7 @@ public class AccountFinancialMovementsQueriesService(
             return ApplicationResult<List<MovementInvoiceOutput>?>.Failure([NoAccess(accountId)]);
         }
 
-        var paid = await movements.PaidInvoicesAsync(accountId, cardId, cancellationToken);
+        var paid = await movements.SettledInvoicesAsync(accountId, cardId, cancellationToken);
         return ApplicationResult<List<MovementInvoiceOutput>?>.Success().SetData(paid
             .OrderBy(x => (x.Year, x.Month))
             .Select(x => new MovementInvoiceOutput(cardId.Value.ToString(), x.Year, x.Month))
@@ -268,7 +268,7 @@ public class AccountFinancialMovementsQueriesService(
         var paid = new Dictionary<Guid, IReadOnlySet<InvoicePeriod.Invoice>>();
         foreach (var card in series.Where(x => x.InvoiceYear is not null).Select(x => x.PaymentMethodId).Distinct())
         {
-            paid[card.Value] = await movements.PaidInvoicesAsync(accountId, card, cancellationToken);
+            paid[card.Value] = await movements.SettledInvoicesAsync(accountId, card, cancellationToken);
         }
 
         return ApplicationResult<List<InstallmentSeriesRowOutput>?>.Success().SetData(series.Select(x => new InstallmentSeriesRowOutput(

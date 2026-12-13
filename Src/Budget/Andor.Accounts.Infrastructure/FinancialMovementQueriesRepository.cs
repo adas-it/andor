@@ -96,17 +96,10 @@ public class FinancialMovementQueriesRepository :
             .OrderBy(x => x.InstallmentNumber)
             .ToListAsync(cancellationToken);
 
-    public async Task<IReadOnlySet<Domain.PaymentMethods.InvoicePeriod.Invoice>> PaidInvoicesAsync(AccountId accountId,
+    public Task<IReadOnlySet<Domain.PaymentMethods.InvoicePeriod.Invoice>> SettledInvoicesAsync(AccountId accountId,
         Domain.PaymentMethods.ValueObjects.PaymentMethodId cardId, CancellationToken cancellationToken)
-    {
-        var card = (Domain.PaymentMethods.ValueObjects.PaymentMethodId?)cardId;
-        var rows = await DbSet.AsNoTracking()
-            .Where(x => x.AccountId == accountId && !x.IsDeleted && x.InvoiceCardId == card &&
-                        x.Status == Domain.MovementStatuses.MovementStatus.Accomplished && x.InvoiceYear != null && x.InvoiceMonth != null)
-            .Select(x => new { Year = x.InvoiceYear!.Value, Month = x.InvoiceMonth!.Value })
-            .ToListAsync(cancellationToken);
-        return rows.Select(r => new Domain.PaymentMethods.InvoicePeriod.Invoice(r.Year, r.Month)).ToHashSet();
-    }
+        => InvoiceSettlement.SettledAsync(DbSet.AsNoTracking().Where(x => x.AccountId == accountId && !x.IsDeleted), cardId,
+            cancellationToken);
 
     public Task<List<FinancialMovement>> AdvanceRepaymentsAsync(AccountId accountId, FinancialMovementId advanceId,
         CancellationToken cancellationToken)

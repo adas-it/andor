@@ -24,6 +24,10 @@ public interface ICommandsAccountRepository : ICommandRepository<Account, Accoun
         CancellationToken cancellationToken);
 
     /// <summary>The invoices of a card that already have a realized payment.</summary>
+    /// <summary>The invoices of the card whose payments add up to their total.</summary>
+    Task<IReadOnlySet<InvoicePeriod.Invoice>> SettledInvoicesAsync(AccountId accountId, PaymentMethodId cardId,
+        CancellationToken cancellationToken);
+
     Task<IReadOnlySet<InvoicePeriod.Invoice>> PaidInvoicesAsync(AccountId accountId, PaymentMethodId cardId,
         CancellationToken cancellationToken);
 

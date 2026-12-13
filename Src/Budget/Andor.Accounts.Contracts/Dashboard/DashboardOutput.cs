@@ -112,6 +112,12 @@ public record DashboardInvoiceOutput(
     decimal? StatementAmount,
     IReadOnlyList<DashboardPurchaseOutput> Purchases)
 {
+    /// <summary>The sum of <see cref="Payments"/>.</summary>
+    public decimal PaidAmount { get; init; }
+
+    /// <summary>What is still to pay: <see cref="Total"/> minus <see cref="PaidAmount"/>, never below zero.</summary>
+    public decimal Remaining { get; init; }
+
     /// <summary>The realized payments of the invoice (partial payments make several), by date.</summary>
     public IReadOnlyList<DashboardInvoicePaymentOutput> Payments { get; init; } = [];
 }
