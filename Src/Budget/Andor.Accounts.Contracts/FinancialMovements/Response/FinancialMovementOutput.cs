@@ -66,6 +66,9 @@ public record FinancialMovementOutput
 
     /// <summary>On the credit of a cashback: the purchase it belongs to (lists show it on the purchase).</summary>
     public string? CashbackOf { get; set; }
+
+    /// <summary>A credit on a card invoice.</summary>
+    public MovementCardCreditOutput? CardCredit { get; set; }
     public bool IsRecurring { get; set; }
 
     /// <summary>Planned: Larito marks it as realized on its date. When false, the person has to schedule it.</summary>
@@ -121,7 +124,12 @@ public record MovementDiscountOutput(decimal Value, string Kind, DateOnly? Expec
 
     /// <summary>Cashback only: the movement of the money arriving (confirm it with the status endpoint).</summary>
     public string? CreditMovementId { get; init; }
+
+    /// <summary>Cashback only: <c>invoice</c> when it lowers the card invoice; null: it enters the balance.</summary>
+    public string? Destination { get; init; }
 }
+
+public record MovementCardCreditOutput(string Kind, string? OriginalPurchaseId, bool OffsetsExpense);
 
 public record MovementMemberOutput(string UserId, string Name, string Initials);
 

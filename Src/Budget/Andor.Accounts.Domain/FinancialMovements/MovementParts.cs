@@ -26,11 +26,45 @@ public enum DiscountKind
     Cashback = 4,
 }
 
+/// <summary>Why money comes back into a card invoice without being a purchase's own cashback.</summary>
+public enum CardCreditKind
+{
+    Cashback = 1,
+    Refund = 2,
+    Return = 3,
+    Other = 4,
+}
+
+/// <summary>
+/// A credit on a card invoice: it lowers the invoice and never moves the balance. With an income category it counts as
+/// income; with an expense category it takes that much off the spending.
+/// </summary>
+public sealed record CardCredit(CardCreditKind Kind, Guid? OriginalPurchaseId = null)
+{
+    public static string CodeOf(CardCreditKind kind) => kind switch
+    {
+        CardCreditKind.Cashback => "cashback",
+        CardCreditKind.Refund => "refund",
+        CardCreditKind.Return => "return",
+        CardCreditKind.Other => "other",
+        _ => kind.ToString(),
+    };
+
+    public static CardCreditKind? KindOf(string? code) => code?.Trim().ToLowerInvariant() switch
+    {
+        "cashback" => CardCreditKind.Cashback,
+        "refund" => CardCreditKind.Refund,
+        "return" => CardCreditKind.Return,
+        "other" => CardCreditKind.Other,
+        _ => null,
+    };
+}
+
 /// <summary>
 /// What was not paid of a purchase. The movement's value is what actually left the pocket; the discount is savings, never
 /// part of any spending or income total.
 /// </summary>
-public sealed record MovementDiscount(decimal Value, DiscountKind Kind, DateOnly? ExpectedAt = null)
+public sealed record MovementDiscount(decimal Value, DiscountKind Kind, DateOnly? ExpectedAt = null, bool OnInvoice = false)
 {
     /// <summary>The code of the kind in the API and the history.</summary>
     public static string CodeOf(DiscountKind kind) => kind switch

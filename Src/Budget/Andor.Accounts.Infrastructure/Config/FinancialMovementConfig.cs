@@ -72,6 +72,12 @@ public class FinancialMovementConfig : IEntityTypeConfiguration<FinancialMovemen
         _ = entity.Property(k => k.DiscountValue).HasPrecision(18, 2);
         _ = entity.Property(k => k.DiscountKind).HasConversion<int?>();
         _ = entity.Property(k => k.DiscountExpectedAt);
+        _ = entity.Property(k => k.CashbackOnInvoice).HasDefaultValue(false);
+        _ = entity.Property(k => k.CardCreditKind);
+        _ = entity.Property(k => k.OriginalPurchaseId);
+        _ = entity.Property(k => k.OffsetsExpense).HasDefaultValue(false);
+        _ = entity.Ignore(k => k.CardCredit);
+        _ = entity.Ignore(k => k.ReducesSpending);
         _ = entity.Ignore(k => k.GrossValue);
         _ = entity.Ignore(k => k.Cashback);
         _ = entity.Property(k => k.IsCashbackCredit).HasDefaultValue(false);

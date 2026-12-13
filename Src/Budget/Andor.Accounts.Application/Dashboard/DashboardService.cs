@@ -107,11 +107,11 @@ public sealed class DashboardService(
         var outflows = inMonth.Where(m => IsRealized(m) && IsExpense(m) && !m.IsCreditPurchase).Sum(m => m.Value);
         var plannedExpenses = inMonth.Where(m => !IsRealized(m) && m.ResultType == MovementType.MoneySpending && m.CountsInResult)
             .Sum(m => m.ResultValue);
-        var realizedIncome = inMonth.Where(m => IsRealized(m) && m.Type == MovementType.MoneyDeposit).Sum(m => m.Value);
+        var realizedIncome = inMonth.Where(m => IsRealized(m) && m.Type == MovementType.MoneyDeposit && !m.IsCreditPurchase).Sum(m => m.Value);
 
         var aheadFrom = Later(monthStart, today);
         var plannedIncomeAhead = inMonth
-            .Where(m => !IsRealized(m) && m.Type == MovementType.MoneyDeposit && DateOnly.FromDateTime(m.Date) >= aheadFrom)
+            .Where(m => !IsRealized(m) && m.Type == MovementType.MoneyDeposit && !m.IsCreditPurchase && DateOnly.FromDateTime(m.Date) >= aheadFrom)
             .Sum(m => m.Value);
         var previousMonthBalance = account.OpeningBalance
             + await queries.BalanceBeforeAsync(account.Id.Value, At(monthStart), cancellationToken);
@@ -221,7 +221,7 @@ public sealed class DashboardService(
                             p.SubCategory?.Category?.Name ?? p.Lines.FirstOrDefault()?.SubCategory.Category?.Name,
                             p.Type == MovementType.MoneyDeposit ? -p.Value : p.Value)
                         {
-                            Kind = p.Type == MovementType.Transfer ? "cash_advance" : null,
+                            Kind = p.Type == MovementType.Transfer ? "cash_advance" : p.Type == MovementType.MoneyDeposit ? "credit" : null,
                         })
                         .ToList())
                 {
@@ -246,7 +246,7 @@ public sealed class DashboardService(
         => movements.Where(m => !IsRealized(m) && IsExpense(m) && !m.IsCreditPurchase && m.CountsInResult).Sum(m => m.Value);
 
     private static decimal PlannedIn(List<DashboardMovement> movements)
-        => movements.Where(m => !IsRealized(m) && m.Type == MovementType.MoneyDeposit).Sum(m => m.Value);
+        => movements.Where(m => !IsRealized(m) && m.Type == MovementType.MoneyDeposit && !m.IsCreditPurchase).Sum(m => m.Value);
 
     private static DashboardBalanceOutput Forecast(decimal current, List<InvoiceState> invoices, List<InvoiceState> due,
         DateOnly monthEnd, decimal plannedOut, decimal plannedIn, bool closed)
@@ -308,7 +308,7 @@ public sealed class DashboardService(
         foreach (var m in untilMonthEnd.Where(m => !IsRealized(m)))
         {
             var date = DateOnly.FromDateTime(m.Date);
-            if (m.Type == MovementType.MoneyDeposit)
+            if (m.Type == MovementType.MoneyDeposit && !m.IsCreditPurchase)
             {
                 Add(date, m.Value);
             }

@@ -51,6 +51,9 @@ public record MovementFieldsInput
     /// </summary>
     public MovementDiscountInput? Discount { get; set; }
 
+    /// <summary>A credit on the card of <see cref="PaymentMethodId"/>; the category decides whether it is income or takes off spending.</summary>
+    public MovementCardCreditInput? CardCredit { get; set; }
+
     /// <summary>
     /// Planned movement: Larito marks it as realized on its date. Absent: on creation, true for an automatic debit method;
     /// on an edit, keeps the current value.
@@ -59,7 +62,10 @@ public record MovementFieldsInput
 }
 
 /// <summary><c>kind</c>: <c>promotion</c> | <c>coupon</c> | <c>store_balance</c> | <c>cashback</c>.</summary>
-public record MovementDiscountInput(decimal Value, string Kind, DateOnly? ExpectedAt = null);
+public record MovementDiscountInput(decimal Value, string Kind, DateOnly? ExpectedAt = null, string? Destination = null);
+
+/// <summary><paramref name="Kind"/>: <c>cashback</c> | <c>refund</c> | <c>return</c> | <c>other</c>.</summary>
+public record MovementCardCreditInput(string Kind, Guid? OriginalPurchaseId = null);
 
 public record MovementLineInput(Guid SubCategoryId, decimal Value, string? Description = null);
 

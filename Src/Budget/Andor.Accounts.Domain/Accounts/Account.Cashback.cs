@@ -55,11 +55,16 @@ public partial class Account
     }
 
     /// <summary>
-    /// Where the money lands: the method of the purchase, or, for a card purchase (the cashback goes to the balance, not
-    /// the invoice), the first active transfer, cash or debit method of the account.
+    /// Where the money lands: the method of the purchase, or, for a card purchase (the cashback goes to the balance unless
+    /// it was sent to the invoice), the first active transfer, cash or debit method of the account.
     /// </summary>
     private PaymentMethod CashbackMethod(FinancialMovement purchase)
     {
+        if (purchase.CashbackOnInvoice && purchase.RequiredPaymentMethod.Kind == PaymentMethodKind.Credit)
+        {
+            return purchase.RequiredPaymentMethod;
+        }
+
         var active = _paymentMethods.FirstOrDefault(x => x.PaymentMethodId == purchase.PaymentMethodId) is not { IsActive: false };
         if (purchase.RequiredPaymentMethod.Kind != PaymentMethodKind.Credit && active)
         {

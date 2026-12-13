@@ -50,6 +50,9 @@ public sealed record MovementData(
     /// <summary>What was not paid; on an edit, null removes it.</summary>
     public MovementDiscount? Discount { get; init; }
 
+    /// <summary>A credit on a card invoice; on an edit, null keeps the movement's own.</summary>
+    public CardCredit? CardCredit { get; init; }
+
     /// <summary>Planned movement realized by itself on its date; null: the default of the method on creation, the current value on an edit.</summary>
     public bool? AutoRealize { get; init; }
 }
