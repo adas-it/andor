@@ -86,3 +86,27 @@ public record DeletePaymentMethodCommand(
     PaymentMethodId PaymentMethodId,
     ApplicationUser CurrentUser,
     CancellationToken CancellationToken) : ICommands<AccountId>;
+
+public record SetCategoryPeriodCommand(
+    AccountId Id,
+    CategoryId CategoryId,
+    DateOnly? From,
+    DateOnly? To,
+    ApplicationUser CurrentUser,
+    CancellationToken CancellationToken) : ICommands<AccountId>;
+
+public record SetSubCategoryPeriodCommand(
+    AccountId Id,
+    SubCategoryId SubCategoryId,
+    DateOnly? From,
+    DateOnly? To,
+    ApplicationUser CurrentUser,
+    CancellationToken CancellationToken) : ICommands<AccountId>;
+
+public record SetPaymentMethodPeriodCommand(
+    AccountId Id,
+    PaymentMethodId PaymentMethodId,
+    DateOnly? From,
+    DateOnly? To,
+    ApplicationUser CurrentUser,
+    CancellationToken CancellationToken) : ICommands<AccountId>;

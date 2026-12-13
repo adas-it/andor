@@ -32,6 +32,11 @@ public class AccountCategory
     /// <summary>False hides it from the pickers of this account; history and budgets keep it.</summary>
     public bool IsActive { get; set; } = true;
 
+    /// <summary>First and last month in which it is used; see <see cref="ValidityPeriod"/>.</summary>
+    public DateOnly? ValidFrom { get; set; }
+
+    public DateOnly? ValidTo { get; set; }
+
     public string? DisplayName { get; set; }
     public string? Avatar { get; set; }
     public string? Color { get; set; }

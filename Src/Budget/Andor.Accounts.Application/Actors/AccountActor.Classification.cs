@@ -35,6 +35,9 @@ public partial class AccountActor
             return _account.DeleteCategory(cmd.CategoryId, count, cmd.CurrentUser.UserId);
         }));
 
+        ReceiveAsync<SetCategoryPeriodCommand>(cmd => RunAsync(cmd.CancellationToken, _ =>
+            Task.FromResult(_account!.SetCategoryPeriod(cmd.CategoryId, cmd.From, cmd.To, cmd.CurrentUser.UserId))));
+
         ReceiveAsync<SetCategoryActiveCommand>(cmd => RunAsync(cmd.CancellationToken, _ =>
             Task.FromResult(_account!.SetCategoryActive(cmd.CategoryId, cmd.IsActive, cmd.CurrentUser.UserId))));
 
@@ -47,6 +50,9 @@ public partial class AccountActor
             var count = await repo.CountMovementsAsync(_account!.Id, [cmd.SubCategoryId], null, cmd.CancellationToken);
             return _account.DeleteSubCategory(cmd.SubCategoryId, count, cmd.CurrentUser.UserId);
         }));
+
+        ReceiveAsync<SetSubCategoryPeriodCommand>(cmd => RunAsync(cmd.CancellationToken, _ =>
+            Task.FromResult(_account!.SetSubCategoryPeriod(cmd.SubCategoryId, cmd.From, cmd.To, cmd.CurrentUser.UserId))));
 
         ReceiveAsync<SetSubCategoryActiveCommand>(cmd => RunAsync(cmd.CancellationToken, _ =>
             Task.FromResult(_account!.SetSubCategoryActive(cmd.SubCategoryId, cmd.IsActive, cmd.CurrentUser.UserId))));
@@ -61,6 +67,9 @@ public partial class AccountActor
             await ReassignCardInvoicesAsync(repo, cmd.PaymentMethodId, cmd.CurrentUser.UserId, cmd.CancellationToken);
             return DomainResult.Success();
         }));
+
+        ReceiveAsync<SetPaymentMethodPeriodCommand>(cmd => RunAsync(cmd.CancellationToken, _ =>
+            Task.FromResult(_account!.SetPaymentMethodPeriod(cmd.PaymentMethodId, cmd.From, cmd.To, cmd.CurrentUser.UserId))));
 
         ReceiveAsync<SetPaymentMethodActiveCommand>(cmd => RunAsync(cmd.CancellationToken, _ =>
             Task.FromResult(_account!.SetPaymentMethodActive(cmd.PaymentMethodId, cmd.IsActive, cmd.CurrentUser.UserId))));

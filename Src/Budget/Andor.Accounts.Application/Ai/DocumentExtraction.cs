@@ -38,11 +38,21 @@ public sealed record ExtractionContext(
     IReadOnlyList<KnownMerchant> KnownMerchants);
 
 /// <summary><paramref name="Type"/>: expense | income.</summary>
-public sealed record ContextSubCategory(Guid Id, string Name, Guid CategoryId, string CategoryName, string Type, string? Icon, string? Color);
+public sealed record ContextSubCategory(Guid Id, string Name, Guid CategoryId, string CategoryName, string Type, string? Icon, string? Color)
+{
+    public DateOnly? ValidFrom { get; init; }
+
+    public DateOnly? ValidTo { get; init; }
+}
 
 /// <summary><paramref name="KindCode"/>: cash, debit, credit, pix, …; a card is a method with kind credit.</summary>
 public sealed record ContextPaymentMethod(Guid Id, string Name, int Kind, string KindCode, int? ClosingDay, int? DueDay, string? Color,
-    string? Last4 = null);
+    string? Last4 = null)
+{
+    public DateOnly? ValidFrom { get; init; }
+
+    public DateOnly? ValidTo { get; init; }
+}
 
 /// <summary>Name as in the statement → the subcategory and method most used with it in this account.</summary>
 public sealed record KnownMerchant(string Name, Guid? SubCategoryId, Guid? PaymentMethodId, int Count);

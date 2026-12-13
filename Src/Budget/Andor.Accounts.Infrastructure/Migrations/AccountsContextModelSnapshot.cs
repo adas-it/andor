@@ -334,6 +334,12 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.Property<int>("Order")
                         .HasColumnType("int");
 
+                    b.Property<DateOnly?>("ValidFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("ValidTo")
+                        .HasColumnType("date");
+
                     b.HasKey("AccountId", "CategoryId");
 
                     b.HasIndex("CategoryId");
@@ -410,6 +416,12 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.Property<int>("Order")
                         .HasColumnType("int");
 
+                    b.Property<DateOnly?>("ValidFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("ValidTo")
+                        .HasColumnType("date");
+
                     b.HasKey("AccountId", "PaymentMethodId");
 
                     b.HasIndex("PaymentMethodId");
@@ -444,6 +456,12 @@ namespace Andor.Accounts.Infrastructure.Migrations
 
                     b.Property<int>("Order")
                         .HasColumnType("int");
+
+                    b.Property<DateOnly?>("ValidFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("ValidTo")
+                        .HasColumnType("date");
 
                     b.HasKey("AccountId", "SubCategoryId");
 

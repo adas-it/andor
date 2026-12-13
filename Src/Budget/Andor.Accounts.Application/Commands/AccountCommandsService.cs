@@ -60,6 +60,9 @@ public class AccountCommandsService(ActorRegistry registry, ICommandsAccountRepo
     public Task<ApplicationResult<CategoryOutput?>> UpdateCategoryAsync(UpdateCategoryCommand command)
         => Handler<Account, CategoryOutput?>(command, account => CategoryOf(account, command.CategoryId));
 
+    public Task<ApplicationResult<CategoryOutput?>> SetCategoryPeriodAsync(SetCategoryPeriodCommand command)
+        => Handler<Account, CategoryOutput?>(command, account => CategoryOf(account, command.CategoryId));
+
     public Task<ApplicationResult<CategoryOutput?>> SetCategoryActiveAsync(SetCategoryActiveCommand command)
         => Handler<Account, CategoryOutput?>(command, account => CategoryOf(account, command.CategoryId));
 
@@ -67,6 +70,10 @@ public class AccountCommandsService(ActorRegistry registry, ICommandsAccountRepo
         => Handler<Account, object?>(command, _ => null);
 
     public Task<ApplicationResult<SubCategoryOutput?>> UpdateSubCategoryAsync(UpdateSubCategoryCommand command)
+        => Handler<Account, SubCategoryOutput?>(command, account => account.ActiveSubCategories()
+            .FirstOrDefault(x => x.SubCategoryId == command.SubCategoryId)?.ToSubCategoryOutput(account));
+
+    public Task<ApplicationResult<SubCategoryOutput?>> SetSubCategoryPeriodAsync(SetSubCategoryPeriodCommand command)
         => Handler<Account, SubCategoryOutput?>(command, account => account.ActiveSubCategories()
             .FirstOrDefault(x => x.SubCategoryId == command.SubCategoryId)?.ToSubCategoryOutput(account));
 
@@ -82,6 +89,9 @@ public class AccountCommandsService(ActorRegistry registry, ICommandsAccountRepo
 
     public Task<ApplicationResult<object?>> ReassignCardInvoicesAsync(ReassignCardInvoicesCommand command)
         => Handler<Account, object?>(command, _ => null);
+
+    public Task<ApplicationResult<PaymentMethodOutput?>> SetPaymentMethodPeriodAsync(SetPaymentMethodPeriodCommand command)
+        => Handler<Account, PaymentMethodOutput?>(command, account => PaymentMethodOf(account, command.PaymentMethodId));
 
     public Task<ApplicationResult<PaymentMethodOutput?>> SetPaymentMethodActiveAsync(SetPaymentMethodActiveCommand command)
         => Handler<Account, PaymentMethodOutput?>(command, account => PaymentMethodOf(account, command.PaymentMethodId));

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Andor.Accounts.Domain.Accounts;
 using Andor.Accounts.Contracts.FinancialMovements.Import;
 using Andor.Accounts.Contracts.FinancialMovements.Response;
 using Andor.Accounts.Domain.PaymentMethods;
@@ -199,6 +200,7 @@ namespace Andor.Accounts.Application.Import
             }
 
             var (method, methodAuto) = ChooseMethod(raw, vocabulary, context, history?.PaymentMethodId, errors);
+            CheckPeriods(values.Date, sub, method, errors);
             var isCredit = method?.Kind == (int)PaymentMethodKind.Credit;
             var status = ReadStatus(raw, vocabulary, isCredit, values.Date, today, errors);
 
@@ -226,6 +228,26 @@ namespace Andor.Accounts.Application.Import
                 invoice,
                 errors,
                 null);
+        }
+
+        /// <summary>The subcategory and the method must be in use in the month of the row.</summary>
+        private static void CheckPeriods(DateOnly? date, ImportSubCategory? sub, ImportPaymentMethod? method, List<ImportRowErrorOutput> errors)
+        {
+            if (date is not { } day)
+            {
+                return;
+            }
+
+            var at = day.ToDateTime(TimeOnly.MinValue);
+            if (sub is not null && !ValidityPeriod.Covers(sub.ValidFrom, sub.ValidTo, at))
+            {
+                errors.Add(Error(SubCategory, "subcategory_outside_period", $"{sub.Name} is not used in the month of this row."));
+            }
+
+            if (method is not null && !ValidityPeriod.Covers(method.ValidFrom, method.ValidTo, at))
+            {
+                errors.Add(Error(Payment, "payment_outside_period", $"{method.Name} is not used in the month of this row."));
+            }
         }
 
         /// <summary>The typed columns: date, name, description, value and type.</summary>

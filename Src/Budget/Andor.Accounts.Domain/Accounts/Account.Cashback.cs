@@ -65,7 +65,8 @@ public partial class Account
             return purchase.RequiredPaymentMethod;
         }
 
-        var active = _paymentMethods.FirstOrDefault(x => x.PaymentMethodId == purchase.PaymentMethodId) is not { IsActive: false };
+        var active = _paymentMethods.FirstOrDefault(x => x.PaymentMethodId == purchase.PaymentMethodId) is not { IsActive: false } &&
+                     PaymentMethodCovers(purchase.PaymentMethodId, purchase.Date);
         if (purchase.RequiredPaymentMethod.Kind != PaymentMethodKind.Credit && active)
         {
             return purchase.RequiredPaymentMethod;
@@ -73,7 +74,7 @@ public partial class Account
 
         PaymentMethodKind[] preferred = [PaymentMethodKind.Transfer, PaymentMethodKind.Cash, PaymentMethodKind.Debit];
         return _paymentMethods
-            .Where(x => x.IsActive && x.PaymentMethod is { Kind: not PaymentMethodKind.Credit and not PaymentMethodKind.InvoicePayment })
+            .Where(x => x.IsActive && ValidityPeriod.Covers(x.ValidFrom, x.ValidTo, purchase.Date) && x.PaymentMethod is { Kind: not PaymentMethodKind.Credit and not PaymentMethodKind.InvoicePayment })
             .OrderBy(x => Array.IndexOf(preferred, x.RequiredPaymentMethod.Kind) is var at && at < 0 ? preferred.Length : at)
             .ThenBy(x => x.Order)
             .Select(x => x.RequiredPaymentMethod)

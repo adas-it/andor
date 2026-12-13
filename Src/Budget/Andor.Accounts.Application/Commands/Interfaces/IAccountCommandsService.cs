@@ -55,10 +55,13 @@ public interface IAccountCommandsService
     Task<ApplicationResult<object?>> ReassignCardInvoicesAsync(ReassignCardInvoicesCommand command);
 
     Task<ApplicationResult<PaymentMethodOutput?>> SetPaymentMethodActiveAsync(SetPaymentMethodActiveCommand command);
+    Task<ApplicationResult<PaymentMethodOutput?>> SetPaymentMethodPeriodAsync(SetPaymentMethodPeriodCommand command);
 
     Task<ApplicationResult<CategoryOutput?>> SetCategoryActiveAsync(SetCategoryActiveCommand command);
+    Task<ApplicationResult<CategoryOutput?>> SetCategoryPeriodAsync(SetCategoryPeriodCommand command);
 
     Task<ApplicationResult<SubCategoryOutput?>> SetSubCategoryActiveAsync(SetSubCategoryActiveCommand command);
+    Task<ApplicationResult<SubCategoryOutput?>> SetSubCategoryPeriodAsync(SetSubCategoryPeriodCommand command);
 
     Task<ApplicationResult<object?>> DeletePaymentMethodAsync(DeletePaymentMethodCommand command);
 

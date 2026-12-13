@@ -1,4 +1,5 @@
 using System.Globalization;
+using Andor.Accounts.Domain.Accounts;
 using Andor.Accounts.Contracts.FinancialMovements.Response;
 using Andor.Accounts.Domain.FinancialMovements;
 using Andor.Accounts.Domain.PaymentMethods;
@@ -74,6 +75,22 @@ public static class MovementDraftBuilder
         var paymentMethod = ReadPaymentMethod(reading);
         var when = ReadWhen(reading, documentType, paymentMethod);
         var classification = ReadClassification(reading, kind, documentType, value);
+        // what is not in use in the month of the document is left for the person to choose
+        if (when.Date is { } day)
+        {
+            var at = day.ToDateTime(TimeOnly.MinValue);
+            if (paymentMethod is not null && !ValidityPeriod.Covers(paymentMethod.ValidFrom, paymentMethod.ValidTo, at))
+            {
+                paymentMethod = null;
+                reading.AiFields.Remove("paymentMethod");
+            }
+
+            if (classification.SubCategory is { } found && !ValidityPeriod.Covers(found.ValidFrom, found.ValidTo, at))
+            {
+                classification = classification with { SubCategory = null };
+                reading.AiFields.Remove("subCategory");
+            }
+        }
 
         var repeat = proposal.RepeatMonthly == true;
         if (repeat)
