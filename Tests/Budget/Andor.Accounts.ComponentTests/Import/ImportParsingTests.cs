@@ -203,6 +203,21 @@ public sealed class ImportParsingTests
     }
 
     [Fact]
+    public void ARowOutsideThePeriodOfItsSubCategoryOrMethod_IsFlagged()
+    {
+        var context = Context();
+        context = context with
+        {
+            SubCategories = [.. context.SubCategories.Select(x => x.Id == Internet ? x with { ValidTo = new DateOnly(2025, 12, 1) } : x)],
+            PaymentMethods = [.. context.PaymentMethods.Select(x => x.Id == Debit ? x with { ValidFrom = new DateOnly(2027, 1, 1) } : x)],
+        };
+
+        var row = One(Row(), context);
+
+        row.Errors.Select(x => x.Code).Should().Contain(["subcategory_outside_period", "payment_outside_period"]);
+    }
+
+    [Fact]
     public void TemplateNames_MatchTheirTranslations()
     {
         var context = Context() with

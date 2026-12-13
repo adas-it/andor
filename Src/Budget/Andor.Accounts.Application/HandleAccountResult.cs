@@ -68,6 +68,8 @@ public static class HandleAccountResult
         { AccountErrorCode.TemplateCannotBeDeleted, AccountErrors.TemplateCannotBeDeleted() },
         { AccountErrorCode.HasMovements, AccountErrors.HasMovements() },
         { AccountErrorCode.PaymentMethodLocked, AccountErrors.PaymentMethodLocked() },
+        { AccountErrorCode.InvalidPeriod, AccountErrors.InvalidPeriod() },
+        { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.OutsidePeriod, AccountErrors.MovementOutsidePeriod() },
         { AccountErrorCode.HolderNotMember, AccountErrors.HolderNotMember() },
         { AccountErrorCode.PaymentMethodKindNotAllowed, AccountErrors.PaymentMethodKindNotAllowed() },
         { AccountErrorCode.SubCategoryTypeMismatch, AccountErrors.SubCategoryTypeMismatch() },

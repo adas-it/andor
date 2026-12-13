@@ -30,6 +30,11 @@ public partial class Account
         }
 
         var before = (movement.Date, movement.Type, movement.AffectsBalance, movement.Value, movement.Status, movement.PaymentMethodId);
+        var subCategoriesBefore = movement.Lines.Select(x => x.SubCategoryId).ToHashSet();
+        if (movement.SubCategoryId is { } subCategoryBefore)
+        {
+            subCategoriesBefore.Add(subCategoryBefore);
+        }
 
         var updated = movement.Update(details, userId, utcNow);
         if (updated.IsFailure)
@@ -37,7 +42,7 @@ public partial class Account
             return updated;
         }
 
-        ValidateMovementParts(movement, before.PaymentMethodId);
+        ValidateMovementParts(movement, before.PaymentMethodId, subCategoriesBefore);
         var result = Validate();
         if (result.IsFailure)
         {

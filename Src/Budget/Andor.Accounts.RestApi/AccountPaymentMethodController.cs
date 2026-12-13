@@ -4,6 +4,7 @@ using Andor.Accounts.Application.Commands.Contracts;
 using Andor.Accounts.Application.Commands.Interfaces;
 using Andor.Accounts.Application.Queries;
 using Andor.Accounts.Application.Queries.Contracts;
+using Andor.Accounts.Contracts.Categories;
 using Andor.Accounts.Contracts.Accounts.Responses;
 using Andor.Accounts.Contracts.PaymentMethods;
 using Andor.Accounts.Contracts.PaymentMethods.Responses;
@@ -88,6 +89,27 @@ public class AccountPaymentMethodController(IAccountPaymentMethodQueriesService 
             currentUserService.GetCurrentUser(), cancellationToken);
 
         return Result(await commandsService.UpdatePaymentMethodAsync(command));
+    }
+
+    /// <summary>The months in which it is used; outside of them it is not offered for new movements.</summary>
+    [HttpPut("{accountId:guid}/payment-method/{paymentMethodId:guid}/period")]
+    [Authorize(Policy = AccountOperations.PaymentMethodsEdit)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<PaymentMethodOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> SetPeriod(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid paymentMethodId,
+        [FromBody] SetClassificationPeriodInput input,
+        CancellationToken cancellationToken)
+    {
+        if (!PeriodInput.TryMonth(input.From, out var from) || !PeriodInput.TryMonth(input.To, out var to))
+        {
+            return Result(ApplicationResult<PaymentMethodOutput?>.Failure([AccountErrors.InvalidPeriod()]));
+        }
+
+        return Result(await commandsService.SetPaymentMethodPeriodAsync(new SetPaymentMethodPeriodCommand(AccountId.Load(accountId),
+            PaymentMethodId.Load(paymentMethodId), from, to, currentUserService.GetCurrentUser(), cancellationToken)));
     }
 
     /// <summary>Hides (or shows again) the method in the pickers; history keeps it. "Pagamento de fatura" → 400.</summary>

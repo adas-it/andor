@@ -89,6 +89,8 @@ internal sealed record AccountErrorCodes : ApplicationErrorCode
     public static readonly AccountErrorCodes SplitPaymentIsFixed = new(16_198);
     public static readonly AccountErrorCodes InvalidSplitPayment = new(16_199);
     public static readonly AccountErrorCodes MovementInvalidCardCredit = new(16_200);
+    public static readonly AccountErrorCodes InvalidPeriod = new(16_201);
+    public static readonly AccountErrorCodes MovementOutsidePeriod = new(16_202);
     public static readonly AccountErrorCodes DeactivationRefused = new(16_192);
     public static readonly AccountErrorCodes InviteAlreadyExists = new(16_106);
     public static readonly AccountErrorCodes InviteExpired = new(16_112);
@@ -156,6 +158,8 @@ public record AccountErrors
 
     /// <summary>The inner message is the number of movements.</summary>
     public static ErrorModel HasMovements() => new(AccountErrorCodes.HasMovements, "Used by movements.");
+    public static ErrorModel InvalidPeriod() => new(AccountErrorCodes.InvalidPeriod, "The period must end in or after the month it starts.");
+    public static ErrorModel MovementOutsidePeriod() => new(AccountErrorCodes.MovementOutsidePeriod, "The category or payment method is not used in the month of the movement.");
     public static ErrorModel PaymentMethodLocked() => new(AccountErrorCodes.PaymentMethodLocked, "This system payment method cannot be changed.");
     public static ErrorModel HolderNotMember() => new(AccountErrorCodes.HolderNotMember, "The card holder must be a member of the account.");
     public static ErrorModel PaymentMethodKindNotAllowed() => new(AccountErrorCodes.PaymentMethodKindNotAllowed, "This kind of payment method cannot be created here.");

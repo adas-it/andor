@@ -417,11 +417,19 @@ public partial class AiDraftService(
         var methods = (await paymentMethods.GetByAccountIdAndPaymentMethodAsync(
             new ListPaymentMethodsQuery { AccountId = accountId, Page = 0, PerPage = 1000 }, cancellationToken)).Data?.Items ?? [];
 
-        var contextSubs = subs.Select(s => new ContextSubCategory(Guid.Parse(s.Id), s.Name, Guid.Parse(s.Category.Id), s.Category.Name,
-                s.Category.Type.Key == MovementType.MoneyDeposit.Key ? "income" : "expense", s.Category.Avatar, s.Category.Color))
-            .ToList();
+        var contextSubs = subs.Select(s =>
+        {
+            var (from, to) = PeriodText.Both((s.ValidFrom, s.ValidTo), (s.Category.ValidFrom, s.Category.ValidTo));
+            return new ContextSubCategory(Guid.Parse(s.Id), s.Name, Guid.Parse(s.Category.Id), s.Category.Name,
+                s.Category.Type.Key == MovementType.MoneyDeposit.Key ? "income" : "expense", s.Category.Avatar, s.Category.Color)
+            { ValidFrom = from, ValidTo = to };
+        }).ToList();
         var contextMethods = methods.Where(m => m.IsActive && m.IsAvailable)
-            .Select(m => new ContextPaymentMethod(Guid.Parse(m.Id), m.Name, m.Kind, KindCode(m.Kind), m.ClosingDay, m.DueDay, m.Color, m.Last4))
+            .Select(m => new ContextPaymentMethod(Guid.Parse(m.Id), m.Name, m.Kind, KindCode(m.Kind), m.ClosingDay, m.DueDay, m.Color, m.Last4)
+            {
+                ValidFrom = PeriodText.Month(m.ValidFrom),
+                ValidTo = PeriodText.Month(m.ValidTo),
+            })
             .ToList();
 
         var known = (await drafts.KnownMerchantsAsync(accountId.Value, today.ToDateTime(TimeOnly.MinValue).AddMonths(-12),

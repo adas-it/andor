@@ -141,15 +141,24 @@ public class MovementImportService(
         var (names, usage) = await history.NamesAsync(accountId.Value, DateTime.UtcNow.AddMonths(-12), cancellationToken);
 
         static string TypeOf(int key) => key == MovementType.MoneyDeposit.Key ? "income" : "expense";
-        var importSubs = subs.Select(s => new ImportSubCategory(Guid.Parse(s.Id), s.Name, Guid.Parse(s.Category.Id), s.Category.Name,
-            TypeOf(s.Category.Type.Key), s.Order ?? 0)).ToList();
+        var importSubs = subs.Select(s =>
+        {
+            var (from, to) = PeriodText.Both((s.ValidFrom, s.ValidTo), (s.Category.ValidFrom, s.Category.ValidTo));
+            return new ImportSubCategory(Guid.Parse(s.Id), s.Name, Guid.Parse(s.Category.Id), s.Category.Name,
+                TypeOf(s.Category.Type.Key), s.Order ?? 0)
+            { ValidFrom = from, ValidTo = to };
+        }).ToList();
         var categories = subs.GroupBy(s => s.Category.Id)
             .Select(g => g.First().Category)
             .Select(c => new ImportCategory(Guid.Parse(c.Id), c.Name, TypeOf(c.Type.Key), c.Order ?? 0))
             .ToList();
         var importMethods = methods
             .Where(m => m.IsAvailable)
-            .Select(m => new ImportPaymentMethod(Guid.Parse(m.Id), m.Name, m.Kind, KindCode(m.Kind), m.IsActive, m.ClosingDay))
+            .Select(m => new ImportPaymentMethod(Guid.Parse(m.Id), m.Name, m.Kind, KindCode(m.Kind), m.IsActive, m.ClosingDay)
+            {
+                ValidFrom = PeriodText.Month(m.ValidFrom),
+                ValidTo = PeriodText.Month(m.ValidTo),
+            })
             .ToList();
 
         return new ImportContext(account.Name.Value ?? string.Empty, account.Currency.Iso, categories, importSubs, importMethods, names, usage);

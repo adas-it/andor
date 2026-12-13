@@ -65,6 +65,7 @@ internal static class AccountErrorMessages
     public const string TemplateCannotBeDeleted = "System items cannot be deleted.";
     public const string TemplateCannotMove = "A system subcategory cannot move to another category.";
     public const string PaymentMethodLocked = "This system payment method cannot be changed.";
+    public const string InvalidPeriod = "The period must end in or after the month it starts.";
     public const string HolderNotMember = "The card holder must be a member of the account.";
     public const string PaymentMethodKindNotAllowed = "This kind of payment method cannot be created here.";
     public const string SubCategoryTypeMismatch = "A subcategory can only move to a category of the same type.";

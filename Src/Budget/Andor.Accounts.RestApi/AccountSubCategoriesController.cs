@@ -62,6 +62,27 @@ public class AccountSubCategoriesController(IAccountSubCategoriesQueriesService 
         return Result(output);
     }
 
+    /// <summary>The months in which it is used; outside of them it is not offered for new movements.</summary>
+    [HttpPut("{accountId:guid}/sub-category/{subCategoryId:guid}/period")]
+    [Authorize(Policy = AccountOperations.CategoriesEdit)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<SubCategoryOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> SetPeriod(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid subCategoryId,
+        [FromBody] SetClassificationPeriodInput input,
+        CancellationToken cancellationToken)
+    {
+        if (!PeriodInput.TryMonth(input.From, out var from) || !PeriodInput.TryMonth(input.To, out var to))
+        {
+            return Result(ApplicationResult<SubCategoryOutput?>.Failure([AccountErrors.InvalidPeriod()]));
+        }
+
+        return Result(await commandsService.SetSubCategoryPeriodAsync(new SetSubCategoryPeriodCommand(AccountId.Load(accountId),
+            SubCategoryId.Load(subCategoryId), from, to, currentUserService.GetCurrentUser(), cancellationToken)));
+    }
+
     /// <summary>Hides (or shows again) the subcategory in the pickers of this account; history keeps it.</summary>
     [HttpPatch("{accountId:guid}/sub-category/{subCategoryId:guid}/active")]
     [Authorize(Policy = AccountOperations.CategoriesEdit)]

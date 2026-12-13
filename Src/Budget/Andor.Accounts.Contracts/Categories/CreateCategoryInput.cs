@@ -3,6 +3,9 @@ namespace Andor.Accounts.Contracts.Categories;
 /// <summary>Body of the category and subcategory <c>PATCH .../active</c>.</summary>
 public record SetClassificationActiveInput(bool IsActive);
 
+/// <summary>Months as <c>yyyy-MM</c>; null leaves that end open.</summary>
+public record SetClassificationPeriodInput(string? From, string? To);
+
 public record CreateCategoryInput
 {
     public string Name { get; set; } = string.Empty;

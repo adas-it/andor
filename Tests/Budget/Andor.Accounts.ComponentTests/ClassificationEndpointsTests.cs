@@ -30,6 +30,53 @@ public sealed class ClassificationEndpointsTests : IAsyncLifetime
 
     public async ValueTask DisposeAsync() => await _factory.DisposeAsync();
 
+    // ------------------------------------------------------------ periods
+
+    [Fact]
+    public async Task Period_RefusesNewMovementsOutsideIt_AndKeepsTheOnesRecorded()
+    {
+        var (accountId, owner, _) = await Api.CreateBudgetAsync();
+        var category = await CreateCategoryAsync(owner, accountId, "Casa");
+        var rent = await CreateSubCategoryAsync(owner, accountId, category.Id, "Aluguel", null);
+        var pm = await CreatePaymentMethodAsync(owner, accountId, new CreatePaymentMethodInput { Name = "Débito", Kind = 2 });
+        (await AddMovementAsync(owner, accountId, rent.Id, pm.Id, 30)).EnsureSuccessStatusCode();
+        var lastYear = DateTime.UtcNow.Year - 1;
+
+        Task<HttpResponseMessage> SetAsync(string path, string? from, string? to) => owner.PutAsJsonAsync($"v1/account/{accountId}/{path}/period",
+            new SetClassificationPeriodInput(from, to), ComponentTestJson.Options, TestContext.Current.CancellationToken);
+
+        var ended = await ReadAsync<SubCategoryOutput>(await SetAsync($"sub-category/{rent.Id}", $"{lastYear}-01", $"{lastYear}-12"));
+
+        (ended.ValidFrom, ended.ValidTo).Should().Be(($"{lastYear}-01", $"{lastYear}-12"));
+        (await ErrorAsync(await AddMovementAsync(owner, accountId, rent.Id, pm.Id, 30))).Code.Should().Be(16_202);
+        (await ListAsync<SubCategoryOutput>(owner, $"v1/account/{accountId}/sub-category")).Should().Contain(x => x.Id == rent.Id && x.ValidTo != null);
+
+        // the same through the category and through the payment method
+        (await SetAsync($"sub-category/{rent.Id}", null, null)).EnsureSuccessStatusCode();
+        (await ReadAsync<CategoryOutput>(await SetAsync($"category/{category.Id}", null, $"{lastYear}-12"))).ValidTo.Should().Be($"{lastYear}-12");
+        (await ErrorAsync(await AddMovementAsync(owner, accountId, rent.Id, pm.Id, 30))).Code.Should().Be(16_202);
+        (await SetAsync($"category/{category.Id}", null, null)).EnsureSuccessStatusCode();
+
+        (await ReadAsync<PaymentMethodOutput>(await SetAsync($"payment-method/{pm.Id}", $"{lastYear + 2}-01", null))).ValidFrom.Should().Be($"{lastYear + 2}-01");
+        (await ErrorAsync(await AddMovementAsync(owner, accountId, rent.Id, pm.Id, 30))).Code.Should().Be(16_202);
+        (await SetAsync($"payment-method/{pm.Id}", null, null)).EnsureSuccessStatusCode();
+        (await AddMovementAsync(owner, accountId, rent.Id, pm.Id, 30)).EnsureSuccessStatusCode();
+    }
+
+    [Theory]
+    [InlineData("2026-05", "2026-04")]
+    [InlineData("05/2026", null)]
+    public async Task Period_ThatEndsBeforeItStarts_OrIsNotAMonth_IsRejected(string from, string? to)
+    {
+        var (accountId, owner, _) = await Api.CreateBudgetAsync();
+        var category = await CreateCategoryAsync(owner, accountId, "Casa");
+
+        var response = await owner.PutAsJsonAsync($"v1/account/{accountId}/category/{category.Id}/period",
+            new SetClassificationPeriodInput(from, to), ComponentTestJson.Options, TestContext.Current.CancellationToken);
+
+        (await ErrorAsync(response)).Code.Should().Be(16_201);
+    }
+
     // ------------------------------------------------------------ categories
 
     [Fact]

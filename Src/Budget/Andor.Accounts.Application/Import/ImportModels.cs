@@ -115,9 +115,19 @@ public interface IImportTemplateWriter
 
 public sealed record ImportCategory(Guid Id, string Name, string Type, int Order);
 
-public sealed record ImportSubCategory(Guid Id, string Name, Guid CategoryId, string CategoryName, string Type, int Order);
+public sealed record ImportSubCategory(Guid Id, string Name, Guid CategoryId, string CategoryName, string Type, int Order)
+{
+    public DateOnly? ValidFrom { get; init; }
 
-public sealed record ImportPaymentMethod(Guid Id, string Name, int Kind, string KindCode, bool IsActive, int? ClosingDay);
+    public DateOnly? ValidTo { get; init; }
+}
+
+public sealed record ImportPaymentMethod(Guid Id, string Name, int Kind, string KindCode, bool IsActive, int? ClosingDay)
+{
+    public DateOnly? ValidFrom { get; init; }
+
+    public DateOnly? ValidTo { get; init; }
+}
 
 public sealed record ExistingMovement(Guid Id, DateOnly Date, string NormalizedName, string Name, decimal Value);
 

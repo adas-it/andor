@@ -1129,8 +1129,11 @@ public partial class Account : AggregateRoot<AccountId>, ISoftDeletableEntity
     /// is active, unless it is the one the movement already had (editing an old movement keeps it).
     /// </summary>
     private void ValidateMovementParts(FinancialMovement movement,
-        Andor.Accounts.Domain.PaymentMethods.ValueObjects.PaymentMethodId? previousPaymentMethodId)
+        Andor.Accounts.Domain.PaymentMethods.ValueObjects.PaymentMethodId? previousPaymentMethodId,
+        IReadOnlySet<Andor.Accounts.Domain.SubCategories.ValueObjects.SubCategoryId>? previousSubCategoryIds = null)
     {
+        ValidateMovementPeriods(movement, previousPaymentMethodId, previousSubCategoryIds);
+
         if (movement.SubCategoryId is { } subCategoryId)
         {
             ValidateSubCategoryBelongsToAccount(subCategoryId, nameof(FinancialMovement));

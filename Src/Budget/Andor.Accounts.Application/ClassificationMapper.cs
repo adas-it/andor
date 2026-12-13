@@ -22,6 +22,8 @@ internal static class ClassificationMapper
     public static IEnumerable<AccountPaymentMethod> ActivePaymentMethodLinks(this Account account)
         => account.PaymentMethods.Where(x => x.PaymentMethod is { IsDeleted: false });
 
+    private static string? MonthText(DateOnly? month) => month?.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
+
     public static CategoryOutput ToCategoryOutput(this AccountCategory link, Account account)
     {
         var category = link.Category!;
@@ -34,6 +36,8 @@ internal static class ClassificationMapper
             Order = link.Order,
             IsTemplate = category.IsTemplate,
             IsActive = link.IsActive,
+            ValidFrom = MonthText(link.ValidFrom),
+            ValidTo = MonthText(link.ValidTo),
             Avatar = link.EffectiveAvatar,
             Color = link.EffectiveColor,
             SubCategoryCount = account.ActiveSubCategories().Count(x => x.RequiredSubCategory.CategoryId == category.Id),
@@ -60,6 +64,8 @@ internal static class ClassificationMapper
             Order = link.Order,
             IsTemplate = sub.IsTemplate,
             IsActive = link.IsActive,
+            ValidFrom = MonthText(link.ValidFrom),
+            ValidTo = MonthText(link.ValidTo),
         };
     }
 
@@ -90,6 +96,8 @@ internal static class ClassificationMapper
             Holder = holder,
             Color = pm.Color,
             IsActive = link.IsActive,
+            ValidFrom = MonthText(link.ValidFrom),
+            ValidTo = MonthText(link.ValidTo),
             IsLocked = pm.IsLocked,
             IsAvailable = pm.Kind.IsAvailableFor(account.Country),
             UsageCount = usageCount,

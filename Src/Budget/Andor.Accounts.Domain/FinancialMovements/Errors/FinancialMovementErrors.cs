@@ -24,6 +24,7 @@ public static class FinancialMovementErrorMessages
     public const string InvoiceRequired = "A credit card purchase needs its invoice (year and month).";
     public const string InvoicePaymentShape = "An invoice payment has no category, and needs the card and the invoice month.";
     public const string PaymentMethodInactive = "This payment method is deactivated in the account.";
+    public const string OutsidePeriod = "The category or payment method is not used in the month of the movement.";
     public const string InvalidInstallment = "Invalid installment.";
     public const string InvalidDiscount = "The discount needs a value greater than zero (2 decimal places) and a supported kind.";
     public const string DiscountOnlyOnExpense = "Only an expense can have a discount.";
@@ -68,6 +69,7 @@ public sealed record FinancialMovementErrorCode
     public static readonly DomainErrorCode InvoiceRequired = DomainErrorCode.New(5_011);
     public static readonly DomainErrorCode InvoicePaymentShape = DomainErrorCode.New(5_012);
     public static readonly DomainErrorCode PaymentMethodInactive = DomainErrorCode.New(5_013);
+    public static readonly DomainErrorCode OutsidePeriod = DomainErrorCode.New(5_090);
     public static readonly DomainErrorCode InvalidInstallment = DomainErrorCode.New(5_014);
     public static readonly DomainErrorCode RestoreWindowOver = DomainErrorCode.New(5_015);
     public static readonly DomainErrorCode NotDeleted = DomainErrorCode.New(5_016);

@@ -79,6 +79,27 @@ public class AccountCategoriesController(IAccountCategoriesQueriesService servic
         return Result(output);
     }
 
+    /// <summary>The months in which it is used; outside of them it is not offered for new movements.</summary>
+    [HttpPut("{accountId:guid}/category/{categoryId:guid}/period")]
+    [Authorize(Policy = AccountOperations.CategoriesEdit)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<CategoryOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> SetPeriod(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid categoryId,
+        [FromBody] SetClassificationPeriodInput input,
+        CancellationToken cancellationToken)
+    {
+        if (!PeriodInput.TryMonth(input.From, out var from) || !PeriodInput.TryMonth(input.To, out var to))
+        {
+            return Result(ApplicationResult<CategoryOutput?>.Failure([AccountErrors.InvalidPeriod()]));
+        }
+
+        return Result(await commandsService.SetCategoryPeriodAsync(new SetCategoryPeriodCommand(AccountId.Load(accountId),
+            CategoryId.Load(categoryId), from, to, currentUserService.GetCurrentUser(), cancellationToken)));
+    }
+
     /// <summary>Hides (or shows again) the category in the pickers of this account; history keeps it.</summary>
     [HttpPatch("{accountId:guid}/category/{categoryId:guid}/active")]
     [Authorize(Policy = AccountOperations.CategoriesEdit)]
