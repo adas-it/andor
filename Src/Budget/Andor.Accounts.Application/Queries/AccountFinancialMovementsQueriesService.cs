@@ -228,6 +228,22 @@ public class AccountFinancialMovementsQueriesService(
         return ApplicationResult<FinancialMovementOutput?>.Success().SetData(output);
     }
 
+    public async Task<ApplicationResult<List<MovementInvoiceOutput>?>> GetPaidInvoicesAsync(AccountId accountId,
+        Domain.PaymentMethods.ValueObjects.PaymentMethodId cardId, CancellationToken cancellationToken)
+    {
+        var account = await AccountOfMemberAsync(accountId, AccountParts.Classification, cancellationToken);
+        if (account == null)
+        {
+            return ApplicationResult<List<MovementInvoiceOutput>?>.Failure([NoAccess(accountId)]);
+        }
+
+        var paid = await movements.PaidInvoicesAsync(accountId, cardId, cancellationToken);
+        return ApplicationResult<List<MovementInvoiceOutput>?>.Success().SetData(paid
+            .OrderBy(x => (x.Year, x.Month))
+            .Select(x => new MovementInvoiceOutput(cardId.Value.ToString(), x.Year, x.Month))
+            .ToList());
+    }
+
     public async Task<ApplicationResult<List<InstallmentSeriesRowOutput>?>> GetInstallmentSeriesAsync(AccountId accountId,
         FinancialMovementId financialMovementId, CancellationToken cancellationToken)
     {

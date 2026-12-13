@@ -12,6 +12,8 @@ public interface IAccountFinancialMovementsQueriesService
     Task<ApplicationResult<FinancialMovementOutput?>> GetByAccountIdAndFinancialMovementIdAsync(AccountId accountId, FinancialMovementId financialMovementId, CancellationToken cancellationToken);
 
     /// <summary>The purchases of the invoice an invoice payment pays.</summary>
+    Task<ApplicationResult<List<MovementInvoiceOutput>?>> GetPaidInvoicesAsync(AccountId accountId,
+        Domain.PaymentMethods.ValueObjects.PaymentMethodId cardId, CancellationToken cancellationToken);
     Task<ApplicationResult<List<InstallmentSeriesRowOutput>?>> GetInstallmentSeriesAsync(AccountId accountId, FinancialMovementId financialMovementId, CancellationToken cancellationToken);
     Task<ApplicationResult<List<InvoicePurchaseOutput>?>> GetInvoicePurchasesAsync(AccountId accountId, FinancialMovementId financialMovementId, CancellationToken cancellationToken);
 

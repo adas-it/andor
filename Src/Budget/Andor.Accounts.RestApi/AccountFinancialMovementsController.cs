@@ -272,6 +272,14 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
         => Result(await service.GetInstallmentSeriesAsync(AccountId.Load(accountId), FinancialMovementId.Load(financialMovementId),
             cancellationToken));
 
+    /// <summary>The invoices of a card that were already paid.</summary>
+    [HttpGet("{accountId:guid}/financial-movement/paid-invoices")]
+    [Authorize(Policy = AccountOperations.TransactionsView)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<List<MovementInvoiceOutput>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> PaidInvoices([FromRoute] Guid accountId, [FromQuery] Guid cardId, CancellationToken cancellationToken)
+        => Result(await service.GetPaidInvoicesAsync(AccountId.Load(accountId), PaymentMethodId.Load(cardId), cancellationToken));
+
     [HttpGet("{accountId:guid}/financial-movement/{financialMovementId:guid}/invoice-purchases")]
     [Authorize(Policy = AccountOperations.TransactionsView)]
     [MapToApiVersion("1.0")]

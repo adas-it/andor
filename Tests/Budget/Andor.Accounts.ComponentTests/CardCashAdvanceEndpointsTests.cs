@@ -658,6 +658,23 @@ public sealed class CardCashAdvanceEndpointsTests : IAsyncLifetime
         transfers.Cell(2, 5).GetString().Should().Be("Nubank");
     }
 
+    [Fact]
+    public async Task ThePaidInvoicesOfACard_AreTheOnesWithARealizedPayment()
+    {
+        var b = await CreateAsync();
+        var invoicePayment = await InvoicePaymentMethodAsync(b);
+        (await PostAsync(b, new RegisterFinancialMovementInput
+        {
+            Date = On(LastYear, 3, 20), Name = "PAGAMENTO FATURA", Value = 100, PaymentMethodId = invoicePayment, StatusId = 1,
+            InvoiceCardId = Guid.Parse(b.Card), Invoice = new MovementInvoiceInput(LastYear, 3),
+        })).EnsureSuccessStatusCode();
+
+        var paid = await ReadAsync<List<MovementInvoiceOutput>>(await b.Owner.GetAsync(Url(b, $"/paid-invoices?cardId={b.Card}"),
+            TestContext.Current.CancellationToken));
+
+        paid.Should().ContainSingle().Which.Should().Be(new MovementInvoiceOutput(b.Card, LastYear, 3));
+    }
+
     private async Task<Guid> InvoicePaymentMethodAsync(Budget b)
     {
         var methods = await ListAsync<PaymentMethodOutput>(b.Owner, $"v1/account/{b.AccountId}/payment-method");
