@@ -187,6 +187,13 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
         return rows.Select(r => new InvoicePeriod.Invoice(r.Year, r.Month)).ToHashSet();
     }
 
+    public Task<IReadOnlySet<InvoicePeriod.Invoice>> SettledInvoicesAsync(AccountId accountId, PaymentMethodId cardId,
+        CancellationToken cancellationToken)
+        => InvoiceSettlement.SettledAsync(context.Set<FinancialMovement>()
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(x => x.AccountId == accountId && !x.IsDeleted), cardId, cancellationToken);
+
     public async Task<IReadOnlyList<FinancialMovement>> InstallmentMovementsAsync(AccountId accountId, Guid groupId,
         CancellationToken cancellationToken)
         => await context.Set<FinancialMovement>()
