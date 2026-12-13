@@ -838,6 +838,14 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.Property<bool>("AutoRealize")
                         .HasColumnType("bit");
 
+                    b.Property<int?>("CardCreditKind")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("CashbackOnInvoice")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -907,6 +915,11 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         .HasMaxLength(527)
                         .HasColumnType("nvarchar(527)");
 
+                    b.Property<bool>("OffsetsExpense")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<int>("Origin")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
@@ -915,6 +928,9 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.Property<string>("OriginDetail")
                         .HasMaxLength(1087)
                         .HasColumnType("nvarchar(1087)");
+
+                    b.Property<Guid?>("OriginalPurchaseId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("ParentMovementId")
                         .HasColumnType("uniqueidentifier");

@@ -82,7 +82,11 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
             TransferKind = TransferKindOf(input.TransferKind),
             // an unknown kind goes on as an invalid one, so the domain refuses it instead of dropping the discount
             Discount = input.Discount is { } discount
-                ? new MovementDiscount(discount.Value, MovementDiscount.KindOf(discount.Kind) ?? default, discount.ExpectedAt)
+                ? new MovementDiscount(discount.Value, MovementDiscount.KindOf(discount.Kind) ?? default, discount.ExpectedAt,
+                    string.Equals(discount.Destination, "invoice", StringComparison.OrdinalIgnoreCase))
+                : null,
+            CardCredit = input.CardCredit is { } credit
+                ? new CardCredit(Andor.Accounts.Domain.FinancialMovements.CardCredit.KindOf(credit.Kind) ?? default, credit.OriginalPurchaseId)
                 : null,
         };
 

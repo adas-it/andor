@@ -96,7 +96,7 @@ public partial class AccountActor
 
         return (DomainResult.Success(), new MovementDetails(data.Date, data.Name, data.Description, data.Value, pmLink!.RequiredPaymentMethod,
             data.Status, sub, lines, data.Type, data.Invoice, card, data.Installment, data.RecurrenceId, data.TransferKind, data.Discount, data.PayslipId,
-            AutoRealize: data.AutoRealize));
+            AutoRealize: data.AutoRealize, CardCredit: data.CardCredit));
     }
 
     private async Task HandleAddFinancialMovementAsync(AddFinancialMovementCommand cmd)
@@ -107,6 +107,17 @@ public partial class AccountActor
         {
             Sender.Tell((resolved, (FinancialMovement?)null));
             return;
+        }
+
+        if (details.CardCredit is not null)
+        {
+            // a credit is a movement of its own: never split, repeated or a fee; what it refers to is a card purchase here
+            if (cmd.Payments is { Count: > 0 } || cmd.Installments is not null || cmd.RepeatMonthly || cmd.FeeValue is not null ||
+                cmd.ParentMovementId is not null || !await IsOwnCardPurchaseAsync(details.CardCredit.OriginalPurchaseId, cmd.CancellationToken))
+            {
+                Sender.Tell((InvalidCardCredit(), (FinancialMovement?)null));
+                return;
+            }
         }
 
         if (cmd.Payments is { Count: > 0 })
@@ -187,6 +198,27 @@ public partial class AccountActor
         }
 
         Sender.Tell((result, result.IsSuccess ? movement : null));
+    }
+
+    private static DomainResult InvalidCardCredit()
+        => DomainResult.Failure(errors:
+        [
+            new Notification(nameof(FinancialMovement.CardCredit),
+                Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorMessages.InvalidCardCredit,
+                Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.InvalidCardCredit),
+        ]);
+
+    private async Task<bool> IsOwnCardPurchaseAsync(Guid? purchaseId, CancellationToken cancellationToken)
+    {
+        if (purchaseId is not { } id)
+        {
+            return true;
+        }
+
+        using var scope = _serviceProvider.CreateScope();
+        var purchase = await scope.ServiceProvider.GetRequiredService<ICommandsAccountRepository>()
+            .GetFinancialMovementByIdAsync(Andor.Accounts.Domain.FinancialMovements.ValueObjects.FinancialMovementId.Load(id), cancellationToken);
+        return purchase is { IsDeleted: false, IsCreditPurchase: true, CardCreditKind: null } && purchase.AccountId == _account!.Id;
     }
 
     private static async Task<FinancialMovement?> CashbackCreditOfAsync(ICommandsAccountRepository repo, FinancialMovement purchase,

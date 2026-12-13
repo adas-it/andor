@@ -27,6 +27,8 @@ public static class FinancialMovementErrorMessages
     public const string InvalidInstallment = "Invalid installment.";
     public const string InvalidDiscount = "The discount needs a value greater than zero (2 decimal places) and a supported kind.";
     public const string DiscountOnlyOnExpense = "Only an expense can have a discount.";
+    public const string InvalidCardCredit =
+        "A card credit needs a credit card, one category and a kind, and has no lines, discount, installments or repeat.";
     public const string RestoreWindowOver = "Deleted movements can be restored for 30 days.";
     public const string NotDeleted = "The movement is not in the trash.";
     public const string NotRevertable = "Only the latest edit that was not reverted yet can be restored.";
@@ -85,4 +87,5 @@ public sealed record FinancialMovementErrorCode
     public static readonly DomainErrorCode AdvanceInInstallmentsIsFixed = DomainErrorCode.New(5_030);
     public static readonly DomainErrorCode SplitPaymentIsFixed = DomainErrorCode.New(5_031);
     public static readonly DomainErrorCode InvalidSplitPayment = DomainErrorCode.New(5_032);
+    public static readonly DomainErrorCode InvalidCardCredit = DomainErrorCode.New(5_033);
 }

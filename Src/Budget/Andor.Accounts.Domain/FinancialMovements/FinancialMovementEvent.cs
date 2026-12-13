@@ -59,7 +59,8 @@ public sealed record MovementState(
     TransferKind? TransferKind = null,
     decimal? DiscountValue = null,
     DiscountKind? DiscountKind = null,
-    DateOnly? DiscountExpectedAt = null)
+    DateOnly? DiscountExpectedAt = null,
+    bool DiscountOnInvoice = false)
 {
     /// <summary>The <c>transferKind</c> value of the history and the API.</summary>
     public static string TransferKindCode(TransferKind kind) => kind switch
@@ -94,7 +95,8 @@ public sealed record MovementState(
         m.TransferKind,
         m.Discount?.Value,
         m.Discount?.Kind,
-        m.Discount?.ExpectedAt);
+        m.Discount?.ExpectedAt,
+        m.Discount?.OnInvoice ?? false);
 
     private static string Money(decimal value) => value.ToString("0.00", CultureInfo.InvariantCulture);
 
@@ -104,7 +106,7 @@ public sealed record MovementState(
 
     /// <summary>The discount of this state; null without one (also in histories written before discounts existed).</summary>
     public MovementDiscount? Discount()
-        => DiscountValue is { } value && DiscountKind is { } kind ? new MovementDiscount(value, kind, DiscountExpectedAt) : null;
+        => DiscountValue is { } value && DiscountKind is { } kind ? new MovementDiscount(value, kind, DiscountExpectedAt, DiscountOnInvoice) : null;
 
     private static string? DiscountText(MovementState? state)
     {
@@ -114,7 +116,10 @@ public sealed record MovementState(
         }
 
         var text = $"{Money(discount.Value)} {MovementDiscount.CodeOf(discount.Kind)}";
-        return discount.ExpectedAt is { } day ? $"{text} {day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}" : text;
+        var destination = discount.OnInvoice ? " invoice" : string.Empty;
+        return discount.ExpectedAt is { } day
+            ? $"{text} {day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}{destination}"
+            : text;
     }
 
     private static string? LinesOf(MovementState? state) => state is null || state.Lines.Count == 0 ? null : state.LinesText();

@@ -97,12 +97,15 @@ public sealed record DashboardMovement(
     /// <inheritdoc cref="FinancialMovement.IsCashbackCredit"/>
     public bool IsCashbackCredit { get; init; }
 
-    public MovementType ResultType => IsCashbackCredit ? MovementType.MoneySpending : Type;
+    /// <inheritdoc cref="FinancialMovement.OffsetsExpense"/>
+    public bool OffsetsExpense { get; init; }
+
+    public MovementType ResultType => IsCashbackCredit || OffsetsExpense ? MovementType.MoneySpending : Type;
 
     /// <inheritdoc cref="FinancialMovement.PrincipalValue"/>
     public decimal? PrincipalValue { get; init; }
 
-    public decimal ResultValue => IsCashbackCredit ? -Value : Value - (PrincipalValue ?? 0);
+    public decimal ResultValue => IsCashbackCredit || OffsetsExpense ? -Value : Value - (PrincipalValue ?? 0);
 
     /// <inheritdoc cref="FinancialMovement.CountsInResult"/>
     public bool CountsInResult => MovementResult.Counts(Type, PaymentMethodKind);

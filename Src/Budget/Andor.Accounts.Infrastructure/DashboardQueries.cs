@@ -46,6 +46,7 @@ public sealed class DashboardQueries(AccountsContext context) : IDashboardQuerie
         int? InvoiceYear,
         int? InvoiceMonth,
         bool IsCashbackCredit,
+        bool OffsetsExpense,
         decimal? PrincipalValue);
 
     private sealed record PaymentMethodRow(PaymentMethodId Id, PaymentMethodKind Kind, Name? Name);
@@ -62,7 +63,7 @@ public sealed class DashboardQueries(AccountsContext context) : IDashboardQuerie
     /// <summary>Only the movement columns the dashboard computes with.</summary>
     private static readonly Expression<Func<FinancialMovement, MovementRow>> Projection = x => new MovementRow(
         x.Id, x.Date, x.Name, x.Value, x.Type, x.Status, x.PaymentMethodId, x.SubCategoryId, x.InvoiceYear, x.InvoiceMonth,
-        x.IsCashbackCredit, x.PrincipalValue);
+        x.IsCashbackCredit, x.OffsetsExpense, x.PrincipalValue);
 
     private IQueryable<FinancialMovement> Movements(Guid accountId)
     {
@@ -210,6 +211,7 @@ public sealed class DashboardQueries(AccountsContext context) : IDashboardQuerie
                 linesByMovement[r.Id].Select(l => new DashboardMovementLine(subCategories[l.SubCategoryId], l.Value)).ToList())
             {
                 IsCashbackCredit = r.IsCashbackCredit,
+                OffsetsExpense = r.OffsetsExpense,
                 PrincipalValue = r.PrincipalValue,
             };
         }).ToList();

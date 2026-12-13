@@ -105,6 +105,9 @@ public class MovementOutputBuilder(IMemberProfileRepository members,
                 ? new MovementAdvanceRepaymentOutput(advance.Value.ToString(), principal)
                 : null;
             output.CashbackOf = m.IsCashbackCredit ? m.ParentMovementId?.Value.ToString() : null;
+            output.CardCredit = m.CardCredit is { } credit
+                ? new MovementCardCreditOutput(CardCredit.CodeOf(credit.Kind), credit.OriginalPurchaseId?.ToString(), m.OffsetsExpense)
+                : null;
             return output;
         }).ToList();
     }
@@ -122,7 +125,10 @@ public class MovementOutputBuilder(IMemberProfileRepository members,
             return null;
         }
 
-        var output = new MovementDiscountOutput(discount.Value, MovementDiscount.CodeOf(discount.Kind), discount.ExpectedAt);
+        var output = new MovementDiscountOutput(discount.Value, MovementDiscount.CodeOf(discount.Kind), discount.ExpectedAt)
+        {
+            Destination = discount.OnInvoice ? "invoice" : null,
+        };
         if (m.Cashback is null)
         {
             return output;

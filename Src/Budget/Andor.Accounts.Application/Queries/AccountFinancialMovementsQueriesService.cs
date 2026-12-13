@@ -137,7 +137,7 @@ public class AccountFinancialMovementsQueriesService(
         source = query.Type switch
         {
             "expense" => source.Where(x => x.Type == MovementType.MoneySpending),
-            "income" => source.Where(x => x.Type == MovementType.MoneyDeposit && !x.IsCashbackCredit),
+            "income" => source.Where(x => x.Type == MovementType.MoneyDeposit && !x.ReducesSpending),
             "transfer" => source.Where(x => x.Type == MovementType.Transfer),
             _ => source,
         };
@@ -185,7 +185,7 @@ public class AccountFinancialMovementsQueriesService(
             new MovementsFilteredSummary(
                 filtered.Count(x => !x.IsCashbackCredit),
                 filtered.Where(x => x.AffectsBalance && x.Status == MovementStatus.Accomplished).Sum(Signed),
-                filtered.Where(x => x.IsOnCardInvoice).Sum(x => x.Value),
+                filtered.Where(x => x.IsOnCardInvoice).Sum(x => x.Type == MovementType.MoneyDeposit ? -x.Value : x.Value),
                 filtered.Where(x => x.AffectsBalance && x.Status != MovementStatus.Accomplished).Sum(Signed)),
             new MovementsAuditCounts(live.Count(x => x.EditedByOther && !x.IsCashbackCredit), deleted.Count(x => !x.IsCashbackCredit)));
     }
@@ -306,9 +306,11 @@ public class AccountFinancialMovementsQueriesService(
 
         return ApplicationResult<List<InvoicePurchaseOutput>?>.Success().SetData(items.Select((x, i) => new InvoicePurchaseOutput(
             x.Id.ToString(), x.Date, x.Name, x.Category?.Name, x.SubCategory?.Name,
-            MovementOutputBuilder.Member(purchases[i].CreatedByUserId, profiles), x.Value, x.Category?.Icon, x.Category?.Color)
+            MovementOutputBuilder.Member(purchases[i].CreatedByUserId, profiles),
+            purchases[i].Type == MovementType.MoneyDeposit ? -x.Value : x.Value, x.Category?.Icon, x.Category?.Color)
         {
-            Kind = purchases[i].IsCardCashAdvance || purchases[i].IsAdvanceRepayment ? "cash_advance" : "purchase",
+            Kind = purchases[i].IsCardCashAdvance || purchases[i].IsAdvanceRepayment ? "cash_advance"
+                : purchases[i].Type == MovementType.MoneyDeposit ? "credit" : "purchase",
         }).ToList());
     }
 

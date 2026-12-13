@@ -120,7 +120,7 @@ public record DashboardInvoicePaymentOutput(string MovementId, string Date, stri
 
 public record DashboardPurchaseOutput(string MovementId, string Date, string Name, string? Category, decimal Amount)
 {
-    /// <summary><c>cash_advance</c> for a card cash advance (no category); left out for a purchase.</summary>
+    /// <summary><c>cash_advance</c> for a card cash advance (no category), <c>credit</c> for a card credit (negative amount); left out for a purchase.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Kind { get; init; }
 }

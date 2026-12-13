@@ -53,7 +53,9 @@ public sealed record MovementDetails(
     /// Card only: the person chose this invoice. Null: on creation, when it is not the one the date gives; on an edit, kept
     /// while the invoice stays the same.
     /// </summary>
-    bool? InvoiceIsManual = null);
+    bool? InvoiceIsManual = null,
+    /// <summary>A credit on a card invoice. Taken on creation; an edit without it keeps the movement's own.</summary>
+    CardCredit? CardCredit = null);
 
 /// <summary>
 /// An income or expense of an account. Simple (one subcategory) or split in lines; a credit card purchase lands in an
@@ -130,9 +132,28 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
 
     public MovementDiscount? Discount
     {
-        get => DiscountValue is { } value && DiscountKind is { } kind ? new MovementDiscount(value, kind, DiscountExpectedAt) : null;
-        private set => (DiscountValue, DiscountKind, DiscountExpectedAt) = (value?.Value, value?.Kind, value?.ExpectedAt);
+        get => DiscountValue is { } value && DiscountKind is { } kind
+            ? new MovementDiscount(value, kind, DiscountExpectedAt, CashbackOnInvoice)
+            : null;
+        private set => (DiscountValue, DiscountKind, DiscountExpectedAt, CashbackOnInvoice) =
+            (value?.Value, value?.Kind, value?.ExpectedAt, value?.OnInvoice ?? false);
     }
+
+    /// <summary>The cashback comes back as a credit on the card invoice, not as money in the balance.</summary>
+    public bool CashbackOnInvoice { get; private set; }
+
+    public CardCreditKind? CardCreditKind { get; private set; }
+
+    /// <summary>The purchase a card credit refers to, when the person pointed at one.</summary>
+    public Guid? OriginalPurchaseId { get; private set; }
+
+    /// <summary>A card credit with an expense category: it takes its value off that spending.</summary>
+    public bool OffsetsExpense { get; private set; }
+
+    /// <summary>Money coming back that counts as negative spending: a cashback arriving or a card credit on an expense.</summary>
+    public bool ReducesSpending => IsCashbackCredit || OffsetsExpense;
+
+    public CardCredit? CardCredit => CardCreditKind is { } kind ? new CardCredit(kind, OriginalPurchaseId) : null;
 
     /// <summary>The price before the discount ("on the receipt"); null without one.</summary>
     public decimal? GrossValue => Discount is { Kind: not FinancialMovements.DiscountKind.Cashback } discount ? Value + discount.Value : null;
@@ -146,10 +167,10 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
     /// </summary>
     public bool IsCashbackCredit { get; private set; }
 
-    public MovementType ResultType => IsCashbackCredit ? MovementType.MoneySpending : Type;
+    public MovementType ResultType => ReducesSpending ? MovementType.MoneySpending : Type;
 
     /// <summary>What counts as spending or income: of an installment of an advance, only what is above the part repaid.</summary>
-    public decimal ResultValue => IsCashbackCredit ? -Value : Value - (PrincipalValue ?? 0);
+    public decimal ResultValue => ReducesSpending ? -Value : Value - (PrincipalValue ?? 0);
 
     /// <summary>A card cash advance repaid in installments: its money is in the balance and its debt in those.</summary>
     public bool IsRepaidInInstallments { get; private set; }
@@ -370,6 +391,12 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
             return Validate();
         }
 
+        if (details.CardCredit is not null && CardCreditKind is null)
+        {
+            AddNotification(nameof(CardCredit), FinancialMovementErrorMessages.InvalidCardCredit, FinancialMovementErrorCode.InvalidCardCredit);
+            return Validate();
+        }
+
         // the installments were made from this amount and card
         if (IsRepaidInInstallments && (details.Value != Value || details.PaymentMethod.Id != PaymentMethodId))
         {
@@ -549,6 +576,11 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
             AutoRealize = autoRealize;
         }
 
+        if (details.CardCredit is { } credit)
+        {
+            (CardCreditKind, OriginalPurchaseId) = (credit.Kind, credit.OriginalPurchaseId);
+        }
+
         ApplyClassification(details);
         ApplyInvoice(details);
         Status = StatusFor(details, utcNow);
@@ -575,7 +607,8 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
             SubCategoryId = details.SubCategory?.Id;
         }
 
-        if (IsCashbackCredit)
+        OffsetsExpense = CardCreditKind is not null && SubCategory?.Type == MovementType.MoneySpending;
+        if (IsCashbackCredit || CardCreditKind is not null)
         {
             Type = MovementType.MoneyDeposit;
         }
@@ -635,16 +668,16 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
     private object Snapshot()
         => (Date, Name, Description, Value, PaymentMethod, PaymentMethodId, SubCategory, SubCategoryId, Type, Status,
             InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, RecurrenceId, _lines.ToList(), Discount, AutoRealize, PrincipalValue,
-            InvoiceIsManual);
+            InvoiceIsManual, (CardCreditKind, OriginalPurchaseId, OffsetsExpense));
 
     private void Restore(object snapshot)
     {
         var s = ((DateTime, string, string?, decimal, PaymentMethod, PaymentMethodId, SubCategory?, SubCategoryId?, MovementType,
             MovementStatus, PaymentMethodId?, int?, int?, MovementInstallment?, Guid?, List<FinancialMovementLine>,
-            MovementDiscount?, bool, decimal?, bool))snapshot;
+            MovementDiscount?, bool, decimal?, bool, (CardCreditKind?, Guid?, bool)))snapshot;
         (Date, Name, Description, Value, PaymentMethod, PaymentMethodId, SubCategory, SubCategoryId, Type, Status,
             InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, RecurrenceId, _, Discount, AutoRealize, PrincipalValue,
-            InvoiceIsManual) = s;
+            InvoiceIsManual, (CardCreditKind, OriginalPurchaseId, OffsetsExpense)) = s;
         _lines.Clear();
         _lines.AddRange(s.Item16);
     }
@@ -690,8 +723,24 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
         }
 
         ValidateDiscount();
+        ValidateCardCredit();
 
         return base.Validate();
+    }
+
+    /// <summary>A card credit is one value with one category on a credit card: no lines, discount, installments or repeat.</summary>
+    private void ValidateCardCredit()
+    {
+        if (CardCreditKind is not { } kind)
+        {
+            return;
+        }
+
+        if (!Enum.IsDefined(kind) || !IsCreditPurchase || SubCategory is null || IsSplit || Discount is not null ||
+            Installment is not null || RecurrenceId is not null)
+        {
+            AddNotification(nameof(CardCredit), FinancialMovementErrorMessages.InvalidCardCredit, FinancialMovementErrorCode.InvalidCardCredit);
+        }
     }
 
     /// <summary>Only a purchase has a discount: not income, a transfer or an invoice payment.</summary>
@@ -708,7 +757,7 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
         }
 
         if (discount.Value <= 0 || decimal.Round(discount.Value, 2) != discount.Value || !Enum.IsDefined(discount.Kind) ||
-            !ArrivalIsValid(discount))
+            !ArrivalIsValid(discount) || !DestinationIsValid(discount))
         {
             AddNotification(nameof(Discount), FinancialMovementErrorMessages.InvalidDiscount, FinancialMovementErrorCode.InvalidDiscount);
         }
@@ -723,6 +772,10 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
               // on the first of the installments it is the cashback of the whole purchase
               (discount.Value <= Value || Installment is not null)
             : discount.ExpectedAt is null;
+
+    /// <summary>Only the cashback of a card purchase can go to the invoice.</summary>
+    private bool DestinationIsValid(MovementDiscount discount)
+        => !discount.OnInvoice || (discount.Kind == FinancialMovements.DiscountKind.Cashback && IsCreditPurchase);
 
     private void ValidateValueAndDate()
     {

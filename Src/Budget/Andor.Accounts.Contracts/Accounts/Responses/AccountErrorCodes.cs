@@ -88,6 +88,7 @@ internal sealed record AccountErrorCodes : ApplicationErrorCode
     public static readonly AccountErrorCodes AdvanceInInstallmentsIsFixed = new(16_197);
     public static readonly AccountErrorCodes SplitPaymentIsFixed = new(16_198);
     public static readonly AccountErrorCodes InvalidSplitPayment = new(16_199);
+    public static readonly AccountErrorCodes MovementInvalidCardCredit = new(16_200);
     public static readonly AccountErrorCodes DeactivationRefused = new(16_192);
     public static readonly AccountErrorCodes InviteAlreadyExists = new(16_106);
     public static readonly AccountErrorCodes InviteExpired = new(16_112);
@@ -172,6 +173,7 @@ public record AccountErrors
     public static ErrorModel MovementInvoicePaymentShape() => new(AccountErrorCodes.MovementInvoicePaymentShape, "An invoice payment needs the card and the month, and no category.");
     public static ErrorModel MovementPaymentMethodInactive() => new(AccountErrorCodes.MovementPaymentMethodInactive, "This payment method is deactivated.");
     public static ErrorModel MovementInvalidDiscount() => new(AccountErrorCodes.MovementInvalidDiscount, "Invalid discount.");
+    public static ErrorModel MovementInvalidCardCredit() => new(AccountErrorCodes.MovementInvalidCardCredit, "Invalid card credit.");
     public static ErrorModel MovementDiscountOnlyOnExpense() => new(AccountErrorCodes.MovementDiscountOnlyOnExpense, "Only an expense can have a discount.");
     public static ErrorModel MovementInvalidInstallment() => new(AccountErrorCodes.MovementInvalidInstallment, "Invalid installment.");
     public static ErrorModel MovementRestoreWindowOver() => new(AccountErrorCodes.MovementRestoreWindowOver, "Deleted movements can be restored for 30 days.");

@@ -39,6 +39,7 @@ public static class HandleAccountResult
         { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.PaymentMethodInactive, AccountErrors.MovementPaymentMethodInactive() },
         { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.InvalidInstallment, AccountErrors.MovementInvalidInstallment() },
         { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.InvalidDiscount, AccountErrors.MovementInvalidDiscount() },
+        { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.InvalidCardCredit, AccountErrors.MovementInvalidCardCredit() },
         { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.DiscountOnlyOnExpense, AccountErrors.MovementDiscountOnlyOnExpense() },
         { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.RestoreWindowOver, AccountErrors.MovementRestoreWindowOver() },
         { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.NotDeleted, AccountErrors.MovementNotDeleted() },
