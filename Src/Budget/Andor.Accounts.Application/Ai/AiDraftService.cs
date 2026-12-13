@@ -69,7 +69,7 @@ public interface IAiDraftService
     /// Saves the movement from a draft: origin <c>pdf_import_ai</c> with the file name, and the file becomes its
     /// attachment (Fatura, or Comprovante when the AI classified it so). The draft is gone afterwards.
     /// </summary>
-    Task<ApplicationResult<FinancialMovementOutput?>> AddFromDraftAsync(AddFinancialMovementCommand command, Guid draftId);
+    Task<ApplicationResult<FinancialMovementOutput?>> AddFromDraftAsync(AddFinancialMovementCommand command, Guid draftId, AttachmentKind? attachmentKind = null);
 
     /// <summary>
     /// Saves several movements from one draft (a payslip: the gross income and each deduction), all or nothing, with
@@ -292,7 +292,8 @@ public partial class AiDraftService(
         return ApplicationResult<object?>.Success();
     }
 
-    public async Task<ApplicationResult<FinancialMovementOutput?>> AddFromDraftAsync(AddFinancialMovementCommand command, Guid draftId)
+    public async Task<ApplicationResult<FinancialMovementOutput?>> AddFromDraftAsync(AddFinancialMovementCommand command, Guid draftId,
+        AttachmentKind? attachmentKind = null)
     {
         var draft = await drafts.GetAsync(command.Id.Value, draftId, command.CancellationToken);
         if (draft is null || draft.IsExpired(DateTime.UtcNow))
@@ -327,8 +328,8 @@ public partial class AiDraftService(
         }
 
         var attach = new AddMovementAttachmentCommand(command.Id, command.FinancialMovementId,
-            draft.IsReceipt ? AttachmentKind.Receipt : AttachmentKind.Invoice, draft.FileName, draft.ContentType, draft.SizeBytes,
-            draft.BlobName, command.CurrentUser, command.CancellationToken);
+            attachmentKind ?? (draft.IsReceipt ? AttachmentKind.Receipt : AttachmentKind.Invoice), draft.FileName, draft.ContentType,
+            draft.SizeBytes, draft.BlobName, command.CurrentUser, command.CancellationToken);
         var attached = await movements.RunAttachmentAsync(attach);
 
         // the blob now belongs to the attachment: only the draft row goes away

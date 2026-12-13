@@ -78,6 +78,12 @@ public record RegisterFinancialMovementInput : MovementFieldsInput
     /// <summary>From "Importar de PDF": the file becomes the attachment and the origin is <c>pdf_import_ai</c>.</summary>
     public Guid? DraftId { get; init; }
 
+    /// <summary>
+    /// With <see cref="DraftId"/>: where the person put the file, <c>invoice</c> or <c>receipt</c>; absent = what the
+    /// document read suggests.
+    /// </summary>
+    public string? DraftAttachmentKind { get; init; }
+
     /// <summary>Card cash advance only: its fee, created as a second movement (an expense in "Bank fees").</summary>
     public MovementFeeInput? Fee { get; init; }
 

@@ -133,9 +133,17 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
         };
 
         return Result(input.DraftId is { } draftId
-            ? await aiDrafts.AddFromDraftAsync(command, draftId)
+            ? await aiDrafts.AddFromDraftAsync(command, draftId, DraftKindOf(input.DraftAttachmentKind))
             : await movements.AddAsync(command));
     }
+
+    /// <summary>The <c>draftAttachmentKind</c> of the body; unknown or absent: what the document read suggests.</summary>
+    private static AttachmentKind? DraftKindOf(string? kind) => kind?.Trim().ToLowerInvariant() switch
+    {
+        "invoice" => AttachmentKind.Invoice,
+        "receipt" => AttachmentKind.Receipt,
+        _ => null,
+    };
 
     [HttpPut("{accountId:guid}/financial-movement/{id:guid}")]
     [Authorize(Policy = AccountOperations.TransactionsEdit)]
