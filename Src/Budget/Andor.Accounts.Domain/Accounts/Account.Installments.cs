@@ -2,6 +2,7 @@ using Andor.Accounts.Domain.Accounts.DomainEvents;
 using Andor.Accounts.Domain.FinancialMovements;
 using Andor.Accounts.Domain.FinancialMovements.Errors;
 using Andor.Accounts.Domain.FinancialMovements.ValueObjects;
+using Andor.Accounts.Domain.MovementStatuses;
 using Andor.Accounts.Domain.PaymentMethods;
 using Andor.Authorizations.Domain.Entitlements;
 using Andor.Foundation.Domain.ValuesObjects;
@@ -12,7 +13,7 @@ namespace Andor.Accounts.Domain.Accounts;
 public sealed record InstallmentPlanRow(int Number, DateTime Date, decimal Value, InvoicePeriod.Invoice? Invoice = null);
 
 /// <summary>
-/// A card purchase in installments: <paramref name="Count"/> equal parts of the value, one a month, or the bank's own
+/// A purchase in installments, on any payment method: <paramref name="Count"/> equal parts of the value, one a month, or the bank's own
 /// <paramref name="Plan"/>.
 /// </summary>
 public sealed record InstallmentPurchase(int Count, IReadOnlyList<InstallmentPlanRow>? Plan = null)
@@ -31,9 +32,11 @@ public sealed record InstallmentPurchase(int Count, IReadOnlyList<InstallmentPla
 public partial class Account
 {
     /// <summary>
-    /// The movements of an installment purchase. Without a plan: one per month from the date of the purchase, each in the
-    /// following card invoice. With the bank's plan: its dates and values, each in the invoice its date falls in (two may
-    /// share one). A discount belongs to the first one (the money was saved when buying).
+    /// The movements of an installment purchase. Without a plan: one per month from the date of the purchase; with the
+    /// bank's plan: its dates and values. On a credit card each one is in an invoice (following ones without a plan, the one
+    /// its date falls in with a plan: two may share one). On another method, those still to come are planned and realize
+    /// themselves on their date. Lines are shared out over each installment. A discount belongs to the first one (the money
+    /// was saved when buying).
     /// </summary>
     public (DomainResult Result, IReadOnlyList<FinancialMovement> Movements) BuildInstallmentPurchase(FinancialMovementId firstId,
         MovementDetails purchase, InstallmentPurchase plan, Guid userId, DateTime utcNow, MovementOrigin origin = MovementOrigin.Manual,
@@ -44,22 +47,31 @@ public partial class Account
             return (InvalidInstallments(), []);
         }
 
-        var closingDay = purchase.PaymentMethod.ClosingDay!.Value;
+        var closingDay = purchase.PaymentMethod.Kind == PaymentMethodKind.Credit ? purchase.PaymentMethod.ClosingDay : null;
         var rows = plan.Plan?.OrderBy(r => r.Number).ToList();
         var values = InstallmentPurchase.Split(purchase.Value, plan.Count);
-        var invoice = purchase.Invoice ?? InvoicePeriod.ForPurchase(purchase.Date, closingDay);
+        InvoicePeriod.Invoice? invoice = closingDay is { } closing ? purchase.Invoice ?? InvoicePeriod.ForPurchase(purchase.Date, closing) : null;
         var groupId = Guid.NewGuid();
         var movements = new List<FinancialMovement>(plan.Count);
         for (var index = 0; index < plan.Count; index++)
         {
+            var date = rows?[index].Date ?? purchase.Date.AddMonths(index);
+            var value = rows?[index].Value ?? values[index];
             var details = purchase with
             {
-                Date = rows?[index].Date ?? purchase.Date.AddMonths(index),
-                Value = rows?[index].Value ?? values[index],
-                Invoice = rows is null ? invoice : InvoicePeriod.ForPurchase(rows[index].Date, closingDay),
+                Date = date,
+                Value = value,
+                Lines = MovementLineValues.Apportion(purchase.Lines, value),
+                Invoice = closingDay is not { } day ? null : rows is null ? invoice : InvoicePeriod.ForPurchase(date, day),
                 Installment = new MovementInstallment(index + 1, plan.Count, groupId),
                 Discount = index == 0 ? purchase.Discount : null,
             };
+            // still to come and not on a card: planned, realized by itself on its day
+            if (closingDay is null && index > 0 && DateOnly.FromDateTime(date) > DateOnly.FromDateTime(utcNow))
+            {
+                details = details with { Status = MovementStatus.Expected, AutoRealize = true };
+            }
+
             var (created, movement) = FinancialMovement.Create(index == 0 ? firstId : FinancialMovementId.New(), details, this, userId,
                 utcNow, origin, originDetail);
             if (movement is null)
@@ -73,7 +85,7 @@ public partial class Account
             }
 
             movements.Add(movement);
-            invoice = invoice.Next();
+            invoice = invoice?.Next();
         }
 
         return (DomainResult.Success(), movements);
@@ -129,12 +141,15 @@ public partial class Account
         return valid ? DomainResult.Success() : InvalidInstallments();
     }
 
-    /// <summary>Only a card expense with one category, and enough for a cent in each part.</summary>
+    /// <summary>Only a one-off expense, on any method but an invoice payment, and enough for a cent in each part.</summary>
     private static bool CanBeSplit(MovementDetails purchase, InstallmentPurchase plan)
     {
         if (plan.Count is < InstallmentPurchase.MinCount or > InstallmentPurchase.MaxCount ||
-            purchase.PaymentMethod is not { Kind: PaymentMethodKind.Credit, ClosingDay: not null } ||
-            purchase.Lines is { Count: > 0 } || purchase.SubCategory is null ||
+            purchase.PaymentMethod is null or { Kind: PaymentMethodKind.InvoicePayment } ||
+            purchase.PaymentMethod is { Kind: PaymentMethodKind.Credit, ClosingDay: null } ||
+            (purchase.Lines is not { Count: > 0 } && purchase.SubCategory is null) ||
+            // a cashback gives back no more than the purchase
+            purchase.Discount is { Kind: FinancialMovements.DiscountKind.Cashback } cashback && cashback.Value > purchase.Value ||
             purchase.Type == MovementTypes.MovementType.Transfer || purchase.RecurrenceId is not null)
         {
             return false;
