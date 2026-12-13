@@ -72,7 +72,6 @@ public static class DefaultClassificationOrder
         new Guid("603399c7-0960-4063-b595-b8c5289730ef"), // interest-overdraft-check
         new Guid("735e7e23-3cd4-4c06-aee2-2ad7ae5bcef4"), // bank-fees
         new Guid("b66aad18-5f6d-467f-a43b-4383b2fe3015"), // social-security
-        new Guid("36266214-f43d-4470-839d-ecd58380d0ef"), // credit-card-bill
         new Guid("210212d5-4229-4a29-9501-401a089edb34"), // personal-income-tax
         new Guid("687f3df5-baad-45db-8ba0-a958fbce1913"), // investments
         new Guid("172fcd0d-4f01-4650-8e17-407aca64709d"), // salary-advance
