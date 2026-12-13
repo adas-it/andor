@@ -350,8 +350,10 @@ public sealed class AiDraftTests : IAsyncLifetime
         (await ErrorCodeAsync(again)).Should().Be(16_072);
     }
 
-    [Fact]
-    public async Task SavingWithTheDraft_TheAttachmentGoesWhereThePersonPutIt()
+    [Theory]
+    [InlineData("receipt", "receipt")]
+    [InlineData("Invoice", "invoice")]
+    public async Task SavingWithTheDraft_TheAttachmentGoesWhereThePersonPutIt(string chosen, string expected)
     {
         var b = await CreateAsync();
         var result = await ReadAsync<AiDraftOutput>(await DraftAsync(b, File("meo.pdf")));
@@ -361,13 +363,13 @@ public sealed class AiDraftTests : IAsyncLifetime
             Date = d.Date!.Value, Name = d.Name, Value = d.Value!.Value, PaymentMethodId = Guid.Parse(d.PaymentMethod!.Id), StatusId = 2,
             Lines = d.Lines!.Select(l => new MovementLineInput(Guid.Parse(l.SubCategory!.Id!), l.Value)).ToList(),
             DraftId = Guid.Parse(result.DraftId),
-            DraftAttachmentKind = "receipt",
+            DraftAttachmentKind = chosen,
         };
 
         var created = await ReadAsync<FinancialMovementOutput>(await b.Owner.PostAsJsonAsync(
             $"v1/account/{b.AccountId}/financial-movement", input, ComponentTestJson.Options, TestContext.Current.CancellationToken));
 
-        created.Attachments.Should().ContainSingle().Which.Kind.Should().Be("receipt");
+        created.Attachments.Should().ContainSingle().Which.Kind.Should().Be(expected);
     }
 
     [Fact]
