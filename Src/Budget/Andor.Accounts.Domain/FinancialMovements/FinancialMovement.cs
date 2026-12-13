@@ -48,7 +48,12 @@ public sealed record MovementDetails(
     /// Planned movement only: the system marks it realized on its date (Larito). Null: on creation, true for an automatic
     /// debit method; on an edit, keeps the movement's own.
     /// </summary>
-    bool? AutoRealize = null);
+    bool? AutoRealize = null,
+    /// <summary>
+    /// Card only: the person chose this invoice. Null: on creation, when it is not the one the date gives; on an edit, kept
+    /// while the invoice stays the same.
+    /// </summary>
+    bool? InvoiceIsManual = null);
 
 /// <summary>
 /// An income or expense of an account. Simple (one subcategory) or split in lines; a credit card purchase lands in an
@@ -94,6 +99,9 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
     public int? InvoiceYear { get; private set; }
 
     public int? InvoiceMonth { get; private set; }
+
+    /// <summary>A card movement whose invoice the person chose: a change of the card's closing day does not move it.</summary>
+    public bool InvoiceIsManual { get; private set; }
 
     public int? InstallmentNumber { get; private set; }
 
@@ -479,6 +487,7 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
         Status = part.Status;
         InvoiceYear = part.InvoiceYear;
         InvoiceMonth = part.InvoiceMonth;
+        InvoiceIsManual = part.InvoiceIsManual;
         Installment = part.Installment;
         Discount = part.Discount;
         AutoRealize = part.AutoRealize;
@@ -584,14 +593,19 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
 
     private void ApplyInvoice(MovementDetails details)
     {
+        var (previousYear, previousMonth, wasManual) = (InvoiceYear, InvoiceMonth, InvoiceIsManual);
+        InvoiceIsManual = false;
         InvoiceCardId = null;
         InvoiceYear = null;
         InvoiceMonth = null;
         if (IsOnCardInvoice && details.PaymentMethod.ClosingDay is { } closing)
         {
-            var invoice = details.Invoice ?? InvoicePeriod.ForPurchase(details.Date, closing);
+            var computed = InvoicePeriod.ForPurchase(details.Date, closing);
+            var invoice = details.Invoice ?? computed;
             InvoiceYear = invoice.Year;
             InvoiceMonth = invoice.Month;
+            var unchanged = previousYear == invoice.Year && previousMonth == invoice.Month;
+            InvoiceIsManual = details.InvoiceIsManual ?? (unchanged ? wasManual : details.Invoice is not null && invoice != computed);
         }
         else if (IsInvoicePayment && details.Invoice is { } paid)
         {
@@ -620,15 +634,17 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
 
     private object Snapshot()
         => (Date, Name, Description, Value, PaymentMethod, PaymentMethodId, SubCategory, SubCategoryId, Type, Status,
-            InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, RecurrenceId, _lines.ToList(), Discount, AutoRealize, PrincipalValue);
+            InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, RecurrenceId, _lines.ToList(), Discount, AutoRealize, PrincipalValue,
+            InvoiceIsManual);
 
     private void Restore(object snapshot)
     {
         var s = ((DateTime, string, string?, decimal, PaymentMethod, PaymentMethodId, SubCategory?, SubCategoryId?, MovementType,
             MovementStatus, PaymentMethodId?, int?, int?, MovementInstallment?, Guid?, List<FinancialMovementLine>,
-            MovementDiscount?, bool, decimal?))snapshot;
+            MovementDiscount?, bool, decimal?, bool))snapshot;
         (Date, Name, Description, Value, PaymentMethod, PaymentMethodId, SubCategory, SubCategoryId, Type, Status,
-            InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, RecurrenceId, _, Discount, AutoRealize, PrincipalValue) = s;
+            InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, RecurrenceId, _, Discount, AutoRealize, PrincipalValue,
+            InvoiceIsManual) = s;
         _lines.Clear();
         _lines.AddRange(s.Item16);
     }

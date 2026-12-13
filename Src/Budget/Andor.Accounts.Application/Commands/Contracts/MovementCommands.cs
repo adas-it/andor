@@ -10,6 +10,14 @@ using Andor.Foundation.Application.Commands;
 
 namespace Andor.Accounts.Application.Commands.Contracts;
 
+/// <summary>Which installments an edit of one of them reaches: itself, itself and the later unpaid ones, or every one.</summary>
+public enum InstallmentScope
+{
+    This,
+    Following,
+    All,
+}
+
 public sealed record MovementLineData(SubCategoryId SubCategoryId, decimal Value, string? Description);
 
 /// <summary>A movement as sent by the client: ids, resolved against the account by the actor.</summary>
@@ -95,8 +103,8 @@ public record EditFinancialMovementCommand(
     /// <summary>"Este e os próximos": the recurrence and its future planned movements follow this edit.</summary>
     public bool ApplyToFuture { get; init; }
 
-    /// <summary>Installments: the following ones of the series get the same edit.</summary>
-    public bool FollowingInstallments { get; init; }
+    /// <summary>Installments: which others of the series get the same edit.</summary>
+    public InstallmentScope Scope { get; init; }
 
     /// <summary>Installments: new dates and values of the series.</summary>
     public IReadOnlyList<Domain.Accounts.InstallmentPlanRow>? Plan { get; init; }

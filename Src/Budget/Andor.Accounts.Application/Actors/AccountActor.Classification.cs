@@ -93,7 +93,7 @@ public partial class AccountActor
         var paid = await repo.PaidInvoicesAsync(_account.Id, cardId, cancellationToken);
         var moved = InvoiceReassignment.Plan(
             movements.Select(m => new InvoiceReassignment.Purchase(m.Id.Value, DateOnly.FromDateTime(m.Date),
-                new InvoicePeriod.Invoice(m.InvoiceYear!.Value, m.InvoiceMonth!.Value), m.Installment)).ToList(),
+                new InvoicePeriod.Invoice(m.InvoiceYear!.Value, m.InvoiceMonth!.Value), m.Installment, m.InvoiceIsManual)).ToList(),
             paid, closingDay);
 
         var now = DateTime.UtcNow;

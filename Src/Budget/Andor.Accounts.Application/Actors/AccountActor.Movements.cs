@@ -342,11 +342,11 @@ public partial class AccountActor
                 return;
             }
 
-            if (cmd.FollowingInstallments)
+            if (cmd.Scope != InstallmentScope.This)
             {
-                // with a plan the values come from it, so the following ones keep theirs here
-                await ApplyToFollowingInstallmentsAsync(repo, movement, details, cmd.Plan is null ? before.Value : details.Value,
-                    cmd.CurrentUser.UserId, now, cmd.CancellationToken);
+                // with a plan the values come from it, so the others keep theirs here
+                await ApplyToInstallmentsAsync(repo, movement, details, cmd.Plan is null ? before.Value : details.Value,
+                    cmd.Scope, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
             }
 
             var converting = await AddConversionAsync(repo, scope.ServiceProvider, movement, cmd, newOnes, now);

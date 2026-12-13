@@ -71,7 +71,11 @@ public record MovementInstallmentInput(int Number, int Total, Guid? GroupId = nu
 public record MovementInstallmentRowInput(int Number, DateTime Date, decimal Value, MovementInvoiceInput? Invoice = null);
 
 /// <summary>A card purchase in installments; <paramref name="Plan"/> only when the bank's dates or values differ.</summary>
-public record MovementInstallmentsInput(int Count, List<MovementInstallmentRowInput>? Plan = null);
+public record MovementInstallmentsInput(int Count, List<MovementInstallmentRowInput>? Plan = null,
+    List<MovementInstallmentInvoiceInput>? Invoices = null);
+
+/// <summary>The card invoice the person chose for one installment.</summary>
+public record MovementInstallmentInvoiceInput(int Number, int Year, int Month);
 
 public record RegisterFinancialMovementInput : MovementFieldsInput
 {

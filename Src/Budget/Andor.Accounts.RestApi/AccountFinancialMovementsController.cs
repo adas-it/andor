@@ -51,7 +51,9 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
         => input is null
             ? null
             : new Andor.Accounts.Domain.Accounts.InstallmentPurchase(input.Count,
-                input.Plan?.Select(r => new Andor.Accounts.Domain.Accounts.InstallmentPlanRow(r.Number, r.Date, r.Value)).ToList());
+                input.Plan?.Select(r => new Andor.Accounts.Domain.Accounts.InstallmentPlanRow(r.Number, r.Date, r.Value,
+                    r.Invoice is { } invoice ? new InvoicePeriod.Invoice(invoice.Year, invoice.Month) : null)).ToList(),
+                input.Invoices?.GroupBy(i => i.Number).ToDictionary(g => g.Key, g => new InvoicePeriod.Invoice(g.Last().Year, g.Last().Month)));
 
     /// <summary>Whether the role of the caller in this budget also grants <paramref name="permission"/>.</summary>
     private async Task<bool> CanAsync(string permission, CancellationToken cancellationToken)
@@ -84,7 +86,15 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
                 : null,
         };
 
-    /// <summary><c>?scope=following</c> on an installment: this one and the following; anything else, only this one.</summary>
+    /// <summary><c>?scope=</c> of an edit of an installment: <c>following</c>, <c>all</c>; anything else, only this one.</summary>
+    private static InstallmentScope ScopeOf(string? scope) => scope?.ToLowerInvariant() switch
+    {
+        "following" => InstallmentScope.Following,
+        "all" => InstallmentScope.All,
+        _ => InstallmentScope.This,
+    };
+
+    /// <summary><c>?scope=following</c> on a delete: this one and the following; anything else, only this one.</summary>
     private static bool IsFollowing(string? scope) => string.Equals(scope, "following", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The <c>type</c> of the body; unknown or absent: derived from the subcategory or lines.</summary>
@@ -169,7 +179,7 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
             Mobile = FromMobile,
             RepeatMonthly = input.RepeatMonthly,
             ApplyToFuture = input.ApplyToFuture,
-            FollowingInstallments = IsFollowing(scope),
+            Scope = ScopeOf(scope),
             Plan = input.Plan is { Count: > 0 } plan
                 ? plan.Select(r => new Andor.Accounts.Domain.Accounts.InstallmentPlanRow(r.Number, r.Date, r.Value,
                     r.Invoice is { } invoice ? new InvoicePeriod.Invoice(invoice.Year, invoice.Month) : null)).ToList()
@@ -261,6 +271,14 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
         CancellationToken cancellationToken)
         => Result(await service.GetInstallmentSeriesAsync(AccountId.Load(accountId), FinancialMovementId.Load(financialMovementId),
             cancellationToken));
+
+    /// <summary>The invoices of a card that were already paid.</summary>
+    [HttpGet("{accountId:guid}/financial-movement/paid-invoices")]
+    [Authorize(Policy = AccountOperations.TransactionsView)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<List<MovementInvoiceOutput>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> PaidInvoices([FromRoute] Guid accountId, [FromQuery] Guid cardId, CancellationToken cancellationToken)
+        => Result(await service.GetPaidInvoicesAsync(AccountId.Load(accountId), PaymentMethodId.Load(cardId), cancellationToken));
 
     [HttpGet("{accountId:guid}/financial-movement/{financialMovementId:guid}/invoice-purchases")]
     [Authorize(Policy = AccountOperations.TransactionsView)]

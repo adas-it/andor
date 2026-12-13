@@ -7,6 +7,7 @@ using Andor.Accounts.Domain.FinancialMovements;
 using Andor.Accounts.Domain.FinancialMovements.Errors;
 using Andor.Authorizations.Domain.Entitlements;
 using Andor.Foundation.Domain.ValuesObjects;
+using Andor.Accounts.Domain.PaymentMethods.ValueObjects;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Andor.Accounts.Application.Actors;
@@ -461,14 +462,26 @@ public partial class AccountActor
                 .ToList();
 
     /// <summary>
-    /// "This and the following": what the purchase is follows the edit; when each one is paid does not, and neither does
-    /// its value unless the edit changed it (a bank plan has a different one in each).
+    /// The same edit on other installments: what the purchase is follows it; when each one is paid does not, and neither does
+    /// its value unless the edit changed it (a bank plan has a different one in each). "This and the following" leaves the
+    /// paid ones alone; "all" reaches them too, without moving their method or invoice.
     /// </summary>
-    private async Task ApplyToFollowingInstallmentsAsync(ICommandsAccountRepository repo, FinancialMovement edited,
-        MovementDetails details, decimal previousValue, Guid userId, DateTime now, CancellationToken cancellationToken)
+    private async Task ApplyToInstallmentsAsync(ICommandsAccountRepository repo, FinancialMovement edited,
+        MovementDetails details, decimal previousValue, InstallmentScope scope, Guid userId, DateTime now,
+        CancellationToken cancellationToken)
     {
-        foreach (var movement in await FollowingInstallmentsAsync(repo, edited, cancellationToken))
+        var others = scope == InstallmentScope.All
+            ? await OtherInstallmentsAsync(repo, edited, cancellationToken)
+            : await FollowingInstallmentsAsync(repo, edited, cancellationToken);
+        var paidInvoices = new Dictionary<PaymentMethodId, IReadOnlySet<Domain.PaymentMethods.InvoicePeriod.Invoice>>();
+        foreach (var movement in others)
         {
+            var paid = await IsPaidAsync(repo, movement, paidInvoices, cancellationToken);
+            if (paid && scope != InstallmentScope.All)
+            {
+                continue;
+            }
+
             var before = MovementState.Of(movement);
             var value = details.Value == previousValue ? movement.Value : details.Value;
             var next = details with
@@ -476,8 +489,10 @@ public partial class AccountActor
                 Date = movement.Date,
                 Value = value,
                 Lines = MovementLineValues.Apportion(details.Lines, value),
+                PaymentMethod = paid ? movement.RequiredPaymentMethod : details.PaymentMethod,
                 Status = movement.Status,
                 Invoice = InvoiceOf(movement),
+                InvoiceIsManual = movement.InvoiceIsManual,
                 Installment = movement.Installment,
                 Discount = movement.Discount,
                 RecurrenceId = null,
@@ -489,5 +504,34 @@ public partial class AccountActor
                     MovementState.Diff(before, MovementState.Of(movement)), "apply_to_future", before: before));
             }
         }
+    }
+
+    /// <summary>The live installments of the purchase but this one.</summary>
+    private static async Task<IReadOnlyList<FinancialMovement>> OtherInstallmentsAsync(ICommandsAccountRepository repo,
+        FinancialMovement movement, CancellationToken cancellationToken)
+        => movement.Installment is not { } installment
+            ? []
+            : (await repo.InstallmentMovementsAsync(movement.AccountId, installment.GroupId, cancellationToken))
+                .Where(m => !m.IsDeleted && m.Id != movement.Id)
+                .OrderBy(m => m.Installment!.Number)
+                .ToList();
+
+    /// <summary>On a card, paid when its invoice is; elsewhere, when it is realized.</summary>
+    private async Task<bool> IsPaidAsync(ICommandsAccountRepository repo, FinancialMovement movement,
+        Dictionary<PaymentMethodId, IReadOnlySet<Domain.PaymentMethods.InvoicePeriod.Invoice>> paidInvoices,
+        CancellationToken cancellationToken)
+    {
+        if (InvoiceOf(movement) is not { } invoice)
+        {
+            return movement.Status == Domain.MovementStatuses.MovementStatus.Accomplished;
+        }
+
+        if (!paidInvoices.TryGetValue(movement.PaymentMethodId, out var paid))
+        {
+            paid = await repo.PaidInvoicesAsync(_account!.Id, movement.PaymentMethodId, cancellationToken);
+            paidInvoices[movement.PaymentMethodId] = paid;
+        }
+
+        return paid.Contains(invoice);
     }
 }
