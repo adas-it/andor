@@ -156,10 +156,16 @@ public record MovementsFilteredSummary(int Count, decimal Balance, decimal Invoi
 public record MovementsAuditCounts(int EditedByOthers, int Deleted);
 
 /// <summary>One purchase (or cash advance) of the invoice an invoice payment pays.</summary>
+/// <summary>One category line of an installment.</summary>
+public record InstallmentSeriesLineOutput(string SubCategoryId, decimal Value);
+
 /// <summary>One live movement of an installment series.</summary>
 public record InstallmentSeriesRowOutput(string Id, int Number, int Total, DateTime Date, decimal Value, MovementInvoiceOutput? Invoice,
     int StatusId, decimal? Principal = null)
 {
+    /// <summary>Its category lines, when the purchase is split: they add up to <c>Value</c>.</summary>
+    public List<InstallmentSeriesLineOutput> Lines { get; init; } = [];
+
     /// <summary>The person chose its invoice.</summary>
     public bool InvoiceIsManual { get; init; }
 

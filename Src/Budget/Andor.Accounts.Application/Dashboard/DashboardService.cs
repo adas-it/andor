@@ -155,14 +155,18 @@ public sealed class DashboardService(
         decimal? StatementAmount,
         List<DashboardMovement> Purchases,
         List<DashboardInvoicePayment> Payments,
+        decimal CarriedCredit,
         bool Shown)
     {
         /// <summary>Every payment made to the invoice, added up: none of them settles it by itself.</summary>
         public decimal PaidAmount => Payments.Sum(p => p.Value);
 
-        public decimal Remaining => Math.Max(Total - PaidAmount, 0);
+        public decimal Remaining => Math.Max(Total - PaidAmount - CarriedCredit, 0);
 
-        public bool Paid => Payments.Count > 0 && Remaining == 0;
+        /// <summary>What goes on to the next invoice.</summary>
+        public decimal Excess => InvoiceCredit.ExcessOf(new InvoiceCredit.Month(Year, Month, Total, StatementAmount, PaidAmount), CarriedCredit);
+
+        public bool Paid => Remaining == 0 && (Payments.Count > 0 || (CarriedCredit > 0 && Total > 0));
 
         public string Status(DateOnly today)
         {
@@ -197,6 +201,9 @@ public sealed class DashboardService(
         var result = new List<InvoiceState>();
         foreach (var card in cards)
         {
+            // the credit comes from any earlier invoice, also the ones before the window
+            var history = await queries.InvoiceMonthsAsync(account.Id.Value, card.Id, cancellationToken);
+
             // the invoice due in the selected month: its own month when the due day comes after the closing day
             var anchor = card.DueDay > card.ClosingDay ? selected : selected - 1;
             for (var index = fromIndex; index <= toIndex; index++)
@@ -207,7 +214,8 @@ public sealed class DashboardService(
                     InvoicePeriod.DueDate(y, m, card.ClosingDay, card.DueDay),
                     own.Where(IsRealized).Sum(p => p.Type == MovementType.MoneyDeposit ? -p.Value : p.Value),
                     statements.FirstOrDefault(s => s.CardId == card.Id && s.Year == y && s.Month == m)?.Amount,
-                    own, payments.Where(p => p.CardId == card.Id && p.Year == y && p.Month == m).ToList(), index == anchor || index == anchor + 1));
+                    own, payments.Where(p => p.CardId == card.Id && p.Year == y && p.Month == m).ToList(), InvoiceCredit.Before(history, y, m),
+                    index == anchor || index == anchor + 1));
             }
         }
 
@@ -231,6 +239,8 @@ public sealed class DashboardService(
                 {
                     PaidAmount = i.PaidAmount,
                     Remaining = i.Remaining,
+                    CarriedCredit = i.CarriedCredit,
+                    Excess = i.Excess,
                     Payments = i.Payments.Select(p => new DashboardInvoicePaymentOutput(p.MovementId.ToString(), Day(DateOnly.FromDateTime(p.Date)), p.Name, p.Value))
                         .ToList(),
                 })

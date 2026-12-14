@@ -192,7 +192,8 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
         => InvoiceSettlement.SettledAsync(context.Set<FinancialMovement>()
             .IgnoreQueryFilters()
             .AsNoTracking()
-            .Where(x => x.AccountId == accountId && !x.IsDeleted), cardId, cancellationToken);
+            .Where(x => x.AccountId == accountId && !x.IsDeleted),
+            context.Set<CardInvoiceStatement>().AsNoTracking().Where(x => x.AccountId == accountId.Value), cardId, cancellationToken);
 
     public async Task<IReadOnlyList<FinancialMovement>> InstallmentMovementsAsync(AccountId accountId, Guid groupId,
         CancellationToken cancellationToken)

@@ -147,6 +147,14 @@ public sealed class DashboardQueries(AccountsContext context) : IDashboardQuerie
             .ToList();
     }
 
+    public Task<List<InvoiceCredit.Month>> InvoiceMonthsAsync(Guid accountId, Guid cardId, CancellationToken cancellationToken)
+    {
+        var account = AccountId.Load(accountId);
+        return InvoiceSettlement.MonthsAsync(Movements(accountId),
+            context.Set<CardInvoiceStatement>().AsNoTracking().Where(x => x.AccountId == accountId), PaymentMethodId.Load(cardId),
+            cancellationToken);
+    }
+
     public async Task<List<DashboardMovement>> InvoicePurchasesAsync(Guid accountId, IReadOnlyCollection<Guid> cardIds, int fromIndex, int toIndex,
         CancellationToken cancellationToken)
     {
