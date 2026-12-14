@@ -115,8 +115,14 @@ public record DashboardInvoiceOutput(
     /// <summary>The sum of <see cref="Payments"/>.</summary>
     public decimal PaidAmount { get; init; }
 
-    /// <summary>What is still to pay: <see cref="Total"/> minus <see cref="PaidAmount"/>, never below zero.</summary>
+    /// <summary>What is still to pay: <see cref="Total"/> minus <see cref="PaidAmount"/> and <see cref="CarriedCredit"/>, never below zero.</summary>
     public decimal Remaining { get; init; }
+
+    /// <summary>Paid beyond the earlier invoices of the card and not used up yet: it is taken off this one.</summary>
+    public decimal CarriedCredit { get; init; }
+
+    /// <summary>What is left over after this invoice and goes on to the next one.</summary>
+    public decimal Excess { get; init; }
 
     /// <summary>The realized payments of the invoice (partial payments make several), by date.</summary>
     public IReadOnlyList<DashboardInvoicePaymentOutput> Payments { get; init; } = [];

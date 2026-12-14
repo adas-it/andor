@@ -143,6 +143,41 @@ public sealed class DashboardTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task WhatIsPaidBeyondAnInvoice_IsTakenOffTheNextOnes()
+    {
+        var b = await CreateAsync();
+
+        async Task PurchaseAsync(int month, decimal value)
+            => (await b.Owner.PostAsJsonAsync($"v1/account/{b.AccountId}/financial-movement", new RegisterFinancialMovementInput
+            {
+                Date = On(LastYear, month, 5), Name = "CONTINENTE", Value = value, SubCategoryId = Guid.Parse(b.Market),
+                PaymentMethodId = Guid.Parse(b.Card), StatusId = 1, Invoice = new MovementInvoiceInput(LastYear, month),
+            }, ComponentTestJson.Options, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+
+        await PurchaseAsync(3, 100);
+        await PurchaseAsync(4, 100);
+        await PurchaseAsync(6, 80);
+        (await b.Owner.PostAsJsonAsync($"v1/account/{b.AccountId}/financial-movement", new RegisterFinancialMovementInput
+        {
+            Date = On(LastYear, 3, 20), Name = "PAGAMENTO FATURA", Value = 230, PaymentMethodId = await SeedInvoicePaymentAsync(b),
+            StatusId = 1, InvoiceCardId = Guid.Parse(b.Card), Invoice = new MovementInvoiceInput(LastYear, 3),
+        }, ComponentTestJson.Options, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+
+        async Task<DashboardInvoiceOutput> InvoiceAsync(int month)
+            => (await GetAsync(b, LastYear, month)).Cards.Single(c => c.CardId == b.Card).Invoices.Single(i => i.Month == month);
+
+        var march = await InvoiceAsync(3);
+        (march.CarriedCredit, march.Remaining, march.Excess).Should().Be((0m, 0m, 130m));
+
+        var april = await InvoiceAsync(4);
+        (april.CarriedCredit, april.Remaining, april.Excess, april.Status).Should().Be((130m, 0m, 30m, "paid"));
+
+        // May has nothing: what is left goes through it, also when March is before the months read
+        var june = await InvoiceAsync(6);
+        (june.CarriedCredit, june.Remaining, june.Excess, june.Status).Should().Be((30m, 50m, 0m, "closed_unpaid"));
+    }
+
+    [Fact]
     public async Task CurrentMonthForecast_DiscountsTheBillsAndPlanned_AndNotesTheNextInvoice()
     {
         var b = await CreateAsync();

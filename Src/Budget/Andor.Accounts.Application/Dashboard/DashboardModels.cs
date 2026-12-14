@@ -30,6 +30,12 @@ public interface IDashboardQueries
     Task<List<DashboardInvoicePayment>> InvoicePaymentsAsync(Guid accountId, IReadOnlyCollection<Guid> cardIds, int fromIndex, int toIndex,
         CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Every invoice of a card with something realized in it, paid to it or stated by the bank, whatever its month, oldest
+    /// first; empty when nothing was ever paid to the card (there is no credit to carry).
+    /// </summary>
+    Task<List<InvoiceCredit.Month>> InvoiceMonthsAsync(Guid accountId, Guid cardId, CancellationToken cancellationToken);
+
     /// <summary>Card purchases of these invoices, whatever their date (not deleted), ordered by date then id.</summary>
     Task<List<DashboardMovement>> InvoicePurchasesAsync(Guid accountId, IReadOnlyCollection<Guid> cardIds, int fromIndex, int toIndex,
         CancellationToken cancellationToken);
