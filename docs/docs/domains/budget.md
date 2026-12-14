@@ -442,6 +442,10 @@ Spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`. All under `v1/account/{acco
   each in the invoice of its date; an installment purchase without the bank's plan as a whole, from its first date, one
   invoice per installment; purchases in an invoice already paid (before or after) stay. An invoice chosen by hand is
   recalculated too. Each moved purchase gets an edit in its history (`originDetail = card_closing_day`).
+- **Card credit carried forward:** what is paid beyond an invoice (or beyond the bank amount, when that is higher) is
+  taken off the card's following invoices until used up, as is a negative invoice. It is computed on read
+  (`InvoiceCredit`), never stored. The dashboard returns `carriedCredit` and `excess` per invoice; an invoice is settled
+  for edits only when it also has a payment of its own.
 - **Templates:** overrides live on the links (`AccountCategory.DisplayName/Avatar/Color`,
   `AccountSubCategory.DisplayName/DefaultPaymentMethodId`, `AccountPaymentMethod.DisplayName/IsActive`); the shared template
   rows never change.
