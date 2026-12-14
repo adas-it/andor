@@ -92,6 +92,7 @@ public class FinancialMovementQueriesRepository :
 
     public Task<List<FinancialMovement>> InstallmentSeriesAsync(AccountId accountId, Guid groupId, CancellationToken cancellationToken)
         => DbSet.AsNoTracking()
+            .Include(x => x.Lines)
             .Where(x => x.AccountId == accountId && x.InstallmentGroupId == groupId && !x.IsDeleted)
             .OrderBy(x => x.InstallmentNumber)
             .ToListAsync(cancellationToken);

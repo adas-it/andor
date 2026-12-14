@@ -5,6 +5,7 @@ using Andor.Accounts.Domain.Accounts.DomainEvents;
 using Andor.Accounts.Domain.Accounts.Errors;
 using Andor.Accounts.Domain.Accounts.Repositories;
 using Andor.Accounts.Domain.FinancialMovements;
+using Andor.Accounts.Domain.FinancialMovements.ValueObjects;
 using Andor.Accounts.Domain.FinancialMovements.Errors;
 using Andor.Accounts.Domain.MovementStatuses;
 using Andor.Accounts.Domain.PaymentMethods;
@@ -374,11 +375,12 @@ public partial class AccountActor
                 return;
             }
 
+            IReadOnlySet<FinancialMovementId> reached = new HashSet<FinancialMovementId>();
             if (cmd.Scope != InstallmentScope.This)
             {
                 // with a plan the values come from it, so the others keep theirs here
-                await ApplyToInstallmentsAsync(repo, movement, details, cmd.Plan is null ? before.Value : details.Value,
-                    cmd.Scope, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
+                reached = await ApplyToInstallmentsAsync(repo, movement, details, cmd.Plan is null ? before.Value : details.Value,
+                    cmd.Scope, cmd.Plan, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
             }
 
             var converting = await AddConversionAsync(repo, scope.ServiceProvider, movement, cmd, newOnes, now);
@@ -393,7 +395,7 @@ public partial class AccountActor
                 ? cmd.Installments is null
                     ? await ApplyToRepaymentsAsync(repo, movement, before.Name, cmd.Plan, cmd.CurrentUser.UserId, now, cmd.CancellationToken)
                     : DomainResult.Success()
-                : await ApplyPlanAsync(repo, movement, series, cmd.Plan, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
+                : await ApplyPlanAsync(repo, movement, series, cmd.Plan, reached, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
             if (replanned.IsFailure)
             {
                 Sender.Tell((replanned, (FinancialMovement?)null));
