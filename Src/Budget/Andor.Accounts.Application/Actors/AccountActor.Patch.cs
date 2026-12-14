@@ -37,7 +37,7 @@ public partial class AccountActor
             cmd.CurrentUser, cmd.CancellationToken)
         {
             Scope = cmd.Scope,
-            OriginDetail = "claude",
+            OriginDetail = cmd.OriginDetail,
         });
     }
 

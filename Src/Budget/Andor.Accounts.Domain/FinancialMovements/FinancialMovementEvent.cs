@@ -21,6 +21,12 @@ public static class FinancialMovementOriginDetails
 {
     /// <summary>Larito, the personal assistant, marked a planned movement as realized on its day.</summary>
     public const string Larito = "larito";
+
+    /// <summary>A change asked to Larito in the chat and confirmed by the person.</summary>
+    public const string LaritoChat = "larito_chat";
+
+    /// <summary>A change made by the person's Claude, over MCP.</summary>
+    public const string Claude = "claude";
 }
 
 public enum MovementEventOrigin

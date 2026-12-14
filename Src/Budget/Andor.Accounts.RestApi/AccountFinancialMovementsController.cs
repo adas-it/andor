@@ -195,6 +195,29 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
         }));
     }
 
+    /// <summary>A change Larito proposed in the chat, applied when the person confirms it.</summary>
+    [HttpPatch("{accountId:guid}/financial-movement/{id:guid}")]
+    [Authorize(Policy = AccountOperations.TransactionsEdit)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<FinancialMovementOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Patch(
+        [FromRoute] Guid accountId,
+        [FromBody] PatchFinancialMovementInput input,
+        [FromRoute] Guid id,
+        CancellationToken cancellationToken)
+        => Result(await movements.PatchAsync(new PatchFinancialMovementCommand(AccountId.Load(accountId), FinancialMovementId.Load(id),
+            currentUserService.GetCurrentUser(), cancellationToken)
+        {
+            OriginDetail = FinancialMovementOriginDetails.LaritoChat,
+            Name = string.IsNullOrWhiteSpace(input.Name) ? null : input.Name.Trim(),
+            Description = input.Description,
+            Value = input.Value,
+            Date = input.Date,
+            SubCategoryId = input.SubCategoryId is { } sub && sub != Guid.Empty ? SubCategoryId.Load(sub) : null,
+            Scope = ScopeOf(input.Scope),
+        }));
+
     /// <summary>Moves the movement to the trash (30 days, restorable).</summary>
     [HttpDelete("{accountId:guid}/financial-movement/{id:guid}")]
     [Authorize(Policy = AccountOperations.TransactionsDelete)]
