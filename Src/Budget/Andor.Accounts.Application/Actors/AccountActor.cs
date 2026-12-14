@@ -109,6 +109,7 @@ public partial class AccountActor : ReceiveActor, IWithUnboundedStash
         ReceiveAsync<SeedAccountDefaultsCommand>(HandleSeedDefaultsAsync);
         ReceiveAsync<AddFinancialMovementCommand>(HandleAddFinancialMovementAsync);
         ReceiveAsync<EditFinancialMovementCommand>(HandleEditFinancialMovementAsync);
+        ReceiveAsync<PatchFinancialMovementCommand>(HandlePatchFinancialMovementAsync);
         ReceiveAsync<DeleteFinancialMovementCommand>(HandleDeleteFinancialMovementAsync);
         ReceiveAsync<RestoreFinancialMovementCommand>(HandleRestoreFinancialMovementAsync);
         ReceiveAsync<RevertFinancialMovementEditCommand>(HandleRevertFinancialMovementEditAsync);

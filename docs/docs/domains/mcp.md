@@ -1,9 +1,10 @@
 # Claude connector (MCP)
 
 Lareo offers a remote [MCP](https://modelcontextprotocol.io) server so a person can add Lareo as a custom connector in
-Claude and ask about their budget accounts there. It is read only and shows a person only what the app already shows them.
+Claude and ask about their budget accounts there, and fix their movements. It shows and changes only what the app
+already lets that person see and change.
 
-## What Claude can read
+## What Claude can do
 
 The server lives in the Accounts service at `/mcp` (Streamable HTTP, stateless). Through the gateway it is
 `https://<gateway>/accounts/mcp`. Its tools reuse the queries of [Larito's chat](assistant.md):
@@ -14,10 +15,24 @@ The server lives in the Accounts service at `/mcp` (Streamable HTTP, stateless).
 | `get_month_overview` | Balance, spending, key figures, spending by category, the month's budget (when the person may see budgets) and the open card bills. |
 | `list_movements` | A month's movements, newest first, 50 per page, filtered by type, category, status or name. |
 | `get_budget_vs_actual` | A year's budget against what was realized. Needs the permission to see budgets. |
+| `list_categories` | The subcategories in use, with their category, type and id. |
+| `set_movement_category` | Moves up to 50 movements to another subcategory of the same type. |
+| `update_movement` | Changes the date, value, name or description of one movement. |
 
 Every tool but `list_accounts` takes an `account_id`. Before any read, the tool checks that the person may see the account's
 movements (`transactions.view`). An account that doesn't exist and one the person can't see give the same answer,
-`{"error":"not_found_or_no_access"}`. All tools are marked read-only, and none of them changes anything.
+`{"error":"not_found_or_no_access"}`.
+
+### Changes
+
+`set_movement_category` and `update_movement` need the `lareo.mcp.write` scope and `transactions.edit` in the account.
+They go through the same command as an edit in the app (card bills, cashback, installments and the history window follow
+the same rules) and the history says they came from Claude. Refused: transfers, fees, purchases paid with more than one
+method, the value or categories of a movement split in categories, and a category of another type. Nothing is created or
+deleted, and attachments and the category list are managed in the app.
+
+A connection made before changes existed only reads. The person removes the connector in Claude, adds it again and
+allows the new consent.
 
 ## No shared client secret
 
@@ -55,7 +70,7 @@ The MCP token is narrower than the app's token:
 - It carries only `sub`, `name`, `email` and `tenant_id`. It has no groups or roles, so an administrator's connection has
   no administration rights. Groups are not added when the code is redeemed or when the token is refreshed.
 - Its audience is `lareo-mcp`, plus the resource Claude asked for (RFC 8707, the MCP URL). Its scopes are `lareo.mcp`
-  and `offline_access`.
+  and `offline_access`, plus `lareo.mcp.write` when the person allowed changes.
 - A shared OpenIddict validation handler (`McpTokens.RejectMcpTokensOutsideMcp`, used by every service and by Identity)
   refuses a token with the `lareo-mcp` audience on any path but `/mcp`. A token given to Claude opens nothing else.
 - In turn, `/mcp` accepts only tokens that have both the audience and the scope. The app's own token gets a 403 there.

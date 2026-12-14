@@ -133,6 +133,7 @@ public sealed class AccountAssistantToolbox(
             monthTotals = list.Summary?.Month,
             items = list.Items.Select(m => new
             {
+                id = m.Id,
                 date = m.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 m.Name,
                 m.Value,
@@ -141,6 +142,7 @@ public sealed class AccountAssistantToolbox(
                 category = m.Category?.Name,
                 categoryId = m.Category?.Id,
                 subCategory = m.SubCategory?.Name,
+                subCategoryId = m.SubCategory?.Id,
                 paymentMethod = m.PaymentMethod.Name,
                 member = m.CreatedBy?.Name,
                 installment = m.Installment is { } i ? $"{i.Number}/{i.Total}" : null,

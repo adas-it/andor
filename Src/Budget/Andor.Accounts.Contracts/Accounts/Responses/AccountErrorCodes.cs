@@ -91,6 +91,9 @@ internal sealed record AccountErrorCodes : ApplicationErrorCode
     public static readonly AccountErrorCodes MovementInvalidCardCredit = new(16_200);
     public static readonly AccountErrorCodes InvalidPeriod = new(16_201);
     public static readonly AccountErrorCodes MovementOutsidePeriod = new(16_202);
+    public static readonly AccountErrorCodes MovementEditedInApp = new(16_203);
+    public static readonly AccountErrorCodes MovementOneInstallmentAtATime = new(16_204);
+    public static readonly AccountErrorCodes MovementCategoryTypeMismatch = new(16_205);
     public static readonly AccountErrorCodes DeactivationRefused = new(16_192);
     public static readonly AccountErrorCodes InviteAlreadyExists = new(16_106);
     public static readonly AccountErrorCodes InviteExpired = new(16_112);
@@ -180,6 +183,12 @@ public record AccountErrors
     public static ErrorModel MovementInvalidCardCredit() => new(AccountErrorCodes.MovementInvalidCardCredit, "Invalid card credit.");
     public static ErrorModel MovementDiscountOnlyOnExpense() => new(AccountErrorCodes.MovementDiscountOnlyOnExpense, "Only an expense can have a discount.");
     public static ErrorModel MovementInvalidInstallment() => new(AccountErrorCodes.MovementInvalidInstallment, "Invalid installment.");
+    public static ErrorModel MovementEditedInApp() => new(AccountErrorCodes.MovementEditedInApp,
+        "Transfers, fees, purchases paid with more than one method and split categories are edited in the app.");
+    public static ErrorModel MovementOneInstallmentAtATime() => new(AccountErrorCodes.MovementOneInstallmentAtATime,
+        "Value and date change one installment at a time.");
+    public static ErrorModel MovementCategoryTypeMismatch() => new(AccountErrorCodes.MovementCategoryTypeMismatch,
+        "The category must be of the same type as the movement (expense or income).");
     public static ErrorModel MovementRestoreWindowOver() => new(AccountErrorCodes.MovementRestoreWindowOver, "Deleted movements can be restored for 30 days.");
     public static ErrorModel MovementNotDeleted() => new(AccountErrorCodes.MovementNotDeleted, "The movement is not in the trash.");
     public static ErrorModel MovementNotRevertable() => new(AccountErrorCodes.MovementNotRevertable, "Only the latest edit can be restored, once.");

@@ -30,6 +30,10 @@ public static class FinancialMovementErrorMessages
     public const string DiscountOnlyOnExpense = "Only an expense can have a discount.";
     public const string InvalidCardCredit =
         "A card credit needs a credit card, one category and a kind, and has no lines, discount, installments or repeat.";
+    public const string EditedInApp =
+        "Transfers, fees, purchases paid with more than one method and split categories are edited in the app.";
+    public const string OneInstallmentAtATime = "Value and date change one installment at a time.";
+    public const string CategoryTypeMismatch = "The category must be of the same type as the movement (expense or income).";
     public const string RestoreWindowOver = "Deleted movements can be restored for 30 days.";
     public const string NotDeleted = "The movement is not in the trash.";
     public const string NotRevertable = "Only the latest edit that was not reverted yet can be restored.";
@@ -90,4 +94,7 @@ public sealed record FinancialMovementErrorCode
     public static readonly DomainErrorCode SplitPaymentIsFixed = DomainErrorCode.New(5_031);
     public static readonly DomainErrorCode InvalidSplitPayment = DomainErrorCode.New(5_032);
     public static readonly DomainErrorCode InvalidCardCredit = DomainErrorCode.New(5_033);
+    public static readonly DomainErrorCode EditedInApp = DomainErrorCode.New(5_034);
+    public static readonly DomainErrorCode OneInstallmentAtATime = DomainErrorCode.New(5_035);
+    public static readonly DomainErrorCode CategoryTypeMismatch = DomainErrorCode.New(5_036);
 }

@@ -34,11 +34,12 @@ public class ConnectController(
                 new { returnUrl = Request.PathBase + Request.Path + Request.QueryString });
         }
 
-        // An MCP client (Claude) reads the person's accounts: they allow it once on the consent screen.
+        // An MCP client (Claude) gets into the person's accounts: they allow it once on the consent screen (again when it
+        // asks for more than they allowed).
         if (McpTokens.IsMcpClient(request.ClientId))
         {
             var (application, subject) = await McpPartiesAsync(request, result.Principal);
-            var existing = await ValidMcpAuthorizationAsync(subject, application);
+            var existing = await ValidMcpAuthorizationAsync(subject, application, McpScopes(request));
             return existing is null
                 ? View("Consent", await ConsentAsync(request, application))
                 : await SignInMcpAsync(request, result.Principal, existing);
@@ -101,15 +102,22 @@ public class ConnectController(
             }), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
 
         var (application, subject) = await McpPartiesAsync(request, result.Principal);
-        var authorization = await ValidMcpAuthorizationAsync(subject, application)
+        var scopes = McpScopes(request);
+        var authorization = await ValidMcpAuthorizationAsync(subject, application, scopes)
             ?? await authorizations.CreateAsync(
                 McpIdentity(request, result.Principal), subject, (await applications.GetIdAsync(application))!,
-                AuthorizationTypes.Permanent, McpScopes);
+                AuthorizationTypes.Permanent, scopes);
         return await SignInMcpAsync(request, result.Principal, authorization);
     }
 
-    /// <summary>Read only, with a refresh token so the connection lasts until the person ends it.</summary>
-    private static readonly System.Collections.Immutable.ImmutableArray<string> McpScopes = [McpTokens.Scope, Scopes.OfflineAccess];
+    /// <summary>
+    /// Reading, changing movements when the client asks for it, and a refresh token so the connection lasts until the
+    /// person ends it.
+    /// </summary>
+    private static System.Collections.Immutable.ImmutableArray<string> McpScopes(OpenIddictRequest request)
+        => request.HasScope(McpTokens.WriteScope)
+            ? [McpTokens.Scope, McpTokens.WriteScope, Scopes.OfflineAccess]
+            : [McpTokens.Scope, Scopes.OfflineAccess];
 
     private async Task<(object Application, string Subject)> McpPartiesAsync(OpenIddictRequest request, ClaimsPrincipal user)
     {
@@ -120,17 +128,18 @@ public class ConnectController(
         return (application, subject);
     }
 
-    private async Task<object?> ValidMcpAuthorizationAsync(string subject, object application)
+    private async Task<object?> ValidMcpAuthorizationAsync(string subject, object application,
+        System.Collections.Immutable.ImmutableArray<string> scopes)
     {
         var client = await applications.GetIdAsync(application);
-        return await authorizations.FindAsync(subject, client, Statuses.Valid, AuthorizationTypes.Permanent, McpScopes)
+        return await authorizations.FindAsync(subject, client, Statuses.Valid, AuthorizationTypes.Permanent, scopes)
             .FirstOrDefaultAsync();
     }
 
     private async Task<McpConsentViewModel> ConsentAsync(OpenIddictRequest request, object application)
         => new(
             await applications.GetDisplayNameAsync(application) ?? "MCP client",
-            McpConsentViewModel.TextsFor(Request.Headers.AcceptLanguage.ToString()),
+            McpConsentViewModel.TextsFor(Request.Headers.AcceptLanguage.ToString(), request.HasScope(McpTokens.WriteScope)),
             [.. request.GetParameters().Select(p => new KeyValuePair<string, string>(p.Key, p.Value.ToString() ?? string.Empty))]);
 
     /// <summary>
@@ -148,7 +157,7 @@ public class ConnectController(
         }
 
         identity.AddClaim(new Claim("tenant_id", "TenantA"));
-        identity.SetScopes(McpScopes);
+        identity.SetScopes(McpScopes(request));
         identity.SetResources([McpTokens.Audience, .. request.GetResources()
             .Where(resource => Uri.TryCreate(resource, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
             .Take(3)]);

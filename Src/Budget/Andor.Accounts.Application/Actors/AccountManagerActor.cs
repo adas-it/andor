@@ -24,6 +24,11 @@ public class AccountManagerActor : ReceiveActor
             Handler(serviceProvider, cmd);
         });
 
+        Receive<PatchFinancialMovementCommand>(cmd =>
+        {
+            Handler(serviceProvider, cmd);
+        });
+
         Receive<EditFinancialMovementCommand>(cmd =>
         {
             Handler(serviceProvider, cmd);

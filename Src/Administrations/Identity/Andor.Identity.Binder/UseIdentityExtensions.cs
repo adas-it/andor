@@ -88,7 +88,8 @@ public static class UseIdentityExtensions
                     "accounts.admin",
                     "subscriptions.read",
                     AdministrationApi.Scope,
-                    McpTokens.Scope);
+                    McpTokens.Scope,
+                    McpTokens.WriteScope);
 
                 // The MCP URL people paste in Claude is the resource it asks a token for (RFC 8707): only that one is
                 // accepted, by any client (the audience that opens the MCP endpoint is set by the authorization code).
