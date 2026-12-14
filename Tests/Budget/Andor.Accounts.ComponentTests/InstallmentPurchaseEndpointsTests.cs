@@ -89,6 +89,58 @@ public sealed class InstallmentPurchaseEndpointsTests : IAsyncLifetime
         (await ConvertAsync(b, await PostAsync(b, b.Sofa() with { Installments = null }), 1)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
+    [Fact]
+    public async Task TheSeriesBringsTheCategoryLinesOfEachInstallment()
+    {
+        var b = await CreateAsync();
+        var house = await CreateCategoryAsync(b.Owner, b.AccountId, "Serviços");
+        var warranty = Guid.Parse((await CreateSubCategoryAsync(b.Owner, b.AccountId, house.Id, "Garantia")).Id);
+        var first = await PostAsync(b, b.Sofa() with
+        {
+            Value = 300m, SubCategoryId = null, Installments = new MovementInstallmentsInput(3),
+            Lines = [new MovementLineInput(b.Home, 240m), new MovementLineInput(warranty, 60m)],
+        });
+
+        var series = await SeriesAsync(b, first.Id.ToString()!);
+
+        series.Should().OnlyContain(r => r.Lines.Sum(l => l.Value) == r.Value);
+        series.SelectMany(r => r.Lines).GroupBy(l => l.SubCategoryId).Select(g => g.Sum(l => l.Value))
+            .Should().BeEquivalentTo([240m, 60m]);
+    }
+
+    [Theory]
+    [InlineData(true, true, "all")]
+    [InlineData(false, true, "all")]
+    [InlineData(true, false, "all")]
+    [InlineData(true, true, "this")]
+    [InlineData(false, true, "this")]
+    [InlineData(true, true, "following")]
+    public async Task ASplitPurchaseIn12_IsReplannedAndEditedInAll(bool split, bool withPlan, string scope)
+    {
+        var b = await CreateAsync();
+        var house = await CreateCategoryAsync(b.Owner, b.AccountId, "Serviços");
+        var warranty = Guid.Parse((await CreateSubCategoryAsync(b.Owner, b.AccountId, house.Id, "Garantia")).Id);
+        var first = await PostAsync(b, b.Sofa() with
+        {
+            Value = 2135.46m, SubCategoryId = split ? null : b.Home, Installments = new MovementInstallmentsInput(12),
+            Lines = split ? [new MovementLineInput(b.Home, 1835.46m), new MovementLineInput(warranty, 300m)] : null,
+        });
+        var before = await SeriesAsync(b, first.Id.ToString()!);
+        var plan = before.Select(r => new MovementInstallmentRowInput(r.Number, r.Date, 200m)).ToList();
+
+        var response = await b.Owner.PutAsJsonAsync($"{b.Movements}/{first.Id}?scope={scope}", new ModifyFinancialMovementInput
+        {
+            Date = before[0].Date, Name = "IKEA SOFA", Value = 200m, PaymentMethodId = b.Card, StatusId = 1,
+            SubCategoryId = split ? null : b.Home, Lines = split ? [new MovementLineInput(b.Home, 175m), new MovementLineInput(warranty, 25m)] : null, Plan = withPlan ? plan : null,
+        }, ComponentTestJson.Options, Ct).WaitAsync(TimeSpan.FromSeconds(15), Ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var after = await SeriesAsync(b, first.Id.ToString()!);
+        // without a plan only the edited one takes the new amount: a bank plan has a different one in each
+        after.Should().OnlyContain(r => !withPlan || r.Value == 200m);
+        after.Should().OnlyContain(r => !split || r.Lines.Sum(l => l.Value) == r.Value);
+    }
+
     /// <summary>A real 12× plan with interest and stamp duty: decreasing values, two payments before the first closing.</summary>
     [Fact]
     public async Task TheBankPlan_IsSavedAsPrinted_WithTwoInstallmentsInTheFirstInvoice()
