@@ -207,6 +207,25 @@ public sealed class McpConnectorTests(IdentityApiFactory factory) : IClassFixtur
     }
 
     [Fact]
+    public async Task Connecting_Claude_signs_in_on_a_Lareo_page_and_the_admin_sign_in_stays_as_it_is()
+    {
+        await factory.CreateUserAsync("mcp-lareo-page");
+        var clientId = await RegisterAsync();
+        var authorize = Url(AuthorizeParameters(clientId));
+        var login = "/account/login?returnUrl=" + Uri.EscapeDataString(authorize);
+        var browser = new BrowserSession(factory.CreateBrowser());
+
+        var page = await BrowserSession.BodyAsync(await browser.GetAsync(login));
+        var wrong = await BrowserSession.BodyAsync(await browser.PostFormAsync(login, "/account/login",
+            ("username", "mcp-lareo-page"), ("password", "not-the-password"), ("returnUrl", authorize)));
+        var admin = await BrowserSession.BodyAsync(await browser.GetAsync("/account/login"));
+
+        page.Should().Contain("LAREO").And.Contain("name=\"password\"");
+        wrong.Should().Contain("LAREO").And.Contain("role=\"alert\"");
+        admin.Should().NotContain("LAREO");
+    }
+
+    [Fact]
     public async Task A_public_registration_gets_no_secret()
     {
         var response = await factory.CreateBrowser().PostAsJsonAsync("/connect/register", new { redirect_uris = CallbackList }, Ct);

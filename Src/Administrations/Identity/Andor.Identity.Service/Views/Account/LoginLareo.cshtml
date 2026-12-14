@@ -1,0 +1,50 @@
+@model ProviderLoginViewModel
+@{
+    Layout = null;
+    var t = Andor.Identity.RestApi.Controllers.LareoLoginTexts.For(Context.Request.Headers.AcceptLanguage.ToString());
+}
+<!DOCTYPE html>
+<html lang="@t.Language">
+<head>
+    <partial name="_LareoHead" />
+    <title>@t.Title · Lareo</title>
+</head>
+<body>
+    <partial name="_LareoBrand" />
+    <main>
+        <h1>@t.Title</h1>
+        <p class="muted">@t.Intro</p>
+        @if (Model.SignInFailed || Model.ExternalSignInFailed)
+        {
+            <p class="error" role="alert">@(Model.SignInFailed ? t.InvalidCredentials : t.ExternalFailed)</p>
+        }
+        <form method="post" action="@Url.Content("~/account/login")">
+            <input type="hidden" name="__RequestVerificationToken" value="@Model.AntiForgeryToken" />
+            <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+            <label for="username">@t.Username</label>
+            <input type="text" id="username" name="username" value="@Model.Username" autocomplete="username" required />
+            <label for="password">@t.Password</label>
+            <input type="password" id="password" name="password" autocomplete="current-password" required />
+            @if (Model.CanResetPassword)
+            {
+                <a class="forgot" href="@Url.Content("~/account/forgot-password")">@t.ForgotPassword</a>
+            }
+            <button type="submit" class="wide">@t.Submit</button>
+        </form>
+        @if (Model.ExternalProviders.Count > 0)
+        {
+            <div class="providers">
+                @foreach (var provider in Model.ExternalProviders)
+                {
+                    <form method="post" action="@Url.Content("~/account/external")">
+                        <input type="hidden" name="__RequestVerificationToken" value="@Model.AntiForgeryToken" />
+                        <input type="hidden" name="provider" value="@provider.Key" />
+                        <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                        <button type="submit" class="wide secondary">@string.Format(t.Provider, provider.Name)</button>
+                    </form>
+                }
+            </div>
+        }
+    </main>
+</body>
+</html>
