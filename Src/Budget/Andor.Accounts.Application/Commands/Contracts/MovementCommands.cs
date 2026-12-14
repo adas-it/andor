@@ -90,6 +90,29 @@ public record AddFinancialMovementCommand(
 public sealed record MovementPaymentRequest(PaymentMethodId PaymentMethodId, decimal? Value, Domain.Accounts.InstallmentPurchase? Installments = null,
     InvoicePeriod.Invoice? Invoice = null);
 
+/// <summary>
+/// A few fields of a movement changed by the person's assistant (Claude, over MCP); null keeps what the movement has.
+/// </summary>
+public record PatchFinancialMovementCommand(
+    AccountId Id,
+    FinancialMovementId FinancialMovementId,
+    ApplicationUser CurrentUser,
+    CancellationToken CancellationToken) : ICommands<AccountId>
+{
+    public string? Name { get; init; }
+
+    public string? Description { get; init; }
+
+    public decimal? Value { get; init; }
+
+    public DateOnly? Date { get; init; }
+
+    public Domain.SubCategories.ValueObjects.SubCategoryId? SubCategoryId { get; init; }
+
+    /// <summary>Installments: which others of the purchase get the same edit (name, description and category).</summary>
+    public InstallmentScope Scope { get; init; }
+}
+
 public record EditFinancialMovementCommand(
     AccountId Id,
     FinancialMovementId FinancialMovementId,
@@ -99,6 +122,9 @@ public record EditFinancialMovementCommand(
 {
     /// <summary>The <c>X-Client: mobile</c> header (history origin).</summary>
     public bool Mobile { get; init; }
+
+    /// <summary>Who edited on the person's behalf, shown in the history (<c>claude</c>).</summary>
+    public string? OriginDetail { get; init; }
 
     /// <summary>True starts repeating, false stops (from this month), null keeps it as it is.</summary>
     public bool? RepeatMonthly { get; init; }

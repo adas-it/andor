@@ -354,7 +354,8 @@ public partial class AccountActor
             var diffs = MovementState.Diff(before, after);
             await repo.UpsertFinancialMovement(movement, cmd.CancellationToken);
             _account.RecordMovementHistory(movement, Entry(MovementEventAction.Edited, cmd.CurrentUser.UserId,
-                cmd.Mobile ? MovementEventOrigin.Mobile : MovementEventOrigin.Web, now, diffs, before: before), direct: true);
+                cmd.Mobile ? MovementEventOrigin.Mobile : MovementEventOrigin.Web, now, diffs, cmd.OriginDetail, before: before),
+                direct: true);
             var cashback = await SyncCashbackAsync(repo, movement, await CashbackCreditOfAsync(repo, movement, cmd.CancellationToken),
                 cmd.CurrentUser.UserId, now, MovementOrigin.System, cmd.CancellationToken);
             if (cashback.IsFailure)

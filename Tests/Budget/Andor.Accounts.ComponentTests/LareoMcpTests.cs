@@ -4,6 +4,16 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Andor.Authentication.Jwt;
+using Andor.Accounts.Contracts;
+using Andor.Accounts.Contracts.Accounts.Responses;
+using Andor.Accounts.Contracts.Categories;
+using Andor.Accounts.Contracts.FinancialMovements.Response;
+using Andor.Accounts.Contracts.PaymentMethods;
+using Andor.Accounts.Contracts.SubCategories;
+using Andor.Accounts.Domain.MovementTypes;
+using Andor.Accounts.Domain.PaymentMethods;
+using Andor.Accounts.Domain.PermissionTypes;
+using Andor.Authorizations.Domain.Permissions;
 using Andor.ComponentTests.Common;
 using FluentAssertions;
 using static Andor.Accounts.ComponentTests.AccountsTestApi;
@@ -17,10 +27,11 @@ public sealed class LareoMcpTests : IAsyncDisposable
 
     public async ValueTask DisposeAsync() => await _factory.DisposeAsync();
 
-    private static void AsMcpToken(HttpClient client)
+    private static void AsMcpToken(HttpClient client, bool canWrite = false)
     {
         client.DefaultRequestHeaders.Add(TestAuthHeaders.Audiences, McpTokens.Audience);
-        client.DefaultRequestHeaders.Add(TestAuthHeaders.Scopes, McpTokens.Scope);
+        client.DefaultRequestHeaders.Add(TestAuthHeaders.Scopes,
+            canWrite ? $"{McpTokens.Scope} {McpTokens.WriteScope}" : McpTokens.Scope);
     }
 
     private static async Task<HttpResponseMessage> RpcAsync(HttpClient client, string method, object? parameters = null)
@@ -69,12 +80,88 @@ public sealed class LareoMcpTests : IAsyncDisposable
         var movements = await CallAsync(owner, "list_movements", new { account_id = accountId.ToString(), year = now.Year, month = now.Month });
 
         tools["tools"]!.AsArray().Select(t => t!["name"]!.GetValue<string>()).Should()
-            .BeEquivalentTo("list_accounts", "get_month_overview", "list_movements", "get_budget_vs_actual");
-        tools["tools"]!.AsArray().Should().OnlyContain(t => t!["annotations"]!["readOnlyHint"]!.GetValue<bool>());
+            .BeEquivalentTo("list_accounts", "get_month_overview", "list_movements", "get_budget_vs_actual", "list_categories",
+                "set_movement_category", "update_movement");
+        tools["tools"]!.AsArray().Where(t => !t!["annotations"]!["readOnlyHint"]!.GetValue<bool>())
+            .Select(t => t!["name"]!.GetValue<string>()).Should().BeEquivalentTo("set_movement_category", "update_movement");
         accounts.Should().Contain(accountId.ToString()).And.NotContain(otherId.ToString());
         mine.Should().Contain("\"balance\"");
         theirs.Should().Be("""{"error":"not_found_or_no_access"}""");
         movements.Should().Contain("\"items\"");
+    }
+
+    [Fact]
+    public async Task WithTheWriteScope_ClaudeChangesTheCategoryDateAndValue_OfAMovement()
+    {
+        var (accountId, owner, _) = await new AccountsTestApi(_factory).CreateBudgetAsync();
+        var food = await CreateCategoryAsync(owner, accountId, "Food");
+        var market = await CreateSubCategoryAsync(owner, accountId, food.Id, "Market");
+        var bakery = await CreateSubCategoryAsync(owner, accountId, food.Id, "Bakery");
+        var work = await CreateCategoryAsync(owner, accountId, "Work", MovementType.MoneyDeposit);
+        var salary = await CreateSubCategoryAsync(owner, accountId, work.Id, "Wage");
+        var cash = await CreatePaymentMethodAsync(owner, accountId,
+            new CreatePaymentMethodInput { Name = "Wallet", Kind = (int)PaymentMethodKind.Cash });
+        var now = DateTime.UtcNow;
+        var added = await ReadAsync<FinancialMovementOutput>(await AddMovementAsync(owner, accountId, market.Id, cash.Id, 10m));
+        AsMcpToken(owner, canWrite: true);
+        var id = added.Id.ToString();
+
+        var categories = await CallAsync(owner, "list_categories", new { account_id = accountId.ToString() });
+        var moved = await CallAsync(owner, "set_movement_category",
+            new { account_id = accountId.ToString(), movement_ids = new[] { id }, subcategory_id = bakery.Id });
+        var wrongType = await CallAsync(owner, "set_movement_category",
+            new { account_id = accountId.ToString(), movement_ids = new[] { id }, subcategory_id = salary.Id });
+        var day = new DateTime(now.Year, now.Month, 1).ToString("yyyy-MM-dd");
+        var updated = await CallAsync(owner, "update_movement",
+            new { account_id = accountId.ToString(), movement_id = id, date = day, value = 12.5m });
+        var movements = await CallAsync(owner, "list_movements", new { account_id = accountId.ToString(), year = now.Year, month = now.Month });
+
+        categories.Should().Contain(bakery.Id);
+        moved.Should().Contain("\"ok\":true");
+        wrongType.Should().Contain("\"ok\":false").And.Contain("same type");
+        updated.Should().Contain("\"ok\":true");
+        var item = JsonNode.Parse(movements)!["items"]!.AsArray().Single()!;
+        item["id"]!.GetValue<string>().Should().Be(id);
+        item["subCategory"]!.GetValue<string>().Should().Be("Bakery");
+        item["date"]!.GetValue<string>().Should().Be(day);
+        item["value"]!.GetValue<decimal>().Should().Be(12.5m);
+    }
+
+    [Fact]
+    public async Task ANewDate_MovesACardPurchaseToTheBillOfThatDate()
+    {
+        var (accountId, owner, _) = await new AccountsTestApi(_factory).CreateBudgetAsync();
+        var food = await CreateCategoryAsync(owner, accountId, "Food");
+        var market = await CreateSubCategoryAsync(owner, accountId, food.Id, "Market");
+        var card = await CreatePaymentMethodAsync(owner, accountId,
+            new CreatePaymentMethodInput { Name = "Card", Kind = (int)PaymentMethodKind.Credit, ClosingDay = 10, DueDay = 20 });
+        var today = DateTime.UtcNow;
+        var added = await ReadAsync<FinancialMovementOutput>(
+            await AddMovementAsync(owner, accountId, market.Id, card.Id, 10m, new DateTime(today.Year - 1, 3, 5, 12, 0, 0, DateTimeKind.Utc)));
+        AsMcpToken(owner, canWrite: true);
+
+        var updated = await CallAsync(owner, "update_movement",
+            new { account_id = accountId.ToString(), movement_id = added.Id.ToString(), date = $"{today.Year - 1}-04-15" });
+        var movements = await CallAsync(owner, "list_movements", new { account_id = accountId.ToString(), year = today.Year - 1, month = 4 });
+
+        updated.Should().Contain("\"ok\":true");
+        JsonNode.Parse(movements)!["items"]!.AsArray().Single()!["bill"]!.GetValue<string>().Should().Be($"{today.Year - 1}-05");
+    }
+
+    [Fact]
+    public async Task WithoutTheWriteScope_OrThePermission_NothingChanges()
+    {
+        var (accountId, owner, _) = await new AccountsTestApi(_factory).CreateBudgetAsync();
+        var (viewer, _) = await new AccountsTestApi(_factory).AddMemberAsync(owner, accountId, PermissionType.Viewer);
+        var arguments = new { account_id = accountId.ToString(), movement_id = Guid.NewGuid().ToString(), name = "Other" };
+        AsMcpToken(owner);
+        AsMcpToken(viewer, canWrite: true);
+
+        var readOnly = await CallAsync(owner, "update_movement", arguments);
+        var notAllowed = await CallAsync(viewer, "update_movement", arguments);
+
+        readOnly.Should().Contain("read_only_connection");
+        notAllowed.Should().Be("""{"error":"not_found_or_no_access"}""");
     }
 
     [Fact]

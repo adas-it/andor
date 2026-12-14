@@ -73,15 +73,15 @@ public sealed record McpRegistrationError(
     [property: JsonPropertyName("error")] string Error,
     [property: JsonPropertyName("error_description")] string Description);
 
-/// <summary>An MCP client the person allowed to read their accounts.</summary>
+/// <summary>An MCP client the person allowed into their accounts.</summary>
 public sealed record McpConnection(string Id, string ClientName, DateTimeOffset? ConnectedAt);
 
 /// <summary>
 /// Dynamic client registration for MCP clients (RFC 7591): Claude registers itself when the person adds the Lareo
 /// connector, so nobody copies a client id or secret. A registered client is public (PKCE only) or, when it asks for
 /// it, confidential with a secret of its own made here (never shared between clients). Either way it can only send codes
-/// to <see cref="McpClientOptions.RedirectUris"/>, must use PKCE and only gets the read-only MCP scope; each person
-/// still has to sign in and allow it on the consent screen.
+/// to <see cref="McpClientOptions.RedirectUris"/>, must use PKCE and only gets the MCP scopes (reading, and changing
+/// movements); each person still has to sign in and allow it on the consent screen.
 /// </summary>
 [ApiController]
 public sealed class McpClientsController(
@@ -140,6 +140,7 @@ public sealed class McpClientsController(
                 Permissions.GrantTypes.RefreshToken,
                 Permissions.ResponseTypes.Code,
                 Permissions.Prefixes.Scope + McpTokens.Scope,
+                Permissions.Prefixes.Scope + McpTokens.WriteScope,
                 Permissions.Prefixes.Scope + Scopes.OfflineAccess,
             },
             Requirements = { Requirements.Features.ProofKeyForCodeExchange },
@@ -151,7 +152,7 @@ public sealed class McpClientsController(
         logger.LogInformation("MCP client {ClientId} ({ClientName}) registered, token endpoint auth {Method}.", clientId, name, method);
         return StatusCode(StatusCodes.Status201Created, new McpClientRegistered(clientId, clock.GetUtcNow().ToUnixTimeSeconds(), name,
             [.. descriptor.RedirectUris.Select(uri => uri.AbsoluteUri)], Grants, [ResponseTypes.Code], method,
-            $"{McpTokens.Scope} {Scopes.OfflineAccess}")
+            $"{McpTokens.Scope} {McpTokens.WriteScope} {Scopes.OfflineAccess}")
         {
             ClientSecret = secret,
             ClientSecretExpiresAt = secret is null ? null : 0,

@@ -9,16 +9,19 @@ namespace Andor.Authentication.Jwt;
 
 /// <summary>
 /// Tokens issued to an MCP client (Claude connected to Lareo, docs/docs/domains/mcp.md). They carry the
-/// <see cref="Audience"/> and are read-only: every service refuses them outside <see cref="Path"/>, so a token handed
-/// to a connector can never call the rest of the API.
+/// <see cref="Audience"/>: every service refuses them outside <see cref="Path"/>, so a token handed to a connector can
+/// never call the rest of the API. They read; changing movements also needs <see cref="WriteScope"/>.
 /// </summary>
 public static class McpTokens
 {
     /// <summary>The resource (audience) of the MCP tokens.</summary>
     public const string Audience = "lareo-mcp";
 
-    /// <summary>The only scope an MCP client can ask for: reading the accounts the user is a member of.</summary>
+    /// <summary>Reading the accounts the user is a member of: every MCP token has it.</summary>
     public const string Scope = "lareo.mcp";
+
+    /// <summary>Changing movements (category, date, value, name); only when the person allowed it on the consent screen.</summary>
+    public const string WriteScope = "lareo.mcp.write";
 
     /// <summary>The MCP endpoint of the Accounts service, the only place these tokens are accepted.</summary>
     public const string Path = "/mcp";
