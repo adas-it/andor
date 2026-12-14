@@ -5,6 +5,7 @@ using Andor.Accounts.Domain.Accounts.DomainEvents;
 using Andor.Accounts.Domain.Accounts.Repositories;
 using Andor.Accounts.Domain.FinancialMovements;
 using Andor.Accounts.Domain.FinancialMovements.Errors;
+using Andor.Accounts.Domain.FinancialMovements.ValueObjects;
 using Andor.Authorizations.Domain.Entitlements;
 using Andor.Foundation.Domain.ValuesObjects;
 using Andor.Accounts.Domain.PaymentMethods.ValueObjects;
@@ -349,15 +350,18 @@ public partial class AccountActor
             };
     }
 
-    /// <summary>The other installments of the plan, each one in the invoice its new date falls in.</summary>
+    /// <summary>
+    /// The other installments of the plan, each one in the invoice its new date falls in. Those the edit already reached
+    /// (<paramref name="revised"/>) have their row.
+    /// </summary>
     private async Task<DomainResult> ApplyPlanAsync(ICommandsAccountRepository repo, FinancialMovement edited,
-        IReadOnlyList<FinancialMovement> series, IReadOnlyList<Domain.Accounts.InstallmentPlanRow>? plan, Guid userId, DateTime now,
-        CancellationToken cancellationToken)
+        IReadOnlyList<FinancialMovement> series, IReadOnlyList<Domain.Accounts.InstallmentPlanRow>? plan,
+        IReadOnlySet<FinancialMovementId> revised, Guid userId, DateTime now, CancellationToken cancellationToken)
     {
         foreach (var row in plan ?? [])
         {
             var movement = series.First(m => m.Installment!.Number == row.Number);
-            if (movement.Id == edited.Id || IsAsPlanned(movement, row))
+            if (movement.Id == edited.Id || revised.Contains(movement.Id) || IsAsPlanned(movement, row))
             {
                 continue;
             }
@@ -465,11 +469,16 @@ public partial class AccountActor
     /// The same edit on other installments: what the purchase is follows it; when each one is paid does not, and neither does
     /// its value unless the edit changed it (a bank plan has a different one in each). "This and the following" leaves the
     /// paid ones alone; "all" reaches them too, without moving their method or invoice.
+    /// <para>
+    /// An installment with a row in the plan takes it here, in the same revision: revising it twice in one save fails.
+    /// Returns the installments revised.
+    /// </para>
     /// </summary>
-    private async Task ApplyToInstallmentsAsync(ICommandsAccountRepository repo, FinancialMovement edited,
-        MovementDetails details, decimal previousValue, InstallmentScope scope, Guid userId, DateTime now,
-        CancellationToken cancellationToken)
+    private async Task<IReadOnlySet<FinancialMovementId>> ApplyToInstallmentsAsync(ICommandsAccountRepository repo,
+        FinancialMovement edited, MovementDetails details, decimal previousValue, InstallmentScope scope,
+        IReadOnlyList<Domain.Accounts.InstallmentPlanRow>? plan, Guid userId, DateTime now, CancellationToken cancellationToken)
     {
+        var revised = new HashSet<FinancialMovementId>();
         var others = scope == InstallmentScope.All
             ? await OtherInstallmentsAsync(repo, edited, cancellationToken)
             : await FollowingInstallmentsAsync(repo, edited, cancellationToken);
@@ -483,16 +492,18 @@ public partial class AccountActor
             }
 
             var before = MovementState.Of(movement);
-            var value = details.Value == previousValue ? movement.Value : details.Value;
+            var row = plan?.FirstOrDefault(r => r.Number == movement.Installment!.Number && !IsAsPlanned(movement, r));
+            var date = row?.Date ?? movement.Date;
+            var value = row?.Value ?? (details.Value == previousValue ? movement.Value : details.Value);
             var next = details with
             {
-                Date = movement.Date,
+                Date = date,
                 Value = value,
                 Lines = MovementLineValues.Apportion(details.Lines, value),
                 PaymentMethod = paid ? movement.RequiredPaymentMethod : details.PaymentMethod,
                 Status = movement.Status,
-                Invoice = InvoiceOf(movement),
-                InvoiceIsManual = movement.InvoiceIsManual,
+                Invoice = row is null ? InvoiceOf(movement) : row.Invoice ?? (date.Date == movement.Date.Date ? InvoiceOf(movement) : null),
+                InvoiceIsManual = row is null ? movement.InvoiceIsManual : null,
                 Installment = movement.Installment,
                 Discount = movement.Discount,
                 RecurrenceId = null,
@@ -502,8 +513,11 @@ public partial class AccountActor
                 await repo.UpsertFinancialMovement(movement, cancellationToken);
                 _account.RecordMovementHistory(movement, Entry(MovementEventAction.Edited, userId, MovementEventOrigin.Web, now,
                     MovementState.Diff(before, MovementState.Of(movement)), "apply_to_future", before: before));
+                revised.Add(movement.Id);
             }
         }
+
+        return revised;
     }
 
     /// <summary>The live installments of the purchase but this one.</summary>
