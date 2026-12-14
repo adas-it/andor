@@ -92,13 +92,15 @@ public class FinancialMovementQueriesRepository :
 
     public Task<List<FinancialMovement>> InstallmentSeriesAsync(AccountId accountId, Guid groupId, CancellationToken cancellationToken)
         => DbSet.AsNoTracking()
+            .Include(x => x.Lines)
             .Where(x => x.AccountId == accountId && x.InstallmentGroupId == groupId && !x.IsDeleted)
             .OrderBy(x => x.InstallmentNumber)
             .ToListAsync(cancellationToken);
 
     public Task<IReadOnlySet<Domain.PaymentMethods.InvoicePeriod.Invoice>> SettledInvoicesAsync(AccountId accountId,
         Domain.PaymentMethods.ValueObjects.PaymentMethodId cardId, CancellationToken cancellationToken)
-        => InvoiceSettlement.SettledAsync(DbSet.AsNoTracking().Where(x => x.AccountId == accountId && !x.IsDeleted), cardId,
+        => InvoiceSettlement.SettledAsync(DbSet.AsNoTracking().Where(x => x.AccountId == accountId && !x.IsDeleted),
+            context.Set<Domain.PaymentMethods.CardInvoiceStatement>().AsNoTracking().Where(x => x.AccountId == accountId.Value), cardId,
             cancellationToken);
 
     public Task<List<FinancialMovement>> AdvanceRepaymentsAsync(AccountId accountId, FinancialMovementId advanceId,

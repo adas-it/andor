@@ -278,6 +278,7 @@ public class AccountFinancialMovementsQueriesService(
                 : null,
             x.Status.Key, x.PrincipalValue)
         {
+            Lines = x.Lines.OrderBy(l => l.Order).Select(l => new InstallmentSeriesLineOutput(l.SubCategoryId.ToString(), l.Value)).ToList(),
             InvoiceIsManual = x.InvoiceIsManual,
             Paid = x is { InvoiceYear: { } y, InvoiceMonth: { } m }
                 ? paid[x.PaymentMethodId.Value].Contains(new InvoicePeriod.Invoice(y, m))
