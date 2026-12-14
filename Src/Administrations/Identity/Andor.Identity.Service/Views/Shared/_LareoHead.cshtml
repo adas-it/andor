@@ -1,0 +1,29 @@
+@* The look of the Lareo app, for the pages a Lareo user reaches here (connecting Claude): the admin screens keep theirs. *@
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light" />
+<link rel="stylesheet" href="@Url.Content("~/_content/Andor.Admin.SharedUi/css/fonts.css")" />
+<link rel="icon" type="image/svg+xml" href="@Url.Content("~/images/lareo-favicon.svg")" />
+<style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 16px; background: #eef2f6; font-family: Inter, system-ui, sans-serif; color: #212121; }
+    main { width: min(440px, 100%); background: #fff; border-radius: 12px; box-shadow: 0 0 0 1px #e3e8ef, 0 18px 44px -26px rgba(33, 33, 33, .35); padding: 32px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 900; font-size: 22px; letter-spacing: .02em; }
+    .brand img { width: 36px; height: 36px; }
+    h1 { font-size: 22px; margin: 0 0 16px; text-align: center; color: #00897b; }
+    p { font-size: 14px; line-height: 1.5; margin: 0 0 12px; }
+    .muted { color: #616161; }
+    label { display: block; font-size: 14px; font-weight: 600; margin: 0 0 6px; }
+    input[type=text], input[type=password] { width: 100%; font: inherit; padding: 12px 14px; margin-bottom: 16px; border: 1px solid #cfd8dc; border-radius: 8px; background: #f8fafc; }
+    input:focus { outline: 2px solid #00897b; border-color: #00897b; }
+    a { color: #00695c; font-size: 14px; }
+    .forgot { display: block; text-align: right; margin: -4px 0 16px; }
+    .error { background: #fbe9e7; color: #bf360c; border-radius: 8px; padding: 10px 14px; }
+    button { font: inherit; font-size: 14px; font-weight: 600; padding: 12px 18px; border-radius: 8px; cursor: pointer; border: 1px solid #00897b; background: #00897b; color: #fff; }
+    button:hover { background: #00695c; }
+    button.wide { width: 100%; }
+    button.secondary { background: #fff; color: #00897b; }
+    button.secondary:hover { background: #e0f2f1; }
+    .actions { display: flex; gap: 12px; justify-content: flex-end; margin-top: 24px; }
+    .providers { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; border-top: 1px solid #e3e8ef; padding-top: 16px; }
+</style>

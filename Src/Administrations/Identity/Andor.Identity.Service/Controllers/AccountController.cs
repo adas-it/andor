@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.WebUtilities;
+using Andor.Authentication.Jwt;
 namespace Andor.Identity.Service.Controllers;
 
 using System.Security.Claims;
@@ -40,7 +42,7 @@ public sealed class AccountController(
         if (User.Identity?.IsAuthenticated == true)
             return LocalRedirect(safeReturnUrl);
 
-        return View(await LoginModelAsync(safeReturnUrl, false, null, externalError, cancellationToken));
+        return LoginView(await LoginModelAsync(safeReturnUrl, false, null, externalError, cancellationToken));
     }
 
     [HttpPost("login")]
@@ -60,7 +62,7 @@ public sealed class AccountController(
         if (status != PasswordCheckStatus.Succeeded || user is null)
         {
             Response.StatusCode = StatusCodes.Status401Unauthorized;
-            return View("Login", await LoginModelAsync(returnUrl, true, username, false, cancellationToken));
+            return LoginView(await LoginModelAsync(returnUrl, true, username, false, cancellationToken));
         }
 
         return await ContinueSignInAsync(user, returnUrl, mfaVerified: false, cancellationToken);
@@ -372,6 +374,19 @@ public sealed class AccountController(
             .ToArray();
         return new ProviderLoginViewModel(
             returnUrl, AntiForgeryToken(), signInFailed, username, externalSignInFailed, providers, passwordReset.IsAvailable);
+    }
+
+    /// <summary>Someone connecting Claude is a Lareo user and sees Lareo; everyone else, the admin sign-in.</summary>
+    private ViewResult LoginView(ProviderLoginViewModel model)
+        => View(IsMcpSignIn(model.ReturnUrl) ? "LoginLareo" : "Login", model);
+
+    private static bool IsMcpSignIn(string returnUrl)
+    {
+        var query = returnUrl.IndexOf('?', StringComparison.Ordinal);
+        return query >= 0
+               && returnUrl[..query].EndsWith("/connect/authorize", StringComparison.OrdinalIgnoreCase)
+               && QueryHelpers.ParseQuery(returnUrl[query..]).TryGetValue("client_id", out var client)
+               && McpTokens.IsMcpClient(client.ToString());
     }
 
     private void NoStore() => Response.Headers.CacheControl = "no-store";
