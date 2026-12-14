@@ -79,6 +79,7 @@ public static class DefaultClassificationOrder
         new Guid("0a06fd0c-3a7d-4bbd-a553-8d6a5ba1347c"), // 13th-salary
         new Guid("9ca9083f-ed80-40ec-bc33-596a35674455"), // food-allowance
         new Guid("967374c1-9c77-4d22-9b0a-aeea12d4984d"), // extra-income
+        new Guid("5b0f6c2e-8a51-4f6e-9d3a-7c1b2e4a9f10"), // cashback-rewards
     ];
 
     /// <summary>Position of a default category; anything else comes after them.</summary>
