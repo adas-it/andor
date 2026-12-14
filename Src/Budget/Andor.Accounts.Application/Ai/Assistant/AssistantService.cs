@@ -5,6 +5,7 @@ using Andor.Accounts.Application.Queries;
 using Andor.Accounts.Contracts.Assistant;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
 using Andor.Authorizations.Domain;
+using Andor.Authorizations.Domain.Permissions;
 using Andor.Foundation.Contracts.Results;
 using Microsoft.Extensions.Options;
 
@@ -28,6 +29,7 @@ public sealed class AssistantService(
     IAccountFinancialMovementsQueriesService movements,
     IBudgetVsActualService budget,
     IMemberPermissions permissions,
+    IAccountSubCategoriesQueriesService subCategories,
     ICurrentUserService currentUser,
     TimeProvider clock) : IAssistantService
 {
@@ -63,19 +65,23 @@ public sealed class AssistantService(
             return Reply(OffTopic);
         }
 
-        var tools = new AccountAssistantToolbox(accountId, currentUser.GetCurrentUser().UserId, dashboard, movements, budget,
-            permissions);
+        var userId = currentUser.GetCurrentUser().UserId;
+        var canEdit = await permissions.HasAsync(accountId.Value, userId, AccountPermissions.Transactions.Edit, cancellationToken);
+        var tools = new AccountAssistantToolbox(accountId, userId, dashboard, movements, budget, permissions,
+            canEdit ? subCategories : null);
         var answer = await model.AnswerAsync(DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), turns, tools, cancellationToken);
         return answer.Status switch
         {
-            AssistantModelStatus.Ok when !string.IsNullOrWhiteSpace(answer.Text) => Reply(Ok, answer.Text.Trim()),
+            AssistantModelStatus.Ok when !string.IsNullOrWhiteSpace(answer.Text)
+                => Reply(Ok, answer.Text.Trim(), tools.Proposals.Count > 0 ? tools.Proposals : null),
             AssistantModelStatus.NotConfigured => Reply(NotConfigured),
             _ => Reply(Unavailable),
         };
     }
 
-    private static ApplicationResult<AssistantReplyOutput?> Reply(string status, string? text = null)
-        => ApplicationResult<AssistantReplyOutput?>.Success().SetData(new AssistantReplyOutput(status, text));
+    private static ApplicationResult<AssistantReplyOutput?> Reply(string status, string? text = null,
+        IReadOnlyList<AssistantChangeOutput>? changes = null)
+        => ApplicationResult<AssistantReplyOutput?>.Success().SetData(new AssistantReplyOutput(status, text, changes));
 
     /// <summary>
     /// The newest turns, starting with a user message and ending with the question, replies cut to

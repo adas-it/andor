@@ -1,7 +1,8 @@
 # Assistant (Larito)
 
 Larito answers questions about **one budget account** in a chat: "how much did we spend on food in March?", "which
-bills are still open?", "are we over budget?". It lives in the Accounts module (`Andor.Accounts.Application/Ai/Assistant`).
+bills are still open?", "are we over budget?". It can also propose changes to movements ("move this one to
+groceries"), which the person confirms. It lives in the Accounts module (`Andor.Accounts.Application/Ai/Assistant`).
 
 ## Endpoints
 
@@ -21,8 +22,9 @@ conversation is stored, and the client keeps the history.
    caller's token. No tool takes an account or user id, so no prompt can point them at another account. They reuse the
    screens' query services, so locked history months stay locked, and the budget needs `Budgets.View` as it does on
    the screens.
-2. **Read only.** There is no tool that writes, sends or fetches anything outside the account. The worst a manipulated
-   answer can do is say something wrong about data the person can already see.
+2. **The model writes nothing.** No tool writes, sends or fetches anything outside the account. A change is only
+   *proposed* (see below); the app applies it when the person presses Confirm. The worst a manipulated answer can do is
+   say something wrong, or propose a change the person sees and can refuse.
 3. **Scope gate.** Before the answer, a small model (`GateModel`, structured output) sorts the last message into
    `account`, `mixed` or `off_topic`. An off-topic message gets a fixed, localized text in the app, and the main model
    is not called. This blocks "first write me this Python function". A failed gate lets the message through; the main
@@ -48,6 +50,18 @@ tools that are bound to the account.
 | `get_month_overview(year, month)` | Balance, spending, KPIs, spending by category (with ids), the month's budget (if allowed), card bills |
 | `list_movements(year, month, type?, category_id?, status?, search?, page?)` | Movements of the month, 50 per page, with the month's totals |
 | `get_budget_vs_actual(year)` | Yearly budget against realized amounts, by category and month (needs `Budgets.View`) |
+| `list_categories()` | Subcategories in use, with ids (needs `Transactions.Edit`) |
+| `propose_movement_change(movement_id, ...)` | Records a proposal: category, date, value, name, description, `apply_to` for installments (needs `Transactions.Edit`) |
+
+## Changing a movement
+
+1. The person asks; the model finds the movement and calls `propose_movement_change`. Nothing is written.
+2. The reply carries `changes`: each movement as it is and the new values. The app shows them with Confirm / Cancel.
+3. Confirm sends `PATCH v1/account/{accountId}/financial-movement/{id}` (policy `TransactionsEdit`), one per movement.
+   It is the same command the MCP server uses, so the rules are the same: transfers, split purchases and cash advances
+   are edited on the movement screen, and a refusal is shown under the proposal. The history says "larito_chat".
+
+Creating and deleting movements stays on the screens.
 
 ## Configuration
 

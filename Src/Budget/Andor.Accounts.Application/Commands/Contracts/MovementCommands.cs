@@ -91,7 +91,8 @@ public sealed record MovementPaymentRequest(PaymentMethodId PaymentMethodId, dec
     InvoicePeriod.Invoice? Invoice = null);
 
 /// <summary>
-/// A few fields of a movement changed by the person's assistant (Claude, over MCP); null keeps what the movement has.
+/// A few fields of a movement changed through an assistant (Claude over MCP, or Larito's chat); null keeps what the
+/// movement has.
 /// </summary>
 public record PatchFinancialMovementCommand(
     AccountId Id,
@@ -108,6 +109,9 @@ public record PatchFinancialMovementCommand(
     public DateOnly? Date { get; init; }
 
     public Domain.SubCategories.ValueObjects.SubCategoryId? SubCategoryId { get; init; }
+
+    /// <summary>Which assistant, for the history of the movement.</summary>
+    public required string OriginDetail { get; init; }
 
     /// <summary>Installments: which others of the purchase get the same edit (name, description and category).</summary>
     public InstallmentScope Scope { get; init; }

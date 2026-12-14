@@ -10,6 +10,7 @@ using Andor.Accounts.Application.Entitlements;
 using Andor.Accounts.Application.Queries;
 using Andor.Accounts.Application.Interfaces;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
+using Andor.Accounts.Domain.FinancialMovements;
 using Andor.Accounts.Domain.FinancialMovements.ValueObjects;
 using Andor.Accounts.Domain.SubCategories.ValueObjects;
 using Andor.Authentication.Jwt;
@@ -207,7 +208,10 @@ public sealed class LareoMcpTools(
         }
 
         var command = change(new PatchFinancialMovementCommand(accountId, FinancialMovementId.Load(id), currentUser.GetCurrentUser(),
-            cancellationToken));
+            cancellationToken)
+        {
+            OriginDetail = FinancialMovementOriginDetails.Claude,
+        });
         var result = await commands.PatchAsync(command);
         return new { id = movementId, ok = !result.IsFailure, errors = result.Errors.Select(e => e.Message).ToArray() };
     }

@@ -128,6 +128,50 @@ public sealed class AssistantTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AChangeAskedInTheChat_IsOnlyProposed_AndAppliedWhenConfirmed()
+    {
+        var (accountId, owner) = await BudgetWithAsync("ABROBA");
+        var category = await CreateCategoryAsync(owner, accountId, "Comida");
+        var target = await CreateSubCategoryAsync(owner, accountId, category.Id, "Supermercado");
+        var period = $$"""{"year":{{Today.Year}},"month":{{Today.Month}}}""";
+        _model.Script.Add((AccountAssistantToolbox.ListMovements, period));
+        await AskAsync(owner, accountId, ("user", "Qual é o movimento?"));
+        var id = JsonDocument.Parse(_model.ToolResults[0]).RootElement.GetProperty("items")[0].GetProperty("id").GetGuid();
+        _model.Script.Clear();
+        _model.ToolResults.Clear();
+        _model.Script.Add((AccountAssistantToolbox.ListCategories, "{}"));
+        _model.Script.Add((AccountAssistantToolbox.ProposeChange, $$"""{"movement_id":"{{id}}","subcategory_id":"{{target.Id}}"}"""));
+        _model.Script.Add((AccountAssistantToolbox.ProposeChange, $$"""{"movement_id":"{{id}}"}"""));
+        _model.Script.Add((AccountAssistantToolbox.ProposeChange, $$"""{"movement_id":"{{Guid.NewGuid()}}","value":1}"""));
+        _model.Script.Add((AccountAssistantToolbox.ProposeChange, $$"""{"movement_id":"{{id}}","value":-1}"""));
+
+        var reply = await ReadAsync<AssistantReplyOutput>(await AskAsync(owner, accountId, ("user", "Mova abroba para supermercado")));
+
+        _model.ToolResults[0].Should().Contain("Supermercado");
+        _model.ToolResults[2].Should().Contain("nothing_to_change");
+        _model.ToolResults[3].Should().Contain("movement_not_found");
+        _model.ToolResults[4].Should().Contain("invalid_value");
+        var change = reply.Changes.Should().ContainSingle().Subject;
+        change.Should().BeEquivalentTo(new { MovementId = id, Name = "ABROBA", SubCategory = "Mercado", NewSubCategory = "Supermercado", Scope = "this" });
+        // nothing was written by asking
+        _model.Script.Clear();
+        _model.ToolResults.Clear();
+        _model.Script.Add((AccountAssistantToolbox.ListMovements, period));
+        await AskAsync(owner, accountId, ("user", "E agora?"));
+        _model.ToolResults[0].Should().Contain("\"subCategory\":\"Mercado\"");
+
+        var confirmed = await owner.PatchAsJsonAsync($"v1/account/{accountId}/financial-movement/{id}",
+            new PatchFinancialMovementInput(SubCategoryId: change.NewSubCategoryId), ComponentTestJson.Options);
+
+        confirmed.StatusCode.Should().Be(HttpStatusCode.OK);
+        _model.ToolResults.Clear();
+        await AskAsync(owner, accountId, ("user", "E agora?"));
+        _model.ToolResults[0].Should().Contain("\"subCategory\":\"Supermercado\"");
+        var history = await owner.GetStringAsync($"v1/account/{accountId}/financial-movement/{id}/history");
+        history.Should().Contain("larito_chat");
+    }
+
+    [Fact]
     public async Task OnlyMembersAsk_AndTheConversationMustEndWithAShortQuestion()
     {
         var (accountId, owner) = await BudgetWithAsync("PADARIA");

@@ -5,14 +5,20 @@ using Andor.Accounts.Application.Dashboard;
 using Andor.Accounts.Application.Entitlements;
 using Andor.Accounts.Application.Queries;
 using Andor.Accounts.Application.Queries.Contracts;
+using Andor.Accounts.Contracts.Assistant;
+using Andor.Accounts.Contracts.SubCategories.Responses;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
+using Andor.Accounts.Domain.FinancialMovements.ValueObjects;
+using Andor.Accounts.Domain.SubCategories.ValueObjects;
 using Andor.Authorizations.Domain.Permissions;
 
 namespace Andor.Accounts.Application.Ai.Assistant;
 
 /// <summary>
-/// Larito's tools: read-only, over the query services the screens use, so a month outside the plan's history stays
-/// locked and the budget needs <c>Budgets.View</c> as on the screens. The account and the user are fixed here.
+/// Larito's tools, over the query services the screens use, so a month outside the plan's history stays locked and
+/// the budget needs <c>Budgets.View</c> as on the screens. The account and the user are fixed here. No tool writes:
+/// with <paramref name="subCategories"/> (the person may edit movements) a change can be proposed, and it is applied
+/// only when the person confirms it in the app.
 /// </summary>
 public sealed class AccountAssistantToolbox(
     AccountId accountId,
@@ -20,12 +26,21 @@ public sealed class AccountAssistantToolbox(
     IDashboardService dashboard,
     IAccountFinancialMovementsQueriesService movements,
     IBudgetVsActualService budget,
-    IMemberPermissions permissions) : IAssistantToolbox
+    IMemberPermissions permissions,
+    IAccountSubCategoriesQueriesService? subCategories = null) : IAssistantToolbox
 {
     public const string MonthOverview = "get_month_overview";
     public const string ListMovements = "list_movements";
     public const string BudgetVsActual = "get_budget_vs_actual";
+    public const string ListCategories = "list_categories";
+    public const string ProposeChange = "propose_movement_change";
     public const int PageSize = 50;
+    public const int MaxProposals = 50;
+
+    private readonly List<AssistantChangeOutput> _proposals = [];
+
+    /// <summary>The changes waiting for the person's confirmation.</summary>
+    public IReadOnlyList<AssistantChangeOutput> Proposals => _proposals;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -34,7 +49,31 @@ public sealed class AccountAssistantToolbox(
     private static readonly JsonElement Year = Schema(new { type = "integer", minimum = 2000, maximum = 2100 });
     private static readonly JsonElement Month = Schema(new { type = "integer", minimum = 1, maximum = 12, description = "1 = January" });
 
-    public IReadOnlyList<AssistantToolSpec> Specs { get; } =
+    public IReadOnlyList<AssistantToolSpec> Specs => subCategories is null ? ReadSpecs : [.. ReadSpecs, .. ChangeSpecs];
+
+    private static readonly IReadOnlyList<AssistantToolSpec> ChangeSpecs =
+    [
+        new(ListCategories,
+            "The categories and subcategories of the account that are in use, with the subcategory ids " +
+            "propose_movement_change takes.",
+            new Dictionary<string, JsonElement>(), []),
+        new(ProposeChange,
+            "Proposes a change to one movement: nothing changes until the person presses Confirm under your answer. " +
+            "Send only what changes. Call it once per movement.",
+            new Dictionary<string, JsonElement>
+            {
+                ["movement_id"] = Schema(new { type = "string", description = "A movement id from list_movements." }),
+                ["subcategory_id"] = Schema(new { type = "string", description = "From list_categories, same type as the movement." }),
+                ["date"] = Schema(new { type = "string", description = "New date, yyyy-MM-dd." }),
+                ["value"] = Schema(new { type = "number", description = "New value, positive." }),
+                ["name"] = Schema(new { type = "string", description = "New name." }),
+                ["description"] = Schema(new { type = "string", description = "New description." }),
+                ["apply_to"] = Schema(new { type = "string", @enum = new[] { "this", "following", "all" },
+                    description = "Installments: which of the purchase; name, description and category only." }),
+            }, ["movement_id"]),
+    ];
+
+    private static readonly IReadOnlyList<AssistantToolSpec> ReadSpecs =
     [
         new(MonthOverview,
             "The month of the account: balance, spending (all, on cards, planned), key figures, spending by category " +
@@ -67,6 +106,8 @@ public sealed class AccountAssistantToolbox(
                 MonthOverview => await MonthOverviewAsync(input, cancellationToken),
                 ListMovements => await ListMovementsAsync(input, cancellationToken),
                 BudgetVsActual => await BudgetVsActualAsync(input, cancellationToken),
+                ListCategories when subCategories is not null => await ListCategoriesAsync(cancellationToken),
+                ProposeChange when subCategories is not null => await ProposeChangeAsync(input, cancellationToken),
                 _ => Error("unknown_tool"),
             };
         }
@@ -162,6 +203,87 @@ public sealed class AccountAssistantToolbox(
 
         var result = await budget.GetAsync(accountId, year, cancellationToken);
         return result.Data is { } data ? Serialize(data) : Error("not_found");
+    }
+
+    private async Task<string> ListCategoriesAsync(CancellationToken cancellationToken)
+    {
+        var result = await subCategories!.GetByAccountIdAndSubCategoryAsync(
+            new ListSubCategoriesQuery { AccountId = accountId, PerPage = 500 }, cancellationToken);
+        return Serialize((result.Data?.Items ?? []).Select(s => new
+        {
+            subcategoryId = s.Id,
+            subcategory = s.Name,
+            category = s.Category.Name,
+            type = s.Category.Type?.Name,
+        }));
+    }
+
+    private async Task<string> ProposeChangeAsync(JsonElement input, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(Text(input, "movement_id"), out var movementId))
+        {
+            return Error("movement_not_found");
+        }
+
+        var found = await movements.GetByAccountIdAndFinancialMovementIdAsync(accountId, FinancialMovementId.Load(movementId),
+            cancellationToken);
+        if (found.Data is not { } movement || movement.DeletedAt is not null)
+        {
+            return Error("movement_not_found");
+        }
+
+        SubCategoryOutput? target = null;
+        if (Text(input, "subcategory_id") is { } subCategory)
+        {
+            target = Guid.TryParse(subCategory, out var id)
+                ? (await subCategories!.GetByAccountIdAndSubCategoryIdAsync(accountId, SubCategoryId.Load(id), cancellationToken)).Data
+                : null;
+            if (target is null)
+            {
+                return Error("subcategory_not_found");
+            }
+        }
+
+        string? day = null;
+        if (Text(input, "date") is { } date)
+        {
+            if (!DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+            {
+                return Error("invalid_date");
+            }
+
+            day = date;
+        }
+
+        decimal? value = null;
+        if (input.TryGetProperty("value", out var number))
+        {
+            if (number.ValueKind != JsonValueKind.Number || !number.TryGetDecimal(out var parsed) || parsed <= 0)
+            {
+                return Error("invalid_value");
+            }
+
+            value = parsed;
+        }
+
+        var (name, description) = (Text(input, "name"), Text(input, "description"));
+        if (target is null && day is null && value is null && name is null && description is null)
+        {
+            return Error("nothing_to_change");
+        }
+
+        // a second proposal for a movement replaces the first
+        _proposals.RemoveAll(p => p.MovementId == movementId);
+        if (_proposals.Count == MaxProposals)
+        {
+            return Error("too_many_changes");
+        }
+
+        _proposals.Add(new AssistantChangeOutput(movementId, movement.Name,
+            movement.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), movement.Value, movement.SubCategory?.Name,
+            name, description, value, day, target is null ? null : Guid.Parse(target.Id), target?.Name,
+            Text(input, "apply_to") is "following" or "all" ? Text(input, "apply_to")! : "this"));
+        return Serialize(new { proposed = true, waitingFor = "the person's confirmation" });
     }
 
     private static string Serialize(object value) => JsonSerializer.Serialize(value, Json);

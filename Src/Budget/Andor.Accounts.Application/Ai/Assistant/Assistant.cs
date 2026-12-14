@@ -60,7 +60,7 @@ public enum AssistantScope
 /// <summary>One message of the conversation, as the client keeps it.</summary>
 public sealed record AssistantTurn(bool FromUser, string Text);
 
-/// <summary>A read-only tool: its name, what it does and the JSON schema of its input.</summary>
+/// <summary>A tool (none of them writes): its name, what it does and the JSON schema of its input.</summary>
 public sealed record AssistantToolSpec(string Name, string Description, IReadOnlyDictionary<string, JsonElement> Properties,
     IReadOnlyList<string> Required);
 
