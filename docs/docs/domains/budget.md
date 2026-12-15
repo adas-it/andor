@@ -572,7 +572,7 @@ zero removes it.
 An advance can be repaid in installments (`installments` on its `POST`). The money still enters the balance once, and
 the advance is on no invoice; each installment is a card expense in bank fees, child of the advance, that gives back a
 part of it (`advanceRepayment.principal`, shared in proportion to the amounts). Only what is above that part counts as
-spending. The installments add up to at least the amount advanced, which, like the card, cannot be changed afterwards.
+spending. The installments add up to at least the amount advanced. The card cannot be changed afterwards; the amount can: the `PUT` takes the new amount with `plan`, the installments shared out again (the paid ones keep theirs), and the advance is shared over their new values. The new amount needs installments that still give it back, with or without a `plan`.
 
 ## Installment purchases
 

@@ -214,7 +214,7 @@ public sealed class CardCashAdvanceEndpointsTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task AnAdvanceInInstallments_KeepsItsAmount_AndDeletingItTakesTheInstallments()
+    public async Task AnAdvanceInInstallments_RefusesAnAmountItsInstallmentsDoNotGiveBack_AndDeletingItTakesTheInstallments()
     {
         var b = await CreateAsync();
         var advance = await AddAsync(b, Advance(b, 500m, date: On(LastYear, 1, 5)) with { Installments = new MovementInstallmentsInput(5) });
@@ -226,6 +226,54 @@ public sealed class CardCashAdvanceEndpointsTests : IAsyncLifetime
         changed.StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest);
         deleted.StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
         march.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task TheAmountOfTheAdvance_CanChange_WithTheInstallmentsSharedOutAgain()
+    {
+        var b = await CreateAsync();
+        var plan = Enumerable.Range(1, 5).Select(n => new MovementInstallmentRowInput(n, On(LastYear, n, 10), 120m)).ToList();
+        var advance = await AddAsync(b, Advance(b, 500m, date: On(LastYear, 1, 5)) with { Installments = new MovementInstallmentsInput(5, plan) });
+        // 600 advanced, the same 20% in fees: 5 × 144
+        var bigger = plan.Select(r => r with { Value = 144m }).ToList();
+
+        var response = await EditAsync(b, advance.Id, EditOfAdvance(b, advance, bigger) with { Value = 600m });
+        var after = await InstallmentsAsync(b, advance.Id);
+
+        response.StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
+        (await GetAsync(b, advance.Id)).Value.Should().Be(600m);
+        after.Select(r => r.Value).Should().AllBeEquivalentTo(144m);
+        after.Sum(r => r.Principal).Should().Be(600m);
+        after.Select(r => r.Principal).Should().AllBeEquivalentTo(120m);
+    }
+
+    [Fact]
+    public async Task TheAmountOfTheAdvance_CanDropWithoutAPlan_WhileTheInstallmentsStillGiveItBack()
+    {
+        var b = await CreateAsync();
+        var advance = await AddAsync(b, Advance(b, 500m, date: On(LastYear, 1, 5)) with { Installments = new MovementInstallmentsInput(5) });
+
+        var response = await EditAsync(b, advance.Id, EditOfAdvance(b, advance) with { Value = 400m });
+        var after = await InstallmentsAsync(b, advance.Id);
+
+        response.StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
+        (await GetAsync(b, advance.Id)).Value.Should().Be(400m);
+        after.Select(r => r.Value).Should().AllBeEquivalentTo(100m);
+        after.Select(r => r.Principal).Should().AllBeEquivalentTo(80m);
+    }
+
+    [Fact]
+    public async Task ANewAmountOfTheAdvance_ThatThePlanDoesNotGiveBack_IsRefused()
+    {
+        var b = await CreateAsync();
+        var advance = await AddAsync(b, Advance(b, 500m, date: On(LastYear, 1, 5)) with { Installments = new MovementInstallmentsInput(5) });
+        var rows = (await InstallmentsAsync(b, advance.Id)).Select(r => new MovementInstallmentRowInput(r.Number, r.Date, 110m)).ToList();
+
+        var response = await EditAsync(b, advance.Id, EditOfAdvance(b, advance, rows) with { Value = 600m });
+
+        response.StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest);
+        (await GetAsync(b, advance.Id)).Value.Should().Be(500m);
+        (await InstallmentsAsync(b, advance.Id)).Select(r => r.Value).Should().AllBeEquivalentTo(100m);
     }
 
     [Fact]

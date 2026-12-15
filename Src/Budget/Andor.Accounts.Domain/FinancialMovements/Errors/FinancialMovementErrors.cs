@@ -47,7 +47,7 @@ public static class FinancialMovementErrorMessages
     public const string TransferFeeSubCategoryUnavailable = "The account has no bank fees subcategory for the fee.";
     public const string TransferParentInvalid = "The fee must belong to a card cash advance of the account that has no fee yet and is not in the trash.";
     public const string TransferFeeFollowsAdvance = "The date, card and invoice of a fee are the ones of its cash advance: change them there.";
-    public const string AdvanceInInstallmentsIsFixed = "The amount and card of a cash advance in installments do not change: delete it and record it again.";
+    public const string AdvanceInInstallmentsIsFixed = "The card of a cash advance in installments does not change: delete it and record it again.";
     public const string SplitPaymentIsFixed = "A purchase paid with more than one method does not change: delete it and record it again.";
     public const string InvalidSplitPayment = "A split payment is a single realized expense of 2 or 3 different methods whose values add up to the total, with no installments, lines or repetition.";
 }

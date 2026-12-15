@@ -397,8 +397,8 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
             return Validate();
         }
 
-        // the installments were made from this amount and card
-        if (IsRepaidInInstallments && (details.Value != Value || details.PaymentMethod.Id != PaymentMethodId))
+        // the installments were made from this card; the amount can change, and they are shared out again over it
+        if (IsRepaidInInstallments && details.PaymentMethod.Id != PaymentMethodId)
         {
             AddNotification(nameof(Value), FinancialMovementErrorMessages.AdvanceInInstallmentsIsFixed,
                 FinancialMovementErrorCode.AdvanceInInstallmentsIsFixed);

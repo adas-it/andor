@@ -308,11 +308,15 @@ public partial class AccountActor
     private static Domain.PaymentMethods.InvoicePeriod.Invoice? InvoiceOf(FinancialMovement movement)
         => movement is { InvoiceYear: { } year, InvoiceMonth: { } month } ? new(year, month) : null;
 
-    /// <summary>The live series of the movement, when the edit brings a plan; refused before anything changes.</summary>
+    /// <summary>
+    /// The live series of the movement, when the edit brings a plan or changes the amount of an advance in installments (they
+    /// have to give back the new amount); refused before anything changes.
+    /// </summary>
     private async Task<(DomainResult Result, IReadOnlyList<FinancialMovement> Series)> PlanSeriesAsync(ICommandsAccountRepository repo,
-        FinancialMovement movement, IReadOnlyList<Domain.Accounts.InstallmentPlanRow>? plan, CancellationToken cancellationToken)
+        FinancialMovement movement, IReadOnlyList<Domain.Accounts.InstallmentPlanRow>? plan, decimal newValue, CancellationToken cancellationToken)
     {
-        if (plan is null)
+        var revalued = movement.IsRepaidInInstallments && newValue != movement.Value;
+        if (plan is null && !revalued)
         {
             return (DomainResult.Success(), []);
         }
@@ -323,7 +327,9 @@ public partial class AccountActor
                 ? (await repo.InstallmentMovementsAsync(movement.AccountId, installment.GroupId, cancellationToken))
                     .Where(m => !m.IsDeleted).ToList()
                 : [];
-        return (_account!.ValidatePlanEdit(series, plan), series);
+        // what they give back of the advance: what they carry today (less than the amount when one was deleted), by the change
+        return (_account!.ValidatePlanEdit(series, plan ?? [], revalued ? series.Sum(m => m.PrincipalValue ?? 0) + newValue - movement.Value : null),
+            series);
     }
 
     /// <summary>The live installments of a card cash advance.</summary>
@@ -377,15 +383,17 @@ public partial class AccountActor
     }
 
     /// <summary>
-    /// What an edit of a card cash advance takes to its installments: the rows of the plan, the amount advanced shared
-    /// out again over the new values, and the new name (an installment renamed by itself keeps its own).
+    /// What an edit of a card cash advance takes to its installments: the rows of the plan, what they carry of the advance (by
+    /// the change of its amount, when there is one) shared out again over the new values, and the new name (an installment
+    /// renamed by itself keeps its own).
     /// </summary>
     private async Task<DomainResult> ApplyToRepaymentsAsync(ICommandsAccountRepository repo, FinancialMovement advance,
-        string previousName, IReadOnlyList<Domain.Accounts.InstallmentPlanRow>? plan, Guid userId, DateTime now,
+        string previousName, decimal previousValue, IReadOnlyList<Domain.Accounts.InstallmentPlanRow>? plan, Guid userId, DateTime now,
         CancellationToken cancellationToken)
     {
         var renamed = advance.Name != previousName;
-        if (!advance.IsRepaidInInstallments || (plan is null && !renamed))
+        var revalued = advance.Value != previousValue;
+        if (!advance.IsRepaidInInstallments || (plan is null && !renamed && !revalued))
         {
             return DomainResult.Success();
         }
@@ -395,9 +403,10 @@ public partial class AccountActor
             .Select(m => plan?.FirstOrDefault(r => r.Number == m.Installment!.Number) ??
                          new Domain.Accounts.InstallmentPlanRow(m.Installment!.Number, m.Date, m.Value))
             .ToList();
-        var principals = plan is null
+        var principals = plan is null && !revalued
             ? repayments.Select(m => m.PrincipalValue!.Value).ToList()
-            : Domain.Accounts.Account.Principals(repayments.Sum(m => m.PrincipalValue!.Value), rows.Select(r => r.Value).ToList());
+            : Domain.Accounts.Account.Principals(repayments.Sum(m => m.PrincipalValue!.Value) + advance.Value - previousValue,
+                rows.Select(r => r.Value).ToList());
 
         for (var index = 0; index < repayments.Count; index++)
         {
