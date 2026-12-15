@@ -318,7 +318,7 @@ public partial class AccountActor
         var stop = previousRecurrence is not null && cmd.RepeatMonthly == false;
         var start = previousRecurrence is null && cmd.RepeatMonthly == true;
         var recurrenceId = RecurrenceAfterEdit(previousRecurrence, stop, start);
-        var (planned, series) = await PlanSeriesAsync(repo, movement, cmd.Plan, cmd.CancellationToken);
+        var (planned, series) = await PlanSeriesAsync(repo, movement, cmd.Plan, details.Value, cmd.CancellationToken);
         if (planned.IsFailure)
         {
             Sender.Tell((planned, (FinancialMovement?)null));
@@ -394,7 +394,7 @@ public partial class AccountActor
             var replanned = movement.IsRepaidInInstallments
                 // one just turned into installments already has what the edit says
                 ? cmd.Installments is null
-                    ? await ApplyToRepaymentsAsync(repo, movement, before.Name, cmd.Plan, cmd.CurrentUser.UserId, now, cmd.CancellationToken)
+                    ? await ApplyToRepaymentsAsync(repo, movement, before.Name, before.Value, cmd.Plan, cmd.CurrentUser.UserId, now, cmd.CancellationToken)
                     : DomainResult.Success()
                 : await ApplyPlanAsync(repo, movement, series, cmd.Plan, reached, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
             if (replanned.IsFailure)

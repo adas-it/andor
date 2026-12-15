@@ -126,9 +126,11 @@ public partial class Account
 
     /// <summary>
     /// A change of dates and values of a series: rows of live installments, once each, positive values in cents, and the
-    /// series that results still in date order.
+    /// series that results still in date order. For the installments of a cash advance, <paramref name="advanced"/> is the
+    /// amount advanced after the edit (what they carry of it today when omitted).
     /// </summary>
-    public DomainResult ValidatePlanEdit(IReadOnlyList<FinancialMovement> series, IReadOnlyList<InstallmentPlanRow> rows)
+    public DomainResult ValidatePlanEdit(IReadOnlyList<FinancialMovement> series, IReadOnlyList<InstallmentPlanRow> rows,
+        decimal? advanced = null)
     {
         var live = series.ToDictionary(m => m.Installment!.Number, m => new InstallmentPlanRow(m.Installment!.Number, m.Date, m.Value));
         if (rows.Select(r => r.Number).Distinct().Count() != rows.Count || rows.Any(r => !live.ContainsKey(r.Number)))
@@ -145,7 +147,7 @@ public partial class Account
         var valid = ordered.All(r => r.Value > 0 && decimal.Round(r.Value, 2) == r.Value) &&
                     ordered.Zip(ordered.Skip(1)).All(pair => pair.First.Date.Date <= pair.Second.Date.Date) &&
                     // the installments of a cash advance give back at least what they carry of it
-                    ordered.Sum(r => r.Value) >= series.Sum(m => m.PrincipalValue ?? 0);
+                    ordered.Sum(r => r.Value) >= (advanced ?? series.Sum(m => m.PrincipalValue ?? 0));
         return valid ? DomainResult.Success() : InvalidInstallments();
     }
 

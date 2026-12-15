@@ -226,7 +226,7 @@ public record AccountErrors
 
     public static ErrorModel SplitPaymentIsFixed() => new(AccountErrorCodes.SplitPaymentIsFixed, "A purchase paid with more than one method does not change: delete it and record it again.");
     public static ErrorModel InvalidSplitPayment() => new(AccountErrorCodes.InvalidSplitPayment, "A split payment is a single realized expense of 2 or 3 different methods whose values add up to the total.");
-    public static ErrorModel AdvanceInInstallmentsIsFixed() => new(AccountErrorCodes.AdvanceInInstallmentsIsFixed, "The amount and card of a cash advance in installments cannot change.");
+    public static ErrorModel AdvanceInInstallmentsIsFixed() => new(AccountErrorCodes.AdvanceInInstallmentsIsFixed, "The card of a cash advance in installments cannot change.");
     public static ErrorModel TransferParentInvalid() => new(AccountErrorCodes.TransferParentInvalid, "The fee must belong to a card cash advance without a fee.");
     public static ErrorModel HistoryLocked() => new(AccountErrorCodes.HistoryLocked, "This period is out of the plan's history.");
     public static ErrorModel ExportThrottled() => new(AccountErrorCodes.ExportThrottled, "One export per account every 10 minutes.");
