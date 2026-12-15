@@ -210,6 +210,28 @@ public sealed class DashboardTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task RealizedMovementDatedAfterToday_EntersTheForecastAndTheProjectedLine()
+    {
+        var b = await CreateAsync();
+        var (year, month) = (Today.Year, Today.Month);
+        var monthEnd = On(year, month, DateTime.DaysInMonth(year, month));
+        _ = await AddAsync(b, "SALARIO", b.Salary, 1000, Today);
+        // realized on the last day of the month: after today (the balance counts up to today) unless today is that day
+        _ = await AddAsync(b, "DFS", b.Salary, 300, monthEnd);
+        _ = await AddAsync(b, "RENT", b.Market, 100, monthEnd);
+
+        var d = await GetAsync(b, year, month);
+
+        d.Balance!.Forecast.Should().Be(1000 + 300 - 100, "what is realized for a day after today is still to come in the balance");
+        d.Balance.Series.Last().Balance.Should().Be(d.Balance.Forecast, "the last point of the line is the forecast");
+        if (Today.Day < monthEnd.Day)
+        {
+            d.Balance.Current.Should().Be(1000);
+            d.Balance.Series.Single(p => p.Projected && p.Date == monthEnd.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)).Balance.Should().Be(1200);
+        }
+    }
+
+    [Fact]
     public async Task FutureMonthForecast_AddsUpEverythingFromTheCurrentMonth()
     {
         var b = await CreateAsync();

@@ -118,7 +118,7 @@ public sealed class DashboardService(
 
         var output = new DashboardOutput(currency, false)
         {
-            Balance = Forecast(current, invoices, dueUntilMonthEnd, monthEnd, PlannedOut(untilMonthEnd), PlannedIn(untilMonthEnd), closed) with
+            Balance = Forecast(current, invoices, dueUntilMonthEnd, monthEnd, PendingOut(untilMonthEnd, today), PendingIn(untilMonthEnd, today), closed) with
             {
                 Series = BalanceSeries(previousMonthBalance, current, inMonth, untilMonthEnd, dueUntilMonthEnd, monthStart, monthEnd, today, closed),
             },
@@ -264,6 +264,17 @@ public sealed class DashboardService(
     private static decimal PlannedIn(List<DashboardMovement> movements)
         => movements.Where(m => !IsRealized(m) && m.Type == MovementType.MoneyDeposit && !m.IsCreditPurchase).Sum(m => m.Value);
 
+    /// <summary>Not in the balance yet: planned, or realized on a day after today (the balance only counts up to today).</summary>
+    private static bool NotInBalance(DashboardMovement m, DateOnly today) => !IsRealized(m) || DateOnly.FromDateTime(m.Date) > today;
+
+    /// <summary>What still has to leave the balance: the planned expenses and the realized ones dated after today.</summary>
+    private static decimal PendingOut(List<DashboardMovement> movements, DateOnly today)
+        => movements.Where(m => NotInBalance(m, today) && IsExpense(m) && !m.IsCreditPurchase && m.CountsInResult).Sum(m => m.Value);
+
+    /// <summary>What still has to enter the balance: the planned income and the realized one dated after today.</summary>
+    private static decimal PendingIn(List<DashboardMovement> movements, DateOnly today)
+        => movements.Where(m => NotInBalance(m, today) && m.Type == MovementType.MoneyDeposit && !m.IsCreditPurchase).Sum(m => m.Value);
+
     private static DashboardBalanceOutput Forecast(decimal current, List<InvoiceState> invoices, List<InvoiceState> due,
         DateOnly monthEnd, decimal plannedOut, decimal plannedIn, bool closed)
     {
@@ -321,7 +332,7 @@ public sealed class DashboardService(
             effects[day] = effects.GetValueOrDefault(day) + amount;
         }
 
-        foreach (var m in untilMonthEnd.Where(m => !IsRealized(m)))
+        foreach (var m in untilMonthEnd.Where(m => NotInBalance(m, today)))
         {
             var date = DateOnly.FromDateTime(m.Date);
             if (m.Type == MovementType.MoneyDeposit && !m.IsCreditPurchase)
