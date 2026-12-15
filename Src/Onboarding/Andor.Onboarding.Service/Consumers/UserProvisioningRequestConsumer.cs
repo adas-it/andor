@@ -1,6 +1,5 @@
 using Andor.Foundation.Application;
 using Andor.Foundation.Domain.Events;
-using Andor.Users.Contracts.Requests;
 using Azure.Messaging.ServiceBus;
 using Microsoft.Extensions.Options;
 

@@ -31,7 +31,7 @@ public sealed class MarketingPreferenceTests(CommunicationsApiFactory factory) :
     }
 
     private static async Task<bool> MarketingOfAsync(HttpClient client)
-        => (await client.GetFromJsonAsync<MarketingPreferenceBody>(Url, Ct))!.Marketing;
+        => (await client.GetFromJsonAsync<Andor.Foundation.Contracts.Results.DefaultResponse<MarketingPreferenceBody>>(Url, Ct))!.Data!.Marketing;
 
     [Fact]
     public async Task The_link_of_an_email_unsubscribes_without_signing_in_and_can_be_undone()

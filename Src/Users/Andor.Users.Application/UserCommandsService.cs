@@ -1,8 +1,6 @@
-using Andor.Foundation.Application;
 using Andor.Foundation.Contracts.Results;
 using Andor.Users.Application.Commands;
 using Andor.Users.Application.Interfaces;
-using Andor.Users.Application.Messages;
 using Andor.Shared.Lookups;
 using Andor.Users.Contracts.Requests;
 using Andor.Users.Contracts.Responses;
@@ -14,8 +12,7 @@ namespace Andor.Users.Application;
 
 public class UserCommandsService(
     ICommandsUserRepository repository,
-    IUserValidator validator,
-    IMessageSenderInterface messageSender) : IUserCommandsService
+    IUserValidator validator) : IUserCommandsService
 {
     public async Task<ApplicationResult<UserPreferencesOutput?>> CreateUserAsync(CreateUserCommand command)
     {
@@ -25,7 +22,7 @@ public class UserCommandsService(
 
         if (existing is not null)
         {
-            await RequestProvisioningAsync(command, existing.ToUserPreferencesOutput());
+            await RequestProvisioningAsync(command, existing);
             return response.SetData(existing.ToUserPreferencesOutput());
         }
 
@@ -53,9 +50,7 @@ public class UserCommandsService(
             return response;
         }
 
-        await repository.PersistAsync(user, command.CancellationToken);
-
-        await RequestProvisioningAsync(command, user.ToUserPreferencesOutput());
+        await RequestProvisioningAsync(command, user);
 
         return response.SetData(user.ToUserPreferencesOutput());
     }
@@ -108,27 +103,17 @@ public class UserCommandsService(
         return response.SetData(user.ToUserPreferencesOutput());
     }
 
-    // The User aggregate itself has no opinion on Identity credentials or a default Account —
-    // those are this module's downstream neighbors, requested here (not raised as a User domain
-    // event) since they're this orchestration's job, not the aggregate's. Re-requesting on an
-    // already-provisioned User is intentional: it lets a retried call still nudge Identity/Accounts
-    // if their own step didn't complete the first time, since both consumers are idempotent.
-    private async Task RequestProvisioningAsync(CreateUserCommand command, UserPreferencesOutput user)
+    // The requests to Identity and Accounts are raised by the aggregate and saved with it, so they ride the Outbox in the
+    // same transaction as the user. Re-requesting on an already-provisioned User is intentional: it lets a retried call
+    // still nudge Identity/Accounts if their own step didn't complete the first time, since both consumers are idempotent.
+    private async Task RequestProvisioningAsync(CreateUserCommand command, User user)
     {
         var name = $"{command.FirstName} {command.LastName}".Trim();
 
-        await messageSender.QueueSendAsync(
-            "IdentityProvisioning",
-            new IdentityProvisioningRequested(
-                user.Id, user.Email, name, command.PasswordSetupTicketHash, command.PasswordSetupTicketExpiresAt),
-            $"identity-{user.Id:N}",
-            command.CancellationToken);
+        user.RequestProvisioning(
+            name, command.PasswordSetupTicketHash, command.PasswordSetupTicketExpiresAt, command.InviteId,
+            command.SkipPersonalAccount, command.Country);
 
-        await messageSender.QueueSendAsync(
-            "AccountProvisioning",
-            new AccountProvisioningRequested(user.Id, user.Email, name, command.InviteId, command.SkipPersonalAccount,
-                command.Country),
-            $"account-{user.Id:N}",
-            command.CancellationToken);
+        await repository.PersistAsync(user, command.CancellationToken);
     }
 }

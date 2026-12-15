@@ -1,4 +1,4 @@
-﻿using Andor.Foundation.Domain.SeedWork;
+using Andor.Foundation.Domain.SeedWork;
 using Andor.Foundation.Domain.ValuesObjects;
 using Andor.Users.Domain.Users.DomainEvents;
 using Andor.Users.Domain.Users.Errors;
@@ -114,6 +114,38 @@ public class User : AggregateRoot<UserId>
         entity.RaiseDomainEvent(UserCreatedDomainEvent.FromAggregateRoot(entity));
 
         return (result, entity);
+    }
+
+    /// <summary>
+    /// Asks Identity and Accounts to provision this user. Re-requesting on an already provisioned user is intentional:
+    /// both consumers are idempotent, so a retried call still nudges them if their own step did not complete.
+    /// The requests ride the outbox, so they commit together with the aggregate.
+    /// </summary>
+    public void RequestProvisioning(
+        string name, string? passwordSetupTicketHash, DateTime? passwordSetupTicketExpiresAt, Guid? inviteId,
+        bool skipPersonalAccount, string? country)
+    {
+        RaiseDomainEvent(new IdentityProvisioningRequested
+        {
+            EventName = nameof(IdentityProvisioningRequested),
+            Id = Id,
+            UserId = Id,
+            Email = Email.Value,
+            Name = name,
+            PasswordSetupTicketHash = passwordSetupTicketHash,
+            PasswordSetupTicketExpiresAt = passwordSetupTicketExpiresAt,
+        });
+        RaiseDomainEvent(new AccountProvisioningRequested
+        {
+            EventName = nameof(AccountProvisioningRequested),
+            Id = Id,
+            UserId = Id,
+            Email = Email.Value,
+            Name = name,
+            InviteId = inviteId,
+            SkipPersonalAccount = skipPersonalAccount,
+            Country = country,
+        });
     }
 
     /// <summary>

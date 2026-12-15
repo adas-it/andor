@@ -47,6 +47,8 @@ public static class UseIdentityExtensions
         builder.Services.AddScoped<AccountService>();
         builder.Services.AddSingleton<IPasswordResetSender, PasswordResetSender>();
         builder.Services.AddScoped<UserGroupService>();
+        builder.Services.AddScoped<IExternalGroupMappingRepository, ExternalGroupMappingRepository>();
+        builder.Services.AddScoped<ExternalGroupMappingService>();
         builder.Services.AddScoped<AuditTrail>();
         builder.Services.AddScoped<UsersQuery>();
         builder.Services.AddScoped<ExternalSignInService>();

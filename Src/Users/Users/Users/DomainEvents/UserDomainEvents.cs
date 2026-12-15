@@ -61,3 +61,38 @@ public record UserUpdatedDomainEvent : DomainEvent
             PrivacyPolicyAccepted = entity.PrivacyPolicyAccepted
         };
 }
+
+/// <summary>
+/// Asks Identity (queue "request-identity-user") to create the credentials row of a provisioned user. Routed through the
+/// outbox, so the request commits with the user. No password travels here: only the SHA-256 of the one-time ticket the
+/// browser later uses to set the first password. Per ADR-0006 the receiver declares its own local type for it.
+/// </summary>
+public record IdentityProvisioningRequested : DomainEvent, IQueueRoutedDomainEvent
+{
+    public const string Queue = "IdentityProvisioning";
+
+    public string QueueName => Queue;
+
+    public string Email { get; init; } = string.Empty;
+    public string Name { get; init; } = string.Empty;
+    public string? PasswordSetupTicketHash { get; init; }
+    public DateTime? PasswordSetupTicketExpiresAt { get; init; }
+}
+
+/// <summary>
+/// Asks Accounts (queue "request-account-creation") to create the default Account of a provisioned user. Routed through
+/// the outbox. For a sign-up from an invite link, <see cref="InviteId"/> is accepted for the user and
+/// <see cref="SkipPersonalAccount"/> leaves out the default Account.
+/// </summary>
+public record AccountProvisioningRequested : DomainEvent, IQueueRoutedDomainEvent
+{
+    public const string Queue = "AccountProvisioning";
+
+    public string QueueName => Queue;
+
+    public string Email { get; init; } = string.Empty;
+    public string Name { get; init; } = string.Empty;
+    public Guid? InviteId { get; init; }
+    public bool SkipPersonalAccount { get; init; }
+    public string? Country { get; init; }
+}

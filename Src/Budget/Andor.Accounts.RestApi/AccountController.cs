@@ -3,6 +3,7 @@ using System.Net.Mime;
 using Andor.Accounts.Application.Commands.Contracts;
 using Andor.Accounts.Application.Commands.Interfaces;
 using Andor.Accounts.Application.Interfaces;
+using Andor.Accounts.Application.Queries;
 using Andor.Accounts.Contracts.Accounts.Requests;
 using Andor.Accounts.Contracts.Accounts.Responses;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
@@ -234,16 +235,11 @@ public class AccountController(IAccountCommandsService commandsService,
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<List<CurrencyOutput>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetCurrency(
-        [FromServices] Andor.Accounts.Domain.Currencies.Repositories.ICommandsCurrencyRepository currencies,
+        [FromServices] ICurrencyQueriesService currencies,
         CancellationToken cancellationToken
     )
     {
-        // The currencies that exist in this module's database: their ids are the ones update-details accepts.
-        var list = (await currencies.GetAllAsync(cancellationToken))
-            .Select(c => new CurrencyOutput(c.Id.ToString(), c.Name.Value ?? string.Empty, c.Iso, c.Symbol))
-            .ToList();
-
-        var output = ApplicationResult<List<CurrencyOutput>>.Success(Data: list);
+        var output = await currencies.GetAllAsync(cancellationToken);
 
         return Result(output);
     }

@@ -1,6 +1,6 @@
 using Andor.Foundation.Application;
 using Andor.Onboarding.Service.Consumers;
-using Andor.Users.Contracts.Requests;
+using Andor.Onboarding.Service.Consumers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
