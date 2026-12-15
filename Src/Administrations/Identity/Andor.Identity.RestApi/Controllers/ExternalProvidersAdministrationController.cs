@@ -5,16 +5,15 @@ using Andor.Identity.Domain;
 using Andor.Identity.Contracts;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 /// <summary>Enables external identity providers and maintains their group mappings. Every change revokes the provider's sessions.</summary>
 [ApiController]
 [Route("v1/external-providers")]
 [Authorize(Policy = AdministrationApi.Policy)]
 public sealed class ExternalProvidersAdministrationController(
-    IIdentityDbContext db,
     AccountService accounts,
     UserGroupService groups,
+    ExternalGroupMappingService mappingService,
     ExternalSignInService externalSignIn,
     ExternalProviderStore store,
     ExternalProviderRegistry registry,
@@ -72,9 +71,7 @@ public sealed class ExternalProvidersAdministrationController(
     [HttpDelete("{provider}")]
     public async Task<IActionResult> Delete(string provider, CancellationToken cancellationToken)
     {
-        var mappedGroups = await db.ExternalGroupMappings.AsNoTracking()
-            .Where(mapping => mapping.Provider == provider).Select(mapping => mapping.AndorGroup).ToListAsync(cancellationToken);
-        var result = mappedGroups.Any(accounts.Options.IsAdministratorGroup)
+        var result = await mappingService.MapsAdministratorGroupAsync(provider, cancellationToken)
             && !await groups.IsAdministratorAsync(AdministrationApi.ActorId(User), cancellationToken)
                 ? new AccountResult(AccountOutcome.Forbidden, [AccountErrors.GroupManagementForbidden])
                 : await store.DeleteAsync(provider, cancellationToken);
@@ -92,17 +89,7 @@ public sealed class ExternalProvidersAdministrationController(
         if (registry.Find(provider) is null)
             return ProviderNotFound();
 
-        var state = await db.ExternalProviderStates.FindAsync([provider], cancellationToken);
-        if (state is null)
-        {
-            state = new ExternalProviderState { Provider = provider };
-            db.ExternalProviderStates.Add(state);
-        }
-
-        state.Enabled = request.Enabled;
-        await db.SaveChangesAsync(cancellationToken);
-        if (!request.Enabled)
-            await externalSignIn.RevokeSessionsAsync(provider, cancellationToken);
+        await mappingService.SetEnabledAsync(provider, request.Enabled, cancellationToken);
         await audit.RecordResultAsync(
             AuditCategories.ExternalProvider,
             request.Enabled ? AuditActions.ProviderEnabled : AuditActions.ProviderDisabled,
@@ -117,11 +104,7 @@ public sealed class ExternalProvidersAdministrationController(
         if (registry.Find(provider) is null)
             return ProviderNotFound();
 
-        var mappings = await db.ExternalGroupMappings.AsNoTracking()
-            .Where(mapping => mapping.Provider == provider)
-            .OrderBy(mapping => mapping.Priority).ThenBy(mapping => mapping.ExternalGroup)
-            .Select(mapping => new ExternalGroupMappingResponse(mapping.Id, mapping.ExternalGroup, mapping.AndorGroup, mapping.Priority))
-            .ToListAsync(cancellationToken);
+        var mappings = await mappingService.ListAsync(provider, cancellationToken);
         var andorGroups = (await accounts.GetGroupsAsync(cancellationToken))
             .Select(group => new UsersListGroupResponse(group, group))
             .ToArray();
@@ -169,8 +152,7 @@ public sealed class ExternalProvidersAdministrationController(
     public async Task<IActionResult> UpdateMapping(
         string provider, Guid id, [FromBody] ExternalGroupMappingRequest request, CancellationToken cancellationToken)
     {
-        var mapping = await db.ExternalGroupMappings.SingleOrDefaultAsync(
-            item => item.Id == id && item.Provider == provider, cancellationToken);
+        var mapping = await mappingService.FindAsync(provider, id, cancellationToken);
         if (mapping is null)
             return MappingNotFound();
 
@@ -182,70 +164,22 @@ public sealed class ExternalProvidersAdministrationController(
     [HttpDelete("{provider}/mappings/{id:guid}")]
     public async Task<IActionResult> DeleteMapping(string provider, Guid id, CancellationToken cancellationToken)
     {
-        var mapping = await db.ExternalGroupMappings.SingleOrDefaultAsync(
-            item => item.Id == id && item.Provider == provider, cancellationToken);
+        var mapping = await mappingService.FindAsync(provider, id, cancellationToken);
         if (mapping is null)
             return MappingNotFound();
 
-        if (accounts.Options.IsAdministratorGroup(mapping.AndorGroup)
-            && !await groups.IsAdministratorAsync(AdministrationApi.ActorId(User), cancellationToken))
-        {
-            var denied = new AccountResult(AccountOutcome.Forbidden, [AccountErrors.GroupManagementForbidden]);
-            await audit.RecordResultAsync(
-                AuditCategories.ExternalProvider, AuditActions.MappingDeleted, denied, AdministrationApi.ActorId(User),
-                AuditTargets.GroupMapping, mapping.Id.ToString("D"), provider,
-                $"{mapping.ExternalGroup} -> {mapping.AndorGroup}", cancellationToken);
-            return AdministrationApi.Failure(this, denied);
-        }
-
-        db.ExternalGroupMappings.Remove(mapping);
-        await db.SaveChangesAsync(cancellationToken);
-        await externalSignIn.RevokeSessionsAsync(provider, cancellationToken);
+        var result = await mappingService.DeleteAsync(mapping, AdministrationApi.ActorId(User), cancellationToken);
         await audit.RecordResultAsync(
-            AuditCategories.ExternalProvider, AuditActions.MappingDeleted, AccountResult.Ok, AdministrationApi.ActorId(User),
+            AuditCategories.ExternalProvider, AuditActions.MappingDeleted, result, AdministrationApi.ActorId(User),
             AuditTargets.GroupMapping, mapping.Id.ToString("D"), provider,
             $"{mapping.ExternalGroup} -> {mapping.AndorGroup}", cancellationToken);
-        return NoContent();
+        return AdministrationApi.NoContentOrFailure(this, result);
     }
 
-    private async Task<AccountResult> SaveMappingAsync(
+    private Task<AccountResult> SaveMappingAsync(
         ExternalGroupMapping mapping, ExternalGroupMappingRequest request, bool isNew, CancellationToken cancellationToken)
-    {
-        var externalGroup = request.ExternalGroup.Trim();
-        var andorGroup = request.AndorGroup.Trim();
-        if (externalGroup.Length == 0 || andorGroup.Length == 0
-            || !(await accounts.GetGroupsAsync(cancellationToken)).Contains(andorGroup, StringComparer.Ordinal))
-            return AccountResult.Invalid([AccountErrors.InvalidMappingGroup]);
-
-        // A mapping to an administrator group grants administration to whoever the provider puts in the external
-        // group, so only a DB-verified administrator may create or move one (including away from an existing one).
-        if ((accounts.Options.IsAdministratorGroup(andorGroup) || accounts.Options.IsAdministratorGroup(mapping.AndorGroup))
-            && !await groups.IsAdministratorAsync(AdministrationApi.ActorId(User), cancellationToken))
-            return new AccountResult(AccountOutcome.Forbidden, [AccountErrors.GroupManagementForbidden]);
-
-        if (await db.ExternalGroupMappings.AnyAsync(
-                item => item.Provider == mapping.Provider && item.ExternalGroup == externalGroup && item.Id != mapping.Id,
-                cancellationToken))
-            return AccountResult.Conflict(AccountErrors.DuplicateMapping);
-
-        mapping.ExternalGroup = externalGroup;
-        mapping.AndorGroup = andorGroup;
-        mapping.Priority = request.Priority;
-        if (isNew)
-            db.ExternalGroupMappings.Add(mapping);
-
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException)
-        {
-            return AccountResult.Conflict(AccountErrors.DuplicateMapping);
-        }
-
-        await externalSignIn.RevokeSessionsAsync(mapping.Provider, cancellationToken);
-        return AccountResult.Ok;
-    }
+        => mappingService.SaveAsync(
+            mapping, request.ExternalGroup, request.AndorGroup, request.Priority, isNew, AdministrationApi.ActorId(User), cancellationToken);
 
     /// <summary>A rejected attempt is audited too: a denied change to an administrator mapping is an attempted elevation.</summary>
     private Task AuditMappingAsync(

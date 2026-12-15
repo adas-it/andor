@@ -31,11 +31,18 @@ public static class TenantDbContextExtensions
             if (currentUserService is null || tenantService is null)
                 return;
 
+            // the exact name: a part of it (or an empty one) must never route the request to another tenant's database
             var tenantName = currentUserService.GetCurrentUser().Tenant;
-            var tenant = tenantService.GetTenants()
-                .FirstOrDefault(x => x.Name.Contains(tenantName));
+            var tenant = string.IsNullOrWhiteSpace(tenantName)
+                ? null
+                : tenantService.GetTenants().FirstOrDefault(x => string.Equals(x.Name, tenantName, StringComparison.Ordinal));
 
-            if (tenant?.DatabaseType == TenantService.SQLServer)
+            if (tenant is null)
+            {
+                throw new InvalidOperationException("The tenant of the current user is not configured.");
+            }
+
+            if (tenant.DatabaseType == TenantService.SQLServer)
             {
 #if DEBUG
                 optionsBuilder.EnableDetailedErrors();

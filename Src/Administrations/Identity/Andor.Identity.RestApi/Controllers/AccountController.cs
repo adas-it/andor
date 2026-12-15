@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.WebUtilities;
 using Andor.Authentication.Jwt;
-namespace Andor.Identity.Service.Controllers;
+namespace Andor.Identity.RestApi.Controllers;
 
 using System.Security.Claims;
 using Andor.Identity.Application;
@@ -11,7 +11,6 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using Andor.Identity.RestApi.Controllers;
 using OpenIddict.Abstractions;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 

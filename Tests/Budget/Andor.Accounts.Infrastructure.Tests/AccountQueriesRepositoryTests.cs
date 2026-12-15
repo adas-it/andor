@@ -28,6 +28,8 @@ public class AccountQueriesRepositoryTests
 {
     private readonly string _databaseName = Guid.NewGuid().ToString();
     private Guid _currentUser = Guid.NewGuid();
+    // not signed in = the system (a consumer or a job): the reads are not limited to the accounts of a user
+    private bool _authenticated;
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -37,7 +39,7 @@ public class AccountQueriesRepositoryTests
     private AccountQueriesRepository Repository()
     {
         var user = new Mock<ICurrentUserService>();
-        _ = user.Setup(x => x.GetCurrentUser()).Returns(new ApplicationUser(_currentUser, "Users", true, "TenantA"));
+        _ = user.Setup(x => x.GetCurrentUser()).Returns(new ApplicationUser(_currentUser, "Users", _authenticated, "TenantA"));
         return new AccountQueriesRepository(CreateContext(), user.Object);
     }
 
@@ -171,6 +173,25 @@ public class AccountQueriesRepositoryTests
         await new CommandsAccountRepository(CreateContext()).PersistAsync(seed.Account, Token);
 
         (await Repository().GetPartialForMemberAsync(seed.Account.Id, seed.Owner, AccountParts.None, Token)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ForASignedInUser_TheReadsAreLimitedToTheAccountsTheyBelongTo()
+    {
+        var mine = await SeedAsync();
+        var theirs = await SeedAsync();
+        _authenticated = true;
+
+        _currentUser = mine.Member;
+        (await Repository().GetByIdAsync(mine.Account.Id, Token)).Should().NotBeNull();
+        (await Repository().GetPartialAsync(mine.Account.Id, AccountParts.Categories, Token)).Should().NotBeNull();
+        (await Repository().GetByIdAsync(theirs.Account.Id, Token)).Should().BeNull();
+        (await Repository().GetPartialAsync(theirs.Account.Id, AccountParts.Categories, Token)).Should().BeNull();
+
+        // an invite that was not answered is not a membership
+        _currentUser = mine.Invited;
+        (await Repository().GetByIdAsync(mine.Account.Id, Token)).Should().BeNull();
+        (await Repository().GetPartialAsync(mine.Account.Id, AccountParts.None, Token)).Should().BeNull();
     }
 
     [Fact]

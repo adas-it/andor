@@ -1,4 +1,4 @@
-namespace Andor.Identity.Service.Controllers;
+namespace Andor.Identity.RestApi.Controllers;
 
 using Andor.Identity.Application;
 using Andor.Identity.Domain;

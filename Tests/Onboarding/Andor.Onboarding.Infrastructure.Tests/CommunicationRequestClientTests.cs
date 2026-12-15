@@ -1,4 +1,4 @@
-using Andor.Communications.Contracts.Requests;
+using Andor.Onboarding.Infrastructure;
 using Andor.Foundation.Application;
 using Andor.Onboarding.Domain.Errors;
 using Moq;

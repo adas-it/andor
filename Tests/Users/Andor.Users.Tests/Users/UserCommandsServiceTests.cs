@@ -1,9 +1,7 @@
-using Andor.Foundation.Application;
 using Andor.Foundation.Contracts.Results;
 using Andor.Shared.Lookups;
 using Andor.Users.Application;
 using Andor.Users.Application.Commands;
-using Andor.Users.Application.Messages;
 using Andor.Users.Contracts.Requests;
 using Andor.Users.Domain.Users;
 using Andor.Users.Domain.Users.DomainEvents;
@@ -20,13 +18,16 @@ public class UserCommandsServiceTests
     private static readonly Guid KnownLanguage = Language.GetAll()[1].Id;
 
     private readonly Mock<ICommandsUserRepository> _repository = new();
-    private readonly Mock<IMessageSenderInterface> _sender = new();
+    private readonly List<User> _persisted = [];
     private readonly Mock<IUserValidator> _validator = UserFixture.CreateDefaultValidator();
     private readonly UserCommandsService _service;
 
     public UserCommandsServiceTests()
     {
-        _service = new UserCommandsService(_repository.Object, _validator.Object, _sender.Object);
+        _service = new UserCommandsService(_repository.Object, _validator.Object);
+        _repository.Setup(r => r.PersistAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()))
+            .Callback<User, CancellationToken>((user, _) => _persisted.Add(user))
+            .Returns(Task.CompletedTask);
     }
 
     private static CreateUserCommand NewCommand(UserId? id = null, string firstName = "John", string lastName = "Doe")
@@ -70,17 +71,12 @@ public class UserCommandsServiceTests
         _repository.Verify(r => r.PersistAsync(
             It.Is<User>(u => u.Id == id && u.Events.OfType<UserCreatedDomainEvent>().Any()),
             command.CancellationToken), Times.Once);
-        _sender.Verify(s => s.QueueSendAsync(
-            "IdentityProvisioning",
-            It.Is<IdentityProvisioningRequested>(m =>
-                m.UserId == id.Value && m.Name == "John Doe" && m.PasswordSetupTicketHash == "hash"),
-            $"identity-{id.Value:N}",
-            command.CancellationToken), Times.Once);
-        _sender.Verify(s => s.QueueSendAsync(
-            "AccountProvisioning",
-            It.Is<AccountProvisioningRequested>(m => m.UserId == id.Value && m.Email == UserFixture.ValidEmail.Value),
-            $"account-{id.Value:N}",
-            command.CancellationToken), Times.Once);
+        var events = _persisted.Single().Events;
+        events.OfType<IdentityProvisioningRequested>().Should().ContainSingle().Which.Should().Match<IdentityProvisioningRequested>(m =>
+            m.UserId == id.Value && m.Name == "John Doe" && m.PasswordSetupTicketHash == "hash"
+            && m.QueueName == "IdentityProvisioning");
+        events.OfType<AccountProvisioningRequested>().Should().ContainSingle().Which.Should().Match<AccountProvisioningRequested>(m =>
+            m.UserId == id.Value && m.Email == UserFixture.ValidEmail.Value && m.QueueName == "AccountProvisioning");
     }
 
     [Fact]
@@ -93,11 +89,8 @@ public class UserCommandsServiceTests
         var result = await _service.CreateUserAsync(command);
 
         result.IsSuccess.Should().BeTrue();
-        _sender.Verify(s => s.QueueSendAsync(
-            "AccountProvisioning",
-            It.Is<AccountProvisioningRequested>(m => m.UserId == id.Value && m.InviteId == inviteId && m.SkipPersonalAccount),
-            $"account-{id.Value:N}",
-            command.CancellationToken), Times.Once);
+        _persisted.Single().Events.OfType<AccountProvisioningRequested>().Should().ContainSingle()
+            .Which.Should().Match<AccountProvisioningRequested>(m => m.InviteId == inviteId && m.SkipPersonalAccount);
     }
 
     [Fact]
@@ -107,15 +100,12 @@ public class UserCommandsServiceTests
 
         _ = await _service.CreateUserAsync(NewCommand(id));
 
-        _sender.Verify(s => s.QueueSendAsync(
-            "AccountProvisioning",
-            It.Is<AccountProvisioningRequested>(m => m.InviteId == null && !m.SkipPersonalAccount),
-            It.IsAny<string>(),
-            It.IsAny<CancellationToken>()), Times.Once);
+        _persisted.Single().Events.OfType<AccountProvisioningRequested>().Should().ContainSingle()
+            .Which.Should().Match<AccountProvisioningRequested>(m => m.InviteId == null && !m.SkipPersonalAccount);
     }
 
     [Fact]
-    public async Task CreateUser_ForAnExistingUser_DoesNotPersistAgainButRequestsProvisioningAgain()
+    public async Task CreateUser_ForAnExistingUser_RequestsProvisioningAgainWithoutANewUserCreatedEvent()
     {
         var id = UserId.New();
         await ExistingUserAsync(id);
@@ -124,23 +114,24 @@ public class UserCommandsServiceTests
 
         result.IsSuccess.Should().BeTrue();
         result.Data!.Id.Should().Be(id.Value);
-        _repository.Verify(r => r.PersistAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()), Times.Never);
-        _sender.Verify(s => s.QueueSendAsync(
-            It.IsAny<string>(), It.IsAny<object>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+        var events = _persisted.Single().Events;
+        events.OfType<UserCreatedDomainEvent>().Should().BeEmpty();
+        events.OfType<IdentityProvisioningRequested>().Should().ContainSingle();
+        events.OfType<AccountProvisioningRequested>().Should().ContainSingle();
     }
 
     [Fact]
     public async Task CreateUser_WhenTheEmailIsAlreadyInUse_FailsWithoutPersistingOrRequesting()
     {
         var failing = UserFixture.CreateEmailInUseValidator();
-        var service = new UserCommandsService(_repository.Object, failing.Object, _sender.Object);
+        var service = new UserCommandsService(_repository.Object, failing.Object);
 
         var result = await service.CreateUserAsync(NewCommand());
 
         result.IsFailure.Should().BeTrue();
         result.Errors.Should().ContainSingle().Which.Code.Should().Be(Errors.Validation().Code);
         _repository.Verify(r => r.PersistAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()), Times.Never);
-        _sender.VerifyNoOtherCalls();
+        _persisted.Should().BeEmpty();
     }
 
     [Fact]

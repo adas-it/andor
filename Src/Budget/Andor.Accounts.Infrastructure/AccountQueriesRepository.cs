@@ -24,13 +24,28 @@ public class AccountQueriesRepository : QueryHelper<Account, AccountId>, IAccoun
         loggedUserFilter = x => x.Members.Any(z => z.UserId == _currentUserService.GetCurrentUser().UserId);
     }
 
+    protected override bool ScopeToLoggedUser => _currentUserService.GetCurrentUser().IsAuthenticated;
+
+    /// <summary>The movements, of the accounts the logged user belongs to when there is a user.</summary>
+    private IQueryable<Andor.Accounts.Domain.FinancialMovements.FinancialMovement> Movements()
+    {
+        var movements = context.Set<Andor.Accounts.Domain.FinancialMovements.FinancialMovement>().AsNoTracking();
+        if (!ScopeToLoggedUser)
+        {
+            return movements;
+        }
+
+        var userId = _currentUserService.GetCurrentUser().UserId;
+        return movements.Where(x => x.Account != null && x.Account.Members.Any(m => m.UserId == userId));
+    }
+
     /// <summary>
     /// The account with its auto-included collections, one query per collection. Joined in a single query they multiply
     /// every category by every sub-category, payment method and member (thousands of rows for one account), as in
     /// <see cref="CommandsAccountRepository"/>.
     /// </summary>
     public override async Task<Account?> GetByIdAsync(AccountId id, CancellationToken cancellationToken)
-        => await DbSet
+        => await Scoped()
             .AsNoTracking()
             .AsSplitQuery()
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
@@ -48,7 +63,7 @@ public class AccountQueriesRepository : QueryHelper<Account, AccountId>, IAccoun
     /// </summary>
     private IQueryable<Account> Partial(AccountParts parts)
     {
-        var query = DbSet.AsNoTracking().IgnoreAutoIncludes();
+        var query = Scoped().AsNoTracking().IgnoreAutoIncludes();
         var collections = 0;
 
         if (parts.HasFlag(AccountParts.Currency))
@@ -129,7 +144,7 @@ public class AccountQueriesRepository : QueryHelper<Account, AccountId>, IAccoun
         if (accounts.Count == 0)
             return new Dictionary<AccountId, MovementDateRange>();
 
-        var rows = await context.Set<Andor.Accounts.Domain.FinancialMovements.FinancialMovement>().AsNoTracking()
+        var rows = await Movements()
             .Where(x => accounts.Contains(x.AccountId))
             .GroupBy(x => x.AccountId)
             .Select(g => new { g.Key, First = g.Min(x => x.Date), Last = g.Max(x => x.Date) })
@@ -139,7 +154,7 @@ public class AccountQueriesRepository : QueryHelper<Account, AccountId>, IAccoun
 
     public async Task<IReadOnlyDictionary<Guid, int>> CountMovementsByPaymentMethodAsync(AccountId account,
         CancellationToken cancellationToken)
-        => await context.Set<Andor.Accounts.Domain.FinancialMovements.FinancialMovement>().AsNoTracking()
+        => await Movements()
             .Where(x => x.AccountId == account)
             .GroupBy(x => x.PaymentMethodId)
             .Select(g => new { g.Key, Count = g.Count() })
@@ -151,7 +166,7 @@ public class AccountQueriesRepository : QueryHelper<Account, AccountId>, IAccoun
     {
         var start = from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
         var end = to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-        var values = await context.Set<Andor.Accounts.Domain.FinancialMovements.FinancialMovement>().AsNoTracking()
+        var values = await Movements()
             .Where(x => x.AccountId == account && x.PaymentMethodId == paymentMethodId && x.Date >= start && x.Date < end)
             // a card cash advance uses the limit like a purchase
             .Where(x => x.Type == Andor.Accounts.Domain.MovementTypes.MovementType.MoneySpending ||

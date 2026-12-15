@@ -43,11 +43,14 @@ public sealed class ExternalProviderStateTests : IAsyncDisposable
     {
         var db = scope.GetRequiredService<AppDbContext>();
         var clock = AccountFixture.Clock();
+        var accounts = AccountFixture.Service(db, clock);
+        var groups = AccountFixture.Groups(db, clock);
+        var externalSignIn = new ExternalSignInService(db, clock);
         var controller = new ExternalProvidersAdministrationController(
-            db,
-            AccountFixture.Service(db, clock),
-            AccountFixture.Groups(db, clock),
-            new ExternalSignInService(db, clock),
+            accounts,
+            groups,
+            new ExternalGroupMappingService(new ExternalGroupMappingRepository(db), accounts, groups, externalSignIn),
+            externalSignIn,
             scope.GetRequiredService<ExternalProviderStore>(),
             services.GetRequiredService<ExternalProviderRegistry>(),
             new ExternalProviderDiagnostics(Mock.Of<IHttpClientFactory>()),

@@ -1,4 +1,6 @@
 using Andor.Authorizations.Domain;
+using Andor.Foundation.Api;
+using Andor.Foundation.Contracts.Results;
 using Andor.Users.Application;
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
@@ -12,7 +14,7 @@ namespace Andor.Users.RestApi;
 [ApiVersion("1.0")]
 [Authorize]
 [Route("v{version:apiVersion}/users/me/avatar")]
-public class AvatarController(IAvatarService avatars, ICurrentUserService currentUserService) : ControllerBase
+public class AvatarController(IAvatarService avatars, ICurrentUserService currentUserService) : BaseController
 {
     private Guid UserId => currentUserService.GetCurrentUser().UserId;
 
@@ -53,7 +55,7 @@ public class AvatarController(IAvatarService avatars, ICurrentUserService curren
         {
             AvatarUpload.Saved => NoContent(),
             AvatarUpload.TooLarge => StatusCode(StatusCodes.Status413PayloadTooLarge),
-            AvatarUpload.NotAnImage => BadRequest(new { error = "not_an_image" }),
+            AvatarUpload.NotAnImage => Result(ApplicationResult<object>.Success().AddError(Errors.Validation().ChangeInnerMessage("not_an_image"))),
             _ => StatusCode(StatusCodes.Status503ServiceUnavailable),
         };
     }

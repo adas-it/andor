@@ -260,7 +260,7 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
 
     /// <summary>Stops repeating from this month and removes the future planned movements nobody edited.</summary>
     [HttpDelete("{accountId:guid}/recurring-movement/{recurrenceId:guid}")]
-    [Authorize(Policy = AccountOperations.TransactionsEdit)]
+    [Authorize(Policy = AccountOperations.TransactionsDelete)]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<RecurringMovementOutput>), StatusCodes.Status200OK)]
     public async Task<IActionResult> StopRecurringMovement([FromRoute] Guid accountId, [FromRoute] Guid recurrenceId,

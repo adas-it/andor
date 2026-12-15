@@ -1,5 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Andor.Authorizations.Domain;
+using Andor.Foundation.Api;
+using Andor.Foundation.Contracts.Results;
 using Andor.Users.Application;
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
@@ -17,15 +19,15 @@ public sealed record ThumbSearchBody([Required, EmailAddress, MaxLength(255)] st
 [ApiVersion("1.0")]
 [Authorize]
 [Route("v{version:apiVersion}/users")]
-public class PublicThumbController(IPublicThumbService thumbs, ICurrentUserService currentUserService) : ControllerBase
+public class PublicThumbController(IPublicThumbService thumbs, ICurrentUserService currentUserService) : BaseController
 {
     private Guid UserId => currentUserService.GetCurrentUser().UserId;
 
     [HttpGet("me/avatar/sharing")]
     [MapToApiVersion("1.0")]
-    [ProducesResponseType(typeof(ThumbSharingBody), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<ThumbSharingBody>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetSharingAsync(CancellationToken cancellationToken)
-        => Ok(new ThumbSharingBody(await thumbs.IsPublicAsync(UserId, cancellationToken)));
+        => Result(ApplicationResult<ThumbSharingBody>.Success(Data: new ThumbSharingBody(await thumbs.IsPublicAsync(UserId, cancellationToken))));
 
     [HttpPut("me/avatar/sharing")]
     [MapToApiVersion("1.0")]

@@ -15,13 +15,17 @@ public class FinancialMovementQueriesRepository :
     QueryHelper<FinancialMovement, FinancialMovementId>, IFinancialMovementQueriesRepository
 {
     private readonly AccountsContext context;
+    private readonly ICurrentUserService _currentUserService;
 
     public FinancialMovementQueriesRepository(AccountsContext context,
-        ICurrentUserService _currentUserService) : base(context)
+        ICurrentUserService currentUserService) : base(context)
     {
         this.context = context;
+        _currentUserService = currentUserService;
         loggedUserFilter = x => x.Account != null && x.Account.Members.Any(z => z.UserId == _currentUserService.GetCurrentUser().UserId);
     }
+
+    protected override bool ScopeToLoggedUser => _currentUserService.GetCurrentUser().IsAuthenticated;
 
     public async Task<SearchOutput<FinancialMovement>> SearchAsync(SearchInput input, CancellationToken cancellationToken)
     {
@@ -29,7 +33,7 @@ public class FinancialMovementQueriesRepository :
     }
 
     public override async Task<FinancialMovement?> GetByIdAsync(FinancialMovementId id, CancellationToken cancellationToken)
-        => await DbSet
+        => await Scoped()
             .AsNoTracking()
             .Include(x => x.SubCategory!.Category)
             .Include(x => x.Lines).ThenInclude(x => x.SubCategory.Category)
@@ -39,7 +43,7 @@ public class FinancialMovementQueriesRepository :
 
     public async Task<List<FinancialMovement>> GetAllFinancialMovementsByMonth(AccountId accountId, Month month, Year year, CancellationToken cancellationToken)
     {
-        return await DbSet
+        return await Scoped()
             .AsNoTracking()
             .Include(x => x.SubCategory!.Category)
             .Include(x => x.Lines).ThenInclude(x => x.SubCategory.Category)
@@ -51,7 +55,7 @@ public class FinancialMovementQueriesRepository :
 
     private IQueryable<FinancialMovement> Full(bool includeDeleted)
     {
-        var query = includeDeleted ? DbSet.IgnoreQueryFilters() : DbSet;
+        var query = includeDeleted ? Scoped().IgnoreQueryFilters() : Scoped();
         return query.AsNoTracking()
             .Include(x => x.SubCategory!.Category)
             .Include(x => x.Lines).ThenInclude(x => x.SubCategory.Category)
@@ -91,7 +95,7 @@ public class FinancialMovementQueriesRepository :
             .ToListAsync(cancellationToken);
 
     public Task<List<FinancialMovement>> InstallmentSeriesAsync(AccountId accountId, Guid groupId, CancellationToken cancellationToken)
-        => DbSet.AsNoTracking()
+        => Scoped().AsNoTracking()
             .Include(x => x.Lines)
             .Where(x => x.AccountId == accountId && x.InstallmentGroupId == groupId && !x.IsDeleted)
             .OrderBy(x => x.InstallmentNumber)
@@ -99,7 +103,7 @@ public class FinancialMovementQueriesRepository :
 
     public Task<IReadOnlySet<Domain.PaymentMethods.InvoicePeriod.Invoice>> SettledInvoicesAsync(AccountId accountId,
         Domain.PaymentMethods.ValueObjects.PaymentMethodId cardId, CancellationToken cancellationToken)
-        => InvoiceSettlement.SettledAsync(DbSet.AsNoTracking().Where(x => x.AccountId == accountId && !x.IsDeleted),
+        => InvoiceSettlement.SettledAsync(Scoped().AsNoTracking().Where(x => x.AccountId == accountId && !x.IsDeleted),
             context.Set<Domain.PaymentMethods.CardInvoiceStatement>().AsNoTracking().Where(x => x.AccountId == accountId.Value), cardId,
             cancellationToken);
 
@@ -107,7 +111,7 @@ public class FinancialMovementQueriesRepository :
         CancellationToken cancellationToken)
     {
         FinancialMovementId? parent = advanceId;
-        return DbSet.AsNoTracking()
+        return Scoped().AsNoTracking()
             .Where(x => x.AccountId == accountId && x.ParentMovementId == parent && x.PrincipalValue != null && !x.IsDeleted)
             .OrderBy(x => x.InstallmentNumber)
             .ToListAsync(cancellationToken);
@@ -122,7 +126,7 @@ public class FinancialMovementQueriesRepository :
         }
 
         var groups = groupIds.Select(id => (Guid?)id).ToList();
-        var rows = await DbSet.AsNoTracking()
+        var rows = await Scoped().AsNoTracking()
             .Where(x => !x.IsDeleted && groups.Contains(x.InstallmentGroupId))
             .Select(x => new { x.InstallmentGroupId, x.Value })
             .ToListAsync(cancellationToken);
@@ -139,7 +143,7 @@ public class FinancialMovementQueriesRepository :
 
         var roots = rootIds.Select(id => (FinancialMovementId?)FinancialMovementId.Load(id)).ToList();
         var rootKeys = rootIds.Select(FinancialMovementId.Load).ToList();
-        var rows = await DbSet.AsNoTracking()
+        var rows = await Scoped().AsNoTracking()
             .Where(x => !x.IsDeleted && x.SplitPayments != null && (rootKeys.Contains(x.Id) || roots.Contains(x.ParentMovementId)))
             .Select(x => new { x.Id, x.ParentMovementId, x.PaymentMethodId, x.Value, x.InstallmentTotal, x.CreatedAt })
             .ToListAsync(cancellationToken);
@@ -159,7 +163,7 @@ public class FinancialMovementQueriesRepository :
         }
 
         var purchases = purchaseIds.Select(id => (FinancialMovementId?)FinancialMovementId.Load(id)).ToList();
-        var rows = await DbSet.AsNoTracking()
+        var rows = await Scoped().AsNoTracking()
             .Where(x => !x.IsDeleted && x.IsCashbackCredit && purchases.Contains(x.ParentMovementId))
             .Select(x => new { x.ParentMovementId, x.Id, x.Status })
             .ToListAsync(cancellationToken);
@@ -177,7 +181,7 @@ public class FinancialMovementQueriesRepository :
         }
 
         var parents = parentIds.Select(id => (FinancialMovementId?)FinancialMovementId.Load(id)).ToList();
-        var rows = await DbSet.AsNoTracking()
+        var rows = await Scoped().AsNoTracking()
             .Where(x => !x.IsDeleted && x.PrincipalValue == null && parents.Contains(x.ParentMovementId))
             .Select(x => new { x.ParentMovementId, x.Id, x.CreatedAt })
             .ToListAsync(cancellationToken);
@@ -194,7 +198,7 @@ public class FinancialMovementQueriesRepository :
         foreach (var (cardId, year, month) in invoices.Distinct())
         {
             var card = Andor.Accounts.Domain.PaymentMethods.ValueObjects.PaymentMethodId.Load(cardId);
-            result[(cardId, year, month)] = await DbSet.AsNoTracking()
+            result[(cardId, year, month)] = await Scoped().AsNoTracking()
                 .CountAsync(x => x.AccountId == accountId && x.PaymentMethodId == card && x.InvoiceYear == year && x.InvoiceMonth == month,
                     cancellationToken);
         }

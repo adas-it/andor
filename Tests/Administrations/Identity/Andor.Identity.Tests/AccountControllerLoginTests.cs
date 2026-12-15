@@ -2,7 +2,7 @@ using Moq;
 using System.Security.Claims;
 using Andor.Identity.Application;
 using Andor.Identity.Infrastructure;
-using Andor.Identity.Service.Controllers;
+using Andor.Identity.RestApi.Controllers;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;

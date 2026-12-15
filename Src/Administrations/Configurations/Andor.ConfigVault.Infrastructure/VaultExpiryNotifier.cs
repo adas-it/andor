@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Andor.Communications.Contracts.Requests;
 using Andor.ConfigVault.Application;
 using Azure.Messaging.ServiceBus;
 using Microsoft.Extensions.Configuration;

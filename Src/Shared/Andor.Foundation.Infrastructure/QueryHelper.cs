@@ -13,8 +13,18 @@ public class QueryHelper<TEntity, TEntityId>(DbContext context)
     protected readonly DbSet<TEntity> DbSet = context.Set<TEntity>();
     protected Expression<Func<TEntity, bool>>? loggedUserFilter;
 
+    /// <summary>
+    /// Whether the reads are limited by <c>loggedUserFilter</c>: true for a signed-in user. A repository turns it off for the
+    /// calls that have no user (a consumer or a job reading on behalf of the system).
+    /// </summary>
+    protected virtual bool ScopeToLoggedUser => true;
+
+    /// <summary>The entities, limited to the ones of the logged user when there is a filter for it and a user to apply it to.</summary>
+    protected IQueryable<TEntity> Scoped()
+        => loggedUserFilter is not null && ScopeToLoggedUser ? DbSet.Where(loggedUserFilter) : DbSet;
+
     public virtual async Task<TEntity?> GetByIdAsync(TEntityId id, CancellationToken cancellationToken)
-    => await DbSet
+    => await Scoped()
         .AsNoTracking()
         .FirstOrDefaultAsync(x => x.Id.Equals(id), cancellationToken);
 

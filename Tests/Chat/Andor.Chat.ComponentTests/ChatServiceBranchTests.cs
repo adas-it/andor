@@ -58,6 +58,27 @@ public sealed class ChatServiceBranchTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_message_only_moves_the_read_marker_of_its_own_topic()
+    {
+        var lucas = _factory.CreateAuthenticatedClient(Lucas);
+        var movement = _factory.Accounts.Movement(_account, "Luz", Lucas.Id);
+        var opening = await (await _factory.CreateAuthenticatedClient(Ana).PostMessageAsync(_account, "alta", movement)).DataAsync<ChatMessageOutput>();
+        var topic = Guid.Parse(opening.Topic!.Id.ToString()!);
+        // the message that opens a topic stays in the general chat; the reply is the one that belongs to the topic
+        var reply = await (await lucas.PostAsJsonAsync($"v1/account/{_account}/topics/{topic}/messages", new PostMessageInput("resposta"), Ct))
+            .DataAsync<ChatMessageOutput>();
+        var inTopic = Guid.Parse(reply.Id.ToString()!);
+        var inGeneral = Guid.Parse(opening.Id.ToString()!);
+        Task<HttpResponseMessage> Read(Guid? topicId, Guid messageId)
+            => lucas.PostAsJsonAsync($"v1/account/{_account}/read", new ReadInput(topicId, messageId), Ct);
+
+        (await (await Read(null, inTopic)).ErrorAsync()).Should().Be(MessageNotFound);
+        (await (await Read(topic, inGeneral)).ErrorAsync()).Should().Be(MessageNotFound);
+        (await Read(topic, inTopic)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Read(null, inGeneral)).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task Unknown_topic_or_message_is_reported_for_each_operation()
     {
         var lucas = _factory.CreateAuthenticatedClient(Lucas);
