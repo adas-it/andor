@@ -13,9 +13,10 @@ later, a household) a single place to manage:
 - **Onboarding** — the public, pre-authentication signup flow.
 - **Communications** — outbound notifications (e-mail today), driven by configurable rules/templates.
 
-It is built as a **modular monolith**: one codebase, strict module boundaries, a handful of
-independently deployable services. The goal is microservice-style isolation of business
-capabilities **without** the operational cost of a full microservice fleet.
+It is built as a **microservices monorepo**: one codebase with strict service boundaries and
+independently deployable services per bounded context. Services share only cross-cutting
+`Foundation` libraries and local `.NET Aspire` orchestration, giving microservice-style isolation
+and independent deployment while keeping monorepo developer ergonomics.
 
 ## 1.2 Requirements overview
 
@@ -38,7 +39,7 @@ The three quality attributes that most drive the architecture, in priority order
 
 | Priority | Quality goal | Concrete meaning | Where it is addressed |
 |---|---|---|---|
-| 1 | **Modularity / evolvability** | A business capability can be understood, changed, tested and analysed on its own; cross-module coupling is only through explicit contracts and events. | [Solution Strategy](04-solution-strategy.md), [Building Block View](05-building-block-view.md), [ADR-0001](adr/0001-modular-monolith.md) |
+| 1 | **Modularity / evolvability** | A business capability can be understood, changed, tested, analysed and deployed on its own; cross-service coupling is only through explicit APIs and events. | [Solution Strategy](04-solution-strategy.md), [Building Block View](05-building-block-view.md), [ADR-0011](adr/0011-microservices-monorepo.md) |
 | 2 | **Correctness / consistency** | Expected failures are modelled as values, not exceptions; state changes and the events that announce them are persisted atomically; concurrent writes to one aggregate are serialized. | [Cross-cutting Concepts](08-crosscutting-concepts.md), [ADR-0002](adr/0002-actor-model-for-writes.md), [ADR-0003](adr/0003-transactional-outbox.md), [ADR-0004](adr/0004-result-pattern-over-exceptions.md) |
 | 3 | **Operability / observability** | The whole system runs locally with one command; every service exposes health checks and emits traces/metrics/logs through a single pipeline. | [Deployment View](07-deployment-view.md), [Cross-cutting Concepts](08-crosscutting-concepts.md) |
 

@@ -1,5 +1,5 @@
 site_name: Andor — Architecture Documentation
-site_description: arc42 architecture documentation for the Andor modular-monolith personal-finance platform.
+site_description: arc42 architecture documentation for the Andor microservices monorepo personal-finance platform.
 
 theme:
   name: material
@@ -47,6 +47,8 @@ nav:
       - ADR-0005 Schema-per-module persistence: architecture/adr/0005-schema-per-module-persistence.md
       - ADR-0006 Consumer-owned integration event types: architecture/adr/0006-consumer-owned-integration-event-types.md
       - ADR-0007 Identity groups and external providers: architecture/adr/0007-identity-groups-and-external-providers.md
+      - ADR-0011 Microservices monorepo: architecture/adr/0011-microservices-monorepo.md
+      - ADR-0012 Accepted deviations: architecture/adr/0012-accepted-layering-and-actor-deviations.md
       - ADR template: architecture/adr/template.md
 
 markdown_extensions:

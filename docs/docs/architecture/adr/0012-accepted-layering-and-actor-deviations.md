@@ -10,7 +10,7 @@
 A code review (December 2026) found places where the code does not follow the layout in
 [§5](../05-building-block-view.md) or the write path of ADR-0002. Each was checked for a real risk
 (lost messages, data leaking across users or tenants, broken concurrency). Where there was one, the code was
-fixed. The ones below carry no such risk and are kept on purpose.
+fixed. The deviations below (1, 2, 4, 5 and 6) carry no such risk and are kept on purpose.
 
 ## Decision
 
@@ -32,7 +32,7 @@ fixed. The ones below carry no such risk and are kept on purpose.
    *Risk check:* a concurrent double write of the same `User` is the only exposure; creation is idempotent
    (an existing user is re-provisioned, not duplicated) and the profile update is last-write-wins.
 
-3. **Provisioning requests of a new `User` ride the outbox.** `IdentityProvisioningRequested` and
+3. **Not a deviation, for the record: the provisioning requests of a new `User` ride the outbox.** `IdentityProvisioningRequested` and
    `AccountProvisioningRequested` are queue-routed domain events raised by `User.RequestProvisioning`, so they commit
    with the user. They are no longer sent to Service Bus after the save.
 

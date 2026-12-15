@@ -23,7 +23,7 @@
 
 | Term | Meaning |
 |---|---|
-| **Modular monolith** | One codebase and deployable unit family with enforced internal module boundaries; see [ADR-0001](adr/0001-modular-monolith.md). |
+| **Microservices monorepo** | Independently deployable services per bounded context living in a single Git repository, sharing cross-cutting `Foundation` libraries and tooling; see [ADR-0011](adr/0011-microservices-monorepo.md) (supersedes [ADR-0001](adr/0001-modular-monolith.md)). |
 | **Vertical slice** | A business capability implemented top-to-bottom as its own set of projects, rather than a horizontal technical layer. |
 | **Slice shape / seven projects** | `*.Domain`, `*.Application`, `*.Contracts`, `*.Infrastructure`, `*.Binder`, `*.RestApi`, `*.Service` — see [§5.2](05-building-block-view.md). |
 | **Aggregate root** | DDD consistency boundary; `AggregateRoot<TId>` raises `DomainEvent`s into an `Events` collection. |

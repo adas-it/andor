@@ -22,7 +22,7 @@ limits.
 
 | ID | Constraint | Consequence |
 |---|---|---|
-| OC-1 | **Single maintainer**, portfolio project. | Operational complexity must stay low → modular monolith, not microservices ([ADR-0001](adr/0001-modular-monolith.md)). |
+| OC-1 | **Single maintainer**, portfolio project. | Operational complexity must stay manageable → microservices in a single monorepo with shared `Foundation`, one reusable `Dockerfile`, and one-command Aspire orchestration ([ADR-0011](adr/0011-microservices-monorepo.md)). |
 | OC-2 | **CI is per-module** (`.github/workflows/build.yml` matrix). There is no "build & test everything" job. | Changes are validated against the module(s) touched; module boundaries must be real enough for that to be meaningful. |
 | OC-3 | **SonarCloud quality gate per module** (`adas-it_andor-<module>`). | Each slice is independently measured for coverage, duplication, reliability, security. |
 | OC-4 | **Docs are code** — MkDocs Material in `docs/`, published to GitHub Pages by `docs.yml` on changes under `docs/**`. Built with `--strict`. | Documentation lives with the source and breaks the build if links/nav are wrong. |

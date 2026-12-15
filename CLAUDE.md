@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Andor is a modular-monolith personal-finance/investment platform (budget accounts, investment assets, communications/notifications, user identity & authorization) built on .NET 10, EF Core, Akka.NET actors, and .NET Aspire for local orchestration.
+Andor is a microservices monorepo personal-finance/investment platform (budget accounts, investment assets, communications/notifications, user identity & authorization) built on .NET 10, EF Core, Akka.NET actors, and .NET Aspire for local orchestration.
 
 ## Build & test commands
 
@@ -75,6 +75,8 @@ When adding a new aggregate command, follow this Manager→Actor→Stash pattern
 ### Messaging: Outbox + Service Bus
 
 Aggregates that need to publish integration events persist an `OutboxMessage` transactionally alongside the aggregate (see `Andor.Communications.Binder/Outbox/CommunicationOutboxContextProvider.cs` for the per-module wiring). The shared `OutboxDispatcher` background service (woken by the save through `OutboxSignal`, polling every 5 seconds as a safety net, registered with `AddOutboxDispatcher()`) reads all registered `IOutboxContextProvider`s and relays pending messages through `IMessageSenderInterface` (Azure Service Bus in production, configured via `ServiceBusIoc`). Don't publish to Service Bus directly from application code inside a request — write to the Outbox instead so publish is transactionally consistent with the DB write.
+
+**Accepted deviations (ADR-0012, `docs/docs/architecture/adr/0012-accepted-layering-and-actor-deviations.md`) — the exact code listed there is not reported in reviews; any other or new case still is:** `Andor.Identity.Application` uses EF Core/OpenIddict/ASP.NET Core authentication behind `IIdentityDbContext`; `User` and `Notification` writes do not go through Akka actors (their events still ride the Outbox); Identity (password reset) and ConfigVault (expiry alert) send their notification request straight to Service Bus with a queue-scoped credential; Identity controllers do not extend `BaseController` (own envelope, OAuth/RFC 7591 error formats); binary avatar/thumbnail answers are not wrapped in `DefaultResponse<T>`. Anything outside that list is still subject to the rules above.
 
 ### Local orchestration
 
