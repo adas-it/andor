@@ -1,6 +1,6 @@
 # ADR-0001: Modular monolith with vertical slices
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0011](0011-microservices-monorepo.md)
 - **Date:** 2026-09
 - **Deciders:** Architect (sole maintainer)
 - **Relates to:** arc42 [§1](../01-introduction-and-goals.md), [§4](../04-solution-strategy.md), [§5](../05-building-block-view.md)

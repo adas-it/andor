@@ -8,12 +8,14 @@ and template are under [Architecture Decision Records](adr/index.md).
 
 | ADR | Decision | Status | Key consequence |
 |---|---|---|---|
-| [ADR-0001](adr/0001-modular-monolith.md) | Build a **modular monolith** with vertical slices instead of microservices. | Accepted | Strong module boundaries, low operational cost; not independently scalable per capability. |
+| [ADR-0001](adr/0001-modular-monolith.md) | Build a **modular monolith** with vertical slices instead of microservices. | Superseded by [ADR-0011](adr/0011-microservices-monorepo.md) | Strong module boundaries, low operational cost; later evolved into independently deployable services in a monorepo. |
 | [ADR-0002](adr/0002-actor-model-for-writes.md) | Handle aggregate writes through **Akka.NET actors** (one actor per aggregate instance, Manager routing, load-then-serve). | Accepted | Serialized writes per aggregate without distributed locks; actor lifecycle complexity. |
 | [ADR-0003](adr/0003-transactional-outbox.md) | Publish integration events via a **transactional Outbox** relayed to **Azure Service Bus**. | Accepted | Atomic state + event; eventual consistency; consumers must be idempotent. |
 | [ADR-0004](adr/0004-result-pattern-over-exceptions.md) | Represent expected failures with a **Result / Notification** pattern, not exceptions. | Accepted | Deterministic HTTP mapping; every layer threads results. |
 | [ADR-0005](adr/0005-schema-per-module-persistence.md) | Give each module its **own `DbContext` and schema**; no cross-module joins or FKs. | Accepted | Real data isolation; some duplication; integration only via contracts/events. |
 | [ADR-0006](adr/0006-consumer-owned-integration-event-types.md) | Consumers of an **integration event** declare their own local type; no shared event DTO or cross-module `Domain` reference. | Accepted | No compile-time coupling across modules; schema drift only fails at runtime, not build time. |
+| [ADR-0011](adr/0011-microservices-monorepo.md) | Classify and evolve Andor as a **microservices monorepo** with vertical slices per service. | Accepted | Documentation matches independent deployments and distributed boundaries while keeping monorepo ergonomics. |
+| [ADR-0012](adr/0012-accepted-layering-and-actor-deviations.md) | Keep five reviewed deviations from the layering, actor and Service Bus rules. | Accepted | No runtime or security risk found; listed so reviews do not re-open them. |
 
 ## 9.2 Decisions still implicit (candidates for future ADRs)
 

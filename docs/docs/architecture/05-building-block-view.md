@@ -2,9 +2,9 @@
 
 ## 5.1 Level 1 — the system as modules
 
-Andor is one modular monolith. Business capabilities are **vertical slices**; a handful of
-**deployable services** each host one or more slices; a **reverse proxy** is the single ingress;
-**Foundation/Shared** libraries are used by every slice.
+Andor is a **microservices monorepo**. Business capabilities are implemented as **vertical slices**
+hosted by independently **deployable services**; a **reverse proxy** is the single ingress;
+**Foundation/Shared** libraries are shared across services within the monorepo.
 
 ```mermaid
 flowchart TB

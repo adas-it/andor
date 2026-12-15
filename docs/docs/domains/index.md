@@ -9,7 +9,7 @@ events** it publishes or consumes.
 Every business capability is built as the same seven-project **vertical slice**
 (`*.Domain`, `*.Application`, `*.Contracts`, `*.Infrastructure`, `*.Binder`, `*.RestApi`,
 `*.Service`) — see [chapter 5, Building Block View](../architecture/05-building-block-view.md) for
-the shape and [ADR-0001](../architecture/adr/0001-modular-monolith.md) for why.
+the shape and [ADR-0011](../architecture/adr/0011-microservices-monorepo.md) for why.
 
 ## Domain reference
 

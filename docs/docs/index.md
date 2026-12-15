@@ -1,9 +1,9 @@
 # Andor — Architecture Documentation
 
-Andor is a **modular-monolith** personal-finance and investment platform: budget accounts,
+Andor is a **microservices monorepo** personal-finance and investment platform: budget accounts,
 investment assets, personal assets, goals, user identity & authorization, onboarding and outbound
-communications, delivered as independently testable **vertical slices** inside a small set of
-deployable .NET services.
+communications, delivered as independently testable and deployable **vertical-slice** .NET
+services sharing a single repository.
 
 This site has two parts:
 

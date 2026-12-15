@@ -1,8 +1,8 @@
 # Andor
 
-> A modular-monolith personal‑finance & investment platform built on **.NET 10**, **EF Core**, **Akka.NET** actors and **.NET Aspire**.
+> A microservices monorepo personal‑finance & investment platform built on **.NET 10**, **EF Core**, **Akka.NET** actors and **.NET Aspire**.
 
-Andor is a personal project that manages the full picture of someone's finances — budget accounts, investment assets, personal assets, goals, user identity & authorization, and outbound communications — as a set of independently testable **vertical slices** inside a single deployable modular monolith.
+Andor is a personal project that manages the full picture of someone's finances — budget accounts, investment assets, personal assets, goals, user identity & authorization, and outbound communications — as a set of independently testable and deployable **vertical-slice microservices** inside a single monorepo.
 
 📚 **Full documentation:** https://adas-it.github.io/andor/
 
@@ -21,7 +21,7 @@ Each business module is analyzed as its own project on SonarCloud (organization 
 
 ## Highlights
 
-- **Modular monolith / vertical slices** — every capability is split into the same fixed set of projects (`Domain`, `Application`, `Contracts`, `Infrastructure`, `Binder`, `RestApi`, `Service`) and can be built, tested and analyzed on its own.
+- **Microservices monorepo / vertical slices** — every capability is split into the same fixed set of projects (`Domain`, `Application`, `Contracts`, `Infrastructure`, `Binder`, `RestApi`, `Service`) and can be built, tested, analyzed and deployed on its own.
 - **Domain-Driven Design** — aggregates, value objects and domain events with no framework dependencies in the domain layer.
 - **Result pattern end to end** — `DomainResult` → `ApplicationResult<T>` → `DefaultResponse<T>`; expected failures are values, not exceptions.
 - **Actor-based write model** — aggregate commands flow through Akka.NET `Manager → Actor → Stash` state machines instead of hitting repositories directly.
