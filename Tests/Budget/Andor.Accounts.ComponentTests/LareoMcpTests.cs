@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -146,6 +147,28 @@ public sealed class LareoMcpTests : IAsyncDisposable
 
         updated.Should().Contain("\"ok\":true");
         JsonNode.Parse(movements)!["items"]!.AsArray().Single()!["bill"]!.GetValue<string>().Should().Be($"{today.Year - 1}-05");
+    }
+
+    [Fact]
+    public async Task ListCategories_FollowsTheRightToSeeCategories_NotTheOneToSeeTransactions()
+    {
+        var api = new AccountsTestApi(_factory);
+        var (accountId, owner, _) = await api.CreateBudgetAsync();
+        var (viewer, _) = await api.AddMemberAsync(owner, accountId, PermissionType.Viewer);
+        using var admin = _factory.CreateAuthenticatedClient(new TestUser(Guid.NewGuid(), "Admin"));
+        admin.SetTestScopes(Andor.Accounts.RestApi.AccountsPolicies.AdminScope);
+        AsMcpToken(viewer);
+        var arguments = new { account_id = accountId.ToString() };
+
+        (await admin.PutAsJsonAsync("v1/account-roles/viewer", new Andor.Accounts.Contracts.Entitlements.UpdateAccountRoleInput(["transactions.view"]),
+            TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+        var onlyTransactions = await CallAsync(viewer, "list_categories", arguments);
+        (await admin.PutAsJsonAsync("v1/account-roles/viewer", new Andor.Accounts.Contracts.Entitlements.UpdateAccountRoleInput(["categories.view"]),
+            TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+        var onlyCategories = await CallAsync(viewer, "list_categories", arguments);
+
+        onlyTransactions.Should().Be("""{"error":"not_found_or_no_access"}""");
+        onlyCategories.Should().NotBe("""{"error":"not_found_or_no_access"}""");
     }
 
     [Fact]

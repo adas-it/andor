@@ -106,7 +106,7 @@ public sealed class LareoMcpTools(
         [Description("Account id from list_accounts.")] string account_id,
         CancellationToken cancellationToken)
     {
-        if (await AccountAsync(account_id, AccountPermissions.Transactions.View, cancellationToken) is not { } id)
+        if (await AccountAsync(account_id, AccountPermissions.Categories.View, cancellationToken) is not { } id)
         {
             return NoAccess;
         }

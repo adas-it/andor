@@ -40,7 +40,7 @@ public class TenantDbContextExtensionsTests
     [Fact]
     public void WithTenantDbContext_ForASqlServerTenant_UsesItsConnectionString()
     {
-        using var provider = Provider("acme", [new Tenant("acme-prod", TenantService.SQLServer, FakeConnection)]);
+        using var provider = Provider("acme", [new Tenant("acme", TenantService.SQLServer, FakeConnection)]);
         using var scope = provider.CreateScope();
 
         var context = scope.ServiceProvider.GetRequiredService<TenantContext>();
@@ -61,16 +61,22 @@ public class TenantDbContextExtensionsTests
         context.Database.ProviderName.Should().Be("Microsoft.EntityFrameworkCore.InMemory");
     }
 
-    [Fact]
-    public void WithTenantDbContext_ForAnUnknownTenant_LeavesTheProviderToTheCaller()
+    [Theory]
+    [InlineData("other")]
+    [InlineData("acm")]
+    [InlineData("acme-eu")]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void WithTenantDbContext_ForATenantThatIsNotConfigured_RefusesToOpenAnyDatabase(string userTenant)
     {
-        using var provider = Provider("other", [new Tenant("acme", TenantService.SQLServer, FakeConnection)],
+        // only the exact name counts: a part of it, or none, must never reach another tenant's database
+        using var provider = Provider(userTenant, [new Tenant("acme", TenantService.SQLServer, FakeConnection)],
             (_, builder) => builder.UseInMemoryDatabase(Guid.NewGuid().ToString()));
         using var scope = provider.CreateScope();
 
-        var context = scope.ServiceProvider.GetRequiredService<TenantContext>();
+        var open = () => scope.ServiceProvider.GetRequiredService<TenantContext>();
 
-        context.Database.ProviderName.Should().Be("Microsoft.EntityFrameworkCore.InMemory");
+        open.Should().Throw<InvalidOperationException>().WithMessage("*tenant*");
     }
 
     [Fact]

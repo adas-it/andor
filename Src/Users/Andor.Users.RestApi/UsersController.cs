@@ -5,7 +5,6 @@ using Andor.Foundation.Contracts.Results;
 using Andor.Users.Application.Interfaces;
 using Andor.Users.Contracts.Requests;
 using Andor.Users.Contracts.Responses;
-using Andor.Users.Domain.Users.ValueObjects;
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -51,7 +50,7 @@ public class UsersController(
             return NoContent();
         }
 
-        var output = await userQueries.GetByIdAsync(UserId.Load(id), cancellationToken);
+        var output = await userQueries.GetByIdAsync(id, cancellationToken);
 
         return Result(output);
     }
@@ -64,7 +63,7 @@ public class UsersController(
     public async Task<IActionResult> GetPublicDataByIdAsync([FromRoute] Guid id,
         CancellationToken cancellationToken)
     {
-        var output = await userQueries.GetPublicDataByIdAsync(UserId.Load(id), cancellationToken);
+        var output = await userQueries.GetPublicDataByIdAsync(id, cancellationToken);
 
         return Result(output);
     }

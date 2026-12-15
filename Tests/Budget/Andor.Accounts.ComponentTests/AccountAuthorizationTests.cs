@@ -178,6 +178,41 @@ public sealed class AccountAuthorizationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Seed_ByARoleThatCanCreateCategoriesButNotPaymentMethods_IsForbidden()
+    {
+        var (accountId, owner, _) = await CreateBudgetAsync();
+        var viewer = await AddMemberAsync(owner, accountId, PermissionType.Viewer);
+        using var admin = AdminClient();
+        // the defaults create payment methods as well as categories
+        (await admin.PutAsJsonAsync("v1/account-roles/viewer", new UpdateAccountRoleInput(["categories.create"]),
+            TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+
+        var response = await viewer.PostAsync($"v1/account/{accountId}/seed", null, TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task StoppingARecurringMovement_TakesTheRightToDelete_NotOnlyToEdit()
+    {
+        var (accountId, owner, _) = await CreateBudgetAsync();
+        var editor = await AddMemberAsync(owner, accountId, PermissionType.Editor);
+        using var admin = AdminClient();
+        var url = $"v1/account/{accountId}/recurring-movement/{Guid.NewGuid()}";
+        var editorDefaults = (await RolesAsync(admin)).Roles.Single(r => r.Role == "editor").Permissions;
+
+        (await admin.PutAsJsonAsync("v1/account-roles/editor", new UpdateAccountRoleInput([.. editorDefaults.Where(p => p != "transactions.delete")]),
+            TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+        var withoutDelete = await editor.DeleteAsync(url, TestContext.Current.CancellationToken);
+        (await admin.PutAsJsonAsync("v1/account-roles/editor", new UpdateAccountRoleInput(editorDefaults), TestContext.Current.CancellationToken))
+            .EnsureSuccessStatusCode();
+        var withDelete = await editor.DeleteAsync(url, TestContext.Current.CancellationToken);
+
+        withoutDelete.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        withDelete.StatusCode.Should().NotBe(HttpStatusCode.Forbidden, "the right is there: what is left to say is that the recurrence does not exist");
+    }
+
+    [Fact]
     public async Task UpdateDetails_ByAViewer_IsForbidden()
     {
         var (accountId, owner, _) = await CreateBudgetAsync();

@@ -357,7 +357,8 @@ public sealed class ChatService(
 
         var user = currentUser.GetCurrentUser();
         var message = await repository.MessageAsync(accountId, input.LastReadMessageId, cancellationToken);
-        if (message is null)
+        // a message of another topic (or of the general chat, when none is given) cannot move this marker
+        if (message is null || message.TopicId != input.TopicId)
         {
             return ApplicationResult<ChatUnreadOutput?>.Failure([ChatErrors.Of(ChatError.MessageNotFound)]);
         }

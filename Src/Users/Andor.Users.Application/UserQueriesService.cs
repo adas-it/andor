@@ -7,18 +7,18 @@ namespace Andor.Users.Application;
 
 public class UserQueriesService(IQueriesUserRepository repository) : IUserQueriesService
 {
-    public async Task<ApplicationResult<UserPreferencesOutput?>> GetByIdAsync(UserId id,
+    public async Task<ApplicationResult<UserPreferencesOutput?>> GetByIdAsync(Guid id,
         CancellationToken cancellationToken)
     {
-        var user = await repository.GetByIdAsync(id, cancellationToken);
+        var user = await repository.GetByIdAsync(UserId.Load(id), cancellationToken);
 
         return ApplicationResult<UserPreferencesOutput?>.Success(Data: user.ToUserPreferencesOutput());
     }
 
-    public async Task<ApplicationResult<UserPublicData?>> GetPublicDataByIdAsync(UserId id,
+    public async Task<ApplicationResult<UserPublicData?>> GetPublicDataByIdAsync(Guid id,
         CancellationToken cancellationToken)
     {
-        var user = await repository.GetByIdAsync(id, cancellationToken);
+        var user = await repository.GetByIdAsync(UserId.Load(id), cancellationToken);
 
         return ApplicationResult<UserPublicData?>.Success(Data: user.ToUserPublicData());
     }

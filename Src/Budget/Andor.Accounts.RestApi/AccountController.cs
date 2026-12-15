@@ -57,6 +57,7 @@ public class AccountController(IAccountCommandsService commandsService,
 
     [HttpPost("{accountId:guid}/seed")]
     [Authorize(Policy = AccountOperations.CategoriesCreate)]
+    [Authorize(Policy = AccountOperations.PaymentMethodsCreate)]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<CashFlowOutput>), StatusCodes.Status200OK)]
     public async Task<IActionResult> SeedDefault(
