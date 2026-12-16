@@ -13,6 +13,9 @@ public class AssistantSession
     /// <summary>Messages kept in a session: the oldest are dropped.</summary>
     public const int MaxMessages = 100;
 
+    /// <summary>A stored reply is cut to this length (the model gets it cut shorter, see <c>MaxReplyLength</c>).</summary>
+    public const int MaxStoredReply = 20_000;
+
     public static readonly TimeSpan Lifetime = TimeSpan.FromDays(30);
 
     public Guid Id { get; private set; }

@@ -205,6 +205,7 @@ public sealed class AssistantTests : IAsyncLifetime
         off.SessionId.Should().BeNull();
         var list = await ReadAsync<List<AssistantSessionSummaryOutput>>(await owner.GetAsync($"v1/account/{accountId}/assistant/sessions"));
         list.Should().ContainSingle().Which.Title.Should().Be("Quanto gastamos este mês?");
+        list[0].UpdatedAt.Kind.Should().Be(DateTimeKind.Utc);
         var session = await ReadAsync<AssistantSessionOutput>(await owner.GetAsync($"v1/account/{accountId}/assistant/sessions/{first.SessionId}"));
         session.Messages.Select(m => m.Role).Should().Equal("user", "assistant", "user", "assistant");
     }

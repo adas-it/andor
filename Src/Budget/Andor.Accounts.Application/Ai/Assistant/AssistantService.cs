@@ -130,25 +130,15 @@ public sealed class AssistantService(
     }
 
     public async Task<bool> DeleteSessionAsync(AccountId accountId, Guid sessionId, CancellationToken cancellationToken)
-    {
-        var session = await sessions.GetAsync(accountId.Value, currentUser.GetCurrentUser().UserId, sessionId,
-            clock.GetUtcNow().UtcDateTime, cancellationToken);
-        if (session is null)
-        {
-            return false;
-        }
-
-        sessions.Remove(session);
-        await sessions.SaveChangesAsync(cancellationToken);
-        return true;
-    }
+        => await sessions.DeleteAsync(accountId.Value, currentUser.GetCurrentUser().UserId, sessionId, cancellationToken);
 
     /// <summary>
     /// Only a good answer is saved: the question and the reply join the session (a new one when none was given). A new
     /// session pushes the oldest ones out, so the user never has more than <see cref="AssistantSession.MaxPerUser"/>
-    /// (two first questions at the same instant can leave one more until the cleanup job runs).
+    /// (two first questions at the same instant can leave one more until the cleanup job runs). Null when the exchange
+    /// could not be saved.
     /// </summary>
-    private async Task<Guid> SaveAsync(AccountId accountId, Guid userId, AssistantSession? session, string question, string reply,
+    private async Task<Guid?> SaveAsync(AccountId accountId, Guid userId, AssistantSession? session, string question, string reply,
         DateTime utcNow, CancellationToken cancellationToken)
     {
         // the model took seconds: the session is read again before the exchange joins it, so one saved meanwhile (another
@@ -164,7 +154,7 @@ public sealed class AssistantService(
             }
 
             messages.Add(new AssistantMessageOutput("user", question));
-            messages.Add(new AssistantMessageOutput("assistant", reply));
+            messages.Add(new AssistantMessageOutput("assistant", Cut(reply, AssistantSession.MaxStoredReply)));
             var kept = messages.Count > AssistantSession.MaxMessages ? messages[^AssistantSession.MaxMessages..] : messages;
             var json = JsonSerializer.Serialize(kept, Json);
             if (session is null)
@@ -184,7 +174,8 @@ public sealed class AssistantService(
             }
         }
 
-        return session!.Id;
+        // three conflicts in a row (very rare): the answer is shown but not saved, and the reply carries no session
+        return null;
     }
 
     /// <summary>The start of a text, not in the middle of a surrogate pair (an emoji).</summary>

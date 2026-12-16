@@ -26,6 +26,9 @@ public sealed class AssistantSessionConfig : IEntityTypeConfiguration<AssistantS
             .HasConversion(FieldEncryption.Converter("Accounts.AssistantSession.MessagesJson"))
             .IsRequired();
         _ = entity.Property(x => x.Version).IsConcurrencyToken();
+        // read back as UTC, so the API writes them with the Z
+        _ = entity.Property(x => x.CreatedAt).HasConversion(x => x, x => DateTime.SpecifyKind(x, DateTimeKind.Utc));
+        _ = entity.Property(x => x.UpdatedAt).HasConversion(x => x, x => DateTime.SpecifyKind(x, DateTimeKind.Utc));
         _ = entity.HasIndex(x => new { x.AccountId, x.UserId, x.UpdatedAt });
         _ = entity.HasIndex(x => x.UpdatedAt);
     }
@@ -71,15 +74,53 @@ public sealed class AssistantSessionRepository(AccountsContext context) : IAssis
             .Where(x => x.AccountId == accountId && x.UserId == userId)
             .OrderByDescending(x => x.UpdatedAt)
             .Skip(keep)
+            .Select(x => x.Id)
             .ToListAsync(cancellationToken);
-        context.Set<AssistantSession>().RemoveRange(extra);
+        _ = await DeleteManyAsync(extra, cancellationToken);
+    }
+
+    public async Task<bool> DeleteAsync(Guid accountId, Guid userId, Guid sessionId, CancellationToken cancellationToken)
+        => await RemoveWhereAsync(x => x.Id == sessionId && x.AccountId == accountId && x.UserId == userId, cancellationToken) > 0;
+
+    public Task<int> DeleteManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+        => ids.Count == 0 ? Task.FromResult(0) : RemoveWhereAsync(x => ids.Contains(x.Id), cancellationToken);
+
+    /// <summary>
+    /// Deletes and saves right away. A session written meanwhile (its version changed) makes the save conflict: the rows
+    /// are loaded again and the delete is repeated, so a delete never silently stays undone.
+    /// </summary>
+    private async Task<int> RemoveWhereAsync(System.Linq.Expressions.Expression<Func<AssistantSession, bool>> where,
+        CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var rows = await context.Set<AssistantSession>().Where(where).ToListAsync(cancellationToken);
+            if (rows.Count == 0)
+            {
+                return 0;
+            }
+
+            context.Set<AssistantSession>().RemoveRange(rows);
+            try
+            {
+                _ = await context.SaveChangesAsync(cancellationToken);
+                return rows.Count;
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                foreach (var row in rows)
+                {
+                    context.Entry(row).State = EntityState.Detached;
+                }
+            }
+        }
+
+        return 0;
     }
 
     public void Add(AssistantSession session) => context.Set<AssistantSession>().Add(session);
 
-    public void Remove(AssistantSession session) => context.Set<AssistantSession>().Remove(session);
-
-    public async Task<IReadOnlyList<AssistantSession>> ToCleanAsync(DateTime utcNow, int take, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<Guid>> ToCleanAsync(DateTime utcNow, int take, CancellationToken cancellationToken)
     {
         var oldest = utcNow - AssistantSession.Lifetime;
         var sessions = context.Set<AssistantSession>();
@@ -88,6 +129,7 @@ public sealed class AssistantSessionRepository(AccountsContext context) : IAssis
                         || sessions.Count(o => o.AccountId == x.AccountId && o.UserId == x.UserId && o.UpdatedAt > x.UpdatedAt) >= AssistantSession.MaxPerUser)
             .OrderBy(x => x.UpdatedAt)
             .Take(take)
+            .Select(x => x.Id)
             .ToListAsync(cancellationToken);
     }
 
@@ -146,14 +188,10 @@ public sealed class AssistantSessionCleanupJob(IServiceScopeFactory scopes, ILog
                 return total;
             }
 
-            foreach (var session in batch)
-            {
-                sessions.Remove(session);
-            }
-
-            await sessions.SaveChangesAsync(cancellationToken);
-            total += batch.Count;
-            if (batch.Count < 200)
+            var removed = await sessions.DeleteManyAsync(batch, cancellationToken);
+            total += removed;
+            // nothing removed (a conflict that did not go away): the next run tries again, this one does not loop
+            if (removed == 0 || batch.Count < 200)
             {
                 return total;
             }

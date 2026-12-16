@@ -16,18 +16,22 @@ public interface IAssistantSessionRepository
     /// </summary>
     Task<bool> RefreshAsync(AssistantSession session, CancellationToken cancellationToken);
 
-    /// <summary>Removes the sessions of the user in the account beyond the newest <paramref name="keep"/>.</summary>
+    /// <summary>Deletes the sessions of the user in the account beyond the newest <paramref name="keep"/> (right away, without loading them).</summary>
     Task TrimAsync(Guid accountId, Guid userId, int keep, CancellationToken cancellationToken);
 
     void Add(AssistantSession session);
 
-    void Remove(AssistantSession session);
+    /// <summary>Deletes one session of the user; false when it does not exist. Never fails on a concurrent write.</summary>
+    Task<bool> DeleteAsync(Guid accountId, Guid userId, Guid sessionId, CancellationToken cancellationToken);
+
+    /// <summary>Deletes sessions by id; returns how many were removed.</summary>
+    Task<int> DeleteManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 
     /// <summary>
     /// What the cleanup removes: sessions past their lifetime and, per user and account, the ones beyond the newest
     /// <see cref="AssistantSession.MaxPerUser"/>.
     /// </summary>
-    Task<IReadOnlyList<AssistantSession>> ToCleanAsync(DateTime utcNow, int take, CancellationToken cancellationToken);
+    Task<IReadOnlyList<Guid>> ToCleanAsync(DateTime utcNow, int take, CancellationToken cancellationToken);
 
     /// <summary>False when the session was changed by someone else meanwhile (the caller refreshes and tries again).</summary>
     Task<bool> SaveChangesAsync(CancellationToken cancellationToken);
