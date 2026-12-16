@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Andor.Accounts.Domain.Ai;
+using Andor.Accounts.Infrastructure;
 using Andor.Accounts.Infrastructure.Ai;
 using static Andor.Accounts.ComponentTests.AccountsTestApi;
 
@@ -24,6 +25,12 @@ public sealed class FakeAssistantModel : IAssistantModel
     public IReadOnlyList<AssistantToolSpec> Specs { get; private set; } = [];
     public int Answers { get; private set; }
     public IReadOnlyList<AssistantTurn> LastTurns { get; private set; } = [];
+
+    /// <summary>Replaces the answer (a long one, for instance).</summary>
+    public string? FixedReply { get; set; }
+
+    /// <summary>Runs while the model "thinks": a session can be deleted meanwhile.</summary>
+    public Func<Task>? WhileAnswering { get; set; }
 
     public bool IsConfigured => true;
 
@@ -43,7 +50,12 @@ public sealed class FakeAssistantModel : IAssistantModel
             ToolResults.Add(await tools.RunAsync(name, JsonDocument.Parse(input).RootElement, cancellationToken));
         }
 
-        return new AssistantModelReply(AssistantModelStatus.Ok, $"answer to: {turns[^1].Text}");
+        if (WhileAnswering is not null)
+        {
+            await WhileAnswering();
+        }
+
+        return new AssistantModelReply(AssistantModelStatus.Ok, FixedReply ?? $"answer to: {turns[^1].Text}");
     }
 }
 
@@ -226,6 +238,73 @@ public sealed class AssistantTests : IAsyncLifetime
         (await owner.DeleteAsync($"v1/account/{accountId}/assistant/sessions/{reply.SessionId}", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NoContent);
         (await owner.GetAsync($"v1/account/{accountId}/assistant/sessions/{reply.SessionId}", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await AskAsync(owner, accountId, "E agora?", reply.SessionId)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task ALongReply_IsStoredCut_NotInTheMiddleOfAnEmoji_AndCutShorterForTheModel()
+    {
+        var (accountId, owner) = await BudgetWithAsync("PADARIA");
+        _model.FixedReply = new string('r', 19_999) + "😀 fim";
+
+        var first = await ReadAsync<AssistantReplyOutput>(await AskAsync(owner, accountId, "Resuma tudo"));
+        _model.FixedReply = null;
+        _ = await AskAsync(owner, accountId, "E agora?", first.SessionId);
+
+        var session = await ReadAsync<AssistantSessionOutput>(await owner.GetAsync($"v1/account/{accountId}/assistant/sessions/{first.SessionId}",
+            TestContext.Current.CancellationToken));
+        session.Messages[1].Text.Should().Be(new string('r', 19_999));
+        _model.LastTurns[1].Text.Should().HaveLength(6000);
+    }
+
+    [Fact]
+    public async Task ASessionDeletedWhileTheModelAnswers_StartsANewOne_WithoutLosingTheReply()
+    {
+        var (accountId, owner) = await BudgetWithAsync("PADARIA");
+        var first = await ReadAsync<AssistantReplyOutput>(await AskAsync(owner, accountId, "Quanto gastamos?"));
+        _model.WhileAnswering = async () =>
+            (await owner.DeleteAsync($"v1/account/{accountId}/assistant/sessions/{first.SessionId}", TestContext.Current.CancellationToken))
+                .EnsureSuccessStatusCode();
+
+        var second = await ReadAsync<AssistantReplyOutput>(await AskAsync(owner, accountId, "E no mês passado?", first.SessionId));
+
+        second.Status.Should().Be("ok");
+        (second.SessionId == first.SessionId).Should().BeFalse();
+        var list = await ReadAsync<List<AssistantSessionSummaryOutput>>(await owner.GetAsync($"v1/account/{accountId}/assistant/sessions",
+            TestContext.Current.CancellationToken));
+        list.Should().ContainSingle().Which.Id.Should().Be(second.SessionId!.Value);
+    }
+
+    [Fact]
+    public async Task TheHourlyJob_RunsItsCleanup_LogsAFailure_AndStopsWithTheHost()
+    {
+        var job = new CountingJob();
+
+        await job.StartAsync(TestContext.Current.CancellationToken);
+        await job.Ran.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await job.StopAsync(TestContext.Current.CancellationToken);
+
+        job.Calls.Should().Be(1);
+    }
+
+    private sealed class CountingJob : HourlyCleanupJob
+    {
+        public CountingJob() : base(NullLogger<CountingJob>.Instance, TimeSpan.Zero)
+        {
+        }
+
+        public int Calls { get; private set; }
+
+        public TaskCompletionSource Ran { get; } = new();
+
+        protected override string Name => "Counting job";
+
+        // fails once: the loop logs it and goes on to wait for the next hour
+        protected override Task CleanOnceAsync(CancellationToken cancellationToken)
+        {
+            Calls++;
+            _ = Ran.TrySetResult();
+            throw new InvalidOperationException("boom");
+        }
     }
 
     [Fact]
