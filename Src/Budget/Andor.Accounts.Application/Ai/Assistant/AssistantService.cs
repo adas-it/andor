@@ -2,11 +2,14 @@ using Andor.Accounts.Application.Budgets;
 using Andor.Accounts.Application.Dashboard;
 using Andor.Accounts.Application.Entitlements;
 using Andor.Accounts.Application.Queries;
+using Andor.Accounts.Contracts.Accounts.Responses;
 using Andor.Accounts.Contracts.Assistant;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
 using Andor.Authorizations.Domain;
 using Andor.Authorizations.Domain.Permissions;
 using Andor.Foundation.Contracts.Results;
+using System.Text.Json;
+using Andor.Accounts.Domain.Ai;
 using Microsoft.Extensions.Options;
 
 namespace Andor.Accounts.Application.Ai.Assistant;
@@ -16,11 +19,21 @@ public interface IAssistantService
     AssistantStatusOutput Status();
 
     Task<ApplicationResult<AssistantReplyOutput?>> AskAsync(AccountId accountId, AssistantAskInput input, CancellationToken cancellationToken);
+
+    /// <summary>The caller's newest sessions in the account.</summary>
+    Task<IReadOnlyList<AssistantSessionSummaryOutput>> SessionsAsync(AccountId accountId, CancellationToken cancellationToken);
+
+    /// <summary>One of the caller's sessions; null when it does not exist, expired or is someone else's.</summary>
+    Task<AssistantSessionOutput?> SessionAsync(AccountId accountId, Guid sessionId, CancellationToken cancellationToken);
+
+    /// <summary>False when the session does not exist, expired or is someone else's.</summary>
+    Task<bool> DeleteSessionAsync(AccountId accountId, Guid sessionId, CancellationToken cancellationToken);
 }
 
 /// <summary>
 /// Larito's chat: a gate sorts the question, an off-topic one gets a fixed answer, the others go to the model with
-/// the tools of this account. Stateless: the client sends the conversation.
+/// the tools of this account. The conversation is a session kept for the user (<see cref="AssistantSession"/>): the
+/// client sends the question and the session id, never the history.
 /// </summary>
 public sealed class AssistantService(
     IAssistantModel model,
@@ -31,12 +44,15 @@ public sealed class AssistantService(
     IMemberPermissions permissions,
     IAccountSubCategoriesQueriesService subCategories,
     ICurrentUserService currentUser,
+    IAssistantSessionRepository sessions,
     TimeProvider clock) : IAssistantService
 {
     public const string Ok = "ok";
     public const string OffTopic = "off_topic";
     public const string Unavailable = "unavailable";
     public const string NotConfigured = "not_configured";
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private readonly AssistantOptions _options = options.Value;
 
@@ -45,19 +61,35 @@ public sealed class AssistantService(
     public async Task<ApplicationResult<AssistantReplyOutput?>> AskAsync(AccountId accountId, AssistantAskInput input,
         CancellationToken cancellationToken)
     {
-        var turns = TurnsOf(input);
-        if (turns is null)
+        var question = input.Text?.Trim();
+        if (string.IsNullOrEmpty(question) || question.Length > _options.MaxMessageLength)
         {
             return ApplicationResult<AssistantReplyOutput?>.Failure([new ErrorModel(ApplicationErrorCode.New(12230),
-                $"Send the conversation, ending with the question (up to {_options.MaxMessageLength} characters).")]);
+                $"Send the question (up to {_options.MaxMessageLength} characters).")]);
         }
+
+        var userId = currentUser.GetCurrentUser().UserId;
+        var utcNow = clock.GetUtcNow().UtcDateTime;
+        AssistantSession? session = null;
+        var stored = new List<AssistantMessageOutput>();
+        if (input.SessionId is { } sessionId)
+        {
+            session = await sessions.GetAsync(accountId.Value, userId, sessionId, utcNow, cancellationToken);
+            if (session is null)
+            {
+                return ApplicationResult<AssistantReplyOutput?>.Failure([AccountErrors.AssistantSessionNotFound()]);
+            }
+
+            stored = MessagesOf(session);
+        }
+
+        var turns = TurnsOf(stored, question);
 
         if (!model.IsConfigured)
         {
             return Reply(NotConfigured);
         }
 
-        var question = turns[^1].Text;
         var previous = turns.Count > 1 && !turns[^2].FromUser ? turns[^2].Text : null;
         // a gate that fails lets the question through: the main prompt keeps the same scope
         if (await model.ClassifyAsync(previous, question, cancellationToken) == AssistantScope.OffTopic)
@@ -65,7 +97,6 @@ public sealed class AssistantService(
             return Reply(OffTopic);
         }
 
-        var userId = currentUser.GetCurrentUser().UserId;
         var canEdit = await permissions.HasAsync(accountId.Value, userId, AccountPermissions.Transactions.Edit, cancellationToken);
         var tools = new AccountAssistantToolbox(accountId, userId, dashboard, movements, budget, permissions,
             canEdit ? subCategories : null);
@@ -73,43 +104,81 @@ public sealed class AssistantService(
         return answer.Status switch
         {
             AssistantModelStatus.Ok when !string.IsNullOrWhiteSpace(answer.Text)
-                => Reply(Ok, answer.Text.Trim(), tools.Proposals.Count > 0 ? tools.Proposals : null),
+                => Reply(Ok, answer.Text.Trim(), tools.Proposals.Count > 0 ? tools.Proposals : null,
+                    await SaveAsync(accountId, userId, session, stored, question, answer.Text.Trim(), utcNow, cancellationToken)),
             AssistantModelStatus.NotConfigured => Reply(NotConfigured),
             _ => Reply(Unavailable),
         };
     }
 
     private static ApplicationResult<AssistantReplyOutput?> Reply(string status, string? text = null,
-        IReadOnlyList<AssistantChangeOutput>? changes = null)
-        => ApplicationResult<AssistantReplyOutput?>.Success().SetData(new AssistantReplyOutput(status, text, changes));
+        IReadOnlyList<AssistantChangeOutput>? changes = null, Guid? sessionId = null)
+        => ApplicationResult<AssistantReplyOutput?>.Success().SetData(new AssistantReplyOutput(status, text, changes, sessionId));
 
-    /// <summary>
-    /// The newest turns, starting with a user message and ending with the question, replies cut to
-    /// <see cref="AssistantOptions.MaxReplyLength"/>; null when the question is missing, a message is empty or a
-    /// question is too long.
-    /// </summary>
-    private List<AssistantTurn>? TurnsOf(AssistantAskInput input)
+    public async Task<IReadOnlyList<AssistantSessionSummaryOutput>> SessionsAsync(AccountId accountId, CancellationToken cancellationToken)
     {
-        var messages = input.Messages ?? [];
-        if (messages.Count == 0 || messages.Any(m => m is null || m.Text is null))
+        var list = await sessions.ListAsync(accountId.Value, currentUser.GetCurrentUser().UserId, clock.GetUtcNow().UtcDateTime,
+            cancellationToken);
+        return [.. list.Select(x => new AssistantSessionSummaryOutput(x.Id, x.Title, x.UpdatedAt))];
+    }
+
+    public async Task<AssistantSessionOutput?> SessionAsync(AccountId accountId, Guid sessionId, CancellationToken cancellationToken)
+    {
+        var session = await sessions.GetAsync(accountId.Value, currentUser.GetCurrentUser().UserId, sessionId,
+            clock.GetUtcNow().UtcDateTime, cancellationToken);
+        return session is null ? null : new AssistantSessionOutput(session.Id, session.Title, session.UpdatedAt, MessagesOf(session));
+    }
+
+    public async Task<bool> DeleteSessionAsync(AccountId accountId, Guid sessionId, CancellationToken cancellationToken)
+    {
+        var session = await sessions.GetAsync(accountId.Value, currentUser.GetCurrentUser().UserId, sessionId,
+            clock.GetUtcNow().UtcDateTime, cancellationToken);
+        if (session is null)
         {
-            return null;
+            return false;
         }
 
-        var turns = new List<AssistantTurn>();
-        foreach (var message in messages.TakeLast(Math.Max(_options.MaxTurns, 1)))
-        {
-            var fromUser = string.Equals(message.Role, "user", StringComparison.OrdinalIgnoreCase);
-            if (!fromUser && !string.Equals(message.Role, "assistant", StringComparison.OrdinalIgnoreCase))
-            {
-                return null;
-            }
+        sessions.Remove(session);
+        await sessions.SaveChangesAsync(cancellationToken);
+        return true;
+    }
 
-            var text = message.Text.Trim();
-            if (text.Length == 0 || (fromUser && text.Length > _options.MaxMessageLength))
-            {
-                return null;
-            }
+    /// <summary>Only a good answer is saved: the question and the reply join the session (a new one when none was given).</summary>
+    private async Task<Guid> SaveAsync(AccountId accountId, Guid userId, AssistantSession? session, List<AssistantMessageOutput> stored,
+        string question, string reply, DateTime utcNow, CancellationToken cancellationToken)
+    {
+        stored.Add(new AssistantMessageOutput("user", question));
+        stored.Add(new AssistantMessageOutput("assistant", reply));
+        var kept = stored.Count > AssistantSession.MaxMessages ? stored[^AssistantSession.MaxMessages..] : stored;
+        var json = JsonSerializer.Serialize(kept, Json);
+        if (session is null)
+        {
+            session = AssistantSession.New(accountId.Value, userId, question, json, utcNow);
+            sessions.Add(session);
+        }
+        else
+        {
+            session.Update(json, utcNow);
+        }
+
+        await sessions.SaveChangesAsync(cancellationToken);
+        return session.Id;
+    }
+
+    private static List<AssistantMessageOutput> MessagesOf(AssistantSession session)
+        => JsonSerializer.Deserialize<List<AssistantMessageOutput>>(session.MessagesJson, Json) ?? [];
+
+    /// <summary>
+    /// The newest turns of the session plus the question, starting with a user message and ending with the question,
+    /// replies cut to <see cref="AssistantOptions.MaxReplyLength"/>.
+    /// </summary>
+    private List<AssistantTurn> TurnsOf(List<AssistantMessageOutput> stored, string question)
+    {
+        var turns = new List<AssistantTurn>();
+        foreach (var message in stored.Append(new AssistantMessageOutput("user", question)).TakeLast(Math.Max(_options.MaxTurns, 1)))
+        {
+            var fromUser = message.Role == "user";
+            var text = message.Text;
 
             // a reply can be longer than the limit (the model is not cut by characters): keep its start, so the
             // conversation can go on
@@ -127,6 +196,6 @@ public sealed class AssistantService(
             }
         }
 
-        return turns.Count > 0 && turns[^1].FromUser ? turns : null;
+        return turns;
     }
 }
