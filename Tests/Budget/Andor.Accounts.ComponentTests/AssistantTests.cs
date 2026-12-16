@@ -228,6 +228,24 @@ public sealed class AssistantTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ANewSession_PushesTheOldestOut_SoTheUserNeverHasMoreThan10()
+    {
+        var (accountId, owner) = await BudgetWithAsync("PADARIA");
+        Guid? first = null;
+        for (var i = 0; i < 12; i++)
+        {
+            var reply = await ReadAsync<AssistantReplyOutput>(await AskAsync(owner, accountId, $"pergunta {i}"));
+            first ??= reply.SessionId;
+        }
+
+        var list = await ReadAsync<List<AssistantSessionSummaryOutput>>(await owner.GetAsync($"v1/account/{accountId}/assistant/sessions"));
+        list.Should().HaveCount(10);
+        list.Select(x => x.Title).Should().NotContain(["pergunta 0", "pergunta 1"]);
+        // not reachable by id either, even before the job runs
+        (await owner.GetAsync($"v1/account/{accountId}/assistant/sessions/{first}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task TheCleanupJob_KeepsTheNewest10_AndDropsWhatIsPast30Days()
     {
         var (accountId, owner) = await BudgetWithAsync("PADARIA");

@@ -51,6 +51,19 @@ public sealed class AssistantSessionRepository(AccountsContext context) : IAssis
                 cancellationToken);
     }
 
+    public Task RefreshAsync(AssistantSession session, CancellationToken cancellationToken)
+        => context.Entry(session).ReloadAsync(cancellationToken);
+
+    public async Task TrimAsync(Guid accountId, Guid userId, int keep, CancellationToken cancellationToken)
+    {
+        var extra = await context.Set<AssistantSession>()
+            .Where(x => x.AccountId == accountId && x.UserId == userId)
+            .OrderByDescending(x => x.UpdatedAt)
+            .Skip(keep)
+            .ToListAsync(cancellationToken);
+        context.Set<AssistantSession>().RemoveRange(extra);
+    }
+
     public void Add(AssistantSession session) => context.Set<AssistantSession>().Add(session);
 
     public void Remove(AssistantSession session) => context.Set<AssistantSession>().Remove(session);

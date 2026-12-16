@@ -10,6 +10,12 @@ public interface IAssistantSessionRepository
 
     Task<AssistantSession?> GetAsync(Guid accountId, Guid userId, Guid sessionId, DateTime utcNow, CancellationToken cancellationToken);
 
+    /// <summary>Loads the stored state again: a question answered meanwhile in the same session is not overwritten.</summary>
+    Task RefreshAsync(AssistantSession session, CancellationToken cancellationToken);
+
+    /// <summary>Removes the sessions of the user in the account beyond the newest <paramref name="keep"/>.</summary>
+    Task TrimAsync(Guid accountId, Guid userId, int keep, CancellationToken cancellationToken);
+
     void Add(AssistantSession session);
 
     void Remove(AssistantSession session);

@@ -105,7 +105,7 @@ public sealed class AssistantService(
         {
             AssistantModelStatus.Ok when !string.IsNullOrWhiteSpace(answer.Text)
                 => Reply(Ok, answer.Text.Trim(), tools.Proposals.Count > 0 ? tools.Proposals : null,
-                    await SaveAsync(accountId, userId, session, stored, question, answer.Text.Trim(), utcNow, cancellationToken)),
+                    await SaveAsync(accountId, userId, session, question, answer.Text.Trim(), utcNow, cancellationToken)),
             AssistantModelStatus.NotConfigured => Reply(NotConfigured),
             _ => Reply(Unavailable),
         };
@@ -143,16 +143,28 @@ public sealed class AssistantService(
         return true;
     }
 
-    /// <summary>Only a good answer is saved: the question and the reply join the session (a new one when none was given).</summary>
-    private async Task<Guid> SaveAsync(AccountId accountId, Guid userId, AssistantSession? session, List<AssistantMessageOutput> stored,
-        string question, string reply, DateTime utcNow, CancellationToken cancellationToken)
+    /// <summary>
+    /// Only a good answer is saved: the question and the reply join the session (a new one when none was given). A new
+    /// session pushes the oldest ones out, so the user never has more than <see cref="AssistantSession.MaxPerUser"/>.
+    /// </summary>
+    private async Task<Guid> SaveAsync(AccountId accountId, Guid userId, AssistantSession? session, string question, string reply,
+        DateTime utcNow, CancellationToken cancellationToken)
     {
-        stored.Add(new AssistantMessageOutput("user", question));
-        stored.Add(new AssistantMessageOutput("assistant", reply));
-        var kept = stored.Count > AssistantSession.MaxMessages ? stored[^AssistantSession.MaxMessages..] : stored;
+        List<AssistantMessageOutput> messages = [];
+        if (session is not null)
+        {
+            // the model took seconds: re-read, so an exchange saved meanwhile (another tab) is kept
+            await sessions.RefreshAsync(session, cancellationToken);
+            messages = MessagesOf(session);
+        }
+
+        messages.Add(new AssistantMessageOutput("user", question));
+        messages.Add(new AssistantMessageOutput("assistant", Cut(reply, _options.MaxReplyLength)));
+        var kept = messages.Count > AssistantSession.MaxMessages ? messages[^AssistantSession.MaxMessages..] : messages;
         var json = JsonSerializer.Serialize(kept, Json);
         if (session is null)
         {
+            await sessions.TrimAsync(accountId.Value, userId, AssistantSession.MaxPerUser - 1, cancellationToken);
             session = AssistantSession.New(accountId.Value, userId, question, json, utcNow);
             sessions.Add(session);
         }
@@ -163,6 +175,18 @@ public sealed class AssistantService(
 
         await sessions.SaveChangesAsync(cancellationToken);
         return session.Id;
+    }
+
+    /// <summary>The start of a text, not in the middle of a surrogate pair (an emoji).</summary>
+    private static string Cut(string text, int max)
+    {
+        if (text.Length <= max)
+        {
+            return text;
+        }
+
+        var length = Math.Max(max, 2);
+        return text[..(char.IsHighSurrogate(text[length - 1]) ? length - 1 : length)];
     }
 
     private static List<AssistantMessageOutput> MessagesOf(AssistantSession session)
@@ -182,11 +206,9 @@ public sealed class AssistantService(
 
             // a reply can be longer than the limit (the model is not cut by characters): keep its start, so the
             // conversation can go on
-            if (!fromUser && text.Length > _options.MaxReplyLength)
+            if (!fromUser)
             {
-                var length = Math.Max(_options.MaxReplyLength, 2);
-                // not in the middle of a surrogate pair (an emoji)
-                text = text[..(char.IsHighSurrogate(text[length - 1]) ? length - 1 : length)];
+                text = Cut(text, _options.MaxReplyLength);
             }
 
             // the conversation starts with the person

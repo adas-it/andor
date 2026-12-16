@@ -25,9 +25,10 @@ continues and deletes filter by account **and** user, so someone else's id is a 
 
 - Only an `ok` answer is saved (question and reply join the session; the first question, cut to 80 characters, is the
   title). `off_topic`, `unavailable` and `not_configured` leave no trace.
-- Up to 100 messages per session (the oldest are dropped).
+- Up to 100 messages per session (the oldest are dropped); each stored reply is cut to `MaxReplyLength`. The session is re-read just before saving, so two tabs asking at once keep both exchanges.
 - The list returns the newest **10** sessions of the user in the account, each alive **30 days** after its last
   message.
+- A new session pushes the oldest ones out right away, so the cap of 10 holds before the job runs.
 - `AssistantSessionCleanupJob` (hourly, `Andor.Accounts.Infrastructure/Ai`) deletes what is past 30 days and, per user
   and account, whatever is beyond the newest 10. Sessions of a deleted account are removed the same way, by age.
 - Title and messages are stored encrypted (`FieldEncryption`, see `EncryptedColumns`). Proposed changes are not
