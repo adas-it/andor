@@ -94,6 +94,53 @@ public sealed class PasswordResetPagesTests(IdentityApiFactory factory) : IClass
     }
 
     [Fact]
+    public async Task The_Lareo_pages_show_the_errors_and_fall_back_to_the_address_of_Kenobi()
+    {
+        await factory.CreateUserAsync("pages-lareo-errors");
+        var mailbox = new Mailbox();
+        using var host = factory.WithWebHostBuilder(b =>
+        {
+            _ = b.ConfigureTestServices(s => s.AddSingleton<IPasswordResetSender>(mailbox));
+        });
+        var browser = new BrowserSession(host.CreateClient(new() { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") }));
+        await browser.PostFormAsync("/account/forgot-password?client=kenobi", "/account/forgot-password", ("username", "pages-lareo-errors"), ("client", "kenobi"));
+        var (userId, ticket) = mailbox.Sent.Should().ContainSingle().Subject;
+        var page = $"/account/reset-password?user={userId:D}&ticket={ticket}&client=kenobi";
+
+        var weak = await browser.PostFormAsync(page, "/account/reset-password",
+            ("user", userId.ToString()), ("ticket", ticket), ("newPassword", "weak"), ("confirmPassword", "weak"), ("client", "kenobi"));
+        weak.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await weak.Content.ReadAsStringAsync(Ct)).Should().Contain("LAREO");
+
+        var mismatch = await browser.PostFormAsync(page, "/account/reset-password",
+            ("user", userId.ToString()), ("ticket", ticket), ("newPassword", NewPassword), ("confirmPassword", "other"), ("client", "kenobi"));
+        mismatch.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        var done = await browser.PostFormAsync(page, "/account/reset-password",
+            ("user", userId.ToString()), ("ticket", ticket), ("newPassword", NewPassword), ("confirmPassword", NewPassword), ("client", "kenobi"));
+        (await done.Content.ReadAsStringAsync(Ct)).Should().Contain("href=\"https://kenobi.example.test/\"");
+
+        var again = await browser.PostFormAsync(page, "/account/reset-password",
+            ("user", userId.ToString()), ("ticket", ticket), ("newPassword", NewPassword), ("confirmPassword", NewPassword), ("client", "kenobi"));
+        again.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await again.Content.ReadAsStringAsync(Ct)).Should().Contain("LAREO");
+    }
+
+    [Theory]
+    [InlineData("en-US,en;q=0.9", "en")]
+    [InlineData("es-ES", "es")]
+    [InlineData("pt-BR", "pt-BR")]
+    [InlineData(null, "pt-BR")]
+    public void The_Lareo_texts_follow_the_browser_language_and_explain_each_error(string? header, string language)
+    {
+        var texts = Andor.Identity.RestApi.Controllers.LareoPasswordTexts.For(header);
+
+        texts.Language.Should().Be(language);
+        foreach (var code in new[] { "PasswordMismatch", "PasswordReused", "InvalidLink", "AccountLocked", "PasswordRequired", "Policy", "other", null })
+            texts.ErrorText(code, 10).Should().NotBeNull();
+    }
+
+    [Fact]
     public async Task An_unknown_client_keeps_the_admin_pages()
     {
         var mailbox = new Mailbox();
