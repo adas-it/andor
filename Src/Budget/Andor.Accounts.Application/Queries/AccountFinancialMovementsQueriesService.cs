@@ -114,6 +114,26 @@ public class AccountFinancialMovementsQueriesService(
             source = source.Where(x => x.PaymentMethodId.Value == cardId);
         }
 
+        if (query.DateFrom is { } from)
+        {
+            source = source.Where(x => DateOnly.FromDateTime(x.Date) >= from);
+        }
+
+        if (query.DateTo is { } to)
+        {
+            source = source.Where(x => DateOnly.FromDateTime(x.Date) <= to);
+        }
+
+        if (query.MinValue is { } min)
+        {
+            source = source.Where(x => x.Value >= min);
+        }
+
+        if (query.MaxValue is { } max)
+        {
+            source = source.Where(x => x.Value <= max);
+        }
+
         if (query.SubCategoryId is { } subCategoryId)
         {
             source = source.Where(x => x.SubCategoryId?.Value == subCategoryId || x.Lines.Any(l => l.SubCategoryId.Value == subCategoryId));
