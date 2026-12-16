@@ -141,35 +141,19 @@ public sealed class AssistantService(
     private async Task<Guid?> SaveAsync(AccountId accountId, Guid userId, AssistantSession? session, string question, string reply,
         DateTime questionAt, CancellationToken cancellationToken)
     {
-        // the model took seconds: the session is stamped with the time it is saved, not the time of the question
+        // the session is stamped with the time it is saved, not the time of the question
         var utcNow = clock.GetUtcNow().UtcDateTime > questionAt ? clock.GetUtcNow().UtcDateTime : questionAt;
         // the model took seconds: the session is read again before the exchange joins it, so one saved meanwhile (another
         // tab) is kept; a change between that read and the save is a conflict, and the exchange is added again
         for (var attempt = 0; attempt < 3; attempt++)
         {
-            List<AssistantMessageOutput> messages = [];
-            if (session is not null)
-            {
-                // a session deleted or trimmed meanwhile: the answer is not lost, it starts a new one
-                messages = await sessions.RefreshAsync(session, cancellationToken) ? MessagesOf(session) : [];
-                session = messages.Count > 0 ? session : null;
-            }
-
+            // a session deleted or trimmed meanwhile: the answer is not lost, it starts a new one
+            var messages = session is not null && await sessions.RefreshAsync(session, cancellationToken) ? MessagesOf(session) : [];
+            session = messages.Count > 0 ? session : null;
             messages.Add(new AssistantMessageOutput("user", question));
             messages.Add(new AssistantMessageOutput("assistant", Cut(reply, AssistantSession.MaxStoredReply)));
             var kept = messages.Count > AssistantSession.MaxMessages ? messages[^AssistantSession.MaxMessages..] : messages;
-            var json = JsonSerializer.Serialize(kept, Json);
-            if (session is null)
-            {
-                await sessions.TrimAsync(accountId.Value, userId, AssistantSession.MaxPerUser - 1, cancellationToken);
-                session = AssistantSession.New(accountId.Value, userId, question, json, utcNow);
-                sessions.Add(session);
-            }
-            else
-            {
-                session.Update(json, utcNow);
-            }
-
+            session = await StoreAsync(accountId, userId, session, question, JsonSerializer.Serialize(kept, Json), utcNow, cancellationToken);
             if (await sessions.SaveChangesAsync(cancellationToken))
             {
                 return session.Id;
@@ -178,6 +162,22 @@ public sealed class AssistantService(
 
         // three conflicts in a row (very rare): the answer is shown but not saved, and the reply carries no session
         return null;
+    }
+
+    /// <summary>Updates the session, or starts a new one (pushing the oldest out) when there is none.</summary>
+    private async Task<AssistantSession> StoreAsync(AccountId accountId, Guid userId, AssistantSession? session, string question,
+        string json, DateTime utcNow, CancellationToken cancellationToken)
+    {
+        if (session is not null)
+        {
+            session.Update(json, utcNow);
+            return session;
+        }
+
+        await sessions.TrimAsync(accountId.Value, userId, AssistantSession.MaxPerUser - 1, cancellationToken);
+        var created = AssistantSession.New(accountId.Value, userId, question, json, utcNow);
+        sessions.Add(created);
+        return created;
     }
 
     /// <summary>The start of a text, not in the middle of a surrogate pair (an emoji).</summary>

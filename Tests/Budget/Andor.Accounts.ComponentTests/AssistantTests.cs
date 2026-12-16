@@ -203,10 +203,10 @@ public sealed class AssistantTests : IAsyncLifetime
         _model.LastTurns.Select(t => t.Text).Should().Equal("Quanto gastamos   este mês?", "answer to: Quanto gastamos   este mês?", "E no mês passado?");
         off.Status.Should().Be("off_topic");
         off.SessionId.Should().BeNull();
-        var list = await ReadAsync<List<AssistantSessionSummaryOutput>>(await owner.GetAsync($"v1/account/{accountId}/assistant/sessions"));
+        var list = await ReadAsync<List<AssistantSessionSummaryOutput>>(await owner.GetAsync($"v1/account/{accountId}/assistant/sessions", TestContext.Current.CancellationToken));
         list.Should().ContainSingle().Which.Title.Should().Be("Quanto gastamos este mês?");
         list[0].UpdatedAt.Kind.Should().Be(DateTimeKind.Utc);
-        var session = await ReadAsync<AssistantSessionOutput>(await owner.GetAsync($"v1/account/{accountId}/assistant/sessions/{first.SessionId}"));
+        var session = await ReadAsync<AssistantSessionOutput>(await owner.GetAsync($"v1/account/{accountId}/assistant/sessions/{first.SessionId}", TestContext.Current.CancellationToken));
         session.Messages.Select(m => m.Role).Should().Equal("user", "assistant", "user", "assistant");
     }
 
@@ -219,12 +219,12 @@ public sealed class AssistantTests : IAsyncLifetime
 
         // another user cannot continue, read or delete it, not even asking in their own account
         (await AskAsync(stranger, otherAccount, "E agora?", reply.SessionId)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await stranger.GetAsync($"v1/account/{otherAccount}/assistant/sessions/{reply.SessionId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await stranger.DeleteAsync($"v1/account/{otherAccount}/assistant/sessions/{reply.SessionId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await ReadAsync<List<AssistantSessionSummaryOutput>>(await stranger.GetAsync($"v1/account/{otherAccount}/assistant/sessions"))).Should().BeEmpty();
+        (await stranger.GetAsync($"v1/account/{otherAccount}/assistant/sessions/{reply.SessionId}", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await stranger.DeleteAsync($"v1/account/{otherAccount}/assistant/sessions/{reply.SessionId}", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await ReadAsync<List<AssistantSessionSummaryOutput>>(await stranger.GetAsync($"v1/account/{otherAccount}/assistant/sessions", TestContext.Current.CancellationToken))).Should().BeEmpty();
 
-        (await owner.DeleteAsync($"v1/account/{accountId}/assistant/sessions/{reply.SessionId}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
-        (await owner.GetAsync($"v1/account/{accountId}/assistant/sessions/{reply.SessionId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await owner.DeleteAsync($"v1/account/{accountId}/assistant/sessions/{reply.SessionId}", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await owner.GetAsync($"v1/account/{accountId}/assistant/sessions/{reply.SessionId}", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await AskAsync(owner, accountId, "E agora?", reply.SessionId)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
@@ -239,11 +239,11 @@ public sealed class AssistantTests : IAsyncLifetime
             first ??= reply.SessionId;
         }
 
-        var list = await ReadAsync<List<AssistantSessionSummaryOutput>>(await owner.GetAsync($"v1/account/{accountId}/assistant/sessions"));
+        var list = await ReadAsync<List<AssistantSessionSummaryOutput>>(await owner.GetAsync($"v1/account/{accountId}/assistant/sessions", TestContext.Current.CancellationToken));
         list.Should().HaveCount(10);
         list.Select(x => x.Title).Should().NotContain(["pergunta 0", "pergunta 1"]);
         // not reachable by id either, even before the job runs
-        (await owner.GetAsync($"v1/account/{accountId}/assistant/sessions/{first}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await owner.GetAsync($"v1/account/{accountId}/assistant/sessions/{first}", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]
@@ -262,16 +262,16 @@ public sealed class AssistantTests : IAsyncLifetime
             }
 
             repository.Add(AssistantSession.New(accountId, user, "antiga", "[]", now.AddDays(-31)));
-            await repository.SaveChangesAsync(CancellationToken.None);
+            await repository.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         var removed = await new AssistantSessionCleanupJob(_factory.Services.GetRequiredService<IServiceScopeFactory>(),
-            NullLogger<AssistantSessionCleanupJob>.Instance).CleanAsync(now, CancellationToken.None);
+            NullLogger<AssistantSessionCleanupJob>.Instance).CleanAsync(now, TestContext.Current.CancellationToken);
 
         removed.Should().Be(3);
         using var check = _factory.Services.CreateScope();
         var kept = await check.ServiceProvider.GetRequiredService<IAssistantSessionRepository>()
-            .ListAsync(accountId, user, now, CancellationToken.None);
+            .ListAsync(accountId, user, now, TestContext.Current.CancellationToken);
         kept.Should().HaveCount(10);
         kept.Select(x => x.Title).Should().NotContain(["pergunta 10", "pergunta 11", "antiga"]);
         owner.Should().NotBeNull();
@@ -289,7 +289,7 @@ public sealed class AssistantNotConfiguredTests : IAsyncDisposable
     {
         var (accountId, owner, _) = await new AccountsTestApi(_factory).CreateBudgetAsync();
 
-        var status = await ReadAsync<AssistantStatusOutput>(await owner.GetAsync($"v1/account/{accountId}/assistant/status"));
+        var status = await ReadAsync<AssistantStatusOutput>(await owner.GetAsync($"v1/account/{accountId}/assistant/status", TestContext.Current.CancellationToken));
         var reply = await ReadAsync<AssistantReplyOutput>(await owner.PostAsJsonAsync($"v1/account/{accountId}/assistant/messages",
             new AssistantAskInput(null, "Oi"), ComponentTestJson.Options));
 

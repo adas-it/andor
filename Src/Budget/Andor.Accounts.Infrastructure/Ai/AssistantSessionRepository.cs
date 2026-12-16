@@ -148,32 +148,12 @@ public sealed class AssistantSessionRepository(AccountsContext context) : IAssis
 }
 
 /// <summary>Hourly: removes the sessions of Larito past 30 days and, per user and account, the ones beyond the newest 10.</summary>
-public sealed class AssistantSessionCleanupJob(IServiceScopeFactory scopes, ILogger<AssistantSessionCleanupJob> logger) : BackgroundService
+public sealed class AssistantSessionCleanupJob(IServiceScopeFactory scopes, ILogger<AssistantSessionCleanupJob> logger)
+    : HourlyCleanupJob(logger, TimeSpan.FromMinutes(3))
 {
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        try
-        {
-            await Task.Delay(TimeSpan.FromMinutes(3), stoppingToken);
-            while (!stoppingToken.IsCancellationRequested)
-            {
-                try
-                {
-                    _ = await CleanAsync(DateTime.UtcNow, stoppingToken);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    logger.LogWarning(ex, "Assistant session cleanup failed; retrying on the next run");
-                }
+    protected override string Name => "Assistant session cleanup";
 
-                await Task.Delay(TimeSpan.FromHours(1), stoppingToken);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // Expected on shutdown: the stopping token was cancelled.
-        }
-    }
+    protected override async Task CleanOnceAsync(CancellationToken cancellationToken) => _ = await CleanAsync(DateTime.UtcNow, cancellationToken);
 
     public async Task<int> CleanAsync(DateTime utcNow, CancellationToken cancellationToken)
     {
