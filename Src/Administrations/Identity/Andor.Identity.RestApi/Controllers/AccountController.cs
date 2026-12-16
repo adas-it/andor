@@ -414,18 +414,29 @@ public sealed class AccountController(
     private ProviderChangePasswordViewModel CreateResetModel(Guid user, string? ticket, string? errorCode, string? client)
         => CreateChangePasswordModel(false, null, errorCode, false) with { ResetUser = user, ResetTicket = ticket ?? string.Empty, Client = client };
 
-    /// <summary>The app that asked, when it is a Lareo one (<c>Identity:Lareo:ClientIds</c>, <c>kenobi</c> by default); null otherwise.</summary>
-    private string? LareoClientOf(string? client)
-    {
-        var allowed = configuration.GetSection("Identity:Lareo:ClientIds").Get<string[]>() ?? ["kenobi"];
-        return !string.IsNullOrWhiteSpace(client) && allowed.Contains(client, StringComparer.OrdinalIgnoreCase) ? client : null;
-    }
+    /// <summary>The ids of the Lareo clients: <c>Identity:Lareo:ClientIds</c>, or the Kenobi client of <c>OpenIddictClients</c> (<c>kenobi</c>).</summary>
+    private string[] LareoClientIds()
+        => configuration.GetSection("Identity:Lareo:ClientIds").Get<string[]>() is { Length: > 0 } ids
+            ? ids
+            : [configuration["OpenIddictClients:Kenobi:ClientId"] ?? "kenobi"];
 
-    /// <summary>Lareo's landing page (<c>Identity:Lareo:LandingUrl</c>, https or loopback); null when not configured.</summary>
+    /// <summary>The app that asked, when it is a Lareo one; null otherwise.</summary>
+    private string? LareoClientOf(string? client)
+        => !string.IsNullOrWhiteSpace(client) && LareoClientIds().Contains(client, StringComparer.OrdinalIgnoreCase) ? client : null;
+
+    /// <summary>
+    /// Lareo's landing page: <c>Identity:Lareo:LandingUrl</c> (https or loopback) or, when not set, the root of the address
+    /// Kenobi is served from (its first redirect URI); null when neither is known.
+    /// </summary>
     private string? LandingUrl()
-        => Uri.TryCreate(configuration["Identity:Lareo:LandingUrl"], UriKind.Absolute, out var url) && (url.Scheme == Uri.UriSchemeHttps || url.IsLoopback)
-            ? url.AbsoluteUri
-            : null;
+    {
+        static bool Usable(Uri url) => url.Scheme == Uri.UriSchemeHttps || url.IsLoopback;
+        if (Uri.TryCreate(configuration["Identity:Lareo:LandingUrl"], UriKind.Absolute, out var configured) && Usable(configured))
+            return configured.AbsoluteUri;
+
+        var redirect = configuration.GetSection("OpenIddictClients:Kenobi:RedirectUris").Get<string[]>()?.FirstOrDefault();
+        return Uri.TryCreate(redirect, UriKind.Absolute, out var origin) && Usable(origin) ? new Uri(origin, "/").AbsoluteUri : null;
+    }
 
     private IActionResult ForgotView(ProviderForgotPasswordViewModel model) => View(model.Client is null ? "ForgotPassword" : "ForgotPasswordLareo", model);
 
