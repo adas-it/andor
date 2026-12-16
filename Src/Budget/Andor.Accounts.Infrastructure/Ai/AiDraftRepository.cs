@@ -116,32 +116,11 @@ public class AiDraftRepository(AccountsContext context) : IAiDraftRepository
 
 /// <summary>Hourly: removes the drafts older than 24 h and their temporary files.</summary>
 public sealed class AiDraftCleanupJob(IServiceScopeFactory scopes, IAttachmentStorage storage, ILogger<AiDraftCleanupJob> logger)
-    : BackgroundService
+    : HourlyCleanupJob(logger, TimeSpan.FromMinutes(2))
 {
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        try
-        {
-            await Task.Delay(TimeSpan.FromMinutes(2), stoppingToken);
-            while (!stoppingToken.IsCancellationRequested)
-            {
-                try
-                {
-                    _ = await CleanAsync(DateTime.UtcNow, stoppingToken);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    logger.LogWarning(ex, "AI draft cleanup failed; retrying on the next run");
-                }
+    protected override string Name => "AI draft cleanup";
 
-                await Task.Delay(TimeSpan.FromHours(1), stoppingToken);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // Expected on shutdown: the stopping token was cancelled.
-        }
-    }
+    protected override async Task CleanOnceAsync(CancellationToken cancellationToken) => _ = await CleanAsync(DateTime.UtcNow, cancellationToken);
 
     public async Task<int> CleanAsync(DateTime utcNow, CancellationToken cancellationToken)
     {

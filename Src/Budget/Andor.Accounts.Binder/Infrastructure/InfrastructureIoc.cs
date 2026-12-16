@@ -112,6 +112,8 @@ internal static class InfrastructureIoc
             sp.GetRequiredService<Andor.Accounts.Infrastructure.Ai.AnthropicDocumentExtractor>());
         _ = services.AddScoped<Andor.Accounts.Application.Ai.IAiDraftRepository, Andor.Accounts.Infrastructure.Ai.AiDraftRepository>();
         _ = services.AddHostedService<Andor.Accounts.Infrastructure.Ai.AiDraftCleanupJob>();
+        _ = services.AddScoped<Andor.Accounts.Application.Ai.Assistant.IAssistantSessionRepository, Andor.Accounts.Infrastructure.Ai.AssistantSessionRepository>();
+        _ = services.AddHostedService<Andor.Accounts.Infrastructure.Ai.AssistantSessionCleanupJob>();
 
         _ = services.AddScoped<IOutboxContextProvider, AccountsOutboxContextProvider>();
 

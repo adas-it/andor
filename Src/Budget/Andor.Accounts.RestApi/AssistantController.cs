@@ -38,8 +38,42 @@ public class AssistantController(IAssistantService assistant) : BaseController
     [ProducesResponseType(typeof(DefaultResponse<AssistantStatusOutput>), StatusCodes.Status200OK)]
     public IActionResult Status([FromRoute] Guid accountId) => Result(ApplicationResult<AssistantStatusOutput?>.Success().SetData(assistant.Status()));
 
+    /// <summary>The caller's last sessions in this account (private to them).</summary>
+    [HttpGet("sessions")]
+    [Authorize(Policy = AccountOperations.TransactionsView)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<IReadOnlyList<AssistantSessionSummaryOutput>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Sessions([FromRoute] Guid accountId, CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        return Result(ApplicationResult<IReadOnlyList<AssistantSessionSummaryOutput>?>.Success()
+            .SetData(await assistant.SessionsAsync(AccountId.Load(accountId), cancellationToken)));
+    }
+
+    /// <summary>One session with its messages.</summary>
+    [HttpGet("sessions/{sessionId:guid}")]
+    [Authorize(Policy = AccountOperations.TransactionsView)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<AssistantSessionOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Session([FromRoute] Guid accountId, [FromRoute] Guid sessionId, CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        return Result(ApplicationResult<AssistantSessionOutput?>.Success()
+            .SetData(await assistant.SessionAsync(AccountId.Load(accountId), sessionId, cancellationToken)), treatEmptyAsNotFound: true);
+    }
+
+    /// <summary>Deletes one of the caller's sessions.</summary>
+    [HttpDelete("sessions/{sessionId:guid}")]
+    [Authorize(Policy = AccountOperations.TransactionsView)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteSession([FromRoute] Guid accountId, [FromRoute] Guid sessionId, CancellationToken cancellationToken)
+        => await assistant.DeleteSessionAsync(AccountId.Load(accountId), sessionId, cancellationToken) ? NoContent() : NotFound();
+
     /// <summary>
-    /// The conversation so far, ending with the question. Answers <c>ok</c> with the reply, <c>off_topic</c>,
+    /// The question, alone or in a session (the server keeps the conversation). Answers <c>ok</c> with the reply and the session it was saved in, <c>off_topic</c>,
     /// <c>unavailable</c> or <c>not_configured</c>. 429 past the per-user limit.
     /// </summary>
     [HttpPost("messages")]

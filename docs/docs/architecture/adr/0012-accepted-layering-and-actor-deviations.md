@@ -10,7 +10,7 @@
 A code review (December 2026) found places where the code does not follow the layout in
 [§5](../05-building-block-view.md) or the write path of ADR-0002. Each was checked for a real risk
 (lost messages, data leaking across users or tenants, broken concurrency). Where there was one, the code was
-fixed. The deviations below (1, 2, 4, 5 and 6) carry no such risk and are kept on purpose.
+fixed. The deviations below (1, 2, 4, 5, 6 and 7) carry no such risk and are kept on purpose.
 
 ## Decision
 
@@ -51,6 +51,12 @@ fixed. The deviations below (1, 2, 4, 5 and 6) carry no such risk and are kept o
 6. **Binary endpoints keep `File(...)` and `204`.** The avatar and thumbnail controllers extend `BaseController`, but the
    picture itself is not wrapped. Their JSON answers (the preferences of Communications, the thumbnail sharing flag,
    the "not an image" refusal) use the `DefaultResponse<T>` envelope; kenobi reads `data` from them.
+
+7. **Larito's sessions (`AssistantSession`) and the AI drafts (`AiDraft`) are written through their repository, not through actors.**
+   A session belongs to one user and is rewritten by one question at a time; a concurrency token (`Version`) makes a
+   parallel write retry instead of overwrite, and the cleanup job only deletes. A draft is created once and deleted by
+   the hourly job. Neither raises domain events or touches a balance.
+   *Risk check:* none beyond a rare extra session (two first questions at the same instant) until the hourly job runs.
 
 ## Consequences
 

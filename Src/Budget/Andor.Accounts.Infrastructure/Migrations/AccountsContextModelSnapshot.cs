@@ -636,6 +636,45 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.ToTable("AiUsage", "Accounts");
                 });
 
+            modelBuilder.Entity("Andor.Accounts.Domain.Ai.AssistantSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("MessagesJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(367)
+                        .HasColumnType("nvarchar(367)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UpdatedAt");
+
+                    b.HasIndex("AccountId", "UserId", "UpdatedAt");
+
+                    b.ToTable("AssistantSession", "Accounts");
+                });
+
             modelBuilder.Entity("Andor.Accounts.Domain.AnnualBudgets.AnnualBudget", b =>
                 {
                     b.Property<Guid>("Id")

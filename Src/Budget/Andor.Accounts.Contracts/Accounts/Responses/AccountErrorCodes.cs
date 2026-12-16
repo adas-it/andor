@@ -94,6 +94,7 @@ internal sealed record AccountErrorCodes : ApplicationErrorCode
     public static readonly AccountErrorCodes MovementEditedInApp = new(16_203);
     public static readonly AccountErrorCodes MovementOneInstallmentAtATime = new(16_204);
     public static readonly AccountErrorCodes MovementCategoryTypeMismatch = new(16_205);
+    public static readonly AccountErrorCodes AssistantSessionNotFound = new(16_206);
     public static readonly AccountErrorCodes DeactivationRefused = new(16_192);
     public static readonly AccountErrorCodes InviteAlreadyExists = new(16_106);
     public static readonly AccountErrorCodes InviteExpired = new(16_112);
@@ -233,6 +234,7 @@ public record AccountErrors
     public static ErrorModel UpgradeRequestBySelf() => new(AccountErrorCodes.UpgradeRequestBySelf, "The billing owner cannot ask themselves.");
     public static ErrorModel InvalidStatus() => new(AccountErrorCodes.InvalidStatus, "Status must be realized or planned.");
     public static ErrorModel InvalidStatementAmount() => new(AccountErrorCodes.InvalidStatementAmount, "Use an amount of zero or more, with 2 decimals.");
+    public static ErrorModel AssistantSessionNotFound() => new(AccountErrorCodes.AssistantSessionNotFound, "That conversation no longer exists; start a new one.");
     public static ErrorModel AiDraftNotFound() => new(AccountErrorCodes.AiDraftNotFound, "The import expired; import the file again.");
 
     public static ErrorModel PaymentMethodNotUsable() => new(AccountErrorCodes.PaymentMethodNotUsable, "The payment method is not active in this account.");

@@ -24,5 +24,7 @@ public static class EncryptedColumns
         new("Accounts", "PaymentMethod", "Last4"),
         new("Accounts", "AccountEvent", "Subject"),
         new("Accounts", "AccountEvent", "Meta"),
+        new("Accounts", "AssistantSession", "Title"),
+        new("Accounts", "AssistantSession", "MessagesJson"),
     ];
 }

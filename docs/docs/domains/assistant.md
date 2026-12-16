@@ -10,11 +10,29 @@ groceries"), which the person confirms. It lives in the Accounts module (`Andor.
 |---|---|---|
 | GET | `v1/account/{accountId}/assistant/status` | `TransactionsView` |
 | POST | `v1/account/{accountId}/assistant/messages` | `TransactionsView`, per-user rate limit |
+| GET | `v1/account/{accountId}/assistant/sessions` | `TransactionsView` |
+| GET / DELETE | `v1/account/{accountId}/assistant/sessions/{sessionId}` | `TransactionsView` |
 
-`messages` takes the conversation, oldest first, ending with the person's question:
-`{"messages":[{"role":"user","text":"..."},{"role":"assistant","text":"..."}]}`. It answers
-`{"status":"ok|off_topic|unavailable|not_configured","reply":"..."}`. The endpoint is stateless: nothing of the
-conversation is stored, and the client keeps the history.
+`messages` takes the question, alone or inside a session: `{"sessionId":null,"text":"..."}`. Without `sessionId` a new
+session starts; with it the question continues that session and the server sends the model the session's last
+`MaxTurns` messages (the client never sends the history). It answers
+`{"status":"ok|off_topic|unavailable|not_configured","reply":"...","sessionId":"..."}`.
+
+## Sessions
+
+A session is one conversation of one user in one account (table `Accounts.AssistantSession`). It is private: reads,
+continues and deletes filter by account **and** user, so someone else's id is a 404 / "not found".
+
+- Only an `ok` answer is saved (question and reply join the session; the first question, cut to 80 characters, is the
+  title). `off_topic`, `unavailable` and `not_configured` leave no trace.
+- Up to 100 messages per session (the oldest are dropped); each stored reply is cut to 20,000 characters (the model gets it cut to `MaxReplyLength`). The session is re-read just before saving, so two tabs asking at once keep both exchanges.
+- The list returns the newest **10** sessions of the user in the account, each alive **30 days** after its last
+  message.
+- A new session pushes the oldest ones out right away, so the cap of 10 holds before the job runs.
+- `AssistantSessionCleanupJob` (hourly, `Andor.Accounts.Infrastructure/Ai`) deletes what is past 30 days and, per user
+  and account, whatever is beyond the newest 10. Sessions of a deleted account, or of a member who left it, are not erased at once: they are unreachable (every read filters by account and user, and access to the account is checked first) and age out by the same job, so up to 30 days of encrypted data stays after that. This retention is accepted.
+- Title and messages are stored encrypted (`FieldEncryption`, see `EncryptedColumns`). Proposed changes are not
+  stored: a reopened session shows the text only, and asking again produces a new proposal.
 
 ## How it keeps to the account
 
@@ -40,8 +58,8 @@ conversation is stored, and the client keeps the history.
     - `MaxTokens` per answer, a `TimeoutSeconds` timeout for the answer and `GateTimeoutSeconds` for the gate.
     - At most `RatePermitLimit` questions per user every `RateWindowMinutes` (429 past that).
 
-A forged `assistant` message in the history is accepted: it can only change the tone, because every fact comes from
-tools that are bound to the account.
+The history comes from the stored session, not from the client, so a forged `assistant` message is not possible; and
+every fact still comes from tools that are bound to the account.
 
 ## Tools
 
@@ -81,6 +99,8 @@ it, `status.enabled` is false and the app hides Larito's chat.
 
 - Questions and the account data the tools return are sent to Anthropic to produce the answer. The app tells the person
   this before the first question.
-- The service logs only token counts and stop reasons, never the conversation.
+- The service logs only token counts and stop reasons, never the conversation. The conversation itself is kept in the
+  sessions above: the last 10 per user and account, 30 days, encrypted, and only its owner can read them. The app says
+  so under Larito's title.
 - Refusals by the model, truncated answers and API errors are all reported as `unavailable`. Server-side refusal
   fallbacks (beta) are not enabled.
