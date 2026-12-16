@@ -16,7 +16,7 @@ public interface IAssistantSessionRepository
     /// </summary>
     Task<bool> RefreshAsync(AssistantSession session, CancellationToken cancellationToken);
 
-    /// <summary>Deletes the sessions of the user in the account beyond the newest <paramref name="keep"/> (right away, without loading them).</summary>
+    /// <summary>Deletes the sessions of the user in the account beyond the newest <paramref name="keep"/> (right away).</summary>
     Task TrimAsync(Guid accountId, Guid userId, int keep, CancellationToken cancellationToken);
 
     void Add(AssistantSession session);

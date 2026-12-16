@@ -30,7 +30,7 @@ continues and deletes filter by account **and** user, so someone else's id is a 
   message.
 - A new session pushes the oldest ones out right away, so the cap of 10 holds before the job runs.
 - `AssistantSessionCleanupJob` (hourly, `Andor.Accounts.Infrastructure/Ai`) deletes what is past 30 days and, per user
-  and account, whatever is beyond the newest 10. Sessions of a deleted account are removed the same way, by age.
+  and account, whatever is beyond the newest 10. Sessions of a deleted account, or of a member who left it, are not erased at once: they are unreachable (every read filters by account and user, and access to the account is checked first) and age out by the same job, so up to 30 days of encrypted data stays after that. This retention is accepted.
 - Title and messages are stored encrypted (`FieldEncryption`, see `EncryptedColumns`). Proposed changes are not
   stored: a reopened session shows the text only, and asking again produces a new proposal.
 

@@ -139,8 +139,10 @@ public sealed class AssistantService(
     /// could not be saved.
     /// </summary>
     private async Task<Guid?> SaveAsync(AccountId accountId, Guid userId, AssistantSession? session, string question, string reply,
-        DateTime utcNow, CancellationToken cancellationToken)
+        DateTime questionAt, CancellationToken cancellationToken)
     {
+        // the model took seconds: the session is stamped with the time it is saved, not the time of the question
+        var utcNow = clock.GetUtcNow().UtcDateTime > questionAt ? clock.GetUtcNow().UtcDateTime : questionAt;
         // the model took seconds: the session is read again before the exchange joins it, so one saved meanwhile (another
         // tab) is kept; a change between that read and the save is a conflict, and the exchange is added again
         for (var attempt = 0; attempt < 3; attempt++)
