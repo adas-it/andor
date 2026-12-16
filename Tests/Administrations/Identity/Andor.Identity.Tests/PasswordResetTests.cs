@@ -118,6 +118,8 @@ public class PasswordResetTests
         request.ContentLanguage.Should().Be("es");
         request.Values!["<link>"].Should().Be($"https://login.example.test/account/reset-password?user={id:D}&ticket=abc");
         request.Values["<name>"].Should().Be("<Ana>");
+        PasswordResetSender.Request("https://login.example.test", id, "ana@example.test", "Ana", "abc", "en", "kenobi").Values!["<link>"]
+            .Should().Be($"https://login.example.test/account/reset-password?user={id:D}&ticket=abc&client=kenobi");
         PasswordResetSender.Language("pt-BR").Should().Be("br");
         PasswordResetSender.Language(null).Should().Be("en");
     }

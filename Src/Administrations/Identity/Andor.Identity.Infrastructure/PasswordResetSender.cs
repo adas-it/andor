@@ -35,16 +35,16 @@ public sealed class PasswordResetSender : IPasswordResetSender, IAsyncDisposable
 
     public bool IsAvailable => _sender is not null;
 
-    public void Send(Guid userId, string email, string? name, string ticket, string? acceptLanguage)
+    public void Send(Guid userId, string email, string? name, string ticket, string? acceptLanguage, string? client = null)
     {
         if (_sender is null)
             return;
 
-        _ = SendAsync(Message(Request(_publicUrl!, userId, email, name, ticket, acceptLanguage)), userId);
+        _ = SendAsync(Message(Request(_publicUrl!, userId, email, name, ticket, acceptLanguage, client)), userId);
     }
 
     public static RequestNotificationInput Request(
-        string publicUrl, Guid userId, string email, string? name, string ticket, string? acceptLanguage)
+        string publicUrl, Guid userId, string email, string? name, string ticket, string? acceptLanguage, string? client = null)
         => new(
             Type: "password_reset",
             RecipientEmail: email,
@@ -52,7 +52,8 @@ public sealed class PasswordResetSender : IPasswordResetSender, IAsyncDisposable
             Values: new Dictionary<string, string>
             {
                 ["<name>"] = name ?? string.Empty,
-                ["<link>"] = $"{publicUrl}/account/reset-password?user={userId:D}&ticket={ticket}",
+                ["<link>"] = $"{publicUrl}/account/reset-password?user={userId:D}&ticket={ticket}"
+                    + (string.IsNullOrWhiteSpace(client) ? string.Empty : $"&client={Uri.EscapeDataString(client)}"),
             },
             Trigger: "identity");
 

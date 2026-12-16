@@ -1,7 +1,10 @@
 @model ProviderLoginViewModel
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
     Layout = null;
     var t = Andor.Identity.RestApi.Controllers.LareoLoginTexts.For(Context.Request.Headers.AcceptLanguage.ToString());
+    var lareoClient = Configuration.GetSection("Identity:Lareo:ClientIds").Get<string[]>()?.FirstOrDefault()
+        ?? Configuration["OpenIddictClients:Kenobi:ClientId"] ?? "kenobi";
 }
 <!DOCTYPE html>
 <html lang="@t.Language">
@@ -27,7 +30,7 @@
             <input type="password" id="password" name="password" autocomplete="current-password" required />
             @if (Model.CanResetPassword)
             {
-                <a class="forgot" href="@Url.Content("~/account/forgot-password")">@t.ForgotPassword</a>
+                <a class="forgot" href="@Url.Content("~/account/forgot-password")?client=@Uri.EscapeDataString(lareoClient)">@t.ForgotPassword</a>
             }
             <button type="submit" class="wide">@t.Submit</button>
         </form>

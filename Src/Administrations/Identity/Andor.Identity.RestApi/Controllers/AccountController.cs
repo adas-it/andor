@@ -68,32 +68,33 @@ public sealed class AccountController(
     }
 
     [HttpGet("forgot-password")]
-    public IActionResult ForgotPassword()
+    public IActionResult ForgotPassword([FromQuery] string? client)
         => passwordReset.IsAvailable
-            ? View(new ProviderForgotPasswordViewModel(AntiForgeryToken(), false))
+            ? ForgotView(new ProviderForgotPasswordViewModel(AntiForgeryToken(), false) { Client = LareoClientOf(client) })
             : RedirectToLogin();
 
     [HttpPost("forgot-password")]
     [ValidateAntiForgeryToken]
     [EnableRateLimiting(SignInRateLimits.IpPolicy)]
     [RequestSizeLimit(MaximumFormSize)]
-    public async Task<IActionResult> ForgotPassword([FromForm] string? username, CancellationToken cancellationToken)
+    public async Task<IActionResult> ForgotPassword([FromForm] string? username, [FromForm] string? client, CancellationToken cancellationToken)
     {
         if (!passwordReset.IsAvailable)
             return RedirectToLogin();
 
+        var lareo = LareoClientOf(client);
         if (await accounts.CreatePasswordResetAsync(username, cancellationToken) is var (user, ticket))
-            passwordReset.Send(user.Id, user.Email!, user.FullName, ticket, Request.Headers.AcceptLanguage.ToString());
+            passwordReset.Send(user.Id, user.Email!, user.FullName, ticket, Request.Headers.AcceptLanguage.ToString(), lareo);
 
         // The same answer whether or not the account exists.
-        return View(new ProviderForgotPasswordViewModel(AntiForgeryToken(), true));
+        return ForgotView(new ProviderForgotPasswordViewModel(AntiForgeryToken(), true) { Client = lareo });
     }
 
     [HttpGet("reset-password")]
-    public IActionResult ResetPassword([FromQuery] Guid user, [FromQuery] string? ticket)
+    public IActionResult ResetPassword([FromQuery] Guid user, [FromQuery] string? ticket, [FromQuery] string? client)
     {
         PrivatePage();
-        return View("ChangePassword", CreateResetModel(user, ticket, null));
+        return ResetView(CreateResetModel(user, ticket, null, LareoClientOf(client)));
     }
 
     [HttpPost("reset-password")]
@@ -105,9 +106,11 @@ public sealed class AccountController(
         [FromForm] string? ticket,
         [FromForm] string? newPassword,
         [FromForm] string? confirmPassword,
+        [FromForm] string? client,
         CancellationToken cancellationToken)
     {
         PrivatePage();
+        var lareo = LareoClientOf(client);
         string? error = null;
         if (!string.Equals(newPassword, confirmPassword, StringComparison.Ordinal))
         {
@@ -121,10 +124,14 @@ public sealed class AccountController(
         }
 
         if (error is null)
-            return View("ChangePassword", CreateResetModel(user, null, null) with { Succeeded = true, ReturnUrl = Url.Content("~/account/login") });
+        {
+            // a Lareo person goes back to Lareo's landing page, not to the root of the identity service
+            var back = lareo is null ? null : LandingUrl();
+            return ResetView(CreateResetModel(user, null, null, lareo) with { Succeeded = true, ReturnUrl = back ?? Url.Content("~/account/login") });
+        }
 
         Response.StatusCode = StatusCodes.Status400BadRequest;
-        return View("ChangePassword", CreateResetModel(user, ticket, error));
+        return ResetView(CreateResetModel(user, ticket, error, lareo));
     }
 
     [HttpGet("mfa")]
@@ -404,8 +411,36 @@ public sealed class AccountController(
             forced, returnUrl, AntiForgeryToken(), policy.MinimumLength, policy.RequireStrongPassword, errorCode, succeeded);
     }
 
-    private ProviderChangePasswordViewModel CreateResetModel(Guid user, string? ticket, string? errorCode)
-        => CreateChangePasswordModel(false, null, errorCode, false) with { ResetUser = user, ResetTicket = ticket ?? string.Empty };
+    private ProviderChangePasswordViewModel CreateResetModel(Guid user, string? ticket, string? errorCode, string? client)
+        => CreateChangePasswordModel(false, null, errorCode, false) with { ResetUser = user, ResetTicket = ticket ?? string.Empty, Client = client };
+
+    /// <summary>The ids of the Lareo clients: <c>Identity:Lareo:ClientIds</c>, or the Kenobi client of <c>OpenIddictClients</c> (<c>kenobi</c>).</summary>
+    private string[] LareoClientIds()
+        => configuration.GetSection("Identity:Lareo:ClientIds").Get<string[]>() is { Length: > 0 } ids
+            ? ids
+            : [configuration["OpenIddictClients:Kenobi:ClientId"] ?? "kenobi"];
+
+    /// <summary>The app that asked, when it is a Lareo one; null otherwise.</summary>
+    private string? LareoClientOf(string? client)
+        => !string.IsNullOrWhiteSpace(client) && LareoClientIds().Contains(client, StringComparer.OrdinalIgnoreCase) ? client : null;
+
+    /// <summary>
+    /// Lareo's landing page: <c>Identity:Lareo:LandingUrl</c> (https or loopback) or, when not set, the root of the address
+    /// Kenobi is served from (its first redirect URI); null when neither is known.
+    /// </summary>
+    private string? LandingUrl()
+    {
+        static bool Usable(Uri url) => url.Scheme == Uri.UriSchemeHttps || url.IsLoopback;
+        if (Uri.TryCreate(configuration["Identity:Lareo:LandingUrl"], UriKind.Absolute, out var configured) && Usable(configured))
+            return configured.AbsoluteUri;
+
+        var redirect = configuration.GetSection("OpenIddictClients:Kenobi:RedirectUris").Get<string[]>()?.FirstOrDefault();
+        return Uri.TryCreate(redirect, UriKind.Absolute, out var origin) && Usable(origin) ? new Uri(origin, "/").AbsoluteUri : null;
+    }
+
+    private IActionResult ForgotView(ProviderForgotPasswordViewModel model) => View(model.Client is null ? "ForgotPassword" : "ForgotPasswordLareo", model);
+
+    private IActionResult ResetView(ProviderChangePasswordViewModel model) => View(model.Client is null ? "ChangePassword" : "ResetPasswordLareo", model);
 
     /// <summary>The address carries the ticket: nothing may cache the page or pass the address on.</summary>
     private void PrivatePage()
@@ -467,7 +502,11 @@ public sealed record ProviderLoginViewModel(
     IReadOnlyList<SignInProvider> ExternalProviders,
     bool CanResetPassword = false);
 
-public sealed record ProviderForgotPasswordViewModel(string AntiForgeryToken, bool Sent);
+public sealed record ProviderForgotPasswordViewModel(string AntiForgeryToken, bool Sent)
+{
+    /// <summary>The Lareo app the person came from (its look is kept); null for the admin pages.</summary>
+    public string? Client { get; init; }
+}
 
 public sealed record ProviderMfaViewModel(string AntiForgeryToken, string ReturnUrl, string? ErrorCode);
 
@@ -489,6 +528,9 @@ public sealed record ProviderChangePasswordViewModel(
     public Guid? ResetUser { get; init; }
 
     public string? ResetTicket { get; init; }
+
+    /// <summary>The Lareo app the person came from (its look is kept); null for the admin pages.</summary>
+    public string? Client { get; init; }
 }
 
 /// <summary>Stable error codes the change-password screen maps to localized messages.</summary>
