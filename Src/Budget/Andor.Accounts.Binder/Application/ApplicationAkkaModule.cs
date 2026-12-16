@@ -20,6 +20,10 @@ internal class ApplicationAkkaModule : IAkkaModule
             var budgetManager = system.ActorOf(
                 DependencyResolver.For(system).Props<AnnualBudgetManagerActor>(), nameof(AnnualBudgetManagerActor));
             registry.Register<AnnualBudgetManagerActor>(budgetManager);
+
+            var areasManager = system.ActorOf(
+                DependencyResolver.For(system).Props<BudgetAreasManagerActor>(), nameof(BudgetAreasManagerActor));
+            registry.Register<BudgetAreasManagerActor>(areasManager);
         });
     }
 }

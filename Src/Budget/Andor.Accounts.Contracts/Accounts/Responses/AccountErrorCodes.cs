@@ -20,6 +20,10 @@ internal sealed record AccountErrorCodes : ApplicationErrorCode
     public static readonly AccountErrorCodes BudgetDuplicateSubCategory = new(16_023);
     public static readonly AccountErrorCodes BudgetInvalidAmounts = new(16_024);
     public static readonly AccountErrorCodes BudgetYearOutOfRange = new(16_025);
+    public static readonly AccountErrorCodes BudgetAreasTotalNot100 = new(16_026);
+    public static readonly AccountErrorCodes BudgetAreasDuplicateSubCategory = new(16_027);
+    public static readonly AccountErrorCodes BudgetAreasDefaultRequired = new(16_028);
+    public static readonly AccountErrorCodes BudgetAreasInvalid = new(16_029);
     public static readonly AccountErrorCodes SubCategoryLimitReached = new(16_030);
     public static readonly AccountErrorCodes CategoryNameTaken = new(16_031);
     public static readonly AccountErrorCodes PaymentMethodNameTaken = new(16_032);
@@ -154,6 +158,14 @@ public record AccountErrors
     public static ErrorModel BudgetInvalidAmounts() => new(AccountErrorCodes.BudgetInvalidAmounts, "Each line needs 12 amounts, zero or positive, with at most 2 decimal places.");
 
     public static ErrorModel BudgetYearOutOfRange() => new(AccountErrorCodes.BudgetYearOutOfRange, "This year cannot be planned.");
+
+    public static ErrorModel BudgetAreasTotalNot100() => new(AccountErrorCodes.BudgetAreasTotalNot100, "The percents of the areas must add up to 100.");
+
+    public static ErrorModel BudgetAreasDuplicateSubCategory() => new(AccountErrorCodes.BudgetAreasDuplicateSubCategory, "A subcategory can be in only one area.");
+
+    public static ErrorModel BudgetAreasDefaultRequired() => new(AccountErrorCodes.BudgetAreasDefaultRequired, "The default area is required and cannot be removed.");
+
+    public static ErrorModel BudgetAreasInvalid() => new(AccountErrorCodes.BudgetAreasInvalid, "An area is invalid.");
 
     public static ErrorModel SubCategoryLimitReached() => new(AccountErrorCodes.SubCategoryLimitReached, "A category can have up to 20 subcategories.");
     public static ErrorModel CategoryNameTaken() => new(AccountErrorCodes.CategoryNameTaken, "There is already a category of this type with this name.");

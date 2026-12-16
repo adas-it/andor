@@ -80,4 +80,10 @@ internal static class AccountErrorMessages
     public const string AnnualBudgetDuplicateSubCategory = "A subcategory can appear only once in the budget.";
     public const string AnnualBudgetInvalidAmounts = "Each line needs 12 amounts, zero or positive, with at most 2 decimal places.";
     public const string AnnualBudgetYearOutOfRange = "The budget year must be between the year before the account starts and five years from now.";
+
+    // Budget areas (metas por área)
+    public const string BudgetAreasTotalNot100 = "The percents of the areas must add up to 100.";
+    public const string BudgetAreasDuplicateSubCategory = "A subcategory can be in only one area.";
+    public const string BudgetAreasDefaultRequired = "Exactly one area is the default one, and it cannot be removed.";
+    public const string BudgetAreasInvalid = "Each area needs a name, a #RRGGBB color, a percent from 0 to 100 and spending subcategories of this account (up to 12 areas).";
 }
