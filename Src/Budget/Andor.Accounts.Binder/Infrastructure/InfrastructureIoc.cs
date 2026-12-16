@@ -64,6 +64,7 @@ internal static class InfrastructureIoc
         _ = services.AddScoped<ICommandsCashFlowRepository, CommandsCashFlowRepository>();
 
         _ = services.AddScoped<ICommandsAnnualBudgetRepository, CommandsAnnualBudgetRepository>();
+        _ = services.AddScoped<Andor.Accounts.Domain.BudgetAreas.Repositories.ICommandsBudgetAreaRepository, CommandsBudgetAreaRepository>();
         _ = services.AddScoped<Andor.Accounts.Application.Budgets.IBudgetActualsQueries, BudgetActualsQueries>();
         _ = services.AddScoped<Andor.Accounts.Application.Dashboard.IDashboardQueries, DashboardQueries>();
         _ = services.AddScoped<Andor.Accounts.Application.Queries.IAccountHistoryQueries, AccountHistoryQueries>();

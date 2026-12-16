@@ -773,6 +773,65 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.ToTable("AnnualBudgetLine", "Accounts");
                 });
 
+            modelBuilder.Entity("Andor.Accounts.Domain.BudgetAreas.BudgetArea", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("nvarchar(7)");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsSavings")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(287)
+                        .HasColumnType("nvarchar(287)");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Percent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.ToTable("BudgetArea", "Accounts");
+                });
+
+            modelBuilder.Entity("Andor.Accounts.Domain.BudgetAreas.BudgetAreaSubCategory", b =>
+                {
+                    b.Property<Guid>("BudgetAreaId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("SubCategoryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("BudgetAreaId", "SubCategoryId");
+
+                    b.HasIndex("SubCategoryId");
+
+                    b.HasIndex("AccountId", "SubCategoryId")
+                        .IsUnique();
+
+                    b.ToTable("BudgetAreaSubCategory", "Accounts");
+                });
+
             modelBuilder.Entity("Andor.Accounts.Domain.CashFlows.CashFlow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1667,6 +1726,30 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Andor.Accounts.Domain.BudgetAreas.BudgetArea", b =>
+                {
+                    b.HasOne("Andor.Accounts.Domain.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Andor.Accounts.Domain.BudgetAreas.BudgetAreaSubCategory", b =>
+                {
+                    b.HasOne("Andor.Accounts.Domain.BudgetAreas.BudgetArea", null)
+                        .WithMany("SubCategories")
+                        .HasForeignKey("BudgetAreaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Andor.Accounts.Domain.SubCategories.SubCategory", null)
+                        .WithMany()
+                        .HasForeignKey("SubCategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Andor.Accounts.Domain.FinancialMovements.FinancialMovement", b =>
                 {
                     b.HasOne("Andor.Accounts.Domain.Accounts.Account", "Account")
@@ -1756,6 +1839,11 @@ namespace Andor.Accounts.Infrastructure.Migrations
             modelBuilder.Entity("Andor.Accounts.Domain.AnnualBudgets.AnnualBudget", b =>
                 {
                     b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("Andor.Accounts.Domain.BudgetAreas.BudgetArea", b =>
+                {
+                    b.Navigation("SubCategories");
                 });
 
             modelBuilder.Entity("Andor.Accounts.Domain.FinancialMovements.FinancialMovement", b =>

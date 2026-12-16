@@ -60,6 +60,7 @@ public static class DefaultClassificationOrder
         new Guid("8aeb1ed6-d042-49aa-8311-022f09f43e08"), // hairdresser-manicure
         new Guid("d6cfe9d5-a18d-4256-9840-91ae498b27b6"), // manicure
         new Guid("507dc46d-1180-4b91-b49e-3c5c9b771468"), // gifts
+        new Guid("8d2f4b6a-3c1e-4f7a-9b5d-2e6c8a1f0b47"), // personal-allowance (Mesada Pessoal)
         new Guid("55cbe641-e644-4b91-8fc1-0c5e4ec07c0a"), // others
         new Guid("f44d9413-5245-4d53-b725-fbba130654b2"), // cinema-theater
         new Guid("8f84ab7a-e2ee-4233-95a3-2554e9aa7a7d"), // books-magazines-cds

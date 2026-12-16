@@ -90,4 +90,10 @@ public sealed record AccountErrorCode
     public static readonly DomainErrorCode AnnualBudgetDuplicateSubCategory = DomainErrorCode.New(3_902);
     public static readonly DomainErrorCode AnnualBudgetInvalidAmounts = DomainErrorCode.New(3_903);
     public static readonly DomainErrorCode AnnualBudgetYearOutOfRange = DomainErrorCode.New(3_904);
+
+    // Budget areas (metas por área)
+    public static readonly DomainErrorCode BudgetAreasTotalNot100 = DomainErrorCode.New(3_910);
+    public static readonly DomainErrorCode BudgetAreasDuplicateSubCategory = DomainErrorCode.New(3_911);
+    public static readonly DomainErrorCode BudgetAreasDefaultRequired = DomainErrorCode.New(3_912);
+    public static readonly DomainErrorCode BudgetAreasInvalid = DomainErrorCode.New(3_913);
 }

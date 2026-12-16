@@ -26,5 +26,6 @@ public static class EncryptedColumns
         new("Accounts", "AccountEvent", "Meta"),
         new("Accounts", "AssistantSession", "Title"),
         new("Accounts", "AssistantSession", "MessagesJson"),
+        new("Accounts", "BudgetArea", "Name"),
     ];
 }
