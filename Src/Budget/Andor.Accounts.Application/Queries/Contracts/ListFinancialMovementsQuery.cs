@@ -30,6 +30,17 @@ public record ListFinancialMovementsQuery : SearchInput
     /// <summary>Movements of the subcategory (simple or by any split line).</summary>
     public Guid? SubCategoryId { get; set; }
 
+    /// <summary>From this day (inclusive), inside the month of <see cref="Year"/>/<see cref="Month"/>.</summary>
+    public DateOnly? DateFrom { get; set; }
+
+    /// <summary>Until this day (inclusive), inside the month.</summary>
+    public DateOnly? DateTo { get; set; }
+
+    /// <summary>The value of the movement is at least this (the amount shown in the list).</summary>
+    public decimal? MinValue { get; set; }
+
+    public decimal? MaxValue { get; set; }
+
     /// <summary>Movements paid with this payment method (a card, for "Ver fatura").</summary>
     public Guid? CardId { get; set; }
 

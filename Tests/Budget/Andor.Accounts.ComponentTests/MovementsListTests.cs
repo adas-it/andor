@@ -166,6 +166,28 @@ public sealed class MovementsListTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task MoreFilters_NarrowTheMonthByDayValueCategoryAndPaymentMethod()
+    {
+        var b = await CreateAsync();
+        var first = new DateTime(Today.Year, Today.Month, 1, 12, 0, 0, DateTimeKind.Utc);
+        var last = first.AddMonths(1).AddDays(-1);
+        (await PostAsync(b.Owner, b.AccountId, Simple("TV", b.Tv, b.Debit, 50) with { Date = first })).EnsureSuccessStatusCode();
+        (await PostAsync(b.Owner, b.AccountId, Simple("NET", b.Internet, b.Debit, 120) with { Date = last })).EnsureSuccessStatusCode();
+        (await PostAsync(b.Owner, b.AccountId, Simple("SALARIO", b.Salary, b.Card, 900) with { Date = last })).EnsureSuccessStatusCode();
+        static IEnumerable<string> Names(IEnumerable<FinancialMovementOutput> items) => items.Select(x => x.Name);
+        var firstDay = DateOnly.FromDateTime(first);
+        var lastDay = DateOnly.FromDateTime(last);
+
+        Names((await ListAsync(b.Owner, b.AccountId, $"&dateFrom={lastDay:yyyy-MM-dd}")).Items).Should().BeEquivalentTo("NET", "SALARIO");
+        Names((await ListAsync(b.Owner, b.AccountId, $"&dateTo={firstDay:yyyy-MM-dd}")).Items).Should().BeEquivalentTo("TV");
+        Names((await ListAsync(b.Owner, b.AccountId, "&minValue=100&maxValue=500")).Items).Should().BeEquivalentTo("NET");
+        Names((await ListAsync(b.Owner, b.AccountId, $"&card={b.Debit}")).Items).Should().BeEquivalentTo("TV", "NET");
+        Names((await ListAsync(b.Owner, b.AccountId, $"&subCategory={b.Salary}")).Items).Should().BeEquivalentTo("SALARIO");
+        // all together
+        Names((await ListAsync(b.Owner, b.AccountId, $"&dateFrom={lastDay:yyyy-MM-dd}&minValue=100&card={b.Debit}")).Items).Should().BeEquivalentTo("NET");
+    }
+
+    [Fact]
     public async Task History_InOrder_ThenRevertTheOtherMembersEdit()
     {
         var b = await CreateAsync();
