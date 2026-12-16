@@ -19,9 +19,15 @@ public sealed class PasswordResetPagesTests(IdentityApiFactory factory) : IClass
     {
         public List<(Guid UserId, string Ticket)> Sent { get; } = [];
 
+        public List<string?> Clients { get; } = [];
+
         public bool IsAvailable => true;
 
-        public void Send(Guid userId, string email, string? name, string ticket, string? acceptLanguage) => Sent.Add((userId, ticket));
+        public void Send(Guid userId, string email, string? name, string ticket, string? acceptLanguage, string? client = null)
+        {
+            Sent.Add((userId, ticket));
+            Clients.Add(client);
+        }
     }
 
     [Fact]
@@ -55,6 +61,48 @@ public sealed class PasswordResetPagesTests(IdentityApiFactory factory) : IClass
         var again = await browser.PostFormAsync(page, "/account/reset-password",
             ("user", userId.ToString()), ("ticket", ticket), ("newPassword", NewPassword), ("confirmPassword", NewPassword));
         again.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task A_Lareo_client_keeps_the_Lareo_look_and_goes_back_to_the_landing_page()
+    {
+        await factory.CreateUserAsync("pages-lareo");
+        var mailbox = new Mailbox();
+        using var host = factory.WithWebHostBuilder(b =>
+        {
+            _ = b.UseSetting("Identity:Lareo:LandingUrl", "https://lareo.example.test/");
+            _ = b.ConfigureTestServices(s => s.AddSingleton<IPasswordResetSender>(mailbox));
+        });
+        var browser = new BrowserSession(host.CreateClient(new() { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") }));
+
+        var form = await browser.GetAsync("/account/forgot-password?client=kenobi");
+        var html = await form.Content.ReadAsStringAsync(Ct);
+        html.Should().Contain("LAREO").And.Contain("name=\"client\" value=\"kenobi\"");
+
+        var asked = await browser.PostFormAsync("/account/forgot-password?client=kenobi", "/account/forgot-password",
+            ("username", "pages-lareo"), ("client", "kenobi"));
+        (await asked.Content.ReadAsStringAsync(Ct)).Should().Contain("LAREO");
+        var (userId, ticket) = mailbox.Sent.Should().ContainSingle().Subject;
+        mailbox.Clients.Should().Equal("kenobi");
+
+        var page = $"/account/reset-password?user={userId:D}&ticket={ticket}&client=kenobi";
+        (await (await browser.GetAsync(page)).Content.ReadAsStringAsync(Ct)).Should().Contain("LAREO");
+        var done = await browser.PostFormAsync(page, "/account/reset-password",
+            ("user", userId.ToString()), ("ticket", ticket), ("newPassword", NewPassword), ("confirmPassword", NewPassword), ("client", "kenobi"));
+        var body = await done.Content.ReadAsStringAsync(Ct);
+        body.Should().Contain("LAREO").And.Contain("https://lareo.example.test/");
+    }
+
+    [Fact]
+    public async Task An_unknown_client_keeps_the_admin_pages()
+    {
+        var mailbox = new Mailbox();
+        using var host = factory.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<IPasswordResetSender>(mailbox)));
+        var browser = new BrowserSession(host.CreateClient(new() { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") }));
+
+        var form = await browser.GetAsync("/account/forgot-password?client=other");
+
+        (await form.Content.ReadAsStringAsync(Ct)).Should().NotContain("LAREO");
     }
 
     [Fact]
