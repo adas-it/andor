@@ -25,6 +25,9 @@ public class AssistantSession
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
 
+    /// <summary>Changes with every save: two questions answered at once in a session cannot overwrite each other.</summary>
+    public Guid Version { get; private set; } = Guid.NewGuid();
+
     protected AssistantSession()
     {
     }
@@ -45,6 +48,7 @@ public class AssistantSession
     {
         MessagesJson = messagesJson;
         UpdatedAt = utcNow;
+        Version = Guid.NewGuid();
     }
 
     public bool IsExpired(DateTime utcNow) => UpdatedAt + Lifetime <= utcNow;

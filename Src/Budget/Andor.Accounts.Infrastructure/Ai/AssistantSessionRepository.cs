@@ -25,6 +25,7 @@ public sealed class AssistantSessionConfig : IEntityTypeConfiguration<AssistantS
         _ = entity.Property(x => x.MessagesJson)
             .HasConversion(FieldEncryption.Converter("Accounts.AssistantSession.MessagesJson"))
             .IsRequired();
+        _ = entity.Property(x => x.Version).IsConcurrencyToken();
         _ = entity.HasIndex(x => new { x.AccountId, x.UserId, x.UpdatedAt });
         _ = entity.HasIndex(x => x.UpdatedAt);
     }
@@ -32,7 +33,7 @@ public sealed class AssistantSessionConfig : IEntityTypeConfiguration<AssistantS
 
 public sealed class AssistantSessionRepository(AccountsContext context) : IAssistantSessionRepository
 {
-    public async Task<IReadOnlyList<AssistantSession>> ListAsync(Guid accountId, Guid userId, DateTime utcNow,
+    public async Task<IReadOnlyList<AssistantSessionHead>> ListAsync(Guid accountId, Guid userId, DateTime utcNow,
         CancellationToken cancellationToken)
     {
         var oldest = utcNow - AssistantSession.Lifetime;
@@ -40,6 +41,7 @@ public sealed class AssistantSessionRepository(AccountsContext context) : IAssis
             .Where(x => x.AccountId == accountId && x.UserId == userId && x.UpdatedAt > oldest)
             .OrderByDescending(x => x.UpdatedAt)
             .Take(AssistantSession.MaxPerUser)
+            .Select(x => new AssistantSessionHead(x.Id, x.Title, x.UpdatedAt))
             .ToListAsync(cancellationToken);
     }
 
@@ -51,8 +53,17 @@ public sealed class AssistantSessionRepository(AccountsContext context) : IAssis
                 cancellationToken);
     }
 
-    public Task RefreshAsync(AssistantSession session, CancellationToken cancellationToken)
-        => context.Entry(session).ReloadAsync(cancellationToken);
+    public async Task<bool> RefreshAsync(AssistantSession session, CancellationToken cancellationToken)
+    {
+        if (!await context.Set<AssistantSession>().AsNoTracking().AnyAsync(x => x.Id == session.Id, cancellationToken))
+        {
+            context.Entry(session).State = EntityState.Detached;
+            return false;
+        }
+
+        await context.Entry(session).ReloadAsync(cancellationToken);
+        return true;
+    }
 
     public async Task TrimAsync(Guid accountId, Guid userId, int keep, CancellationToken cancellationToken)
     {
@@ -80,7 +91,18 @@ public sealed class AssistantSessionRepository(AccountsContext context) : IAssis
             .ToListAsync(cancellationToken);
     }
 
-    public async Task SaveChangesAsync(CancellationToken cancellationToken) => _ = await context.SaveChangesAsync(cancellationToken);
+    public async Task<bool> SaveChangesAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            _ = await context.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return false;
+        }
+    }
 }
 
 /// <summary>Hourly: removes the sessions of Larito past 30 days and, per user and account, the ones beyond the newest 10.</summary>

@@ -22,7 +22,8 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     Title = table.Column<string>(type: "nvarchar(367)", maxLength: 367, nullable: false),
                     MessagesJson = table.Column<string>(type: "nvarchar(max)", nullable: false),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: false)
+                    UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    Version = table.Column<Guid>(type: "uniqueidentifier", nullable: false)
                 },
                 constraints: table =>
                 {

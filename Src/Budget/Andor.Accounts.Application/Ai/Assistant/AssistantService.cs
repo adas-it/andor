@@ -145,36 +145,46 @@ public sealed class AssistantService(
 
     /// <summary>
     /// Only a good answer is saved: the question and the reply join the session (a new one when none was given). A new
-    /// session pushes the oldest ones out, so the user never has more than <see cref="AssistantSession.MaxPerUser"/>.
+    /// session pushes the oldest ones out, so the user never has more than <see cref="AssistantSession.MaxPerUser"/>
+    /// (two first questions at the same instant can leave one more until the cleanup job runs).
     /// </summary>
     private async Task<Guid> SaveAsync(AccountId accountId, Guid userId, AssistantSession? session, string question, string reply,
         DateTime utcNow, CancellationToken cancellationToken)
     {
-        List<AssistantMessageOutput> messages = [];
-        if (session is not null)
+        // the model took seconds: the session is read again before the exchange joins it, so one saved meanwhile (another
+        // tab) is kept; a change between that read and the save is a conflict, and the exchange is added again
+        for (var attempt = 0; attempt < 3; attempt++)
         {
-            // the model took seconds: re-read, so an exchange saved meanwhile (another tab) is kept
-            await sessions.RefreshAsync(session, cancellationToken);
-            messages = MessagesOf(session);
+            List<AssistantMessageOutput> messages = [];
+            if (session is not null)
+            {
+                // a session deleted or trimmed meanwhile: the answer is not lost, it starts a new one
+                messages = await sessions.RefreshAsync(session, cancellationToken) ? MessagesOf(session) : [];
+                session = messages.Count > 0 ? session : null;
+            }
+
+            messages.Add(new AssistantMessageOutput("user", question));
+            messages.Add(new AssistantMessageOutput("assistant", reply));
+            var kept = messages.Count > AssistantSession.MaxMessages ? messages[^AssistantSession.MaxMessages..] : messages;
+            var json = JsonSerializer.Serialize(kept, Json);
+            if (session is null)
+            {
+                await sessions.TrimAsync(accountId.Value, userId, AssistantSession.MaxPerUser - 1, cancellationToken);
+                session = AssistantSession.New(accountId.Value, userId, question, json, utcNow);
+                sessions.Add(session);
+            }
+            else
+            {
+                session.Update(json, utcNow);
+            }
+
+            if (await sessions.SaveChangesAsync(cancellationToken))
+            {
+                return session.Id;
+            }
         }
 
-        messages.Add(new AssistantMessageOutput("user", question));
-        messages.Add(new AssistantMessageOutput("assistant", Cut(reply, _options.MaxReplyLength)));
-        var kept = messages.Count > AssistantSession.MaxMessages ? messages[^AssistantSession.MaxMessages..] : messages;
-        var json = JsonSerializer.Serialize(kept, Json);
-        if (session is null)
-        {
-            await sessions.TrimAsync(accountId.Value, userId, AssistantSession.MaxPerUser - 1, cancellationToken);
-            session = AssistantSession.New(accountId.Value, userId, question, json, utcNow);
-            sessions.Add(session);
-        }
-        else
-        {
-            session.Update(json, utcNow);
-        }
-
-        await sessions.SaveChangesAsync(cancellationToken);
-        return session.Id;
+        return session!.Id;
     }
 
     /// <summary>The start of a text, not in the middle of a surrogate pair (an emoji).</summary>

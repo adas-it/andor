@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Andor.Accounts.Infrastructure.Migrations
 {
     [DbContext(typeof(AccountsContext))]
-    [Migration("20261216140433_AssistantSessions")]
+    [Migration("20261216142755_AssistantSessions")]
     partial class AssistantSessions
     {
         /// <inheritdoc />
@@ -663,6 +663,10 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");

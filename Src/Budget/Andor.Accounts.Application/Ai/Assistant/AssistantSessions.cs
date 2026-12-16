@@ -5,13 +5,16 @@ namespace Andor.Accounts.Application.Ai.Assistant;
 /// <summary>Larito's sessions: private to the user who had the conversation, in one account.</summary>
 public interface IAssistantSessionRepository
 {
-    /// <summary>The newest sessions of the user in the account that are still inside their lifetime.</summary>
-    Task<IReadOnlyList<AssistantSession>> ListAsync(Guid accountId, Guid userId, DateTime utcNow, CancellationToken cancellationToken);
+    /// <summary>The newest sessions of the user in the account that are still inside their lifetime (without the messages).</summary>
+    Task<IReadOnlyList<AssistantSessionHead>> ListAsync(Guid accountId, Guid userId, DateTime utcNow, CancellationToken cancellationToken);
 
     Task<AssistantSession?> GetAsync(Guid accountId, Guid userId, Guid sessionId, DateTime utcNow, CancellationToken cancellationToken);
 
-    /// <summary>Loads the stored state again: a question answered meanwhile in the same session is not overwritten.</summary>
-    Task RefreshAsync(AssistantSession session, CancellationToken cancellationToken);
+    /// <summary>
+    /// Loads the stored state again: a question answered meanwhile in the same session is not overwritten. False when
+    /// the session is gone (deleted, trimmed) meanwhile.
+    /// </summary>
+    Task<bool> RefreshAsync(AssistantSession session, CancellationToken cancellationToken);
 
     /// <summary>Removes the sessions of the user in the account beyond the newest <paramref name="keep"/>.</summary>
     Task TrimAsync(Guid accountId, Guid userId, int keep, CancellationToken cancellationToken);
@@ -26,5 +29,9 @@ public interface IAssistantSessionRepository
     /// </summary>
     Task<IReadOnlyList<AssistantSession>> ToCleanAsync(DateTime utcNow, int take, CancellationToken cancellationToken);
 
-    Task SaveChangesAsync(CancellationToken cancellationToken);
+    /// <summary>False when the session was changed by someone else meanwhile (the caller refreshes and tries again).</summary>
+    Task<bool> SaveChangesAsync(CancellationToken cancellationToken);
 }
+
+/// <summary>A session in the list: no messages.</summary>
+public sealed record AssistantSessionHead(Guid Id, string Title, DateTime UpdatedAt);
