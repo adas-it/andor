@@ -24,7 +24,7 @@ public static class TasksExtensions
         services.AddScoped<ITasksService, TasksService>();
 
         services.AddHttpClient<IAccountsGateway, AccountsGateway>(client =>
-            client.BaseAddress = new Uri(configuration["Accounts:BaseUrl"] ?? "https+http://accounts-api"));
+            client.BaseAddress = NormalizeBaseAddress(configuration["Accounts:BaseUrl"], "https+http://accounts-api"));
 
         services.AddDbContext<TasksContext>(options =>
         {
@@ -51,5 +51,11 @@ public static class TasksExtensions
         {
             await context.Database.MigrateAsync();
         }
+    }
+
+    private static Uri NormalizeBaseAddress(string? configured, string fallback)
+    {
+        var raw = string.IsNullOrWhiteSpace(configured) ? fallback : configured.Trim();
+        return new Uri(raw.EndsWith('/') ? raw : $"{raw}/");
     }
 }

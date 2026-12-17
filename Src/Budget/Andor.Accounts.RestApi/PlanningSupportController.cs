@@ -26,7 +26,6 @@ namespace Andor.Accounts.RestApi;
 [Authorize]
 [Route("v{version:apiVersion}/account/{accountId:guid}/planning")]
 [Produces(MediaTypeNames.Application.Json)]
-[Consumes(MediaTypeNames.Application.Json)]
 public sealed class PlanningSupportController(
     IMemberPermissions permissions,
     IAccountQueriesRepository accounts,
@@ -77,6 +76,7 @@ public sealed class PlanningSupportController(
     /// <summary>Batch movement totals for a list of AssetIds (since each asset's ValueDate and within the given year).</summary>
     [HttpPost("asset-movements")]
     [Authorize(Policy = AccountOperations.BudgetsView)]
+    [Consumes(MediaTypeNames.Application.Json)]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<List<AssetMovementsSummaryOutput>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> AssetMovements(
@@ -99,6 +99,7 @@ public sealed class PlanningSupportController(
     /// <summary>Creates an Expected financial movement on behalf of a Task.</summary>
     [HttpPost("expected-movement")]
     [Authorize(Policy = AccountOperations.BudgetsEdit)]
+    [Consumes(MediaTypeNames.Application.Json)]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<CreateExpectedMovementFromTaskOutput>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]

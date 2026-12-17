@@ -26,7 +26,7 @@ public static class AssetsExtensions
         services.AddScoped<IAssetsService, AssetsService>();
 
         services.AddHttpClient<IAccountsGateway, AccountsGateway>(client =>
-            client.BaseAddress = new Uri(configuration["Accounts:BaseUrl"] ?? "https+http://accounts-api"));
+            client.BaseAddress = NormalizeBaseAddress(configuration["Accounts:BaseUrl"], "https+http://accounts-api"));
 
         services.AddDbContext<AssetsContext>(options =>
         {
@@ -53,5 +53,11 @@ public static class AssetsExtensions
         {
             await context.Database.MigrateAsync();
         }
+    }
+
+    private static Uri NormalizeBaseAddress(string? configured, string fallback)
+    {
+        var raw = string.IsNullOrWhiteSpace(configured) ? fallback : configured.Trim();
+        return new Uri(raw.EndsWith('/') ? raw : $"{raw}/");
     }
 }
