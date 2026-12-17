@@ -54,7 +54,11 @@ public class AssetsFullCoverageTests
             .ReturnsAsync((Guid _, int _, IReadOnlyList<(Guid AssetId, DateOnly ValueDate)> items, CancellationToken _) =>
                 items.ToDictionary(i => i.AssetId, i => new AssetMovementSummary(i.AssetId, 5_000m, 12_000m, 3)));
 
-        var service = new AssetsService(new AssetRepository(CreateContext(db)), gateway.Object, TimeProvider.System);
+        var storage = new InMemoryAssetAttachmentStorage();
+        var extractor = new Mock<IAssetDocumentExtractor>();
+        _ = extractor.Setup(x => x.IsConfigured).Returns(false);
+
+        var service = new AssetsService(new AssetRepository(CreateContext(db)), gateway.Object, storage, extractor.Object, TimeProvider.System);
 
         // Create
         var created = await service.CreateAsync(accountId, ValidInput(), Token);
@@ -73,7 +77,7 @@ public class AssetsFullCoverageTests
         var list = await service.ListAsync(accountId, false, 2026, Token);
         list.IsSuccess.Should().BeTrue();
         list.Data!.Items.Should().ContainSingle();
-        list.Data.TotalNet.Should().Be(405_000m);
+        list.Data.TotalNet.Should().Be(400_000m);
 
         // Update + invalid update + not found
         (await service.UpdateAsync(accountId, assetId, ValidInput(name: "Updated", liquidity: (int)AssetLiquidity.Daily, hasDebt: false), Token)).IsSuccess.Should().BeTrue();
@@ -194,6 +198,60 @@ public class AssetsFullCoverageTests
         (await ctrl.Delete(accountId, assetId, Token)).Should().BeOfType<NoContentResult>();
         (await ctrl.Batch(accountId, new AssetsBatchInput([]), Token)).Should().BeOfType<OkObjectResult>();
         (await ctrl.Usage(accountId, Token)).Should().BeOfType<OkObjectResult>();
+    }
+
+    [Fact]
+    public async Task AssetsService_AttachmentUploadDownloadExtractDelete_Lifecycle()
+    {
+        var db = Guid.NewGuid().ToString();
+        var accountId = Guid.NewGuid();
+        var fullAccess = new PlanningAccess(true, true, true, Guid.NewGuid(), "EUR", 10);
+
+        var gateway = new Mock<IAccountsGateway>();
+        _ = gateway.Setup(x => x.GetAccessAsync(accountId, Token)).ReturnsAsync(fullAccess);
+        _ = gateway.Setup(x => x.GetAssetMovementsAsync(accountId, It.IsAny<int>(), It.IsAny<IReadOnlyList<(Guid, DateOnly)>>(), Token))
+            .ReturnsAsync(new Dictionary<Guid, AssetMovementSummary>());
+
+        var storage = new InMemoryAssetAttachmentStorage();
+        var extractor = new Mock<IAssetDocumentExtractor>();
+        _ = extractor.Setup(x => x.IsConfigured).Returns(true);
+        _ = extractor.Setup(x => x.ExtractAsync(It.IsAny<byte[]>(), "application/pdf", It.IsAny<string>(), "EUR", Token))
+            .ReturnsAsync(new AssetExtractionResult(
+                AssetExtractionStatus.Ok,
+                new AssetDocumentExtractionOutput(
+                    "loan_proposal", "Montepio Crédito", 10_000m, 10_793.95m, 14_995.68m,
+                    178.52m, 84, 10.65m, 13.7m, new DateOnly(2026, 2, 1), new DateOnly(2033, 2, 1), null, "FIN 10K")));
+
+        var service = new AssetsService(new AssetRepository(CreateContext(db)), gateway.Object, storage, extractor.Object, TimeProvider.System);
+        var created = await service.CreateAsync(accountId, ValidInput("308 SW"), Token);
+        var assetId = created.Data!.Id;
+
+        using var pdf = new MemoryStream("%PDF-1.4 sample"u8.ToArray());
+        var uploaded = await service.UploadAttachmentAsync(
+            accountId, assetId, pdf, "proposta.pdf", "application/pdf", pdf.Length, (int)AssetAttachmentKind.Proposal, Guid.NewGuid(), Token);
+        uploaded.IsSuccess.Should().BeTrue();
+        var attachmentId = uploaded.Data!.Id;
+
+        // Invalid content type rejected
+        using var txt = new MemoryStream("hello"u8.ToArray());
+        (await service.UploadAttachmentAsync(
+            accountId, assetId, txt, "bad.txt", "text/plain", txt.Length, (int)AssetAttachmentKind.Other, Guid.NewGuid(), Token)).IsFailure.Should().BeTrue();
+
+        // Download
+        var download = await service.DownloadAttachmentAsync(accountId, assetId, attachmentId, Token);
+        download.Should().NotBeNull();
+        download!.FileName.Should().Be("proposta.pdf");
+        await download.Content.DisposeAsync();
+
+        // Extract
+        var extracted = await service.ExtractAttachmentAsync(accountId, assetId, attachmentId, Token);
+        extracted.IsSuccess.Should().BeTrue();
+        extracted.Data!.Institution.Should().Be("Montepio Crédito");
+        extracted.Data.TotalFinancedAmount.Should().Be(10_793.95m);
+
+        // Delete
+        (await service.DeleteAttachmentAsync(accountId, assetId, attachmentId, Token)).IsSuccess.Should().BeTrue();
+        (await service.DownloadAttachmentAsync(accountId, assetId, attachmentId, Token)).Should().BeNull();
     }
 
     private static HttpResponseMessage JsonResponse(object body)

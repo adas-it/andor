@@ -109,6 +109,7 @@ public class MovementOutputBuilder(IMemberProfileRepository members,
                 ? new MovementCardCreditOutput(CardCredit.CodeOf(credit.Kind), credit.OriginalPurchaseId?.ToString(), m.OffsetsExpense)
                 : null;
             output.AssetId = m.AssetId;
+            output.AssetRole = m.AssetRole is { } role ? (int)role : null;
             output.GoalId = m.GoalId;
             return output;
         }).ToList();

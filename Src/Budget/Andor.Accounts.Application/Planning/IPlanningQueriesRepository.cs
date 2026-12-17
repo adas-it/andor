@@ -9,6 +9,18 @@ public interface IPlanningQueriesRepository
     Task<List<AssetMovementsSummaryOutput>> GetAssetMovementSummariesAsync(
         AccountId accountId, int year, IReadOnlyList<AssetMovementQueryItem> assets, CancellationToken cancellationToken);
 
+    Task<List<FinancialMovement>> GetAssetMovementsAsync(
+        AccountId accountId, Guid assetId, CancellationToken cancellationToken);
+
+    Task<int> LinkMovementsToAssetAsync(
+        AccountId accountId, Guid assetId, IReadOnlyList<Guid> movementIds, AssetMovementRole role, CancellationToken cancellationToken);
+
+    Task<int> UnlinkMovementsFromAssetAsync(
+        AccountId accountId, Guid assetId, IReadOnlyList<Guid> movementIds, CancellationToken cancellationToken);
+
+    Task<List<FinancialMovement>> SearchMovementsForPlanningAsync(
+        AccountId accountId, string? query, int? year, int? month, bool unlinkedOnly, CancellationToken cancellationToken);
+
     Task<List<FinancialMovement>> GetGoalMovementsAsync(
         AccountId accountId, Guid goalId, CancellationToken cancellationToken);
 

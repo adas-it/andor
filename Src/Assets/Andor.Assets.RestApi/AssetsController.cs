@@ -113,6 +113,59 @@ public sealed class AssetsController(IAssetsService service) : BaseController
         CancellationToken cancellationToken = default)
         => Answer(await service.GetUsageAsync(accountId, cancellationToken));
 
+    [HttpPost("{assetId:guid}/attachments")]
+    [MapToApiVersion("1.0")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(AssetAttachment.MaxSizeBytes + 64 * 1024)]
+    [ProducesResponseType(typeof(DefaultResponse<AssetAttachmentOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UploadAttachment(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid assetId,
+        IFormFile file,
+        [FromForm] int kind = (int)AssetAttachmentKind.Other,
+        CancellationToken cancellationToken = default)
+    {
+        await using var stream = file.OpenReadStream();
+        var sub = User.FindFirst("sub")?.Value ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        var userId = Guid.TryParse(sub, out var parsed) ? parsed : Guid.Empty;
+        return Answer(await service.UploadAttachmentAsync(
+            accountId, assetId, stream, file.FileName, file.ContentType, file.Length, kind, userId, cancellationToken));
+    }
+
+    [HttpGet("{assetId:guid}/attachments/{attachmentId:guid}")]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DownloadAttachment(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid assetId,
+        [FromRoute] Guid attachmentId,
+        CancellationToken cancellationToken = default)
+    {
+        var download = await service.DownloadAttachmentAsync(accountId, assetId, attachmentId, cancellationToken);
+        return download is null ? NotFound() : File(download.Content, download.ContentType, download.FileName);
+    }
+
+    [HttpDelete("{assetId:guid}/attachments/{attachmentId:guid}")]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> DeleteAttachment(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid assetId,
+        [FromRoute] Guid attachmentId,
+        CancellationToken cancellationToken = default)
+        => Answer(await service.DeleteAttachmentAsync(accountId, assetId, attachmentId, cancellationToken));
+
+    [HttpPost("{assetId:guid}/attachments/{attachmentId:guid}/extract")]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<AssetDocumentExtractionOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ExtractAttachment(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid assetId,
+        [FromRoute] Guid attachmentId,
+        CancellationToken cancellationToken = default)
+        => Answer(await service.ExtractAttachmentAsync(accountId, assetId, attachmentId, cancellationToken));
+
     private IActionResult Answer<T>(ApplicationResult<T> result) where T : class?
     {
         if (result.Errors is { Count: > 0 } errors)
@@ -123,7 +176,7 @@ public sealed class AssetsController(IAssetsService service) : BaseController
                 return StatusCode(StatusCodes.Status403Forbidden, body);
             }
 
-            if (errors.Any(e => e.Code == (int)AssetErrorCode.AssetNotFound))
+            if (errors.Any(e => e.Code == (int)AssetErrorCode.AssetNotFound || e.Code == (int)AssetErrorCode.AttachmentNotFound))
             {
                 return NotFound(body);
             }

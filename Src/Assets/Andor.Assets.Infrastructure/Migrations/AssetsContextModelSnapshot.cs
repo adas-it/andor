@@ -25,7 +25,6 @@ namespace Andor.Assets.Infrastructure.Migrations
             modelBuilder.Entity("Andor.Assets.Domain.Asset", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid>("AccountId")
@@ -102,10 +101,56 @@ namespace Andor.Assets.Infrastructure.Migrations
                     b.ToTable("Assets", "Assets");
                 });
 
+            modelBuilder.Entity("Andor.Assets.Domain.AssetAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("BlobName")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("UploadedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UploadedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssetId");
+
+                    b.HasIndex("AccountId", "AssetId");
+
+                    b.ToTable("AssetAttachments", "Assets");
+                });
+
             modelBuilder.Entity("Andor.Assets.Domain.AssetValuation", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid>("AssetId")
@@ -171,6 +216,15 @@ namespace Andor.Assets.Infrastructure.Migrations
                     b.ToTable("OutboxMessages", "AssetsOutbox");
                 });
 
+            modelBuilder.Entity("Andor.Assets.Domain.AssetAttachment", b =>
+                {
+                    b.HasOne("Andor.Assets.Domain.Asset", null)
+                        .WithMany("Attachments")
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Andor.Assets.Domain.AssetValuation", b =>
                 {
                     b.HasOne("Andor.Assets.Domain.Asset", null)
@@ -182,6 +236,8 @@ namespace Andor.Assets.Infrastructure.Migrations
 
             modelBuilder.Entity("Andor.Assets.Domain.Asset", b =>
                 {
+                    b.Navigation("Attachments");
+
                     b.Navigation("Valuations");
                 });
 #pragma warning restore 612, 618

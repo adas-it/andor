@@ -97,7 +97,7 @@ public partial class AccountActor
 
         return (DomainResult.Success(), new MovementDetails(data.Date, data.Name, data.Description, data.Value, pmLink!.RequiredPaymentMethod,
             data.Status, sub, lines, data.Type, data.Invoice, card, data.Installment, data.RecurrenceId, data.TransferKind, data.Discount, data.PayslipId,
-            AutoRealize: data.AutoRealize, CardCredit: data.CardCredit, AssetId: data.AssetId, GoalId: data.GoalId));
+            AutoRealize: data.AutoRealize, CardCredit: data.CardCredit, AssetId: data.AssetId, AssetRole: data.AssetRole, GoalId: data.GoalId));
     }
 
     private async Task<(DomainResult Result, MovementDetails Details)> ApplyPlanningLinksAsync(

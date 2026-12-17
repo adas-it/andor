@@ -87,6 +87,7 @@ public record FinancialMovementOutput
     public DateTime? DeletedAt { get; set; }
     public DateTime? PurgeAt { get; set; }
     public Guid? AssetId { get; set; }
+    public int? AssetRole { get; set; }
     public Guid? GoalId { get; set; }
 }
 

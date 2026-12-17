@@ -85,6 +85,57 @@ public sealed class PlanningSupportController(
         CancellationToken cancellationToken)
         => Result(await planning.GetAssetMovementSummariesAsync(AccountId.Load(accountId), input, cancellationToken));
 
+    /// <summary>List all movements linked to a specific AssetId.</summary>
+    [HttpGet("asset-movements/{assetId:guid}")]
+    [Authorize(Policy = AccountOperations.TransactionsView)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<AssetLinkedMovementsOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> AssetLinkedMovements(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid assetId,
+        CancellationToken cancellationToken)
+        => Result(await planning.GetAssetLinkedMovementsAsync(AccountId.Load(accountId), assetId, cancellationToken));
+
+    /// <summary>Bulk-link existing movements to an Asset with a specific role.</summary>
+    [HttpPost("asset-movements/{assetId:guid}/link")]
+    [Authorize(Policy = AccountOperations.TransactionsEdit)]
+    [Consumes(MediaTypeNames.Application.Json)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<AssetLinkBatchOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> LinkAssetMovements(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid assetId,
+        [FromBody] LinkAssetMovementsInput input,
+        CancellationToken cancellationToken)
+        => Result(await planning.LinkMovementsToAssetAsync(AccountId.Load(accountId), assetId, input, cancellationToken));
+
+    /// <summary>Bulk-unlink movements from an Asset.</summary>
+    [HttpPost("asset-movements/{assetId:guid}/unlink")]
+    [Authorize(Policy = AccountOperations.TransactionsEdit)]
+    [Consumes(MediaTypeNames.Application.Json)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<AssetLinkBatchOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UnlinkAssetMovements(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid assetId,
+        [FromBody] UnlinkAssetMovementsInput input,
+        CancellationToken cancellationToken)
+        => Result(await planning.UnlinkMovementsFromAssetAsync(AccountId.Load(accountId), assetId, input, cancellationToken));
+
+    /// <summary>Search recent movements across months to link to an Asset or Goal.</summary>
+    [HttpGet("movements-search")]
+    [Authorize(Policy = AccountOperations.TransactionsView)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<List<Andor.Accounts.Contracts.FinancialMovements.Response.FinancialMovementOutput>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> SearchMovements(
+        [FromRoute] Guid accountId,
+        [FromQuery] string? q = null,
+        [FromQuery] int? year = null,
+        [FromQuery] int? month = null,
+        [FromQuery] bool unlinkedOnly = false,
+        CancellationToken cancellationToken = default)
+        => Result(await planning.SearchMovementsForPlanningAsync(AccountId.Load(accountId), q, year, month, unlinkedOnly, cancellationToken));
+
     /// <summary>Total and list of movements linked to a GoalId.</summary>
     [HttpGet("goal-movements/{goalId:guid}")]
     [Authorize(Policy = AccountOperations.BudgetsView)]

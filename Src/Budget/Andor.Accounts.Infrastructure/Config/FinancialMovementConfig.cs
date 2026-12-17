@@ -63,6 +63,7 @@ public class FinancialMovementConfig : IEntityTypeConfiguration<FinancialMovemen
         _ = entity.HasIndex(x => new { x.AccountId, x.PayslipId })
             .HasFilter("[PayslipId] IS NOT NULL");
         _ = entity.Property(k => k.AssetId);
+        _ = entity.Property(k => k.AssetRole);
         _ = entity.HasIndex(x => new { x.AccountId, x.AssetId })
             .HasFilter("[AssetId] IS NOT NULL");
         _ = entity.Property(k => k.GoalId);

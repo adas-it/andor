@@ -63,6 +63,9 @@ public record MovementFieldsInput
     /// <summary>ID-only reference to an Asset in the Assets module.</summary>
     public Guid? AssetId { get; set; }
 
+    /// <summary>How this movement relates to the linked Asset (1=Contribution, 2=Acquisition, 3=LoanDisbursement, 4=DebtPayment, 5=Expense).</summary>
+    public int? AssetRole { get; set; }
+
     /// <summary>ID-only reference to a Goal in the Goals module.</summary>
     public Guid? GoalId { get; set; }
 }

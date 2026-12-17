@@ -21,6 +21,29 @@ public sealed record AssetValuationInput(DateOnly Date, decimal Value);
 
 public sealed record AssetValuationOutput(Guid Id, DateOnly Date, decimal Value, DateTime CreatedAt);
 
+public sealed record AssetAttachmentOutput(
+    Guid Id,
+    int Kind,
+    string FileName,
+    string ContentType,
+    long SizeBytes,
+    DateTime UploadedAt);
+
+public sealed record AssetDocumentExtractionOutput(
+    string DocumentKind,
+    string? Institution,
+    decimal? RequestedAmount,
+    decimal? TotalFinancedAmount,
+    decimal? TotalPayableAmount,
+    decimal? MonthlyPayment,
+    int? InstallmentCount,
+    decimal? InterestRateTan,
+    decimal? InterestRateTaeg,
+    DateOnly? IssueDate,
+    DateOnly? EstimatedEndDate,
+    decimal? PurchaseValue,
+    string? SummaryNotes);
+
 public sealed record AssetOutput(
     Guid Id,
     Guid AccountId,
@@ -46,7 +69,12 @@ public sealed record AssetOutput(
     bool Archived,
     DateTime CreatedAt,
     DateTime UpdatedAt,
-    List<AssetValuationOutput> Valuations);
+    List<AssetValuationOutput> Valuations,
+    decimal? EffectiveDebtBalance = null,
+    decimal YearExpenses = 0m,
+    decimal AcquisitionTotal = 0m,
+    decimal LoanDisbursementTotal = 0m,
+    List<AssetAttachmentOutput>? Attachments = null);
 
 public sealed record AssetsLiquiditySummary(decimal Daily, decimal Days30, decimal Locked, decimal Illiquid);
 

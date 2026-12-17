@@ -16,11 +16,21 @@ public interface IAssetsService
     Task<ApplicationResult<object?>> DeleteAsync(Guid accountId, Guid assetId, CancellationToken cancellationToken);
     Task<ApplicationResult<List<AssetBatchItemOutput>?>> GetBatchAsync(Guid accountId, AssetsBatchInput input, CancellationToken cancellationToken);
     Task<ApplicationResult<AssetsUsageOutput?>> GetUsageAsync(Guid accountId, CancellationToken cancellationToken);
+    Task<ApplicationResult<AssetAttachmentOutput?>> UploadAttachmentAsync(
+        Guid accountId, Guid assetId, Stream content, string fileName, string contentType, long sizeBytes, int kind, Guid userId, CancellationToken cancellationToken);
+    Task<AssetAttachmentDownload?> DownloadAttachmentAsync(
+        Guid accountId, Guid assetId, Guid attachmentId, CancellationToken cancellationToken);
+    Task<ApplicationResult<object?>> DeleteAttachmentAsync(
+        Guid accountId, Guid assetId, Guid attachmentId, CancellationToken cancellationToken);
+    Task<ApplicationResult<AssetDocumentExtractionOutput?>> ExtractAttachmentAsync(
+        Guid accountId, Guid assetId, Guid attachmentId, CancellationToken cancellationToken);
 }
 
 public sealed class AssetsService(
     IAssetRepository repository,
     IAccountsGateway accounts,
+    IAssetAttachmentStorage attachmentStorage,
+    IAssetDocumentExtractor documentExtractor,
     TimeProvider time) : IAssetsService
 {
     public async Task<ApplicationResult<AssetsListOutput?>> ListAsync(Guid accountId, bool includeArchived, int? year, CancellationToken cancellationToken)
@@ -40,7 +50,7 @@ public sealed class AssetsService(
         var active = outputs.Where(x => !x.Archived).ToList();
 
         var totalGross = decimal.Round(active.Sum(x => x.EstimatedValue), 2);
-        var totalDebt = decimal.Round(active.Sum(x => x.HasDebt ? x.DebtBalance ?? 0m : 0m), 2);
+        var totalDebt = decimal.Round(active.Sum(x => x.HasDebt ? (x.EffectiveDebtBalance ?? x.DebtBalance ?? 0m) : 0m), 2);
         var totalNet = decimal.Round(active.Sum(x => x.NetValue), 2);
         var totalYearContrib = decimal.Round(active.Sum(x => x.YearContributions), 2);
 
@@ -222,11 +232,13 @@ public sealed class AssetsService(
 
         var output = items.Select(a =>
         {
-            var sum = summaries.GetValueOrDefault(a.Id)?.SumSinceValueDate ?? 0m;
+            var s = summaries.GetValueOrDefault(a.Id);
+            var sum = s?.SumSinceValueDate ?? 0m;
+            var debtPaid = s?.DebtPaymentsSinceValueDate ?? 0m;
             return new AssetBatchItemOutput(
                 a.Id, a.Name, (int)a.Type, a.CurrentValue,
-                a.ComputeEstimatedValue(sum), a.ComputeNetValue(sum),
-                a.HasDebt ? a.DebtBalance : null, a.Archived);
+                a.ComputeEstimatedValue(sum), a.ComputeNetValue(sum, debtPaid),
+                a.ComputeEffectiveDebtBalance(debtPaid), a.Archived);
         }).ToList();
 
         return ApplicationResult<List<AssetBatchItemOutput>?>.Success(Data: output);
@@ -242,6 +254,145 @@ public sealed class AssetsService(
 
         var count = await repository.CountActiveAsync(accountId, cancellationToken);
         return ApplicationResult<AssetsUsageOutput?>.Success(Data: new AssetsUsageOutput(count));
+    }
+
+    public async Task<ApplicationResult<AssetAttachmentOutput?>> UploadAttachmentAsync(
+        Guid accountId, Guid assetId, Stream content, string fileName, string contentType, long sizeBytes, int kind, Guid userId, CancellationToken cancellationToken)
+    {
+        var access = await accounts.GetAccessAsync(accountId, cancellationToken);
+        if (!access.IsMember || !access.CanEdit)
+        {
+            return Forbidden<AssetAttachmentOutput?>();
+        }
+
+        var asset = await repository.GetByIdAsync(accountId, assetId, cancellationToken);
+        if (asset is null)
+        {
+            return NotFound<AssetAttachmentOutput?>();
+        }
+
+        if (sizeBytes <= 0 || sizeBytes > AssetAttachment.MaxSizeBytes)
+        {
+            return ApplicationResult<AssetAttachmentOutput?>.Failure(
+                [new ErrorModel((int)AssetErrorCode.InvalidAttachment, "File must be between 1 byte and 10 MB.", "file")]);
+        }
+
+        var normalizedType = string.IsNullOrWhiteSpace(contentType) ? "application/octet-stream" : contentType.Trim().ToLowerInvariant();
+        if (!AssetAttachment.AllowedContentTypes.Contains(normalizedType))
+        {
+            return ApplicationResult<AssetAttachmentOutput?>.Failure(
+                [new ErrorModel((int)AssetErrorCode.InvalidAttachment, "Only PDF, PNG, JPEG, and HEIC files are allowed.", "file")]);
+        }
+
+        var attachmentKind = Enum.IsDefined(typeof(AssetAttachmentKind), kind)
+            ? (AssetAttachmentKind)kind
+            : AssetAttachmentKind.Other;
+        var id = Guid.NewGuid();
+        var ext = Path.GetExtension(fileName);
+        var blobName = $"{accountId}/{assetId}/{id}{ext}";
+
+        await attachmentStorage.UploadAsync(blobName, content, normalizedType, cancellationToken);
+
+        var attachment = AssetAttachment.Create(
+            id, assetId, accountId, attachmentKind, fileName, normalizedType, sizeBytes, blobName, userId, time.GetUtcNow().UtcDateTime);
+        await repository.AddAttachmentAsync(attachment, cancellationToken);
+        await repository.SaveChangesAsync(cancellationToken);
+
+        return ApplicationResult<AssetAttachmentOutput?>.Success(Data: ToAttachmentOutput(attachment));
+    }
+
+    public async Task<AssetAttachmentDownload?> DownloadAttachmentAsync(
+        Guid accountId, Guid assetId, Guid attachmentId, CancellationToken cancellationToken)
+    {
+        var access = await accounts.GetAccessAsync(accountId, cancellationToken);
+        if (!access.IsMember || !access.CanView)
+        {
+            return null;
+        }
+
+        var attachment = await repository.GetAttachmentAsync(accountId, assetId, attachmentId, cancellationToken);
+        if (attachment is null)
+        {
+            return null;
+        }
+
+        var stream = await attachmentStorage.OpenReadAsync(attachment.BlobName, cancellationToken);
+        return stream is null ? null : new AssetAttachmentDownload(stream, attachment.ContentType, attachment.FileName);
+    }
+
+    public async Task<ApplicationResult<object?>> DeleteAttachmentAsync(
+        Guid accountId, Guid assetId, Guid attachmentId, CancellationToken cancellationToken)
+    {
+        var access = await accounts.GetAccessAsync(accountId, cancellationToken);
+        if (!access.IsMember || !access.CanEdit)
+        {
+            return Forbidden<object?>();
+        }
+
+        var attachment = await repository.GetAttachmentAsync(accountId, assetId, attachmentId, cancellationToken);
+        if (attachment is null)
+        {
+            return ApplicationResult<object?>.Failure(
+                [new ErrorModel((int)AssetErrorCode.AttachmentNotFound, "Attachment not found.", "attachmentId")]);
+        }
+
+        await attachmentStorage.DeleteAsync(attachment.BlobName, cancellationToken);
+        await repository.DeleteAttachmentAsync(attachment, cancellationToken);
+        await repository.SaveChangesAsync(cancellationToken);
+        return ApplicationResult<object?>.Success(Data: new { deleted = true });
+    }
+
+    public async Task<ApplicationResult<AssetDocumentExtractionOutput?>> ExtractAttachmentAsync(
+        Guid accountId, Guid assetId, Guid attachmentId, CancellationToken cancellationToken)
+    {
+        var access = await accounts.GetAccessAsync(accountId, cancellationToken);
+        if (!access.IsMember || !access.CanEdit)
+        {
+            return Forbidden<AssetDocumentExtractionOutput?>();
+        }
+
+        if (!documentExtractor.IsConfigured)
+        {
+            return ApplicationResult<AssetDocumentExtractionOutput?>.Failure(
+                [new ErrorModel((int)AssetErrorCode.AiNotConfigured, "AI document extraction is not configured.", "ai")]);
+        }
+
+        var asset = await repository.GetByIdAsync(accountId, assetId, cancellationToken);
+        if (asset is null)
+        {
+            return NotFound<AssetDocumentExtractionOutput?>();
+        }
+
+        var attachment = await repository.GetAttachmentAsync(accountId, assetId, attachmentId, cancellationToken);
+        if (attachment is null)
+        {
+            return ApplicationResult<AssetDocumentExtractionOutput?>.Failure(
+                [new ErrorModel((int)AssetErrorCode.AttachmentNotFound, "Attachment not found.", "attachmentId")]);
+        }
+
+        await using var stream = await attachmentStorage.OpenReadAsync(attachment.BlobName, cancellationToken);
+        if (stream is null)
+        {
+            return ApplicationResult<AssetDocumentExtractionOutput?>.Failure(
+                [new ErrorModel((int)AssetErrorCode.AttachmentNotFound, "Attachment content not found.", "attachmentId")]);
+        }
+
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer, cancellationToken);
+        var extraction = await documentExtractor.ExtractAsync(
+            buffer.ToArray(), attachment.ContentType, asset.Name, access.Currency, cancellationToken);
+
+        return extraction.Status switch
+        {
+            AssetExtractionStatus.Ok when extraction.Data is not null =>
+                ApplicationResult<AssetDocumentExtractionOutput?>.Success(Data: extraction.Data),
+            AssetExtractionStatus.NotConfigured =>
+                ApplicationResult<AssetDocumentExtractionOutput?>.Failure(
+                    [new ErrorModel((int)AssetErrorCode.AiNotConfigured, "AI document extraction is not configured.", "ai")]),
+            _ =>
+                ApplicationResult<AssetDocumentExtractionOutput?>.Failure(
+                    [new ErrorModel((int)AssetErrorCode.AiUnavailable, "Could not extract data from this document.", "ai")]),
+        };
     }
 
     private static AssetDetails ToDetails(AssetInput input) => new(
@@ -264,6 +415,7 @@ public sealed class AssetsService(
     private static AssetOutput ToOutput(Asset asset, AssetMovementSummary? summary)
     {
         var since = summary?.SumSinceValueDate ?? 0m;
+        var debtPaid = summary?.DebtPaymentsSinceValueDate ?? 0m;
         return new AssetOutput(
             asset.Id,
             asset.AccountId,
@@ -273,7 +425,7 @@ public sealed class AssetsService(
             asset.CurrentValue,
             asset.ValueDate,
             asset.ComputeEstimatedValue(since),
-            asset.ComputeNetValue(since),
+            asset.ComputeNetValue(since, debtPaid),
             summary?.YearTotal ?? 0m,
             summary?.MovementCount ?? 0,
             asset.MonthlyReturnRate,
@@ -293,8 +445,19 @@ public sealed class AssetsService(
                 .OrderByDescending(v => v.Date)
                 .ThenByDescending(v => v.CreatedAt)
                 .Select(v => new AssetValuationOutput(v.Id, v.Date, v.Value, v.CreatedAt))
+                .ToList(),
+            EffectiveDebtBalance: asset.ComputeEffectiveDebtBalance(debtPaid),
+            YearExpenses: summary?.YearExpenses ?? 0m,
+            AcquisitionTotal: summary?.AcquisitionTotal ?? 0m,
+            LoanDisbursementTotal: summary?.LoanDisbursementTotal ?? 0m,
+            Attachments: asset.Attachments
+                .OrderByDescending(a => a.UploadedAt)
+                .Select(ToAttachmentOutput)
                 .ToList());
     }
+
+    private static AssetAttachmentOutput ToAttachmentOutput(AssetAttachment a)
+        => new(a.Id, (int)a.Kind, a.FileName, a.ContentType, a.SizeBytes, a.UploadedAt);
 
     private static ApplicationResult<T> Forbidden<T>() where T : class?
         => ApplicationResult<T>.Failure([new ErrorModel((int)AssetErrorCode.Forbidden, "Access denied.", "accountId")]);
