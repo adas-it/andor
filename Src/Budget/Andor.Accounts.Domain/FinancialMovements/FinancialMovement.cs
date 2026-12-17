@@ -15,6 +15,25 @@ using Andor.Foundation.Domain.ValuesObjects;
 
 namespace Andor.Accounts.Domain.FinancialMovements;
 
+/// <summary>How a financial movement relates to an Asset in the Assets service.</summary>
+public enum AssetMovementRole
+{
+    /// <summary>Investment contribution or withdrawal (adjusts investment balance since ValueDate).</summary>
+    Contribution = 1,
+
+    /// <summary>Purchase / acquisition cost of a physical asset (history only; does not alter market value).</summary>
+    Acquisition = 2,
+
+    /// <summary>Loan / credit disbursement received for the asset (history only; does not alter market value).</summary>
+    LoanDisbursement = 3,
+
+    /// <summary>Loan installment or amortization payment (reduces effective debt balance since ValueDate).</summary>
+    DebtPayment = 4,
+
+    /// <summary>Maintenance, tax, insurance, or operating expense (counts toward annual asset expenses).</summary>
+    Expense = 5,
+}
+
 /// <summary>What a movement is made of, as entered in the dialog (or the import).</summary>
 public sealed record MovementDetails(
     DateTime Date,
@@ -58,6 +77,8 @@ public sealed record MovementDetails(
     CardCredit? CardCredit = null,
     /// <summary>ID-only link to an Asset in the Assets service.</summary>
     Guid? AssetId = null,
+    /// <summary>How the movement relates to the linked Asset.</summary>
+    AssetMovementRole? AssetRole = null,
     /// <summary>ID-only link to a Goal in the Goals service.</summary>
     Guid? GoalId = null);
 
@@ -128,10 +149,23 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
     /// <summary>ID-only reference to an Asset in the Assets module.</summary>
     public Guid? AssetId { get; private set; }
 
+    /// <summary>How this movement relates to the linked Asset.</summary>
+    public AssetMovementRole? AssetRole { get; private set; }
+
     /// <summary>ID-only reference to a Goal in the Goals module.</summary>
     public Guid? GoalId { get; private set; }
 
-    public void ClearAssetId() => AssetId = null;
+    public void LinkToAsset(Guid assetId, AssetMovementRole role)
+    {
+        AssetId = assetId;
+        AssetRole = role;
+    }
+
+    public void ClearAssetId()
+    {
+        AssetId = null;
+        AssetRole = null;
+    }
 
     public void ClearGoalId() => GoalId = null;
 
@@ -585,6 +619,7 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
         Installment = details.Installment;
         RecurrenceId = details.RecurrenceId;
         AssetId = details.AssetId;
+        AssetRole = details.AssetId is not null ? details.AssetRole : null;
         GoalId = details.GoalId;
         Discount = details.Discount;
         if (details.AutoRealize is { } autoRealize)
@@ -684,16 +719,16 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
     private object Snapshot()
         => (Date, Name, Description, Value, PaymentMethod, PaymentMethodId, SubCategory, SubCategoryId, Type, Status,
             InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, RecurrenceId, _lines.ToList(), Discount, AutoRealize, PrincipalValue,
-            InvoiceIsManual, (CardCreditKind, OriginalPurchaseId, OffsetsExpense), (AssetId, GoalId));
+            InvoiceIsManual, (CardCreditKind, OriginalPurchaseId, OffsetsExpense), (AssetId, AssetRole, GoalId));
 
     private void Restore(object snapshot)
     {
         var s = ((DateTime, string, string?, decimal, PaymentMethod, PaymentMethodId, SubCategory?, SubCategoryId?, MovementType,
             MovementStatus, PaymentMethodId?, int?, int?, MovementInstallment?, Guid?, List<FinancialMovementLine>,
-            MovementDiscount?, bool, decimal?, bool, (CardCreditKind?, Guid?, bool), (Guid?, Guid?)))snapshot;
+            MovementDiscount?, bool, decimal?, bool, (CardCreditKind?, Guid?, bool), (Guid?, AssetMovementRole?, Guid?)))snapshot;
         (Date, Name, Description, Value, PaymentMethod, PaymentMethodId, SubCategory, SubCategoryId, Type, Status,
             InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, RecurrenceId, _, Discount, AutoRealize, PrincipalValue,
-            InvoiceIsManual, (CardCreditKind, OriginalPurchaseId, OffsetsExpense), (AssetId, GoalId)) = s;
+            InvoiceIsManual, (CardCreditKind, OriginalPurchaseId, OffsetsExpense), (AssetId, AssetRole, GoalId)) = s;
         _lines.Clear();
         _lines.AddRange(s.Item16);
     }

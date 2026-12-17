@@ -20,12 +20,81 @@ public enum AssetLiquidity
     Illiquid = 4,
 }
 
+public enum AssetAttachmentKind
+{
+    Contract = 1,
+    Proposal = 2,
+    Insurance = 3,
+    Invoice = 4,
+    Other = 5,
+}
+
 public static class AssetErrorCode
 {
     public static readonly DomainErrorCode InvalidAsset = DomainErrorCode.New(6_001);
     public static readonly DomainErrorCode AssetNotFound = DomainErrorCode.New(6_002);
     public static readonly DomainErrorCode PlanLimitReached = DomainErrorCode.New(6_003);
     public static readonly DomainErrorCode Forbidden = DomainErrorCode.New(6_004);
+    public static readonly DomainErrorCode AttachmentNotFound = DomainErrorCode.New(6_005);
+    public static readonly DomainErrorCode InvalidAttachment = DomainErrorCode.New(6_006);
+    public static readonly DomainErrorCode AiNotConfigured = DomainErrorCode.New(6_007);
+    public static readonly DomainErrorCode AiUnavailable = DomainErrorCode.New(6_008);
+}
+
+public sealed class AssetAttachment
+{
+    public const long MaxSizeBytes = 10 * 1024 * 1024;
+
+    public static readonly IReadOnlySet<string> AllowedContentTypes =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "application/pdf", "image/jpeg", "image/png", "image/heic" };
+
+    public Guid Id { get; private set; }
+    public Guid AssetId { get; private set; }
+    public Guid AccountId { get; private set; }
+    public AssetAttachmentKind Kind { get; private set; }
+    public string FileName { get; private set; } = string.Empty;
+    public string ContentType { get; private set; } = string.Empty;
+    public long SizeBytes { get; private set; }
+    public string BlobName { get; private set; } = string.Empty;
+    public Guid UploadedByUserId { get; private set; }
+    public DateTime UploadedAt { get; private set; }
+
+    private AssetAttachment()
+    {
+    }
+
+    public static AssetAttachment Create(
+        Guid id,
+        Guid assetId,
+        Guid accountId,
+        AssetAttachmentKind kind,
+        string fileName,
+        string contentType,
+        long sizeBytes,
+        string blobName,
+        Guid uploadedByUserId,
+        DateTime uploadedAt)
+    {
+        var safeName = Path.GetFileName(fileName);
+        if (safeName.Length > 200)
+        {
+            safeName = safeName[..200];
+        }
+
+        return new AssetAttachment
+        {
+            Id = id,
+            AssetId = assetId,
+            AccountId = accountId,
+            Kind = kind,
+            FileName = safeName,
+            ContentType = contentType,
+            SizeBytes = sizeBytes,
+            BlobName = blobName,
+            UploadedByUserId = uploadedByUserId,
+            UploadedAt = uploadedAt,
+        };
+    }
 }
 
 public sealed class AssetValuation
@@ -70,6 +139,7 @@ public sealed record AssetDetails(
 public sealed class Asset
 {
     private readonly List<AssetValuation> _valuations = [];
+    private readonly List<AssetAttachment> _attachments = [];
 
     public Guid Id { get; private set; }
     public Guid AccountId { get; private set; }
@@ -92,16 +162,24 @@ public sealed class Asset
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
     public IReadOnlyCollection<AssetValuation> Valuations => _valuations;
+    public IReadOnlyCollection<AssetAttachment> Attachments => _attachments;
 
     private Asset()
     {
     }
 
-    public decimal ComputeEstimatedValue(decimal sumOfAccomplishedMovementsSinceValueDate)
-        => decimal.Round(CurrentValue + sumOfAccomplishedMovementsSinceValueDate, 2);
+    public decimal ComputeEstimatedValue(decimal contributionsSinceValueDate)
+        => Type == AssetType.Investment
+            ? decimal.Round(CurrentValue + contributionsSinceValueDate, 2)
+            : CurrentValue;
 
-    public decimal ComputeNetValue(decimal sumOfAccomplishedMovementsSinceValueDate)
-        => decimal.Round(ComputeEstimatedValue(sumOfAccomplishedMovementsSinceValueDate) - (HasDebt ? DebtBalance ?? 0m : 0m), 2);
+    public decimal? ComputeEffectiveDebtBalance(decimal debtPaymentsSinceValueDate)
+        => HasDebt
+            ? decimal.Round(Math.Max(0m, (DebtBalance ?? 0m) - debtPaymentsSinceValueDate), 2)
+            : null;
+
+    public decimal ComputeNetValue(decimal contributionsSinceValueDate, decimal debtPaymentsSinceValueDate = 0m)
+        => decimal.Round(ComputeEstimatedValue(contributionsSinceValueDate) - (ComputeEffectiveDebtBalance(debtPaymentsSinceValueDate) ?? 0m), 2);
 
     public static (DomainResult, Asset?) Create(Guid accountId, AssetDetails details, DateTime utcNow, int? activeLimit = null, int currentActiveCount = 0)
     {

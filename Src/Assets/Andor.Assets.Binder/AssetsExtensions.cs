@@ -25,6 +25,19 @@ public static class AssetsExtensions
         services.AddScoped<IAssetRepository, AssetRepository>();
         services.AddScoped<IAssetsService, AssetsService>();
 
+        services.Configure<AssetAttachmentStorageOptions>(configuration.GetSection(AssetAttachmentStorageOptions.SectionName));
+        if (!string.IsNullOrWhiteSpace(configuration[$"{AssetAttachmentStorageOptions.SectionName}:ConnectionString"]))
+        {
+            services.AddSingleton<IAssetAttachmentStorage, AzureBlobAssetAttachmentStorage>();
+        }
+        else
+        {
+            services.AddSingleton<IAssetAttachmentStorage, InMemoryAssetAttachmentStorage>();
+        }
+
+        services.Configure<AssetAiOptions>(configuration.GetSection(AssetAiOptions.SectionName));
+        services.AddSingleton<IAssetDocumentExtractor, AnthropicAssetDocumentExtractor>();
+
         services.AddHttpClient<IAccountsGateway, AccountsGateway>(client =>
             client.BaseAddress = NormalizeBaseAddress(configuration["Accounts:BaseUrl"], "https+http://accounts-api"));
 

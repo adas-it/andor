@@ -69,4 +69,33 @@ public class AssetDomainTests
         res.Errors.Should().Contain(e => e.Error.Equals(AssetErrorCode.PlanLimitReached));
         asset.Archived.Should().BeTrue();
     }
+
+    [Fact]
+    public void NonInvestmentAsset_DoesNotAddMovementsToEstimatedValue_AndReducesDebtByDebtPayments()
+    {
+        var details = new AssetDetails(
+            Name: "308 SW",
+            Type: AssetType.Vehicle,
+            Subtype: "Car",
+            CurrentValue: 11_890m,
+            ValueDate: new DateOnly(2026, 2, 1),
+            MonthlyReturnRate: null,
+            Liquidity: AssetLiquidity.Illiquid,
+            Institution: "Montepio Crédito",
+            PurchaseValue: 11_890m,
+            PurchaseDate: new DateOnly(2026, 2, 1),
+            HasDebt: true,
+            DebtBalance: 10_793.95m,
+            DebtMonthlyPayment: 178.52m,
+            DebtEndDate: new DateOnly(2033, 2, 1),
+            Notes: null);
+
+        var (result, vehicle) = Asset.Create(Guid.NewGuid(), details, DateTime.UtcNow);
+
+        result.IsSuccess.Should().BeTrue();
+        vehicle!.ComputeEstimatedValue(contributionsSinceValueDate: -11_890m).Should().Be(11_890m);
+        vehicle.ComputeEffectiveDebtBalance(debtPaymentsSinceValueDate: 357.04m).Should().Be(10_436.91m);
+        vehicle.ComputeNetValue(contributionsSinceValueDate: -11_890m, debtPaymentsSinceValueDate: 357.04m).Should().Be(1_453.09m);
+        vehicle.ComputeEffectiveDebtBalance(debtPaymentsSinceValueDate: 99_999m).Should().Be(0m);
+    }
 }

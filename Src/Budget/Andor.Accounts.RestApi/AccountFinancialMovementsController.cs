@@ -89,6 +89,9 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
                 ? new CardCredit(Andor.Accounts.Domain.FinancialMovements.CardCredit.KindOf(credit.Kind) ?? default, credit.OriginalPurchaseId)
                 : null,
             AssetId = input.AssetId is { } assetId && assetId != Guid.Empty ? assetId : null,
+            AssetRole = input.AssetRole is { } assetRole && Enum.IsDefined(typeof(AssetMovementRole), assetRole)
+                ? (AssetMovementRole)assetRole
+                : null,
             GoalId = input.GoalId is { } goalId && goalId != Guid.Empty ? goalId : null,
         };
 

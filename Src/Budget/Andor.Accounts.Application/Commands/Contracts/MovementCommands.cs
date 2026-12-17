@@ -59,6 +59,9 @@ public sealed record MovementData(
     /// <summary>ID-only reference to an Asset in the Assets module.</summary>
     public Guid? AssetId { get; init; }
 
+    /// <summary>How this movement relates to the linked Asset.</summary>
+    public AssetMovementRole? AssetRole { get; init; }
+
     /// <summary>ID-only reference to a Goal in the Goals module.</summary>
     public Guid? GoalId { get; init; }
 }

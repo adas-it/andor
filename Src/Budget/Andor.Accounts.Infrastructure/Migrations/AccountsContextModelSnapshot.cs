@@ -989,6 +989,9 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.Property<Guid?>("AssetId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int?>("AssetRole")
+                        .HasColumnType("int");
+
                     b.Property<bool>("AutoRealize")
                         .HasColumnType("bit");
 

@@ -7,6 +7,8 @@
     </PackageReference>
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
     <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="Azure.Storage.Blobs" />
+    <PackageReference Include="Anthropic" />
   </ItemGroup>
 
   <ItemGroup>

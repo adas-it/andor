@@ -21,6 +21,7 @@ public sealed class AssetsContext(DbContextOptions<AssetsContext> options) : Pri
 
     public DbSet<Asset> Assets => Set<Asset>();
     public DbSet<AssetValuation> AssetValuations => Set<AssetValuation>();
+    public DbSet<AssetAttachment> AssetAttachments => Set<AssetAttachment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -48,6 +49,12 @@ public sealed class AssetsContext(DbContextOptions<AssetsContext> options) : Pri
                 .HasForeignKey(v => v.AssetId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.Navigation(x => x.Valuations).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+            entity.HasMany(x => x.Attachments)
+                .WithOne()
+                .HasForeignKey(a => a.AssetId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.Navigation(x => x.Attachments).UsePropertyAccessMode(PropertyAccessMode.Field);
         });
 
         modelBuilder.Entity<AssetValuation>(entity =>
@@ -58,6 +65,19 @@ public sealed class AssetsContext(DbContextOptions<AssetsContext> options) : Pri
             entity.Property(x => x.AssetId).IsRequired();
             entity.Property(x => x.Value).HasPrecision(18, 2);
             entity.HasIndex(x => new { x.AssetId, x.Date });
+        });
+
+        modelBuilder.Entity<AssetAttachment>(entity =>
+        {
+            entity.ToTable("AssetAttachments", "Assets");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.AssetId).IsRequired();
+            entity.Property(x => x.AccountId).IsRequired();
+            entity.Property(x => x.FileName).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.ContentType).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.BlobName).HasMaxLength(300).IsRequired();
+            entity.HasIndex(x => new { x.AccountId, x.AssetId });
         });
     }
 }

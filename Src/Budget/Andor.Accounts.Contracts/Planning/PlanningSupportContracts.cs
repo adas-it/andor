@@ -21,7 +21,24 @@ public sealed record AssetMovementsSummaryOutput(
     Guid AssetId,
     decimal SumSinceValueDate,
     decimal YearTotal,
-    int MovementCount);
+    int MovementCount,
+    decimal DebtPaymentsSinceValueDate = 0m,
+    decimal YearExpenses = 0m,
+    decimal AcquisitionTotal = 0m,
+    decimal LoanDisbursementTotal = 0m);
+
+public sealed record AssetLinkedMovementsOutput(
+    Guid AssetId,
+    List<FinancialMovementOutput> Movements);
+
+public sealed record LinkAssetMovementsInput(
+    List<Guid> MovementIds,
+    int Role);
+
+public sealed record UnlinkAssetMovementsInput(
+    List<Guid> MovementIds);
+
+public sealed record AssetLinkBatchOutput(int UpdatedCount);
 
 public sealed record GoalMovementsSummaryOutput(
     Guid GoalId,
