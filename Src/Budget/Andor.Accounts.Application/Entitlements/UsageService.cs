@@ -136,6 +136,9 @@ public sealed class UsageService(
             [EntitlementCatalog.Limits.MonthlyTransactionsMax] = new(used.TransactionsThisMonth,
                 Limit(EntitlementCatalog.Limits.MonthlyTransactionsMax)),
             [EntitlementCatalog.Limits.CustomCategoriesMax] = new(used.CustomCategories, Limit(EntitlementCatalog.Limits.CustomCategoriesMax)),
+            [EntitlementCatalog.Limits.AssetsMax] = new(0, Limit(EntitlementCatalog.Limits.AssetsMax)),
+            [EntitlementCatalog.Limits.GoalsMax] = new(0, Limit(EntitlementCatalog.Limits.GoalsMax)),
+            [EntitlementCatalog.Limits.TasksMax] = new(0, Limit(EntitlementCatalog.Limits.TasksMax)),
         };
 
         var ownerProfile = names.GetValueOrDefault(owner);

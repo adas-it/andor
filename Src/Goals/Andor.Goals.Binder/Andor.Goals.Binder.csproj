@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Shared\Andor.Foundation.Binder\Andor.Foundation.Binder.csproj" />
+    <ProjectReference Include="..\Andor.Goals.Application\Andor.Goals.Application.csproj" />
+    <ProjectReference Include="..\Andor.Goals.Infrastructure\Andor.Goals.Infrastructure.csproj" />
+    <ProjectReference Include="..\Andor.Goals.RestApi\Andor.Goals.RestApi.csproj" />
+  </ItemGroup>
+
+</Project>

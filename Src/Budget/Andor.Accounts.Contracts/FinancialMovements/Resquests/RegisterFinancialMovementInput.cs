@@ -59,6 +59,12 @@ public record MovementFieldsInput
     /// on an edit, keeps the current value.
     /// </summary>
     public bool? AutoRealize { get; set; }
+
+    /// <summary>ID-only reference to an Asset in the Assets module.</summary>
+    public Guid? AssetId { get; set; }
+
+    /// <summary>ID-only reference to a Goal in the Goals module.</summary>
+    public Guid? GoalId { get; set; }
 }
 
 /// <summary><c>kind</c>: <c>promotion</c> | <c>coupon</c> | <c>store_balance</c> | <c>cashback</c>.</summary>

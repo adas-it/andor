@@ -55,6 +55,12 @@ public sealed record MovementData(
 
     /// <summary>Planned movement realized by itself on its date; null: the default of the method on creation, the current value on an edit.</summary>
     public bool? AutoRealize { get; init; }
+
+    /// <summary>ID-only reference to an Asset in the Assets module.</summary>
+    public Guid? AssetId { get; init; }
+
+    /// <summary>ID-only reference to a Goal in the Goals module.</summary>
+    public Guid? GoalId { get; init; }
 }
 
 public record AddFinancialMovementCommand(

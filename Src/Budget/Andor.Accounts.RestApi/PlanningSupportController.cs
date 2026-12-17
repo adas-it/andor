@@ -1,0 +1,111 @@
+using System.Net.Mime;
+using Andor.Accounts.Application.Entitlements;
+using Andor.Accounts.Application.Interfaces;
+using Andor.Accounts.Application.Planning;
+using Andor.Accounts.Contracts.Planning;
+using Andor.Accounts.Domain.Accounts.ValueObjects;
+using Andor.Authorizations.Application;
+using Andor.Authorizations.Domain;
+using Andor.Authorizations.Domain.Entitlements;
+using Andor.Authorizations.Domain.Permissions;
+using Andor.Foundation.Api;
+using Andor.Foundation.Contracts.Results;
+using Asp.Versioning;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Andor.Accounts.RestApi;
+
+/// <summary>
+/// Endpoints called by the Assets, Goals, and Tasks microservices with the caller's Bearer token to check account
+/// membership/permissions, read movement aggregates by AssetId/GoalId, and create expected movements from tasks.
+/// </summary>
+[ApiController]
+[ApiVersion("1.0")]
+[Authorize]
+[Route("v{version:apiVersion}/account/{accountId:guid}/planning")]
+[Produces(MediaTypeNames.Application.Json)]
+[Consumes(MediaTypeNames.Application.Json)]
+public sealed class PlanningSupportController(
+    IMemberPermissions permissions,
+    IAccountQueriesRepository accounts,
+    IEntitlementService entitlements,
+    IPlanningSupportService planning,
+    ICurrentUserService currentUser) : BaseController
+{
+    /// <summary>
+    /// Called by Assets, Goals, and Tasks with the caller's token. Answers isMember=false (200) to non-members so the
+    /// calling service can return 403 cleanly.
+    /// </summary>
+    [HttpGet("~/v{version:apiVersion}/account/{accountId:guid}/planning-access")]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<PlanningAccessOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> PlanningAccess([FromRoute] Guid accountId, CancellationToken cancellationToken)
+    {
+        var userId = currentUser.GetCurrentUser().UserId;
+        if (await permissions.AccessAsync(accountId, userId, cancellationToken) is null)
+        {
+            return Result(ApplicationResult<PlanningAccessOutput?>.Success(
+                Data: new PlanningAccessOutput(false, false, false, Guid.Empty, "BRL")));
+        }
+
+        var canView = await permissions.HasAsync(accountId, userId, AccountPermissions.Budgets.View, cancellationToken);
+        var canEdit = canView && await permissions.HasAsync(accountId, userId, AccountPermissions.Budgets.Edit, cancellationToken);
+        var account = await accounts.GetPartialAsync(AccountId.Load(accountId), AccountParts.Currency, cancellationToken);
+        var billingOwner = account?.BillingOwnerUserId ?? Guid.Empty;
+        var currency = account?.Currency?.Iso ?? "BRL";
+
+        int? assetsMax = null;
+        int? goalsMax = null;
+        int? tasksMax = null;
+        if (billingOwner != Guid.Empty)
+        {
+            var effective = await entitlements.GetForBillingOwnerAsync(billingOwner, cancellationToken);
+            assetsMax = ToNullableInt(effective.EnforceableLimit(EntitlementCatalog.Limits.AssetsMax));
+            goalsMax = ToNullableInt(effective.EnforceableLimit(EntitlementCatalog.Limits.GoalsMax));
+            tasksMax = ToNullableInt(effective.EnforceableLimit(EntitlementCatalog.Limits.TasksMax));
+        }
+
+        return Result(ApplicationResult<PlanningAccessOutput?>.Success(
+            Data: new PlanningAccessOutput(true, canView, canEdit, billingOwner, currency, assetsMax, goalsMax, tasksMax)));
+    }
+
+    private static int? ToNullableInt(LimitValue? limit)
+        => limit?.Max is { } max ? (int)max : null;
+
+    /// <summary>Batch movement totals for a list of AssetIds (since each asset's ValueDate and within the given year).</summary>
+    [HttpPost("asset-movements")]
+    [Authorize(Policy = AccountOperations.BudgetsView)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<List<AssetMovementsSummaryOutput>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> AssetMovements(
+        [FromRoute] Guid accountId,
+        [FromBody] AssetMovementsQueryInput input,
+        CancellationToken cancellationToken)
+        => Result(await planning.GetAssetMovementSummariesAsync(AccountId.Load(accountId), input, cancellationToken));
+
+    /// <summary>Total and list of movements linked to a GoalId.</summary>
+    [HttpGet("goal-movements/{goalId:guid}")]
+    [Authorize(Policy = AccountOperations.BudgetsView)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<GoalMovementsSummaryOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GoalMovements(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid goalId,
+        CancellationToken cancellationToken)
+        => Result(await planning.GetGoalMovementsSummaryAsync(AccountId.Load(accountId), goalId, cancellationToken));
+
+    /// <summary>Creates an Expected financial movement on behalf of a Task.</summary>
+    [HttpPost("expected-movement")]
+    [Authorize(Policy = AccountOperations.BudgetsEdit)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<CreateExpectedMovementFromTaskOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> CreateExpectedMovement(
+        [FromRoute] Guid accountId,
+        [FromBody] CreateExpectedMovementFromTaskInput input,
+        CancellationToken cancellationToken)
+        => Result(await planning.CreateExpectedMovementFromTaskAsync(
+            AccountId.Load(accountId), input, currentUser.GetCurrentUser(), cancellationToken));
+}

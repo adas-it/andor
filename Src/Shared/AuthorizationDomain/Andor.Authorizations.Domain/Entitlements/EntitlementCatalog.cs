@@ -85,6 +85,9 @@ public static class EntitlementCatalog
         public const string HistoryMonths = "history.months";
         public const string AttachmentsStorageMb = "attachments.storage.mb";
         public const string AiImportsMonthly = "ai.imports.monthly";
+        public const string AssetsMax = "assets.max";
+        public const string GoalsMax = "goals.max";
+        public const string TasksMax = "tasks.max";
     }
 
     private const string CountUnit = "count";
@@ -102,6 +105,9 @@ public static class EntitlementCatalog
         new(Limits.HistoryMonths, EntitlementKind.Limit, EntitlementScope.Budget, "months"),
         new(Limits.AttachmentsStorageMb, EntitlementKind.Limit, EntitlementScope.BillingOwner, "mb"),
         new(Limits.AiImportsMonthly, EntitlementKind.Limit, EntitlementScope.BillingOwner, CountUnit, LimitWindow.Monthly),
+        new(Limits.AssetsMax, EntitlementKind.Limit, EntitlementScope.Budget, CountUnit),
+        new(Limits.GoalsMax, EntitlementKind.Limit, EntitlementScope.Budget, CountUnit),
+        new(Limits.TasksMax, EntitlementKind.Limit, EntitlementScope.Budget, CountUnit),
     ];
 
     private static readonly Dictionary<string, EntitlementDefinition> ByKey =

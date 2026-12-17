@@ -96,4 +96,10 @@ public sealed record AccountErrorCode
     public static readonly DomainErrorCode BudgetAreasDuplicateSubCategory = DomainErrorCode.New(3_911);
     public static readonly DomainErrorCode BudgetAreasDefaultRequired = DomainErrorCode.New(3_912);
     public static readonly DomainErrorCode BudgetAreasInvalid = DomainErrorCode.New(3_913);
+
+    // Planning (bens, metas, tarefas — ID-only links)
+    public static readonly DomainErrorCode CategoryLinkInvalid = DomainErrorCode.New(3_920);
+    public static readonly DomainErrorCode CategoryLinkDistributionMismatch = DomainErrorCode.New(3_921);
+    public static readonly DomainErrorCode FinancialMovementAssetRequired = DomainErrorCode.New(3_922);
+    public static readonly DomainErrorCode NoActivePaymentMethod = DomainErrorCode.New(3_923);
 }

@@ -1,0 +1,59 @@
+using Andor.Tasks.Application;
+using Andor.Tasks.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace Andor.Tasks.Infrastructure;
+
+public sealed class TaskRepository(TasksContext context) : ITaskRepository
+{
+    public async Task<IReadOnlyCollection<PlanningTask>> GetByAccountAsync(
+        Guid accountId,
+        string? status,
+        Guid? assetId,
+        Guid? goalId,
+        CancellationToken ct)
+    {
+        var query = context.Tasks.Where(t => t.AccountId == accountId);
+
+        if (string.Equals(status, "open", StringComparison.OrdinalIgnoreCase))
+        {
+            query = query.Where(t => t.DoneAt == null);
+        }
+        else if (string.Equals(status, "done", StringComparison.OrdinalIgnoreCase))
+        {
+            query = query.Where(t => t.DoneAt != null);
+        }
+
+        if (assetId.HasValue)
+        {
+            query = query.Where(t => t.AssetId == assetId.Value);
+        }
+
+        if (goalId.HasValue)
+        {
+            query = query.Where(t => t.GoalId == goalId.Value);
+        }
+
+        return await query
+            .OrderBy(t => t.DoneAt.HasValue)
+            .ThenBy(t => t.DueDate == null)
+            .ThenBy(t => t.DueDate)
+            .ThenBy(t => t.CreatedAt)
+            .ToListAsync(ct);
+    }
+
+    public Task<PlanningTask?> GetByIdAsync(Guid accountId, Guid taskId, CancellationToken ct)
+        => context.Tasks.FirstOrDefaultAsync(t => t.AccountId == accountId && t.Id == taskId, ct);
+
+    public Task<int> CountOpenAsync(Guid accountId, CancellationToken ct)
+        => context.Tasks.CountAsync(t => t.AccountId == accountId && t.DoneAt == null, ct);
+
+    public Task AddAsync(PlanningTask task, CancellationToken ct)
+        => context.Tasks.AddAsync(task, ct).AsTask();
+
+    public Task SaveChangesAsync(CancellationToken ct)
+        => context.SaveChangesAsync(ct);
+
+    public void Remove(PlanningTask task)
+        => context.Tasks.Remove(task);
+}

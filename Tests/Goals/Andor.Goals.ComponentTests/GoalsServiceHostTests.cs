@@ -14,15 +14,13 @@ public class GoalsServiceHostTests : IClassFixture<WebApplicationFactory<Program
     }
 
     [Fact]
-    public async Task Get_Root_ReturnsHelloWorldPayload()
+    public async Task Get_Goals_WithoutAuth_ReturnsUnauthorized()
     {
         using var client = _factory.CreateClient();
 
-        var response = await client.GetAsync("/", TestContext.Current.CancellationToken);
+        var response = await client.GetAsync("/v1/account/00000000-0000-0000-0000-000000000001/goals", TestContext.Current.CancellationToken);
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var body = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>(TestContext.Current.CancellationToken);
-        body.Should().BeEquivalentTo(new Dictionary<string, string> { ["service"] = "goals", ["status"] = "ok" });
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     [Fact]

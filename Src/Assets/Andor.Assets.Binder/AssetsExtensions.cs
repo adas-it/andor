@@ -1,0 +1,57 @@
+using Andor.Assets.Application;
+using Andor.Assets.Infrastructure;
+using Andor.Assets.RestApi;
+using Andor.Foundation.Binder;
+using Andor.Foundation.Infrastructure;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace Andor.Assets.Binder;
+
+public static class AssetsExtensions
+{
+    public const string ConnectionStringName = "Assets";
+
+    public static WebApplicationBuilder UseAssets(this WebApplicationBuilder builder, IConfiguration configuration)
+    {
+        var services = builder.Services;
+        _ = services.UseApi();
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddHttpContextAccessor();
+        services.AddScoped<IAssetRepository, AssetRepository>();
+        services.AddScoped<IAssetsService, AssetsService>();
+
+        services.AddHttpClient<IAccountsGateway, AccountsGateway>(client =>
+            client.BaseAddress = new Uri(configuration["Accounts:BaseUrl"] ?? "https+http://accounts-api"));
+
+        services.AddDbContext<AssetsContext>(options =>
+        {
+            var connectionString = configuration.GetConnectionString(ConnectionStringName);
+            if (!string.IsNullOrWhiteSpace(connectionString))
+            {
+                options.UseSqlServer(connectionString);
+            }
+        });
+
+        return builder;
+    }
+
+    public static async Task ApplyAssetsMigrationsAsync(this WebApplication app)
+    {
+        if (string.IsNullOrWhiteSpace(app.Configuration.GetConnectionString(ConnectionStringName)))
+        {
+            return;
+        }
+
+        using var scope = app.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AssetsContext>();
+        if (context.Database.IsRelational())
+        {
+            await context.Database.MigrateAsync();
+        }
+    }
+}

@@ -35,6 +35,21 @@ public class EntitlementCatalogTests
     }
 
     [Theory]
+    [InlineData(EntitlementCatalog.Limits.AssetsMax)]
+    [InlineData(EntitlementCatalog.Limits.GoalsMax)]
+    [InlineData(EntitlementCatalog.Limits.TasksMax)]
+    public void PlanningLimits_ArePerBudgetLifetimeCounts(string key)
+    {
+        var definition = EntitlementCatalog.Find(key);
+
+        Assert.NotNull(definition);
+        Assert.Equal(EntitlementKind.Limit, definition.Kind);
+        Assert.Equal(EntitlementScope.Budget, definition.Scope);
+        Assert.Equal(LimitWindow.Lifetime, definition.Window);
+        Assert.Equal("count", definition.Unit);
+    }
+
+    [Theory]
     [InlineData(EntitlementCatalog.Features.ReportsExport)]
     [InlineData(EntitlementCatalog.Features.SupportPriority)]
     public void IsValid_FeatureKeyWithFeatureValue_ReturnsTrue(string key)

@@ -18,13 +18,27 @@ var userIdentityApi = WithVault(builder.AddProject<Projects.Andor_Identity_Servi
 var userServiceApi = WithVault(builder.AddProject<Projects.Andor_Users_Service>("user-service"), "users")
     .WithHttpHealthCheck("/health");
 
-var assetsApi = WithVault(builder.AddProject<Projects.Andor_Assets_Service>("assets-service"), "assets")
-    .WithHttpHealthCheck("/health");
-
 var accountsApi = WithVault(builder.AddProject<Projects.Andor_Accounts_Service>("accounts-api"), "accounts")
     .WithHttpHealthCheck("/health")
     // Members' names that never came through the Users topic are read from Users (UsersDirectory).
     .WithReference(userServiceApi);
+
+var assetsApi = WithVault(builder.AddProject<Projects.Andor_Assets_Service>("assets-service"), "assets")
+    .WithHttpHealthCheck("/health")
+    .WithReference(accountsApi)
+    .WaitFor(accountsApi);
+
+var goalsApi = WithVault(builder.AddProject<Projects.Andor_Goals_Service>("goals-service"), "goals")
+    .WithHttpHealthCheck("/health")
+    .WithReference(accountsApi)
+    .WithReference(assetsApi)
+    .WaitFor(accountsApi)
+    .WaitFor(assetsApi);
+
+var tasksApi = WithVault(builder.AddProject<Projects.Andor_Tasks_Service>("tasks-service"), "tasks")
+    .WithHttpHealthCheck("/health")
+    .WithReference(accountsApi)
+    .WaitFor(accountsApi);
 
 var communicationsApi = WithVault(builder.AddProject<Projects.Andor_Communications_Service>("communications-api"), "communications")
     .WithHttpHealthCheck("/health");
@@ -65,6 +79,8 @@ var reverseProxy = builder.AddProject<Projects.Andor_Admin_ReverseProxy_Yarp>("r
     .WithReference(userIdentityApi)
     .WithReference(userServiceApi)
     .WithReference(assetsApi)
+    .WithReference(goalsApi)
+    .WithReference(tasksApi)
     .WithReference(accountsApi)
     .WithReference(communicationsApi)
     .WithReference(onboardingApi)
@@ -73,6 +89,8 @@ var reverseProxy = builder.AddProject<Projects.Andor_Admin_ReverseProxy_Yarp>("r
     .WaitFor(userIdentityApi)
     .WaitFor(userServiceApi)
     .WaitFor(assetsApi)
+    .WaitFor(goalsApi)
+    .WaitFor(tasksApi)
     .WaitFor(accountsApi)
     .WaitFor(communicationsApi)
     .WaitFor(onboardingApi)
@@ -90,9 +108,6 @@ WithVault(builder.AddProject<Projects.Andor_Admin_Web>("admin-web", launchProfil
     .WithReference(configVault)
     .WaitFor(userIdentityApi)
     .WaitFor(reverseProxy);
-
-builder.AddProject<Projects.Andor_Goals_Service>("goals-service")
-    .WithHttpHealthCheck("/health");
 
 // Links in e-mails (<app_url> in the templates) point to the local web app.
 builder.AddAzureFunctionsProject<Projects.Andor_Communications_External>("andor-communications-external")

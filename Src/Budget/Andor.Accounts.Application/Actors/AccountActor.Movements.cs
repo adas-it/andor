@@ -97,7 +97,57 @@ public partial class AccountActor
 
         return (DomainResult.Success(), new MovementDetails(data.Date, data.Name, data.Description, data.Value, pmLink!.RequiredPaymentMethod,
             data.Status, sub, lines, data.Type, data.Invoice, card, data.Installment, data.RecurrenceId, data.TransferKind, data.Discount, data.PayslipId,
-            AutoRealize: data.AutoRealize, CardCredit: data.CardCredit));
+            AutoRealize: data.AutoRealize, CardCredit: data.CardCredit, AssetId: data.AssetId, GoalId: data.GoalId));
+    }
+
+    private async Task<(DomainResult Result, MovementDetails Details)> ApplyPlanningLinksAsync(
+        IServiceProvider services, MovementDetails details, CancellationToken cancellationToken)
+    {
+        if (details.SubCategory is null)
+        {
+            return (DomainResult.Success(), details);
+        }
+
+        var linksRepo = services.GetService<Andor.Accounts.Domain.CategoryLinks.Repositories.ICategoryLinkRepository>();
+        if (linksRepo is null)
+        {
+            return (DomainResult.Success(), details);
+        }
+
+        var links = await linksRepo.GetBySubCategoryAsync(_account!.Id, details.SubCategory.Id, cancellationToken);
+        if (links.Count == 0)
+        {
+            return (DomainResult.Success(), details);
+        }
+
+        var assetIds = links.Where(x => x.AssetId is not null).Select(x => x.AssetId!.Value).Distinct().ToList();
+        var goalIds = links.Where(x => x.GoalId is not null).Select(x => x.GoalId!.Value).Distinct().ToList();
+
+        var resolvedAssetId = details.AssetId;
+        if (resolvedAssetId is null)
+        {
+            if (assetIds.Count == 1)
+            {
+                resolvedAssetId = assetIds[0];
+            }
+            else if (assetIds.Count > 1)
+            {
+                return (DomainResult.Failure(errors:
+                [
+                    new Notification("assetId",
+                        "Subcategory is linked to multiple assets; specify which asset receives this movement.",
+                        AccountErrorCode.FinancialMovementAssetRequired),
+                ]), details);
+            }
+        }
+
+        var resolvedGoalId = details.GoalId;
+        if (resolvedGoalId is null && goalIds.Count == 1)
+        {
+            resolvedGoalId = goalIds[0];
+        }
+
+        return (DomainResult.Success(), details with { AssetId = resolvedAssetId, GoalId = resolvedGoalId });
     }
 
     private async Task HandleAddFinancialMovementAsync(AddFinancialMovementCommand cmd)
@@ -155,6 +205,16 @@ public partial class AccountActor
             details = details with { RecurrenceId = recurrenceId };
         }
 
+        using var scope = _serviceProvider.CreateScope();
+        var (linksResult, linkedDetails) = await ApplyPlanningLinksAsync(scope.ServiceProvider, details, cmd.CancellationToken);
+        if (linksResult.IsFailure)
+        {
+            Sender.Tell((linksResult, (FinancialMovement?)null));
+            return;
+        }
+
+        details = linkedDetails;
+
         var (created, movement) = FinancialMovement.Create(cmd.FinancialMovementId, details, _account!, cmd.CurrentUser.UserId, now,
             cmd.Origin, cmd.OriginDetail);
         if (movement == null)
@@ -163,7 +223,6 @@ public partial class AccountActor
             return;
         }
 
-        using var scope = _serviceProvider.CreateScope();
         var monthlyLimit = await LimitAsync(scope.ServiceProvider, _account!.BillingOwnerUserId,
             EntitlementCatalog.Limits.MonthlyTransactionsMax, cmd.CancellationToken);
         var inMonth = await scope.ServiceProvider.GetRequiredService<IAccountUsageQueries>()
@@ -312,6 +371,15 @@ public partial class AccountActor
             Sender.Tell((resolved, (FinancialMovement?)null));
             return;
         }
+
+        var (linksResult, linkedDetails) = await ApplyPlanningLinksAsync(
+            scope.ServiceProvider, details, cmd.CancellationToken);
+        if (linksResult.IsFailure)
+        {
+            Sender.Tell((linksResult, (FinancialMovement?)null));
+            return;
+        }
+        details = linkedDetails;
 
         var now = DateTime.UtcNow;
         var previousRecurrence = movement.RecurrenceId;

@@ -86,6 +86,8 @@ public record FinancialMovementOutput
     public MovementMemberOutput? DeletedBy { get; set; }
     public DateTime? DeletedAt { get; set; }
     public DateTime? PurgeAt { get; set; }
+    public Guid? AssetId { get; set; }
+    public Guid? GoalId { get; set; }
 }
 
 public record MovementCategoryOutput(string Id, string Name, string? Icon, string? Color);
