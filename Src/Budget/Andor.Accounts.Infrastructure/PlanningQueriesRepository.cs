@@ -30,8 +30,8 @@ public sealed class PlanningQueriesRepository(AccountsContext context) : IPlanni
             .ToListAsync(cancellationToken);
 
         var byAsset = movements.GroupBy(x => x.AssetId).ToDictionary(g => g.Key, g => g.ToList());
-        var yearStart = new DateTime(year, 1, 1);
-        var yearEnd = new DateTime(year + 1, 1, 1);
+        var yearStart = new DateTime(year, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var yearEnd = new DateTime(year + 1, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
         return assets.Select(item =>
         {

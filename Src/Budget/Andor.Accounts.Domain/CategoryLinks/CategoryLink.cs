@@ -32,14 +32,24 @@ public class CategoryLink
         PlannedMonthlyAmount = plannedMonthlyAmount;
     }
 
+    private const int MaxLinksPerAccount = 500;
+
     public static (DomainResult, IReadOnlyList<CategoryLink>) BuildSet(
         AccountId accountId,
         IReadOnlyList<CategoryLinkValues> items,
         IReadOnlySet<SubCategoryId> validSubCategories,
         IReadOnlyDictionary<SubCategoryId, decimal> plannedMonthlyBySubCategory)
     {
+        if (items.Count > MaxLinksPerAccount)
+        {
+            return (DomainResult.Failure(errors:
+            [
+                new Notification("links", $"A maximum of {MaxLinksPerAccount} category links is allowed per account.", AccountErrorCode.CategoryLinkInvalid)
+            ]), []);
+        }
+
         var errors = new List<Notification>();
-        var result = new List<CategoryLink>(items.Count);
+        var result = new List<CategoryLink>();
         var seenPairs = new HashSet<(Guid SubCategoryId, Guid? AssetId, Guid? GoalId)>();
 
         foreach (var item in items)

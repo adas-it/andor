@@ -10,7 +10,8 @@ public class GoalsServiceHostTests : IClassFixture<WebApplicationFactory<Program
 
     public GoalsServiceHostTests(WebApplicationFactory<Program> factory)
     {
-        _factory = factory;
+        _factory = factory.WithWebHostBuilder(builder =>
+            builder.UseSetting("IdentityProvider:Authority", "https://localhost:5001"));
     }
 
     [Fact]
