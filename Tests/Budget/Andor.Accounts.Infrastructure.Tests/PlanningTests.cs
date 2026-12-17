@@ -134,14 +134,38 @@ public class PlanningTests
             new MovementDetails(new DateTime(2026, 4, 1, 0, 0, 0, DateTimeKind.Utc), "G1", null, 200m, pm, MovementStatus.Accomplished, SubCategory: sub, GoalId: goalId),
             account, owner, new DateTime(2026, 4, 1, 0, 0, 0, DateTimeKind.Utc));
 
+        var (_, mAcq) = FinancialMovement.Create(FinancialMovementId.New(),
+            new MovementDetails(new DateTime(2026, 2, 10, 0, 0, 0, DateTimeKind.Utc), "Car Purchase", "Peugeot 308", 8890m, pm, MovementStatus.Accomplished, SubCategory: sub, AssetId: assetId, AssetRole: AssetMovementRole.Acquisition),
+            account, owner, new DateTime(2026, 2, 10, 0, 0, 0, DateTimeKind.Utc));
+
+        var (_, mLoan) = FinancialMovement.Create(FinancialMovementId.New(),
+            new MovementDetails(new DateTime(2026, 2, 11, 0, 0, 0, DateTimeKind.Utc), "Loan Disb", null, 10000m, pm, MovementStatus.Accomplished, SubCategory: sub, AssetId: assetId, AssetRole: AssetMovementRole.LoanDisbursement),
+            account, owner, new DateTime(2026, 2, 11, 0, 0, 0, DateTimeKind.Utc));
+
+        var (_, mDebt) = FinancialMovement.Create(FinancialMovementId.New(),
+            new MovementDetails(new DateTime(2026, 3, 15, 0, 0, 0, DateTimeKind.Utc), "Installment 1", null, 178.52m, pm, MovementStatus.Accomplished, SubCategory: sub, AssetId: assetId, AssetRole: AssetMovementRole.DebtPayment),
+            account, owner, new DateTime(2026, 3, 15, 0, 0, 0, DateTimeKind.Utc));
+
+        var (_, mExp) = FinancialMovement.Create(FinancialMovementId.New(),
+            new MovementDetails(new DateTime(2026, 3, 20, 0, 0, 0, DateTimeKind.Utc), "Insurance", null, 350m, pm, MovementStatus.Accomplished, SubCategory: sub, AssetId: assetId, AssetRole: AssetMovementRole.Expense),
+            account, owner, new DateTime(2026, 3, 20, 0, 0, 0, DateTimeKind.Utc));
+
         _ = account.AddFinancialMovement(m1!, owner);
         _ = account.AddFinancialMovement(m2!, owner);
         _ = account.AddFinancialMovement(m3!, owner);
+        _ = account.AddFinancialMovement(mAcq!, owner);
+        _ = account.AddFinancialMovement(mLoan!, owner);
+        _ = account.AddFinancialMovement(mDebt!, owner);
+        _ = account.AddFinancialMovement(mExp!, owner);
 
         var cmdRepo = new CommandsAccountRepository(CreateContext());
         await cmdRepo.UpsertFinancialMovement(m1!, Token);
         await cmdRepo.UpsertFinancialMovement(m2!, Token);
         await cmdRepo.UpsertFinancialMovement(m3!, Token);
+        await cmdRepo.UpsertFinancialMovement(mAcq!, Token);
+        await cmdRepo.UpsertFinancialMovement(mLoan!, Token);
+        await cmdRepo.UpsertFinancialMovement(mDebt!, Token);
+        await cmdRepo.UpsertFinancialMovement(mExp!, Token);
         await cmdRepo.PersistAsync(account, Token);
 
         var repo = new PlanningQueriesRepository(CreateContext());
@@ -157,7 +181,28 @@ public class PlanningTests
         summaries.Should().HaveCount(2);
         summaries[0].SumSinceValueDate.Should().Be(150m);
         summaries[0].YearTotal.Should().Be(200m);
-        summaries[0].MovementCount.Should().Be(2);
+        summaries[0].DebtPaymentsSinceValueDate.Should().Be(178.52m);
+        summaries[0].YearExpenses.Should().Be(528.52m);
+        summaries[0].AcquisitionTotal.Should().Be(8890m);
+        summaries[0].LoanDisbursementTotal.Should().Be(10000m);
+        summaries[0].MovementCount.Should().Be(6);
+
+        // Linked movements list, search, bulk link and bulk unlink
+        var linked = await repo.GetAssetMovementsAsync(account.Id, assetId, Token);
+        linked.Should().HaveCount(6);
+
+        var searchAll = await repo.SearchMovementsForPlanningAsync(
+            account.Id, "Peugeot", 2026, 2, unlinkedOnly: false, Token);
+        searchAll.Should().ContainSingle(x => x.Id == mAcq!.Id);
+
+        var searchUnlinked = await repo.SearchMovementsForPlanningAsync(
+            account.Id, null, null, null, unlinkedOnly: true, Token);
+        searchUnlinked.Should().ContainSingle(x => x.Id == m3!.Id);
+
+        (await new PlanningQueriesRepository(CreateContext()).LinkMovementsToAssetAsync(account.Id, assetId, [], AssetMovementRole.Expense, Token)).Should().Be(0);
+        (await new PlanningQueriesRepository(CreateContext()).LinkMovementsToAssetAsync(account.Id, assetId, [m3!.Id.Value], AssetMovementRole.Expense, Token)).Should().Be(1);
+        (await new PlanningQueriesRepository(CreateContext()).UnlinkMovementsFromAssetAsync(account.Id, assetId, [], Token)).Should().Be(0);
+        (await new PlanningQueriesRepository(CreateContext()).UnlinkMovementsFromAssetAsync(account.Id, assetId, [m3.Id.Value], Token)).Should().Be(1);
         summaries[1].MovementCount.Should().Be(0);
 
         var goalMovements = await repo.GetGoalMovementsAsync(account.Id, goalId, Token);
@@ -263,6 +308,39 @@ public class PlanningTests
         var goalRes = await service.GetGoalMovementsSummaryAsync(account.Id, goalId, Token);
         goalRes.IsSuccess.Should().BeTrue();
         goalRes.Data!.TotalAmount.Should().Be(123.45m);
+
+        // Linked movements + search + bulk link/unlink
+        _ = queriesMock.Setup(x => x.GetAssetMovementsAsync(account.Id, assetId, Token)).ReturnsAsync([mov!]);
+        var linkedRes = await service.GetAssetLinkedMovementsAsync(account.Id, assetId, Token);
+        linkedRes.IsSuccess.Should().BeTrue();
+        linkedRes.Data!.AssetId.Should().Be(assetId);
+
+        _ = queriesMock.Setup(x => x.SearchMovementsForPlanningAsync(account.Id, "Dep", 2026, 4, false, Token)).ReturnsAsync([mov!]);
+        var searchRes = await service.SearchMovementsForPlanningAsync(account.Id, "Dep", 2026, 4, false, Token);
+        searchRes.IsSuccess.Should().BeTrue();
+
+        _ = queriesMock.Setup(x => x.LinkMovementsToAssetAsync(account.Id, assetId, It.IsAny<IReadOnlyList<Guid>>(), AssetMovementRole.Acquisition, Token))
+            .ReturnsAsync(1);
+        var linkRes = await service.LinkMovementsToAssetAsync(account.Id, assetId, new LinkAssetMovementsInput([mov!.Id.Value], (int)AssetMovementRole.Acquisition), Token);
+        linkRes.IsSuccess.Should().BeTrue();
+        linkRes.Data!.UpdatedCount.Should().Be(1);
+
+        var emptyAssetRes = await service.LinkMovementsToAssetAsync(account.Id, Guid.Empty, new LinkAssetMovementsInput([mov.Id.Value], (int)AssetMovementRole.Acquisition), Token);
+        emptyAssetRes.IsFailure.Should().BeTrue();
+
+        var badRoleRes = await service.LinkMovementsToAssetAsync(account.Id, assetId, new LinkAssetMovementsInput([mov.Id.Value], 999), Token);
+        badRoleRes.IsFailure.Should().BeTrue();
+
+        _ = queriesMock.Setup(x => x.UnlinkMovementsFromAssetAsync(account.Id, assetId, It.IsAny<IReadOnlyList<Guid>>(), Token))
+            .ReturnsAsync(1);
+        var unlinkRes = await service.UnlinkMovementsFromAssetAsync(account.Id, assetId, new UnlinkAssetMovementsInput([mov.Id.Value]), Token);
+        unlinkRes.IsSuccess.Should().BeTrue();
+        unlinkRes.Data!.UpdatedCount.Should().Be(1);
+
+        // Account not found paths for linked movements & search
+        _ = accountsMock.Setup(x => x.GetPartialAsync(account.Id, AccountParts.Classification, Token)).ReturnsAsync((Account?)null);
+        (await service.GetAssetLinkedMovementsAsync(account.Id, assetId, Token)).IsFailure.Should().BeTrue();
+        (await service.SearchMovementsForPlanningAsync(account.Id, null, null, null, false, Token)).IsFailure.Should().BeTrue();
 
         // CreateExpectedMovementFromTask: no active PM
         _ = queriesMock.Setup(x => x.GetFirstActivePaymentMethodIdAsync(account.Id, Token)).ReturnsAsync((Guid?)null);

@@ -9,6 +9,7 @@ public sealed class AssetRepository(AssetsContext context) : IAssetRepository
     public async Task<List<Asset>> ListByAccountAsync(Guid accountId, bool includeArchived, CancellationToken cancellationToken)
         => await context.Assets
             .AsNoTracking()
+            .AsSplitQuery()
             .Include(x => x.Valuations)
             .Include(x => x.Attachments)
             .Where(x => x.AccountId == accountId && (includeArchived || !x.Archived))
@@ -19,6 +20,7 @@ public sealed class AssetRepository(AssetsContext context) : IAssetRepository
 
     public async Task<Asset?> GetByIdAsync(Guid accountId, Guid assetId, CancellationToken cancellationToken)
         => await context.Assets
+            .AsSplitQuery()
             .Include(x => x.Valuations)
             .Include(x => x.Attachments)
             .FirstOrDefaultAsync(x => x.AccountId == accountId && x.Id == assetId, cancellationToken);

@@ -186,7 +186,22 @@ public class AssetsFullCoverageTests
         _ = svc.Setup(x => x.GetBatchAsync(accountId, It.IsAny<AssetsBatchInput>(), Token)).ReturnsAsync(ApplicationResult<List<AssetBatchItemOutput>?>.Success(Data: []));
         _ = svc.Setup(x => x.GetUsageAsync(accountId, Token)).ReturnsAsync(ApplicationResult<AssetsUsageOutput?>.Success(Data: new AssetsUsageOutput(0)));
 
-        var ctrl = new AssetsController(svc.Object);
+        var attachmentId = Guid.NewGuid();
+        _ = svc.Setup(x => x.UploadAttachmentAsync(accountId, assetId, It.IsAny<Stream>(), "doc.pdf", "application/pdf", 3, 1, It.IsAny<Guid>(), Token))
+            .ReturnsAsync(ApplicationResult<AssetAttachmentOutput?>.Success(Data: new AssetAttachmentOutput(attachmentId, 1, "doc.pdf", "application/pdf", 3, DateTime.UtcNow)));
+        _ = svc.Setup(x => x.DownloadAttachmentAsync(accountId, assetId, attachmentId, Token))
+            .ReturnsAsync(new AssetAttachmentDownload(new MemoryStream([1, 2, 3]), "application/pdf", "doc.pdf"));
+        _ = svc.Setup(x => x.DownloadAttachmentAsync(accountId, assetId, Guid.Empty, Token))
+            .ReturnsAsync((AssetAttachmentDownload?)null);
+        _ = svc.Setup(x => x.DeleteAttachmentAsync(accountId, assetId, attachmentId, Token))
+            .ReturnsAsync(ApplicationResult<object?>.Failure([new ErrorModel((int)AssetErrorCode.AttachmentNotFound, "missing", "attachmentId")]));
+        _ = svc.Setup(x => x.ExtractAttachmentAsync(accountId, assetId, attachmentId, Token))
+            .ReturnsAsync(ApplicationResult<AssetDocumentExtractionOutput?>.Success(Data: null));
+
+        var ctrl = new AssetsController(svc.Object)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
 
         ((ObjectResult)await ctrl.List(accountId, false, null, Token)).StatusCode.Should().Be(StatusCodes.Status403Forbidden);
         (await ctrl.GetById(accountId, assetId, null, Token)).Should().BeOfType<NotFoundObjectResult>();
@@ -198,6 +213,17 @@ public class AssetsFullCoverageTests
         (await ctrl.Delete(accountId, assetId, Token)).Should().BeOfType<NoContentResult>();
         (await ctrl.Batch(accountId, new AssetsBatchInput([]), Token)).Should().BeOfType<OkObjectResult>();
         (await ctrl.Usage(accountId, Token)).Should().BeOfType<OkObjectResult>();
+
+        var formFile = new FormFile(new MemoryStream([1, 2, 3]), 0, 3, "file", "doc.pdf")
+        {
+            Headers = new HeaderDictionary(),
+            ContentType = "application/pdf",
+        };
+        (await ctrl.UploadAttachment(accountId, assetId, formFile, 1, Token)).Should().BeOfType<OkObjectResult>();
+        (await ctrl.DownloadAttachment(accountId, assetId, attachmentId, Token)).Should().BeOfType<FileStreamResult>();
+        (await ctrl.DownloadAttachment(accountId, assetId, Guid.Empty, Token)).Should().BeOfType<NotFoundResult>();
+        (await ctrl.DeleteAttachment(accountId, assetId, attachmentId, Token)).Should().BeOfType<NotFoundObjectResult>();
+        (await ctrl.ExtractAttachment(accountId, assetId, attachmentId, Token)).Should().BeOfType<NoContentResult>();
     }
 
     [Fact]
@@ -252,6 +278,111 @@ public class AssetsFullCoverageTests
         // Delete
         (await service.DeleteAttachmentAsync(accountId, assetId, attachmentId, Token)).IsSuccess.Should().BeTrue();
         (await service.DownloadAttachmentAsync(accountId, assetId, attachmentId, Token)).Should().BeNull();
+
+        // Attachment error paths: missing attachment, size bounds, AI not configured/unavailable, forbidden
+        (await service.DeleteAttachmentAsync(accountId, assetId, Guid.NewGuid(), Token)).IsFailure.Should().BeTrue();
+        (await service.ExtractAttachmentAsync(accountId, assetId, Guid.NewGuid(), Token)).IsFailure.Should().BeTrue();
+
+        using var empty = new MemoryStream();
+        (await service.UploadAttachmentAsync(accountId, assetId, empty, "a.pdf", "application/pdf", 0, 1, Guid.NewGuid(), Token)).IsFailure.Should().BeTrue();
+        (await service.UploadAttachmentAsync(accountId, assetId, empty, "big.pdf", "application/pdf", 11 * 1024 * 1024, 1, Guid.NewGuid(), Token)).IsFailure.Should().BeTrue();
+        (await service.UploadAttachmentAsync(accountId, Guid.NewGuid(), pdf, "a.pdf", "application/pdf", 10, 1, Guid.NewGuid(), Token)).IsFailure.Should().BeTrue();
+
+        // Re-upload to test AI NotConfigured and Unavailable
+        using var pdf2 = new MemoryStream("%PDF-1.4 second"u8.ToArray());
+        var uploaded2 = await service.UploadAttachmentAsync(accountId, assetId, pdf2, "p2.pdf", "application/pdf", pdf2.Length, 1, Guid.NewGuid(), Token);
+        var att2 = uploaded2.Data!.Id;
+
+        _ = extractor.Setup(x => x.IsConfigured).Returns(false);
+        (await service.ExtractAttachmentAsync(accountId, assetId, att2, Token)).IsFailure.Should().BeTrue();
+
+        _ = extractor.Setup(x => x.IsConfigured).Returns(true);
+        _ = extractor.Setup(x => x.ExtractAsync(It.IsAny<byte[]>(), "application/pdf", It.IsAny<string>(), "EUR", Token))
+            .ReturnsAsync(new AssetExtractionResult(AssetExtractionStatus.Unavailable, null));
+        (await service.ExtractAttachmentAsync(accountId, assetId, att2, Token)).IsFailure.Should().BeTrue();
+
+        // Forbidden access
+        _ = gateway.Setup(x => x.GetAccessAsync(accountId, Token)).ReturnsAsync(new PlanningAccess(false, false, false, Guid.Empty, "EUR", null));
+        (await service.UploadAttachmentAsync(accountId, assetId, pdf2, "p2.pdf", "application/pdf", 10, 1, Guid.NewGuid(), Token)).IsFailure.Should().BeTrue();
+        (await service.DownloadAttachmentAsync(accountId, assetId, att2, Token)).Should().BeNull();
+        (await service.DeleteAttachmentAsync(accountId, assetId, att2, Token)).IsFailure.Should().BeTrue();
+        (await service.ExtractAttachmentAsync(accountId, assetId, att2, Token)).IsFailure.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task AnthropicAssetDocumentExtractor_CoversNotConfiguredSuccessImagesRefusalAndErrors()
+    {
+        var logger = Microsoft.Extensions.Logging.Abstractions.NullLogger<AnthropicAssetDocumentExtractor>.Instance;
+
+        // 1. Not configured
+        var unconfigured = new AnthropicAssetDocumentExtractor(
+            Microsoft.Extensions.Options.Options.Create(new AssetAiOptions { ApiKey = "" }), logger);
+        unconfigured.IsConfigured.Should().BeFalse();
+        var notCfg = await unconfigured.ExtractAsync([1, 2, 3], "application/pdf", "Car", "EUR", Token);
+        notCfg.Status.Should().Be(AssetExtractionStatus.NotConfigured);
+
+        // 2. Configured — PDF success
+        var extractedJson = """
+            {"documentKind":"loan_proposal","institution":"Montepio Crédito","requestedAmount":10000,"totalFinancedAmount":10793.95,"totalPayableAmount":14995.68,"monthlyPayment":178.52,"installmentCount":84,"interestRateTan":10.65,"interestRateTaeg":13.7,"issueDate":"2026-02-01","estimatedEndDate":"2033-02-01","purchaseValue":null,"summaryNotes":"FIN 10K"}
+            """;
+        var okBody = new
+        {
+            id = "msg_1",
+            type = "message",
+            role = "assistant",
+            model = "claude-sonnet-4-6",
+            stop_reason = "end_turn",
+            content = new[] { new { type = "text", text = extractedJson } },
+            usage = new { input_tokens = 10, output_tokens = 10 },
+        };
+
+        using var okClient = new HttpClient(new StubHandler(_ => JsonResponse(okBody))) { BaseAddress = new Uri("https://api.anthropic.com") };
+        var extractor = new AnthropicAssetDocumentExtractor(
+            Microsoft.Extensions.Options.Options.Create(new AssetAiOptions { ApiKey = "sk-test", TimeoutSeconds = 10 }),
+            logger,
+            okClient);
+        extractor.IsConfigured.Should().BeTrue();
+
+        var pdfRes = await extractor.ExtractAsync("%PDF-1.4"u8.ToArray(), "application/pdf", "308 SW", "EUR", Token);
+        pdfRes.Status.Should().Be(AssetExtractionStatus.Ok);
+        pdfRes.Data!.Institution.Should().Be("Montepio Crédito");
+        pdfRes.Data.IssueDate.Should().Be(new DateOnly(2026, 2, 1));
+        pdfRes.Data.EstimatedEndDate.Should().Be(new DateOnly(2033, 2, 1));
+
+        // 3. Image media types (png, webp, gif, jpeg)
+        foreach (var mime in new[] { "image/png", "image/webp", "image/gif", "image/jpeg" })
+        {
+            var imgRes = await extractor.ExtractAsync([0x89, 0x50], mime, "308 SW", "EUR", Token);
+            imgRes.Status.Should().Be(AssetExtractionStatus.Ok);
+        }
+
+        // 4. Refusal stop reason
+        var refusalBody = new
+        {
+            id = "msg_2",
+            type = "message",
+            role = "assistant",
+            model = "claude-sonnet-4-6",
+            stop_reason = "refusal",
+            content = Array.Empty<object>(),
+            usage = new { input_tokens = 10, output_tokens = 0 },
+        };
+        using var refusalClient = new HttpClient(new StubHandler(_ => JsonResponse(refusalBody))) { BaseAddress = new Uri("https://api.anthropic.com") };
+        var refusalExtractor = new AnthropicAssetDocumentExtractor(
+            Microsoft.Extensions.Options.Options.Create(new AssetAiOptions { ApiKey = "sk-test", TimeoutSeconds = 10 }),
+            logger,
+            refusalClient);
+        (await refusalExtractor.ExtractAsync([1], "application/pdf", "308 SW", "EUR", Token))
+            .Status.Should().Be(AssetExtractionStatus.Unavailable);
+
+        // 5. HTTP error / exception
+        using var failClient = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError))) { BaseAddress = new Uri("https://api.anthropic.com") };
+        var failExtractor = new AnthropicAssetDocumentExtractor(
+            Microsoft.Extensions.Options.Options.Create(new AssetAiOptions { ApiKey = "sk-test", TimeoutSeconds = 10 }),
+            logger,
+            failClient);
+        (await failExtractor.ExtractAsync([1], "application/pdf", "308 SW", "EUR", Token))
+            .Status.Should().Be(AssetExtractionStatus.Unavailable);
     }
 
     private static HttpResponseMessage JsonResponse(object body)

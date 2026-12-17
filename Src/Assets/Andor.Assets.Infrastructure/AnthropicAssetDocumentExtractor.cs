@@ -22,18 +22,32 @@ public sealed class AnthropicAssetDocumentExtractor : IAssetDocumentExtractor
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
     public AnthropicAssetDocumentExtractor(IOptions<AssetAiOptions> options, ILogger<AnthropicAssetDocumentExtractor> logger)
+        : this(options, logger, null)
+    {
+    }
+
+    public AnthropicAssetDocumentExtractor(IOptions<AssetAiOptions> options, ILogger<AnthropicAssetDocumentExtractor> logger, HttpClient? httpClient)
     {
         _options = options.Value;
         _logger = logger;
         if (!string.IsNullOrWhiteSpace(_options.ApiKey))
         {
-            _client = new AnthropicClient
-            {
-                ApiKey = _options.ApiKey,
-                Timeout = TimeSpan.FromSeconds(_options.TimeoutSeconds + 15),
-                MaxRetries = 1,
-            };
+            _client = httpClient is null
+                ? new AnthropicClient
+                {
+                    ApiKey = _options.ApiKey,
+                    Timeout = TimeSpan.FromSeconds(_options.TimeoutSeconds + 15),
+                    MaxRetries = 1,
+                }
+                : new AnthropicClient
+                {
+                    ApiKey = _options.ApiKey,
+                    HttpClient = httpClient,
+                    Timeout = TimeSpan.FromSeconds(_options.TimeoutSeconds + 15),
+                    MaxRetries = 0,
+                };
         }
     }
 

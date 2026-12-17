@@ -106,5 +106,25 @@ public class PlanningControllersTests
         (await controller.CreateExpectedMovement(accountId,
             new CreateExpectedMovementFromTaskInput("T", DateTime.UtcNow, 50m, Guid.NewGuid(), null, null, null), Token))
             .Should().BeOfType<OkObjectResult>();
+
+        // AssetLinkedMovements, Link, Unlink, Search
+        var assetId = Guid.NewGuid();
+        _ = planning.Setup(x => x.GetAssetLinkedMovementsAsync(AccountId.Load(accountId), assetId, Token))
+            .ReturnsAsync(ApplicationResult<AssetLinkedMovementsOutput?>.Success(Data: new AssetLinkedMovementsOutput(assetId, [])));
+        (await controller.AssetLinkedMovements(accountId, assetId, Token)).Should().BeOfType<OkObjectResult>();
+
+        _ = planning.Setup(x => x.LinkMovementsToAssetAsync(AccountId.Load(accountId), assetId, It.IsAny<LinkAssetMovementsInput>(), Token))
+            .ReturnsAsync(ApplicationResult<AssetLinkBatchOutput?>.Success(Data: new AssetLinkBatchOutput(1)));
+        (await controller.LinkAssetMovements(accountId, assetId, new LinkAssetMovementsInput([Guid.NewGuid()], 2), Token))
+            .Should().BeOfType<OkObjectResult>();
+
+        _ = planning.Setup(x => x.UnlinkMovementsFromAssetAsync(AccountId.Load(accountId), assetId, It.IsAny<UnlinkAssetMovementsInput>(), Token))
+            .ReturnsAsync(ApplicationResult<AssetLinkBatchOutput?>.Success(Data: new AssetLinkBatchOutput(1)));
+        (await controller.UnlinkAssetMovements(accountId, assetId, new UnlinkAssetMovementsInput([Guid.NewGuid()]), Token))
+            .Should().BeOfType<OkObjectResult>();
+
+        _ = planning.Setup(x => x.SearchMovementsForPlanningAsync(AccountId.Load(accountId), "q", 2026, 3, true, Token))
+            .ReturnsAsync(ApplicationResult<List<Andor.Accounts.Contracts.FinancialMovements.Response.FinancialMovementOutput>?>.Success(Data: []));
+        (await controller.SearchMovements(accountId, "q", 2026, 3, true, Token)).Should().BeOfType<OkObjectResult>();
     }
 }
