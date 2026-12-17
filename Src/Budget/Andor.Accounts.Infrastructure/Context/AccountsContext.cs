@@ -1,5 +1,6 @@
 using System.Reflection;
 using Andor.Accounts.Domain.Accounts;
+using Andor.Accounts.Domain.CategoryLinks;
 using Andor.Accounts.Domain.Currencies;
 using Andor.Foundation.Infrastructure;
 using Microsoft.EntityFrameworkCore;
@@ -36,4 +37,6 @@ public class AccountsContext : PrincipalContext
     public DbSet<Account> Account => Set<Account>();
 
     public DbSet<Currency> Currency => Set<Currency>();
+
+    public DbSet<CategoryLink> CategoryLinks => Set<CategoryLink>();
 }

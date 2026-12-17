@@ -55,7 +55,11 @@ public sealed record MovementDetails(
     /// </summary>
     bool? InvoiceIsManual = null,
     /// <summary>A credit on a card invoice. Taken on creation; an edit without it keeps the movement's own.</summary>
-    CardCredit? CardCredit = null);
+    CardCredit? CardCredit = null,
+    /// <summary>ID-only link to an Asset in the Assets service.</summary>
+    Guid? AssetId = null,
+    /// <summary>ID-only link to a Goal in the Goals service.</summary>
+    Guid? GoalId = null);
 
 /// <summary>
 /// An income or expense of an account. Simple (one subcategory) or split in lines; a credit card purchase lands in an
@@ -120,6 +124,16 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
     }
 
     public Guid? RecurrenceId { get; private set; }
+
+    /// <summary>ID-only reference to an Asset in the Assets module.</summary>
+    public Guid? AssetId { get; private set; }
+
+    /// <summary>ID-only reference to a Goal in the Goals module.</summary>
+    public Guid? GoalId { get; private set; }
+
+    public void ClearAssetId() => AssetId = null;
+
+    public void ClearGoalId() => GoalId = null;
 
     /// <summary>The payslip this movement is a line of (gross income or deduction).</summary>
     public Guid? PayslipId { get; private set; }
@@ -570,6 +584,8 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
         PaymentMethodId = details.PaymentMethod?.Id ?? PaymentMethodId;
         Installment = details.Installment;
         RecurrenceId = details.RecurrenceId;
+        AssetId = details.AssetId;
+        GoalId = details.GoalId;
         Discount = details.Discount;
         if (details.AutoRealize is { } autoRealize)
         {
@@ -668,16 +684,16 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
     private object Snapshot()
         => (Date, Name, Description, Value, PaymentMethod, PaymentMethodId, SubCategory, SubCategoryId, Type, Status,
             InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, RecurrenceId, _lines.ToList(), Discount, AutoRealize, PrincipalValue,
-            InvoiceIsManual, (CardCreditKind, OriginalPurchaseId, OffsetsExpense));
+            InvoiceIsManual, (CardCreditKind, OriginalPurchaseId, OffsetsExpense), (AssetId, GoalId));
 
     private void Restore(object snapshot)
     {
         var s = ((DateTime, string, string?, decimal, PaymentMethod, PaymentMethodId, SubCategory?, SubCategoryId?, MovementType,
             MovementStatus, PaymentMethodId?, int?, int?, MovementInstallment?, Guid?, List<FinancialMovementLine>,
-            MovementDiscount?, bool, decimal?, bool, (CardCreditKind?, Guid?, bool)))snapshot;
+            MovementDiscount?, bool, decimal?, bool, (CardCreditKind?, Guid?, bool), (Guid?, Guid?)))snapshot;
         (Date, Name, Description, Value, PaymentMethod, PaymentMethodId, SubCategory, SubCategoryId, Type, Status,
             InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, RecurrenceId, _, Discount, AutoRealize, PrincipalValue,
-            InvoiceIsManual, (CardCreditKind, OriginalPurchaseId, OffsetsExpense)) = s;
+            InvoiceIsManual, (CardCreditKind, OriginalPurchaseId, OffsetsExpense), (AssetId, GoalId)) = s;
         _lines.Clear();
         _lines.AddRange(s.Item16);
     }

@@ -918,6 +918,41 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.ToTable("Category", "Accounts");
                 });
 
+            modelBuilder.Entity("Andor.Accounts.Domain.CategoryLinks.CategoryLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AssetId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("GoalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("PlannedMonthlyAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid>("SubCategoryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId", "AssetId")
+                        .HasFilter("[AssetId] IS NOT NULL");
+
+                    b.HasIndex("AccountId", "GoalId")
+                        .HasFilter("[GoalId] IS NOT NULL");
+
+                    b.HasIndex("AccountId", "SubCategoryId");
+
+                    b.ToTable("CategoryLink", "Accounts");
+                });
+
             modelBuilder.Entity("Andor.Accounts.Domain.Currencies.Currency", b =>
                 {
                     b.Property<Guid>("Id")
@@ -949,6 +984,9 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AssetId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<bool>("AutoRealize")
@@ -990,6 +1028,9 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.Property<decimal?>("DiscountValue")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid?>("GoalId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("ImportBatchId")
                         .HasColumnType("uniqueidentifier");
@@ -1095,9 +1136,15 @@ namespace Andor.Accounts.Infrastructure.Migrations
 
                     b.HasIndex("SubCategoryId");
 
+                    b.HasIndex("AccountId", "AssetId")
+                        .HasFilter("[AssetId] IS NOT NULL");
+
                     b.HasIndex("AccountId", "Date");
 
                     SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("AccountId", "Date"), new[] { "Name", "Value", "Type", "Status", "PaymentMethodId", "SubCategoryId", "InvoiceYear", "InvoiceMonth", "IsDeleted" });
+
+                    b.HasIndex("AccountId", "GoalId")
+                        .HasFilter("[GoalId] IS NOT NULL");
 
                     b.HasIndex("AccountId", "InstallmentGroupId")
                         .HasFilter("[InstallmentGroupId] IS NOT NULL");

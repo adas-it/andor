@@ -17,7 +17,7 @@ namespace Andor.Subscriptions.Infrastructure.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -325,6 +325,30 @@ namespace Andor.Subscriptions.Infrastructure.Migrations
                         },
                         new
                         {
+                            PlanId = new Guid("1f4d3b1e-0c6a-4d0e-9f53-7e2a10000001"),
+                            Key = "assets.max",
+                            IsUnlimited = false,
+                            Kind = 2,
+                            LimitValue = 3L
+                        },
+                        new
+                        {
+                            PlanId = new Guid("1f4d3b1e-0c6a-4d0e-9f53-7e2a10000001"),
+                            Key = "goals.max",
+                            IsUnlimited = false,
+                            Kind = 2,
+                            LimitValue = 2L
+                        },
+                        new
+                        {
+                            PlanId = new Guid("1f4d3b1e-0c6a-4d0e-9f53-7e2a10000001"),
+                            Key = "tasks.max",
+                            IsUnlimited = false,
+                            Kind = 2,
+                            LimitValue = 10L
+                        },
+                        new
+                        {
                             PlanId = new Guid("1f4d3b1e-0c6a-4d0e-9f53-7e2a10000002"),
                             Key = "reports.export",
                             Enabled = true,
@@ -413,6 +437,30 @@ namespace Andor.Subscriptions.Infrastructure.Migrations
                         },
                         new
                         {
+                            PlanId = new Guid("1f4d3b1e-0c6a-4d0e-9f53-7e2a10000002"),
+                            Key = "assets.max",
+                            IsUnlimited = false,
+                            Kind = 2,
+                            LimitValue = 15L
+                        },
+                        new
+                        {
+                            PlanId = new Guid("1f4d3b1e-0c6a-4d0e-9f53-7e2a10000002"),
+                            Key = "goals.max",
+                            IsUnlimited = false,
+                            Kind = 2,
+                            LimitValue = 10L
+                        },
+                        new
+                        {
+                            PlanId = new Guid("1f4d3b1e-0c6a-4d0e-9f53-7e2a10000002"),
+                            Key = "tasks.max",
+                            IsUnlimited = false,
+                            Kind = 2,
+                            LimitValue = 50L
+                        },
+                        new
+                        {
                             PlanId = new Guid("1f4d3b1e-0c6a-4d0e-9f53-7e2a10000003"),
                             Key = "reports.export",
                             Enabled = true,
@@ -495,6 +543,27 @@ namespace Andor.Subscriptions.Infrastructure.Migrations
                         {
                             PlanId = new Guid("1f4d3b1e-0c6a-4d0e-9f53-7e2a10000003"),
                             Key = "ai.imports.monthly",
+                            IsUnlimited = true,
+                            Kind = 2
+                        },
+                        new
+                        {
+                            PlanId = new Guid("1f4d3b1e-0c6a-4d0e-9f53-7e2a10000003"),
+                            Key = "assets.max",
+                            IsUnlimited = true,
+                            Kind = 2
+                        },
+                        new
+                        {
+                            PlanId = new Guid("1f4d3b1e-0c6a-4d0e-9f53-7e2a10000003"),
+                            Key = "goals.max",
+                            IsUnlimited = true,
+                            Kind = 2
+                        },
+                        new
+                        {
+                            PlanId = new Guid("1f4d3b1e-0c6a-4d0e-9f53-7e2a10000003"),
+                            Key = "tasks.max",
                             IsUnlimited = true,
                             Kind = 2
                         });

@@ -10,19 +10,18 @@ public class AssetsServiceHostTests : IClassFixture<WebApplicationFactory<Progra
 
     public AssetsServiceHostTests(WebApplicationFactory<Program> factory)
     {
-        _factory = factory;
+        _factory = factory.WithWebHostBuilder(builder =>
+            builder.UseSetting("IdentityProvider:Authority", "https://localhost:5001"));
     }
 
     [Fact]
-    public async Task Get_Root_ReturnsHelloWorldPayload()
+    public async Task Get_Assets_WithoutAuth_ReturnsUnauthorized()
     {
         using var client = _factory.CreateClient();
 
-        var response = await client.GetAsync("/", TestContext.Current.CancellationToken);
+        var response = await client.GetAsync("/v1/assets?accountId=00000000-0000-0000-0000-000000000001", TestContext.Current.CancellationToken);
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var body = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>(TestContext.Current.CancellationToken);
-        body.Should().BeEquivalentTo(new Dictionary<string, string> { ["service"] = "assets", ["status"] = "ok" });
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     [Fact]

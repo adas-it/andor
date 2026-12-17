@@ -1,0 +1,63 @@
+using Andor.Assets.Domain;
+using Andor.Foundation.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Design;
+
+namespace Andor.Assets.Infrastructure;
+
+public sealed class AssetsContextFactory : IDesignTimeDbContextFactory<AssetsContext>
+{
+    public AssetsContext CreateDbContext(string[] args)
+    {
+        var optionsBuilder = new DbContextOptionsBuilder<AssetsContext>();
+        optionsBuilder.UseSqlServer("Server=.;Database=andor_assets;Trusted_Connection=True;");
+        return new AssetsContext(optionsBuilder.Options);
+    }
+}
+
+public sealed class AssetsContext(DbContextOptions<AssetsContext> options) : PrincipalContext(options)
+{
+    protected override string OutboxSchema => "AssetsOutbox";
+
+    public DbSet<Asset> Assets => Set<Asset>();
+    public DbSet<AssetValuation> AssetValuations => Set<AssetValuation>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<Asset>(entity =>
+        {
+            entity.ToTable("Assets", "Assets");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.AccountId).IsRequired();
+            entity.Property(x => x.Name).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Subtype).HasMaxLength(80);
+            entity.Property(x => x.Institution).HasMaxLength(120);
+            entity.Property(x => x.Notes).HasMaxLength(2000);
+            entity.Property(x => x.CurrentValue).HasPrecision(18, 2);
+            entity.Property(x => x.MonthlyReturnRate).HasPrecision(8, 4);
+            entity.Property(x => x.PurchaseValue).HasPrecision(18, 2);
+            entity.Property(x => x.DebtBalance).HasPrecision(18, 2);
+            entity.Property(x => x.DebtMonthlyPayment).HasPrecision(18, 2);
+
+            entity.HasIndex(x => new { x.AccountId, x.Archived });
+            entity.HasMany(x => x.Valuations)
+                .WithOne()
+                .HasForeignKey(v => v.AssetId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.Navigation(x => x.Valuations).UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<AssetValuation>(entity =>
+        {
+            entity.ToTable("AssetValuations", "Assets");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.AssetId).IsRequired();
+            entity.Property(x => x.Value).HasPrecision(18, 2);
+            entity.HasIndex(x => new { x.AssetId, x.Date });
+        });
+    }
+}

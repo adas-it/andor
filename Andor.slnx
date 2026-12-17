@@ -38,6 +38,12 @@
     <Project Path="Src/Administrations/Identity/Andor.Identity.Service/Andor.Identity.Service.csproj" Id="2b5d1776-fe05-4b7c-9adc-d35c65898f65" />
   </Folder>
   <Folder Name="/Src/Assets/">
+    <Project Path="Src/Assets/Andor.Assets.Application/Andor.Assets.Application.csproj" />
+    <Project Path="Src/Assets/Andor.Assets.Binder/Andor.Assets.Binder.csproj" />
+    <Project Path="Src/Assets/Andor.Assets.Contracts/Andor.Assets.Contracts.csproj" />
+    <Project Path="Src/Assets/Andor.Assets.Domain/Andor.Assets.Domain.csproj" />
+    <Project Path="Src/Assets/Andor.Assets.Infrastructure/Andor.Assets.Infrastructure.csproj" />
+    <Project Path="Src/Assets/Andor.Assets.RestApi/Andor.Assets.RestApi.csproj" />
     <Project Path="Src/Assets/Andor.Assets.Service/Andor.Assets.Service.csproj" />
   </Folder>
   <Folder Name="/Src/Budget/">
@@ -60,6 +66,12 @@
     <Project Path="Src/Communications/Andor.Communications.Service/Andor.Communications.Service.csproj" />
   </Folder>
   <Folder Name="/Src/Goals/">
+    <Project Path="Src/Goals/Andor.Goals.Application/Andor.Goals.Application.csproj" />
+    <Project Path="Src/Goals/Andor.Goals.Binder/Andor.Goals.Binder.csproj" />
+    <Project Path="Src/Goals/Andor.Goals.Contracts/Andor.Goals.Contracts.csproj" />
+    <Project Path="Src/Goals/Andor.Goals.Domain/Andor.Goals.Domain.csproj" />
+    <Project Path="Src/Goals/Andor.Goals.Infrastructure/Andor.Goals.Infrastructure.csproj" />
+    <Project Path="Src/Goals/Andor.Goals.RestApi/Andor.Goals.RestApi.csproj" />
     <Project Path="Src/Goals/Andor.Goals.Service/Andor.Goals.Service.csproj" />
   </Folder>
   <Folder Name="/Src/Onboarding/">
@@ -106,6 +118,12 @@
     <Project Path="Src/Shared/AuthorizationDomain/Andor.Authorizations.Domain/Andor.Authorizations.Domain.csproj" />
   </Folder>
   <Folder Name="/Src/Tasks/">
+    <Project Path="Src/Tasks/Andor.Tasks.Application/Andor.Tasks.Application.csproj" />
+    <Project Path="Src/Tasks/Andor.Tasks.Binder/Andor.Tasks.Binder.csproj" />
+    <Project Path="Src/Tasks/Andor.Tasks.Contracts/Andor.Tasks.Contracts.csproj" />
+    <Project Path="Src/Tasks/Andor.Tasks.Domain/Andor.Tasks.Domain.csproj" />
+    <Project Path="Src/Tasks/Andor.Tasks.Infrastructure/Andor.Tasks.Infrastructure.csproj" />
+    <Project Path="Src/Tasks/Andor.Tasks.RestApi/Andor.Tasks.RestApi.csproj" />
     <Project Path="Src/Tasks/Andor.Tasks.Service/Andor.Tasks.Service.csproj" Id="f62892ad-a012-4a85-9730-af985089bbf5" />
   </Folder>
   <Folder Name="/Src/Users/">

@@ -1,0 +1,55 @@
+using Andor.Tasks.Application;
+using Andor.Tasks.Infrastructure;
+using Andor.Tasks.RestApi;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace Andor.Tasks.Binder;
+
+public static class TasksExtensions
+{
+    public const string ConnectionStringName = "Tasks";
+
+    public static WebApplicationBuilder UseTasks(this WebApplicationBuilder builder, IConfiguration configuration)
+    {
+        var services = builder.Services;
+        _ = services.UseApi();
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddHttpContextAccessor();
+        services.AddScoped<ITaskRepository, TaskRepository>();
+        services.AddScoped<ITasksService, TasksService>();
+
+        services.AddHttpClient<IAccountsGateway, AccountsGateway>(client =>
+            client.BaseAddress = new Uri(configuration["Accounts:BaseUrl"] ?? "https+http://accounts-api"));
+
+        services.AddDbContext<TasksContext>(options =>
+        {
+            var connectionString = configuration.GetConnectionString(ConnectionStringName);
+            if (!string.IsNullOrWhiteSpace(connectionString))
+            {
+                options.UseSqlServer(connectionString);
+            }
+        });
+
+        return builder;
+    }
+
+    public static async Task ApplyTasksMigrationsAsync(this WebApplication app)
+    {
+        if (string.IsNullOrWhiteSpace(app.Configuration.GetConnectionString(ConnectionStringName)))
+        {
+            return;
+        }
+
+        using var scope = app.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<TasksContext>();
+        if (context.Database.IsRelational())
+        {
+            await context.Database.MigrateAsync();
+        }
+    }
+}

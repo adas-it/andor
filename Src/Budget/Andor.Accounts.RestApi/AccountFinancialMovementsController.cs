@@ -88,6 +88,8 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
             CardCredit = input.CardCredit is { } credit
                 ? new CardCredit(Andor.Accounts.Domain.FinancialMovements.CardCredit.KindOf(credit.Kind) ?? default, credit.OriginalPurchaseId)
                 : null,
+            AssetId = input.AssetId is { } assetId && assetId != Guid.Empty ? assetId : null,
+            GoalId = input.GoalId is { } goalId && goalId != Guid.Empty ? goalId : null,
         };
 
     /// <summary><c>?scope=</c> of an edit of an installment: <c>following</c>, <c>all</c>; anything else, only this one.</summary>
