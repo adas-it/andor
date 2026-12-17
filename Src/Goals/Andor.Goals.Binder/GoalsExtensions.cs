@@ -24,10 +24,10 @@ public static class GoalsExtensions
         services.AddScoped<IGoalsService, GoalsService>();
 
         services.AddHttpClient<IAccountsGateway, AccountsGateway>(client =>
-            client.BaseAddress = new Uri(configuration["Accounts:BaseUrl"] ?? "https+http://accounts-api"));
+            client.BaseAddress = NormalizeBaseAddress(configuration["Accounts:BaseUrl"], "https+http://accounts-api"));
 
         services.AddHttpClient<IAssetsGateway, AssetsGateway>(client =>
-            client.BaseAddress = new Uri(configuration["Assets:BaseUrl"] ?? "https+http://assets-service"));
+            client.BaseAddress = NormalizeBaseAddress(configuration["Assets:BaseUrl"], "https+http://assets-service"));
 
         services.AddDbContext<GoalsContext>(options =>
         {
@@ -54,5 +54,11 @@ public static class GoalsExtensions
         {
             await context.Database.MigrateAsync();
         }
+    }
+
+    private static Uri NormalizeBaseAddress(string? configured, string fallback)
+    {
+        var raw = string.IsNullOrWhiteSpace(configured) ? fallback : configured.Trim();
+        return new Uri(raw.EndsWith('/') ? raw : $"{raw}/");
     }
 }
