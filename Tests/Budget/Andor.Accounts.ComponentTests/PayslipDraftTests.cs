@@ -216,9 +216,18 @@ public sealed class PayslipDraftTests : IAsyncLifetime
         var expenses = await MonthAsync(owner, accountId, date, "&type=expense");
         expenses.Should().HaveCount(3).And.OnlyContain(x => x.Payslip!.Id == row.Payslip.Id && x.Payslip.Net == null);
 
-        // "repeat every month": the next payslip is one row too
+        // "repeat every month": the next payslip is one row too (created asynchronously by ImportedRecurrencesHandler)
         var later = DateTime.UtcNow > date.AddMonths(1) ? DateTime.UtcNow : date.AddMonths(1);
-        var next = (await MonthAsync(owner, accountId, later)).Should().ContainSingle().Subject;
+        List<FinancialMovementOutput> nextMonth = [];
+        for (var attempt = 0; attempt < 100 && nextMonth.Count == 0; attempt++)
+        {
+            nextMonth = await MonthAsync(owner, accountId, later);
+            if (nextMonth.Count == 0)
+            {
+                await Task.Delay(50, TestContext.Current.CancellationToken);
+            }
+        }
+        var next = nextMonth.Should().ContainSingle().Subject;
         next.Payslip!.Id.Should().NotBe(row.Payslip.Id);
         next.Payslip.Net.Should().Be(2611.14m);
 
