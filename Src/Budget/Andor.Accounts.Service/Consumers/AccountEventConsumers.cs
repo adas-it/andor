@@ -100,7 +100,7 @@ public abstract class AccountEventConsumer<THandler> : BackgroundService
         }
     }
 
-    protected async Task ProcessMessageAsync(ProcessMessageEventArgs args)
+    protected virtual async Task ProcessMessageAsync(ProcessMessageEventArgs args)
     {
         using var scope = _scopeFactory.CreateScope();
         await scope.ServiceProvider.GetRequiredService<THandler>()

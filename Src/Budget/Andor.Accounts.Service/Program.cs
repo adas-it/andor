@@ -61,7 +61,7 @@ builder.Services.AddHostedService<EntitlementsSyncConsumer>();
 // Trial-ending notices from the Subscriptions topic: sends RequestNotification to Communications.
 builder.Services.Configure<TrialEndingNoticeSubscriptionOptions>(
     builder.Configuration.GetSection(TrialEndingNoticeSubscriptionOptions.SectionName));
-
+builder.Services.AddScoped<TrialEndingNoticeHandler>();
 builder.Services.AddHostedService<TrialEndingNoticeConsumer>();
 
 // Members' display names from the Users module (card holder, "lançado por", movement history).
