@@ -69,13 +69,15 @@ var onboardingApi = WithVault(builder.AddProject<Projects.Andor_Onboarding_Servi
     .WaitFor(userIdentityApi)
     .WaitFor(communicationsApi);
 
-// The vault has no gateway route on purpose: it must be reachable before Identity and the gateway start.
+// Services still read ConfigVault directly at startup before Identity and the gateway are up; the /vault route
+// lets the Thrawn admin SPA call ConfigVault's management API through the gateway.
 var reverseProxy = builder.AddProject<Projects.Andor_Admin_ReverseProxy_Yarp>("reverse-proxy", launchProfileName: "https")
     .WithEndpoint("https", endpoint =>
     {
         endpoint.Port = 7000;
         endpoint.IsProxied = false;
     })
+    .WithReference(configVault)
     .WithReference(userIdentityApi)
     .WithReference(userServiceApi)
     .WithReference(assetsApi)
@@ -96,18 +98,6 @@ var reverseProxy = builder.AddProject<Projects.Andor_Admin_ReverseProxy_Yarp>("r
     .WaitFor(onboardingApi)
     .WaitFor(subscriptionsApi)
     .WaitFor(chatApi);
-
-// Admin console (Blazor). Signs in through Identity.Service (OIDC authorization code + PKCE) and calls
-// its users/client-application admin APIs with the resulting access token.
-WithVault(builder.AddProject<Projects.Andor_Admin_Web>("admin-web", launchProfileName: "https"), "admin-web")
-    .WithEnvironment("Authentication__Authority", userIdentityApi.GetEndpoint("https"))
-    .WithReference(userIdentityApi)
-    // Templates/drafts/test sends go through the gateway's /communications route; plans through /subscriptions.
-    .WithReference(reverseProxy)
-    // Vault management (secrets, access, service tokens) is called directly on the vault's HTTPS endpoint.
-    .WithReference(configVault)
-    .WaitFor(userIdentityApi)
-    .WaitFor(reverseProxy);
 
 // Links in e-mails (<app_url> in the templates) point to the local web app.
 builder.AddAzureFunctionsProject<Projects.Andor_Communications_External>("andor-communications-external")

@@ -320,6 +320,14 @@ public static class UseIdentityExtensions
             postLogoutRedirectUris: adminWebConfig.GetSection("PostLogoutRedirectUris").Get<string[]>()
                 ?? ["https://localhost:7158/signout-callback-oidc"]);
 
+        var thrawnConfig = app.Configuration.GetSection("OpenIddictClients:Thrawn");
+        await EnsureThrawnClientAsync(
+            manager,
+            clientId: thrawnConfig["ClientId"] ?? "thrawn",
+            redirectUris: thrawnConfig.GetSection("RedirectUris").Get<string[]>() ?? ["http://localhost:3002/auth/callback"],
+            postLogoutRedirectUris: thrawnConfig.GetSection("PostLogoutRedirectUris").Get<string[]>()
+                ?? ["http://localhost:3002/auth/logout-callback"]);
+
         // Groups first: the bootstrap administrator joins the Admin group created here.
         await scope.ServiceProvider.GetRequiredService<UserGroupService>().SeedAsync(CancellationToken.None);
         await BootstrapAdministratorAsync(scope.ServiceProvider, app.Configuration);
@@ -399,6 +407,51 @@ public static class UseIdentityExtensions
                 OpenIddictConstants.Permissions.Scopes.Email,
                 OpenIddictConstants.Permissions.Scopes.Profile,
                 OpenIddictConstants.Permissions.Scopes.Roles,
+                OpenIddictConstants.Permissions.Prefixes.Scope + AdministrationApi.Scope,
+                OpenIddictConstants.Permissions.Prefixes.Scope + "communications.admin",
+                OpenIddictConstants.Permissions.Prefixes.Scope + "configvault.admin",
+                OpenIddictConstants.Permissions.Prefixes.Scope + "subscriptions.admin",
+                OpenIddictConstants.Permissions.Prefixes.Scope + "accounts.admin",
+            },
+            Requirements = { OpenIddictConstants.Requirements.Features.ProofKeyForCodeExchange },
+        };
+        foreach (var uri in redirectUris)
+            _ = descriptor.RedirectUris.Add(new Uri(uri));
+        foreach (var uri in postLogoutRedirectUris)
+            _ = descriptor.PostLogoutRedirectUris.Add(new Uri(uri));
+
+        var existingClient = await manager.FindByClientIdAsync(clientId);
+        if (existingClient is null)
+            _ = await manager.CreateAsync(descriptor);
+        else
+            await manager.UpdateAsync(existingClient, descriptor);
+    }
+
+    // Public SPA client of the Thrawn administration portal: authorization code + PKCE + refresh token, admin scopes.
+    private static async Task EnsureThrawnClientAsync(
+        IOpenIddictApplicationManager manager,
+        string clientId,
+        IReadOnlyCollection<string> redirectUris,
+        IReadOnlyCollection<string> postLogoutRedirectUris)
+    {
+        var descriptor = new OpenIddictApplicationDescriptor
+        {
+            ClientId = clientId,
+            ClientType = OpenIddictConstants.ClientTypes.Public,
+            ConsentType = OpenIddictConstants.ConsentTypes.Implicit,
+            DisplayName = "Thrawn Admin SPA",
+            Permissions =
+            {
+                OpenIddictConstants.Permissions.Endpoints.Authorization,
+                OpenIddictConstants.Permissions.Endpoints.Token,
+                OpenIddictConstants.Permissions.Endpoints.EndSession,
+                OpenIddictConstants.Permissions.GrantTypes.AuthorizationCode,
+                OpenIddictConstants.Permissions.GrantTypes.RefreshToken,
+                OpenIddictConstants.Permissions.ResponseTypes.Code,
+                OpenIddictConstants.Permissions.Scopes.Email,
+                OpenIddictConstants.Permissions.Scopes.Profile,
+                OpenIddictConstants.Permissions.Scopes.Roles,
+                OpenIddictConstants.Permissions.Prefixes.Scope + OpenIddictConstants.Scopes.OfflineAccess,
                 OpenIddictConstants.Permissions.Prefixes.Scope + AdministrationApi.Scope,
                 OpenIddictConstants.Permissions.Prefixes.Scope + "communications.admin",
                 OpenIddictConstants.Permissions.Prefixes.Scope + "configvault.admin",
