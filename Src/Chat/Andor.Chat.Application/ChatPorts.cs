@@ -62,8 +62,8 @@ public interface IChatRepository
 
     void Add(ChatReadState state);
 
-    /// <summary>App/e-mail notice through Communications ("request-notification" queue), in the same save.</summary>
-    void Notify(Guid recipientUserId, string type, IReadOnlyDictionary<string, string> values, string idempotencyKey, IReadOnlyList<string> channels);
+    /// <summary>Publishes a Chat event to the Chat topic through the Outbox, in the same save.</summary>
+    void Publish<TEvent>(TEvent evt) where TEvent : class;
 
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }

@@ -72,6 +72,8 @@ public sealed class IdentityApiFactory : ComponentTestWebApplicationFactory<Prog
             .ConfigureWarnings(warnings => warnings.Ignore(InMemoryEventId.TransactionIgnoredWarning)));
 
         services.Replace(ServiceDescriptor.Singleton<TimeProvider>(Clock));
+        services.RemoveAll<IAuditEventPublisher>();
+        services.AddScoped<IAuditEventPublisher>(sp => sp.GetRequiredService<AuditTrail>());
         services.Replace(ServiceDescriptor.Scoped<IOpenIddictApplicationManager, InMemoryApplicationManager>());
 
         // The shared test authentication makes every request an authenticated one; the browser flows need the real session cookie instead.

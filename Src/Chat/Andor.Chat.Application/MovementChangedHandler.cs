@@ -86,8 +86,9 @@ public interface IMovementChangedHandler
 /// <summary>
 /// Writes the system line in the "Geral" ("Ana alterou a categoria de 'Jantar': Alimentação → Lazer"). Changes of the
 /// same movement by the same editor within 5 minutes fold into one line (it is updated, not duplicated).
+/// Real-time SignalR push is handled asynchronously by <see cref="ChatRealtimeHandler"/> consuming the Outbox event.
 /// </summary>
-public sealed class MovementChangedHandler(IChatNotifier notifier, TimeProvider clock, ActorRegistry registry) : IMovementChangedHandler
+public sealed class MovementChangedHandler(TimeProvider clock, ActorRegistry registry) : IMovementChangedHandler
 {
     public static readonly TimeSpan GroupWindow = TimeSpan.FromMinutes(5);
     private static readonly ApplicationUser System = new(Guid.Empty, "system", true, string.Empty);
@@ -106,7 +107,7 @@ public sealed class MovementChangedHandler(IChatNotifier notifier, TimeProvider 
             return;
         }
 
-        var result = await _manager.Ask<ChatWriteResult>(new ChatAccountCommand(message.Id, System, async repo =>
+        await _manager.Ask<ChatWriteResult>(new ChatAccountCommand(message.Id, System, async repo =>
         {
             var now = clock.GetUtcNow().UtcDateTime;
             var recent = await repo.RecentSystemMessageAsync(message.Id, message.MovementId, message.UserId, now - GroupWindow, cancellationToken);
@@ -114,31 +115,20 @@ public sealed class MovementChangedHandler(IChatNotifier notifier, TimeProvider 
             {
                 var merged = previous.Merge(incoming);
                 recent.MergeSystem(ChatSystemTexts.Describe(merged, null), merged.Serialize(), now);
+                // Names are resolved by the screens from the payload (the consumer has no caller token to read the members).
+                var updatedOutput = ChatService.Output(recent, [], new Dictionary<Guid, ChatMovementOutput>(), new Dictionary<Guid, ChatTopic>());
+                repo.Publish(new ChatMessageUpdatedEvent(message.Id, updatedOutput));
                 await repo.SaveChangesAsync(cancellationToken);
                 return ChatWriteResult.Ok((recent, false));
             }
 
             var line = ChatMessage.FromSystem(message.Id, null, ChatSystemTexts.Describe(incoming, null), message.MovementId, incoming.Serialize(), now);
             repo.Add(line);
+            var createdOutput = ChatService.Output(line, [], new Dictionary<Guid, ChatMovementOutput>(), new Dictionary<Guid, ChatTopic>());
+            repo.Publish(new ChatMessagePostedEvent(
+                message.Id, createdOutput, null, false, null, string.Empty, null, null, [], [], NotifyUnread: true));
             await repo.SaveChangesAsync(cancellationToken);
             return ChatWriteResult.Ok((line, true));
         }, cancellationToken), TimeSpan.FromSeconds(30), cancellationToken);
-
-        if (result.Value is not (ChatMessage saved, bool created))
-        {
-            return;
-        }
-
-        // Names are resolved by the screens from the payload (the consumer has no caller token to read the members).
-        var output = ChatService.Output(saved, [], new Dictionary<Guid, ChatMovementOutput>(), new Dictionary<Guid, ChatTopic>());
-        if (created)
-        {
-            await notifier.MessageCreatedAsync(message.Id, output, cancellationToken);
-            await notifier.UnreadChangedAsync(message.Id, cancellationToken);
-        }
-        else
-        {
-            await notifier.MessageUpdatedAsync(message.Id, output, cancellationToken);
-        }
     }
 }

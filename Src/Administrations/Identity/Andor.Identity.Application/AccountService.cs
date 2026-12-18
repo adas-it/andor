@@ -62,7 +62,7 @@ public sealed class AccountService(
     IPasswordHasher<ApplicationUser> hasher,
     IOptions<AccountOptions> options,
     TimeProvider timeProvider,
-    AuditTrail? audit = null)
+    IAuditEventPublisher? audit = null)
 {
     private static readonly SemaphoreSlim[] FailureGates = [.. Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1))];
 
@@ -167,7 +167,7 @@ public sealed class AccountService(
     private Task AuditSignInAsync(string action, string outcome, ApplicationUser user, CancellationToken cancellationToken)
         => audit is null
             ? Task.CompletedTask
-            : audit.RecordAsync(
+            : audit.PublishAsync(
                 new AuditRecord(
                     AuditCategories.Authentication, action, outcome, user.Id, user.UserName,
                     "user", user.Id.ToString("D"), user.UserName),
@@ -202,7 +202,7 @@ public sealed class AccountService(
         await db.SaveChangesAsync(cancellationToken);
 
         if (audit is not null)
-            await audit.RecordAsync(
+            await audit.PublishAsync(
                 new AuditRecord(
                     AuditCategories.Account, AuditActions.UserPasswordChanged, AuditOutcomes.Success, user.Id, user.UserName,
                     AuditTargets.User, user.Id.ToString("D"), user.UserName),
@@ -240,7 +240,7 @@ public sealed class AccountService(
         await db.SaveChangesAsync(cancellationToken);
 
         if (audit is not null)
-            await audit.RecordAsync(
+            await audit.PublishAsync(
                 new AuditRecord(
                     AuditCategories.Account, AuditActions.UserInitialPasswordSet, AuditOutcomes.Success, user.Id, user.UserName,
                     AuditTargets.User, user.Id.ToString("D"), user.UserName),
@@ -324,7 +324,7 @@ public sealed class AccountService(
     private Task RecordOwnEventAsync(ApplicationUser user, string action, CancellationToken cancellationToken)
         => audit is null
             ? Task.CompletedTask
-            : audit.RecordAsync(
+            : audit.PublishAsync(
                 new AuditRecord(
                     AuditCategories.Account, action, AuditOutcomes.Success, user.Id, user.UserName,
                     AuditTargets.User, user.Id.ToString("D"), user.UserName),

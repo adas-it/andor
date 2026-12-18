@@ -164,7 +164,7 @@ public static class ExternalProviders
 }
 
 /// <summary>Resolves the local account of an external identity through the provider's group mappings.</summary>
-public sealed class ExternalSignInService(IIdentityDbContext db, TimeProvider timeProvider, AuditTrail? audit = null)
+public sealed class ExternalSignInService(IIdentityDbContext db, TimeProvider timeProvider, IAuditEventPublisher? audit = null)
 {
     private const int MaximumGroups = 100;
     private const int MaximumGroupLength = 256;
@@ -197,7 +197,7 @@ public sealed class ExternalSignInService(IIdentityDbContext db, TimeProvider ti
         if (audit is not null)
         {
             // The external subject, e-mail and claimed groups are not stored: the trail only says who got in, or that a sign-in was refused.
-            await audit.RecordAsync(
+            await audit.PublishAsync(
                 new AuditRecord(
                     AuditCategories.Authentication,
                     user is null ? AuditActions.ExternalSignInDenied : AuditActions.ExternalSignInSucceeded,

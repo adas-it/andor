@@ -282,17 +282,32 @@ public sealed record AccountClassificationChangedDomainEvent : AccountChangeDoma
 
 public sealed record CardClosingDayChange(int Before, int After);
 
-/// <summary>A spreadsheet import created <see cref="Count"/> movements (to tell the other members).</summary>
+/// <summary>A spreadsheet import created <see cref="Count"/> movements (to tell the other members and generate recurrences).</summary>
 public sealed record AccountFinancialMovementsImportedDomainEvent : AccountChangeDomainEvent
 {
     public required Guid BatchId { get; init; }
     public required int Count { get; init; }
     public string FileName { get; init; } = string.Empty;
+    public bool HasRecurrences { get; init; }
+    public bool AnnounceImport { get; init; } = true;
 }
 
+/// <summary>One movement automatically realized by Larito on its due date.</summary>
+public sealed record AutoRealizedMovementItem(Guid Id, string Name, decimal Value, DateTime Date);
+
+/// <summary>Larito realized one or more due planned movements for an account.</summary>
+public sealed record AccountMovementsAutoRealizedDomainEvent : AccountChangeDomainEvent
+{
+    public required DateOnly Today { get; init; }
+    public required List<AutoRealizedMovementItem> Realized { get; init; }
+}
 
 /// <summary>A file was attached to a movement.</summary>
-public sealed record AccountMovementAttachmentAddedDomainEvent : MovementDomainEvent;
+public sealed record AccountMovementAttachmentAddedDomainEvent : MovementDomainEvent
+{
+    public int AttachmentKind { get; init; }
+    public string FileName { get; init; } = string.Empty;
+}
 
 /// <summary>A file was removed from a movement.</summary>
 public sealed record AccountMovementAttachmentRemovedDomainEvent : MovementDomainEvent;

@@ -40,26 +40,25 @@ public class UpgradeRequest
 }
 
 /// <summary>
-/// Goes to Communications' "request-notification" queue (shape of its <c>RequestNotificationInput</c>): an app notice and
-/// an e-mail to the billing owner ("{requester} pediu para assinar o {plano}"). <c>UserId</c> is the recipient.
+/// Pure domain event published to the Accounts topic when a member asks the billing owner for a plan upgrade.
+/// A dedicated notification consumer translates this event into Communications' <c>RequestNotification</c> queue.
 /// </summary>
-public sealed record AccountUpgradeRequestedDomainEvent : DomainEvent, IQueueRoutedDomainEvent
+public sealed record AccountUpgradeRequestedDomainEvent : DomainEvent
 {
     public const string Queue = "RequestNotification";
     public const string NotificationType = "account.upgrade_requested";
 
-    public string QueueName => Queue;
-
-    public string Type { get; init; } = NotificationType;
-    public Dictionary<string, string> Values { get; init; } = [];
-    public string? IdempotencyKey { get; init; }
-    public string Trigger { get; init; } = "accounts.upgrade-request";
-    public List<string>? Channels { get; init; } = ["in_app", "email"];
+    public Guid RequestId { get; init; }
+    public Guid RequestedBy { get; init; }
+    public string RequesterName { get; init; } = string.Empty;
+    public string Reason { get; init; } = string.Empty;
+    public string PlanCode { get; init; } = string.Empty;
+    public string AccountName { get; init; } = string.Empty;
 }
 
 public partial class Account
 {
-    /// <summary>The member asks the billing owner for a plan; the notice goes through the Outbox with this save.</summary>
+    /// <summary>The member asks the billing owner for a plan; the domain event goes through the Outbox with this save.</summary>
     public DomainResult RequestUpgrade(UpgradeRequest request, string requesterName, string reason)
     {
         ValidateMember(request.RequestedBy);
@@ -79,15 +78,12 @@ public partial class Account
             Id = Id.Value,
             UserId = BillingOwnerUserId,
             EventName = nameof(AccountUpgradeRequestedDomainEvent),
-            IdempotencyKey = $"upgrade-request:{request.Id:N}",
-            Values = new Dictionary<string, string>
-            {
-                ["<requester>"] = requesterName,
-                ["<reason>"] = reason,
-                ["<plan>"] = request.PlanCode ?? string.Empty,
-                ["<account>"] = Name?.Value ?? string.Empty,
-                ["<link>"] = "/configuracoes/plano",
-            },
+            RequestId = request.Id,
+            RequestedBy = request.RequestedBy,
+            RequesterName = requesterName,
+            Reason = reason,
+            PlanCode = request.PlanCode ?? string.Empty,
+            AccountName = Name?.Value ?? string.Empty,
         });
         return result;
     }

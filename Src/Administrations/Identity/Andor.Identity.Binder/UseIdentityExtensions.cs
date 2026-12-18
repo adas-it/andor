@@ -50,6 +50,9 @@ public static class UseIdentityExtensions
         builder.Services.AddScoped<IExternalGroupMappingRepository, ExternalGroupMappingRepository>();
         builder.Services.AddScoped<ExternalGroupMappingService>();
         builder.Services.AddScoped<AuditTrail>();
+        builder.Services.AddSingleton<ChannelAuditEventPublisher>();
+        builder.Services.AddSingleton<IAuditEventPublisher>(sp => sp.GetRequiredService<ChannelAuditEventPublisher>());
+        builder.Services.AddHostedService<IdentityAuditConsumer>();
         builder.Services.AddScoped<UsersQuery>();
         builder.Services.AddScoped<ExternalSignInService>();
 

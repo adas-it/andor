@@ -1,3 +1,4 @@
+using System.Threading.Channels;
 using Andor.Identity.Domain;
 using Microsoft.EntityFrameworkCore;
 
@@ -15,6 +16,65 @@ public sealed record AuditRecord(
     string? TargetName = null,
     string? Details = null);
 
+/// <summary>Domain/application event published when an auditable Identity action occurs.</summary>
+public sealed record AuditEvent(AuditRecord Record, DateTime OccurredAt);
+
+/// <summary>
+/// Publishes audit events without performing synchronous database writes inside commands or controllers.
+/// Consumed asynchronously by the dedicated audit consumer.
+/// </summary>
+public interface IAuditEventPublisher
+{
+    Task PublishAsync(AuditRecord record, CancellationToken cancellationToken = default);
+
+    Task PublishResultAsync(
+        string category,
+        string action,
+        AccountResult result,
+        Guid actorId,
+        string? targetType = null,
+        string? targetId = null,
+        string? targetName = null,
+        string? details = null,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>Non-blocking in-process event bus for Identity audit events, drained by <c>IdentityAuditConsumer</c>.</summary>
+public sealed class ChannelAuditEventPublisher(TimeProvider timeProvider) : IAuditEventPublisher
+{
+    private readonly Channel<AuditEvent> _channel = Channel.CreateUnbounded<AuditEvent>(new UnboundedChannelOptions
+    {
+        SingleReader = true,
+        SingleWriter = false,
+    });
+
+    public ChannelReader<AuditEvent> Reader => _channel.Reader;
+
+    public Task PublishAsync(AuditRecord record, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        _ = _channel.Writer.TryWrite(new AuditEvent(record, timeProvider.GetUtcNow().UtcDateTime));
+        return Task.CompletedTask;
+    }
+
+    public Task PublishResultAsync(
+        string category,
+        string action,
+        AccountResult result,
+        Guid actorId,
+        string? targetType = null,
+        string? targetId = null,
+        string? targetName = null,
+        string? details = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        return PublishAsync(AuditTrail.ToResultRecord(category, action, result, actorId, targetType, targetId, targetName, details), cancellationToken);
+    }
+
+    public void Complete() => _channel.Writer.TryComplete();
+}
+
 public sealed record AuditFilter(
     string? Category = null,
     string? Outcome = null,
@@ -30,7 +90,7 @@ public sealed record AuditPage(IReadOnlyList<AuditEntry> Items, int Total, int P
 /// Append-only audit trail of authentication events and administrative actions of the identity context.
 /// Writing is best effort: a failure to audit is logged and never breaks the operation being audited.
 /// </summary>
-public sealed class AuditTrail(IIdentityDbContext db, TimeProvider timeProvider, ILogger<AuditTrail>? logger = null)
+public sealed class AuditTrail(IIdentityDbContext db, TimeProvider timeProvider, ILogger<AuditTrail>? logger = null) : IAuditEventPublisher
 {
     public const int DefaultPageSize = 25;
     public const int MaximumPageSize = 200;
@@ -39,9 +99,31 @@ public sealed class AuditTrail(IIdentityDbContext db, TimeProvider timeProvider,
     private const int MaximumIdLength = 128;
     private const int MaximumDetailsLength = 512;
 
-    public async Task RecordAsync(AuditRecord record, CancellationToken cancellationToken = default)
+    public Task PublishAsync(AuditRecord record, CancellationToken cancellationToken = default)
+        => RecordAsync(record, cancellationToken);
+
+    public Task PublishResultAsync(
+        string category,
+        string action,
+        AccountResult result,
+        Guid actorId,
+        string? targetType = null,
+        string? targetId = null,
+        string? targetName = null,
+        string? details = null,
+        CancellationToken cancellationToken = default)
+        => RecordResultAsync(category, action, result, actorId, targetType, targetId, targetName, details, cancellationToken);
+
+    public Task RecordAsync(AuditRecord record, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(record);
+        return WriteAsync(new AuditEvent(record, timeProvider.GetUtcNow().UtcDateTime), cancellationToken);
+    }
+
+    public async Task WriteAsync(AuditEvent auditEvent, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(auditEvent);
+        var record = auditEvent.Record;
 
         AuditEntry? entry = null;
         try
@@ -67,7 +149,7 @@ public sealed class AuditTrail(IIdentityDbContext db, TimeProvider timeProvider,
             entry = new AuditEntry
             {
                 Id = Guid.NewGuid(),
-                OccurredAt = timeProvider.GetUtcNow().UtcDateTime,
+                OccurredAt = auditEvent.OccurredAt,
                 Category = record.Category,
                 Action = record.Action,
                 Outcome = record.Outcome,
@@ -98,6 +180,27 @@ public sealed class AuditTrail(IIdentityDbContext db, TimeProvider timeProvider,
         }
     }
 
+    internal static AuditRecord ToResultRecord(
+        string category,
+        string action,
+        AccountResult result,
+        Guid actorId,
+        string? targetType = null,
+        string? targetId = null,
+        string? targetName = null,
+        string? details = null)
+    {
+        var failureOutcome = result.Outcome == AccountOutcome.Forbidden ? AuditOutcomes.Denied : AuditOutcomes.Failure;
+        var outcome = result.Succeeded ? AuditOutcomes.Success : failureOutcome;
+        if (!result.Succeeded && result.Errors.Count > 0)
+        {
+            var codes = string.Join(",", result.Errors);
+            details = string.IsNullOrWhiteSpace(details) ? codes : $"{details}; {codes}";
+        }
+
+        return new AuditRecord(category, action, outcome, actorId, null, targetType, targetId, targetName, details);
+    }
+
     /// <summary>
     /// Records the outcome of an administrative operation: success, <c>denied</c> when the caller was not allowed
     /// (for example an attempted elevation) or <c>failure</c> for any other rejection. Error codes go into the details.
@@ -114,18 +217,7 @@ public sealed class AuditTrail(IIdentityDbContext db, TimeProvider timeProvider,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(result);
-
-        var failureOutcome = result.Outcome == AccountOutcome.Forbidden ? AuditOutcomes.Denied : AuditOutcomes.Failure;
-        var outcome = result.Succeeded ? AuditOutcomes.Success : failureOutcome;
-        if (!result.Succeeded && result.Errors.Count > 0)
-        {
-            var codes = string.Join(",", result.Errors);
-            details = string.IsNullOrWhiteSpace(details) ? codes : $"{details}; {codes}";
-        }
-
-        return RecordAsync(
-            new AuditRecord(category, action, outcome, actorId, null, targetType, targetId, targetName, details),
-            cancellationToken);
+        return RecordAsync(ToResultRecord(category, action, result, actorId, targetType, targetId, targetName, details), cancellationToken);
     }
 
     /// <summary>Newest first; every filter is optional.</summary>

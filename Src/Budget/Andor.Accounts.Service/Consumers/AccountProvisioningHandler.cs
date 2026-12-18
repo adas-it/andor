@@ -5,7 +5,6 @@ using Andor.Accounts.Domain.Accounts.Repositories;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
 using Andor.Accounts.Domain.Currencies.Repositories;
 using Andor.Accounts.Domain.Invites.ValueObjects;
-using Andor.Accounts.Domain.Members;
 using Andor.Authorizations.Domain;
 using Andor.Foundation.Domain.ValuesObjects;
 
@@ -30,49 +29,62 @@ internal enum AccountProvisioningOutcome
 
 internal sealed record AccountProvisioningResult(AccountProvisioningOutcome Outcome, string? Reason = null);
 
-/// <summary>
-/// Creates the personal account of a newly provisioned user and, for a sign-up from an invite link, accepts the invite
-/// for that user (binding it to the new user id, not to the e-mail of any token). Idempotent: a user that already belongs
-/// to an account gets no second one and an invite already accepted by the user is a no-op, so a redelivered message is
-/// harmless.
-/// </summary>
-internal sealed class AccountProvisioningHandler(
+/// <summary>Creates the personal account of a newly provisioned user. Only that.</summary>
+internal sealed class PersonalAccountProvisioner(
     ICommandsCurrencyRepository currencies,
     ICommandsAccountRepository accounts,
     IAccountCommandsService commands,
-    IMemberProfileRepository profiles,
-    IInviteReadRepository invites,
-    ILogger<AccountProvisioningHandler> logger)
+    ILogger<PersonalAccountProvisioner> logger)
 {
-    internal const string FallbackAccountName = "Minha conta";
-
-    public async Task<AccountProvisioningResult> HandleAsync(AccountProvisioningRequestedMessage? message, CancellationToken cancellationToken)
+    public async Task<AccountProvisioningResult> ProvisionAsync(AccountProvisioningRequestedMessage message,
+        CancellationToken cancellationToken)
     {
-        if (message is null || message.UserId == Guid.Empty)
+        if (await accounts.UserHasAnyAccountAsync(message.UserId, cancellationToken))
         {
-            return new(AccountProvisioningOutcome.DeadLetter, "Invalid account provisioning payload");
+            logger.LogInformation("User {UserId} already has an account; nothing to provision.", message.UserId);
+            return new(AccountProvisioningOutcome.AlreadyProvisioned);
         }
 
-        await KeepNameAsync(message, cancellationToken);
-
-        var personal = message.SkipPersonalAccount
-            ? new AccountProvisioningResult(AccountProvisioningOutcome.Created)
-            : await PersonalAccountAsync(message, cancellationToken);
-
-        if (message.InviteId is not { } inviteId || personal.Outcome is AccountProvisioningOutcome.Retry or AccountProvisioningOutcome.DeadLetter)
+        var country = Countries.Normalize(message.Country) ?? Countries.Brazil;
+        var currencyIso = Countries.CurrencyOf(country);
+        var currency = await currencies.GetByIsoAsync(currencyIso, cancellationToken);
+        if (currency is null)
         {
-            return personal;
+            logger.LogWarning(
+                "Default currency '{Iso}' has not been seeded yet; will retry the account of user {UserId}.",
+                currencyIso, message.UserId);
+            return new(AccountProvisioningOutcome.Retry, $"Default currency '{currencyIso}' not seeded");
         }
 
-        return await AcceptInviteAsync(message.UserId, inviteId, cancellationToken);
+        var command = new CreateAccountCommand(
+            AccountId.New(),
+            AccountProvisioningHandler.AccountName(message.Name),
+            "Conta pessoal criada automaticamente no cadastro",
+            currency.Id,
+            new ApplicationUser(message.UserId, "User", true, "TenantA"),
+            cancellationToken,
+            country);
+
+        var result = await commands.CreateAccountAsync(command);
+        if (result.IsFailure)
+        {
+            var codes = string.Join(", ", result.Errors.Select(e => $"{e.Code}: {e.Message}"));
+            logger.LogError("Could not create the personal account of user {UserId}: {Errors}", message.UserId, codes);
+            return new(AccountProvisioningOutcome.DeadLetter, $"Account creation rejected: {codes}");
+        }
+
+        logger.LogInformation("Personal account {AccountId} created for user {UserId}.", result.Data?.Id, message.UserId);
+        return new(AccountProvisioningOutcome.Created);
     }
+}
 
-    /// <summary>
-    /// The invite of the sign-up link: its account is looked up by the invite id (the actor would wait forever for an
-    /// account that does not exist) and the invite is accepted for the new user. A rejection (invite cancelled since the
-    /// link was opened, user already a member elsewhere in it...) will not change on retry: dead-letter.
-    /// </summary>
-    private async Task<AccountProvisioningResult> AcceptInviteAsync(Guid userId, Guid inviteId, CancellationToken cancellationToken)
+/// <summary>Accepts a sign-up invite for a newly provisioned user. Only that.</summary>
+internal sealed class SignupInviteAcceptor(
+    IInviteReadRepository invites,
+    IAccountCommandsService commands,
+    ILogger<SignupInviteAcceptor> logger)
+{
+    public async Task<AccountProvisioningResult> AcceptAsync(Guid userId, Guid inviteId, CancellationToken cancellationToken)
     {
         var accountId = await invites.AccountOfAsync(inviteId, cancellationToken);
         if (accountId is null)
@@ -97,71 +109,36 @@ internal sealed class AccountProvisioningHandler(
         logger.LogInformation("Invite {InviteId} accepted for user {UserId} in account {AccountId}.", inviteId, userId, accountId);
         return new(AccountProvisioningOutcome.Created);
     }
+}
 
-    private async Task<AccountProvisioningResult> PersonalAccountAsync(AccountProvisioningRequestedMessage message,
-        CancellationToken cancellationToken)
+/// <summary>
+/// Coordinates account provisioning messages by delegating personal-account creation to
+/// <see cref="PersonalAccountProvisioner"/> and sign-up invite acceptance to <see cref="SignupInviteAcceptor"/>.
+/// Member profile synchronization is handled separately by <see cref="MemberProfileSyncConsumer"/>.
+/// </summary>
+internal sealed class AccountProvisioningHandler(
+    PersonalAccountProvisioner personalAccounts,
+    SignupInviteAcceptor inviteAcceptor)
+{
+    internal const string FallbackAccountName = "Minha conta";
+
+    public async Task<AccountProvisioningResult> HandleAsync(AccountProvisioningRequestedMessage? message, CancellationToken cancellationToken)
     {
-        if (await accounts.UserHasAnyAccountAsync(message.UserId, cancellationToken))
+        if (message is null || message.UserId == Guid.Empty)
         {
-            logger.LogInformation("User {UserId} already has an account; nothing to provision.", message.UserId);
-            return new(AccountProvisioningOutcome.AlreadyProvisioned);
+            return new(AccountProvisioningOutcome.DeadLetter, "Invalid account provisioning payload");
         }
 
-        var country = Countries.Normalize(message.Country) ?? Countries.Brazil;
-        var currencyIso = Countries.CurrencyOf(country);
-        var currency = await currencies.GetByIsoAsync(currencyIso, cancellationToken);
-        if (currency is null)
+        var personal = message.SkipPersonalAccount
+            ? new AccountProvisioningResult(AccountProvisioningOutcome.Created)
+            : await personalAccounts.ProvisionAsync(message, cancellationToken);
+
+        if (message.InviteId is not { } inviteId || personal.Outcome is AccountProvisioningOutcome.Retry or AccountProvisioningOutcome.DeadLetter)
         {
-            logger.LogWarning(
-                "Default currency '{Iso}' has not been seeded yet; will retry the account of user {UserId}.",
-                currencyIso, message.UserId);
-            return new(AccountProvisioningOutcome.Retry, $"Default currency '{currencyIso}' not seeded");
+            return personal;
         }
 
-        var command = new CreateAccountCommand(
-            AccountId.New(),
-            AccountName(message.Name),
-            "Conta pessoal criada automaticamente no cadastro",
-            currency.Id,
-            new ApplicationUser(message.UserId, "User", true, "TenantA"),
-            cancellationToken,
-            country);
-
-        var result = await commands.CreateAccountAsync(command);
-        if (result.IsFailure)
-        {
-            var codes = string.Join(", ", result.Errors.Select(e => $"{e.Code}: {e.Message}"));
-            logger.LogError("Could not create the personal account of user {UserId}: {Errors}", message.UserId, codes);
-            return new(AccountProvisioningOutcome.DeadLetter, $"Account creation rejected: {codes}");
-        }
-
-        logger.LogInformation("Personal account {AccountId} created for user {UserId}.", result.Data?.Id, message.UserId);
-        return new(AccountProvisioningOutcome.Created);
-    }
-
-    /// <summary>
-    /// The member's display name ("lançado por", member lists) comes with this message too, so it does not depend on
-    /// the Users topic subscription. Only a missing or "Membro" profile is written.
-    /// </summary>
-    private async Task KeepNameAsync(AccountProvisioningRequestedMessage message, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(message.Name))
-        {
-            return;
-        }
-
-        try
-        {
-            var existing = (await profiles.GetManyAsync([message.UserId], cancellationToken)).GetValueOrDefault(message.UserId);
-            if (existing is null || existing.Name == MemberProfile.Unknown)
-            {
-                await profiles.UpsertAsync(message.UserId, message.Name.Trim(), null, cancellationToken);
-            }
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            logger.LogWarning(exception, "Could not keep the member name of user {UserId}.", message.UserId);
-        }
+        return await inviteAcceptor.AcceptAsync(message.UserId, inviteId, cancellationToken);
     }
 
     /// <summary>"Conta de {name}", kept inside <see cref="Name"/>'s length limits.</summary>

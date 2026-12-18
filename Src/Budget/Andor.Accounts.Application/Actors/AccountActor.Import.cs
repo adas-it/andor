@@ -134,18 +134,14 @@ public partial class AccountActor
             MovementIds = movements.Select(m => m.Id.Value.ToString()).ToList(),
         };
 
-        if (cmd.AnnounceImport)
+        if (cmd.AnnounceImport || repeating.Count > 0)
         {
             _account.RaiseFinancialMovementsImported(batchId, movements.Count, cmd.Skipped, Path.GetFileName(cmd.FileName),
-                cmd.CurrentUser.UserId);
+                cmd.CurrentUser.UserId, hasRecurrences: repeating.Count > 0, announceImport: cmd.AnnounceImport);
         }
         repo.AddImportBatch(ImportBatch.New(batchId, _account.Id.Value, cmd.IdempotencyKey, cmd.FileName, movements.Count,
             cmd.CurrentUser.UserId, now, JsonSerializer.Serialize(output, ImportJson)));
         await repo.PersistAsync(_account, cmd.CancellationToken);
-        if (repeating.Count > 0)
-        {
-            await GenerateRecurrencesAsync(DateOnly.FromDateTime(now), cmd.CancellationToken);
-        }
 
         Sender.Tell((DomainResult.Success(), (ImportResultOutput?)output));
     }

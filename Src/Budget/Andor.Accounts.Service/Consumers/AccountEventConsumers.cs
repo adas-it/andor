@@ -30,6 +30,31 @@ public sealed class CardInvoicesSubscriptionOptions : TopicSubscriptionOptions
     public const string SectionName = "CardInvoicesSubscription";
 }
 
+public sealed class AccountRealtimeSubscriptionOptions : TopicSubscriptionOptions
+{
+    public const string SectionName = "AccountRealtimeSubscription";
+}
+
+public sealed class AutoRealizedNoticesSubscriptionOptions : TopicSubscriptionOptions
+{
+    public const string SectionName = "AutoRealizedNoticesSubscription";
+}
+
+public sealed class ImportedRecurrencesSubscriptionOptions : TopicSubscriptionOptions
+{
+    public const string SectionName = "ImportedRecurrencesSubscription";
+}
+
+public sealed class ReceiptRealizerSubscriptionOptions : TopicSubscriptionOptions
+{
+    public const string SectionName = "ReceiptRealizerSubscription";
+}
+
+public sealed class UpgradeRequestNoticesSubscriptionOptions : TopicSubscriptionOptions
+{
+    public const string SectionName = "UpgradeRequestNoticesSubscription";
+}
+
 /// <summary>
 /// A subscription of the "andor-accounts-events" topic with a single job, done by <typeparamref name="THandler"/> in a
 /// fresh scope per message. A failure leaves the message for a retry.
@@ -112,3 +137,23 @@ public sealed class MovementNoticesConsumer(ServiceBusClient client, IOptions<Mo
 public sealed class CardInvoicesConsumer(ServiceBusClient client, IOptions<CardInvoicesSubscriptionOptions> options,
     IServiceScopeFactory scopeFactory, ILogger<CardInvoicesConsumer> logger)
     : AccountEventConsumer<Andor.Accounts.Application.Movements.CardInvoicesReassigner>(client, options.Value, scopeFactory, logger);
+
+public sealed class AccountRealtimeConsumer(ServiceBusClient client, IOptions<AccountRealtimeSubscriptionOptions> options,
+    IServiceScopeFactory scopeFactory, ILogger<AccountRealtimeConsumer> logger)
+    : AccountEventConsumer<Andor.Accounts.Application.Realtime.AccountRealtimeHandler>(client, options.Value, scopeFactory, logger);
+
+public sealed class AutoRealizedMovementNoticesConsumer(ServiceBusClient client, IOptions<AutoRealizedNoticesSubscriptionOptions> options,
+    IServiceScopeFactory scopeFactory, ILogger<AutoRealizedMovementNoticesConsumer> logger)
+    : AccountEventConsumer<Andor.Accounts.Application.Movements.AutoRealizedMovementNoticesHandler>(client, options.Value, scopeFactory, logger);
+
+public sealed class ImportedRecurrencesConsumer(ServiceBusClient client, IOptions<ImportedRecurrencesSubscriptionOptions> options,
+    IServiceScopeFactory scopeFactory, ILogger<ImportedRecurrencesConsumer> logger)
+    : AccountEventConsumer<Andor.Accounts.Application.Movements.ImportedRecurrencesHandler>(client, options.Value, scopeFactory, logger);
+
+public sealed class ReceiptAttachmentRealizerConsumer(ServiceBusClient client, IOptions<ReceiptRealizerSubscriptionOptions> options,
+    IServiceScopeFactory scopeFactory, ILogger<ReceiptAttachmentRealizerConsumer> logger)
+    : AccountEventConsumer<Andor.Accounts.Application.Movements.ReceiptAttachmentRealizer>(client, options.Value, scopeFactory, logger);
+
+public sealed class UpgradeRequestNoticesConsumer(ServiceBusClient client, IOptions<UpgradeRequestNoticesSubscriptionOptions> options,
+    IServiceScopeFactory scopeFactory, ILogger<UpgradeRequestNoticesConsumer> logger)
+    : AccountEventConsumer<UpgradeRequestNoticesHandler>(client, options.Value, scopeFactory, logger);

@@ -13,7 +13,7 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 [Route("v1/users")]
 [Authorize(Policy = AdministrationApi.Policy)]
 public sealed class UsersAdministrationController(
-    AccountService accounts, UsersQuery query, UserGroupService groups, AuditTrail audit) : ControllerBase
+    AccountService accounts, UsersQuery query, UserGroupService groups, IAuditEventPublisher audit) : ControllerBase
 {
     [HttpGet("search")]
     public async Task<ActionResult<DefaultResponse<UsersListResponse>>> Search(
@@ -28,7 +28,7 @@ public sealed class UsersAdministrationController(
             && !await groups.IsAdministratorAsync(AdministrationApi.ActorId(User), cancellationToken))
         {
             var denied = new AccountResult(AccountOutcome.Forbidden, [AccountErrors.GroupManagementForbidden]);
-            await audit.RecordResultAsync(
+            await audit.PublishResultAsync(
                 AuditCategories.Account, AuditActions.UserCreated, denied, AdministrationApi.ActorId(User),
                 AuditTargets.User, targetName: request.UserName, details: $"group={request.GroupId}",
                 cancellationToken: cancellationToken);
@@ -38,7 +38,7 @@ public sealed class UsersAdministrationController(
         var (result, user) = await accounts.CreateUserAsync(
             request.FullName, request.UserName, request.Email, request.Description, request.GroupId, request.Password,
             request.Enabled, request.MustChangePassword, cancellationToken);
-        await audit.RecordResultAsync(
+        await audit.PublishResultAsync(
             AuditCategories.Account, AuditActions.UserCreated, result, AdministrationApi.ActorId(User),
             AuditTargets.User, user?.Id.ToString("D"), user?.UserName ?? request.UserName, $"group={request.GroupId}",
             cancellationToken);
@@ -77,7 +77,7 @@ public sealed class UsersAdministrationController(
 
     private async Task<IActionResult> AuditedAsync(string action, Guid userId, AccountResult result, CancellationToken cancellationToken)
     {
-        await audit.RecordResultAsync(
+        await audit.PublishResultAsync(
             AuditCategories.Account, action, result, AdministrationApi.ActorId(User),
             AuditTargets.User, userId.ToString("D"), cancellationToken: cancellationToken);
         return AdministrationApi.NoContentOrFailure(this, result);
