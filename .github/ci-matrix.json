@@ -278,18 +278,6 @@
         "dll": "Andor.Admin.ReverseProxy.Yarp.dll",
         "webApp": "andor-reverse-proxy"
       }
-    },
-    {
-      "key": "admin-web",
-      "paths": [
-        "Src/Administrations/AdminPortal/"
-      ],
-      "image": {
-        "image": "admin-web",
-        "project": "Src/Administrations/AdminPortal/Andor.Admin.Web/Andor.Admin.Web.csproj",
-        "dll": "Andor.Admin.Web.dll",
-        "webApp": "andor-admin-web"
-      }
     }
   ]
 }
