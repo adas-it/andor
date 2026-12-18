@@ -311,22 +311,27 @@ public static class UseIdentityExtensions
             ]);
 
         var adminWebConfig = app.Configuration.GetSection("OpenIddictClients:AdminWeb");
-        await EnsureAdminWebClientAsync(
+        await EnsureAdminClientAsync(
             manager,
             clientId: adminWebConfig["ClientId"] ?? "andor-admin-web",
+            displayName: "Andor Administration",
             clientSecret: ClientSecretOrDevelopmentFallback(
                 app, "OpenIddictClients:AdminWeb:ClientSecret", "dev-only-andor-admin-web-secret"),
             redirectUris: adminWebConfig.GetSection("RedirectUris").Get<string[]>() ?? ["https://localhost:7158/signin-oidc"],
             postLogoutRedirectUris: adminWebConfig.GetSection("PostLogoutRedirectUris").Get<string[]>()
-                ?? ["https://localhost:7158/signout-callback-oidc"]);
+                ?? ["https://localhost:7158/signout-callback-oidc"],
+            allowRefreshToken: false);
 
         var thrawnConfig = app.Configuration.GetSection("OpenIddictClients:Thrawn");
-        await EnsureThrawnClientAsync(
+        await EnsureAdminClientAsync(
             manager,
             clientId: thrawnConfig["ClientId"] ?? "thrawn",
+            displayName: "Thrawn Admin SPA",
+            clientSecret: null,
             redirectUris: thrawnConfig.GetSection("RedirectUris").Get<string[]>() ?? ["http://localhost:3002/auth/callback"],
             postLogoutRedirectUris: thrawnConfig.GetSection("PostLogoutRedirectUris").Get<string[]>()
-                ?? ["http://localhost:3002/auth/logout-callback"]);
+                ?? ["http://localhost:3002/auth/logout-callback"],
+            allowRefreshToken: true);
 
         // Groups first: the bootstrap administrator joins the Admin group created here.
         await scope.ServiceProvider.GetRequiredService<UserGroupService>().SeedAsync(CancellationToken.None);
@@ -382,21 +387,25 @@ public static class UseIdentityExtensions
             await manager.UpdateAsync(existingClient, descriptor);
     }
 
-    // Confidential client of the administration portal (Andor.Admin.Web): authorization code + PKCE, users.admin.
-    private static async Task EnsureAdminWebClientAsync(
+    // Administration portal client (confidential BFF when clientSecret is set, or public PKCE SPA when null).
+    private static async Task EnsureAdminClientAsync(
         IOpenIddictApplicationManager manager,
         string clientId,
-        string clientSecret,
+        string displayName,
+        string? clientSecret,
         IReadOnlyCollection<string> redirectUris,
-        IReadOnlyCollection<string> postLogoutRedirectUris)
+        IReadOnlyCollection<string> postLogoutRedirectUris,
+        bool allowRefreshToken)
     {
         var descriptor = new OpenIddictApplicationDescriptor
         {
             ClientId = clientId,
             ClientSecret = clientSecret,
-            ClientType = OpenIddictConstants.ClientTypes.Confidential,
+            ClientType = clientSecret is null
+                ? OpenIddictConstants.ClientTypes.Public
+                : OpenIddictConstants.ClientTypes.Confidential,
             ConsentType = OpenIddictConstants.ConsentTypes.Implicit,
-            DisplayName = "Andor Administration",
+            DisplayName = displayName,
             Permissions =
             {
                 OpenIddictConstants.Permissions.Endpoints.Authorization,
@@ -415,51 +424,12 @@ public static class UseIdentityExtensions
             },
             Requirements = { OpenIddictConstants.Requirements.Features.ProofKeyForCodeExchange },
         };
-        foreach (var uri in redirectUris)
-            _ = descriptor.RedirectUris.Add(new Uri(uri));
-        foreach (var uri in postLogoutRedirectUris)
-            _ = descriptor.PostLogoutRedirectUris.Add(new Uri(uri));
-
-        var existingClient = await manager.FindByClientIdAsync(clientId);
-        if (existingClient is null)
-            _ = await manager.CreateAsync(descriptor);
-        else
-            await manager.UpdateAsync(existingClient, descriptor);
-    }
-
-    // Public SPA client of the Thrawn administration portal: authorization code + PKCE + refresh token, admin scopes.
-    private static async Task EnsureThrawnClientAsync(
-        IOpenIddictApplicationManager manager,
-        string clientId,
-        IReadOnlyCollection<string> redirectUris,
-        IReadOnlyCollection<string> postLogoutRedirectUris)
-    {
-        var descriptor = new OpenIddictApplicationDescriptor
+        if (allowRefreshToken)
         {
-            ClientId = clientId,
-            ClientType = OpenIddictConstants.ClientTypes.Public,
-            ConsentType = OpenIddictConstants.ConsentTypes.Implicit,
-            DisplayName = "Thrawn Admin SPA",
-            Permissions =
-            {
-                OpenIddictConstants.Permissions.Endpoints.Authorization,
-                OpenIddictConstants.Permissions.Endpoints.Token,
-                OpenIddictConstants.Permissions.Endpoints.EndSession,
-                OpenIddictConstants.Permissions.GrantTypes.AuthorizationCode,
-                OpenIddictConstants.Permissions.GrantTypes.RefreshToken,
-                OpenIddictConstants.Permissions.ResponseTypes.Code,
-                OpenIddictConstants.Permissions.Scopes.Email,
-                OpenIddictConstants.Permissions.Scopes.Profile,
-                OpenIddictConstants.Permissions.Scopes.Roles,
-                OpenIddictConstants.Permissions.Prefixes.Scope + OpenIddictConstants.Scopes.OfflineAccess,
-                OpenIddictConstants.Permissions.Prefixes.Scope + AdministrationApi.Scope,
-                OpenIddictConstants.Permissions.Prefixes.Scope + "communications.admin",
-                OpenIddictConstants.Permissions.Prefixes.Scope + "configvault.admin",
-                OpenIddictConstants.Permissions.Prefixes.Scope + "subscriptions.admin",
-                OpenIddictConstants.Permissions.Prefixes.Scope + "accounts.admin",
-            },
-            Requirements = { OpenIddictConstants.Requirements.Features.ProofKeyForCodeExchange },
-        };
+            _ = descriptor.Permissions.Add(OpenIddictConstants.Permissions.GrantTypes.RefreshToken);
+            _ = descriptor.Permissions.Add(OpenIddictConstants.Permissions.Prefixes.Scope + OpenIddictConstants.Scopes.OfflineAccess);
+        }
+
         foreach (var uri in redirectUris)
             _ = descriptor.RedirectUris.Add(new Uri(uri));
         foreach (var uri in postLogoutRedirectUris)
