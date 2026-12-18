@@ -58,6 +58,12 @@ builder.Services.Configure<EntitlementsSyncSubscriptionOptions>(
 
 builder.Services.AddHostedService<EntitlementsSyncConsumer>();
 
+// Trial-ending notices from the Subscriptions topic: sends RequestNotification to Communications.
+builder.Services.Configure<TrialEndingNoticeSubscriptionOptions>(
+    builder.Configuration.GetSection(TrialEndingNoticeSubscriptionOptions.SectionName));
+builder.Services.AddScoped<TrialEndingNoticeHandler>();
+builder.Services.AddHostedService<TrialEndingNoticeConsumer>();
+
 // Members' display names from the Users module (card holder, "lançado por", movement history).
 builder.Services.Configure<MemberProfileSyncSubscriptionOptions>(
     builder.Configuration.GetSection(MemberProfileSyncSubscriptionOptions.SectionName));
@@ -74,6 +80,8 @@ builder.Services.AddHttpClient<Andor.Accounts.Application.IIdentityDeactivation,
     client.BaseAddress = IdentityDeactivation.BaseAddress(builder.Configuration["IdentityProvider:Authority"]);
 });
 
+builder.Services.AddScoped<PersonalAccountProvisioner>();
+builder.Services.AddScoped<SignupInviteAcceptor>();
 builder.Services.AddScoped<AccountProvisioningHandler>();
 builder.Services.AddOptions<AccountProvisioningQueueOptions>()
     .Bind(builder.Configuration.GetSection(AccountProvisioningQueueOptions.SectionName));
@@ -136,6 +144,26 @@ builder.Services.AddHostedService<MovementNoticesConsumer>();
 builder.Services.Configure<CardInvoicesSubscriptionOptions>(
     builder.Configuration.GetSection(CardInvoicesSubscriptionOptions.SectionName));
 builder.Services.AddHostedService<CardInvoicesConsumer>();
+
+builder.Services.Configure<AccountRealtimeSubscriptionOptions>(
+    builder.Configuration.GetSection(AccountRealtimeSubscriptionOptions.SectionName));
+builder.Services.AddHostedService<AccountRealtimeConsumer>();
+
+builder.Services.Configure<AutoRealizedNoticesSubscriptionOptions>(
+    builder.Configuration.GetSection(AutoRealizedNoticesSubscriptionOptions.SectionName));
+builder.Services.AddHostedService<AutoRealizedMovementNoticesConsumer>();
+
+builder.Services.Configure<ImportedRecurrencesSubscriptionOptions>(
+    builder.Configuration.GetSection(ImportedRecurrencesSubscriptionOptions.SectionName));
+builder.Services.AddHostedService<ImportedRecurrencesConsumer>();
+
+builder.Services.Configure<ReceiptRealizerSubscriptionOptions>(
+    builder.Configuration.GetSection(ReceiptRealizerSubscriptionOptions.SectionName));
+builder.Services.AddHostedService<ReceiptAttachmentRealizerConsumer>();
+
+builder.Services.Configure<UpgradeRequestNoticesSubscriptionOptions>(
+    builder.Configuration.GetSection(UpgradeRequestNoticesSubscriptionOptions.SectionName));
+builder.Services.AddHostedService<UpgradeRequestNoticesConsumer>();
 
 // "Repeat every month": planned movements of the next months + card purchases realized on their day.
 builder.Services.AddHostedService<Andor.Accounts.Service.Jobs.RecurringMovementJob>();

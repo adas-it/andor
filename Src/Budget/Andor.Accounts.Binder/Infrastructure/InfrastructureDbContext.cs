@@ -1,6 +1,5 @@
 using Andor.Accounts.Application.Realtime;
 using Andor.Accounts.Infrastructure.Context;
-using Andor.Accounts.Infrastructure.Realtime;
 using Andor.Foundation.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -14,11 +13,8 @@ internal static class InfrastructureDbContext
     internal static IServiceCollection WithAccountsDbContext(this IServiceCollection services,
         IConfiguration configuration)
     {
-        // Pushes "what changed" to the account's clients right after each save (AccountHub).
         services.TryAddScoped<IAccountRealtimeNotifier, NoAccountRealtimeNotifier>();
-        services.AddScoped<AccountRealtimeInterceptor>();
-        return services.WithTenantDbContext<AccountsContext>((serviceProvider, options) =>
-            options.AddInterceptors(serviceProvider.GetRequiredService<AccountRealtimeInterceptor>()));
+        return services.WithTenantDbContext<AccountsContext>();
     }
 
     internal static async Task ApplyAccountsMigrationsAsync(this IServiceProvider serviceProvider)

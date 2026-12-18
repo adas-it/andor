@@ -4,6 +4,7 @@ using System.Text.Json;
 using Andor.Authorizations.Domain;
 using Andor.Chat.Application;
 using Andor.Chat.Contracts;
+using Andor.Chat.Domain;
 using Andor.Chat.Infrastructure;
 using Andor.ComponentTests.Common;
 using Andor.Foundation.Contracts.Results;
@@ -59,10 +60,72 @@ internal sealed class FakeAccountsGateway(FakeAccounts accounts, ICurrentUserSer
             accounts.Movements.TryGetValue(accountId, out var movements) ? movements.Values.Where(m => !m.Deleted).ToList() : []));
 }
 
+/// <summary>Captures Communications notifications sent by <see cref="ChatNotificationsHandler"/> during tests.</summary>
+public sealed class FakeChatNotificationSender : IChatNotificationSender
+{
+    private readonly ConcurrentQueue<ChatNotificationRequest> _sent = new();
+
+    public IReadOnlyList<ChatNotificationRequest> Sent => _sent.ToList();
+
+    public Task SendAsync(ChatNotificationRequest request, CancellationToken cancellationToken)
+    {
+        _sent.Enqueue(request);
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>
+/// Test decorator around <see cref="ChatRepository"/>: after each save, dispatches newly written topic Outbox events
+/// to the real <see cref="IChatRealtimeHandler"/> and <see cref="IChatNotificationsHandler"/> (mirroring Service Bus).
+/// </summary>
+internal sealed class InlineChatBusRepository(
+    ChatContext context,
+    IChatRealtimeHandler realtimeHandler,
+    IChatNotificationsHandler notificationsHandler) : IChatRepository
+{
+    private readonly ChatRepository _inner = new(context);
+    private readonly List<(string Subject, string Content)> _pending = [];
+
+    public Task<ChatTopic?> TopicAsync(Guid accountId, Guid topicId, CancellationToken cancellationToken) => _inner.TopicAsync(accountId, topicId, cancellationToken);
+    public Task<ChatTopic?> OpenTopicOfMovementAsync(Guid accountId, Guid movementId, CancellationToken cancellationToken) => _inner.OpenTopicOfMovementAsync(accountId, movementId, cancellationToken);
+    public Task<ChatMessage?> MessageAsync(Guid accountId, Guid messageId, CancellationToken cancellationToken) => _inner.MessageAsync(accountId, messageId, cancellationToken);
+    public Task<List<ChatMessage>> MessagesAsync(Guid accountId, Guid? topicId, Guid? before, int take, CancellationToken cancellationToken) => _inner.MessagesAsync(accountId, topicId, before, take, cancellationToken);
+    public Task<ChatMessage?> OpeningMessageAsync(Guid accountId, Guid topicId, CancellationToken cancellationToken) => _inner.OpeningMessageAsync(accountId, topicId, cancellationToken);
+    public Task<List<ChatTopic>> TopicsAsync(Guid accountId, ChatTopicStatus? status, CancellationToken cancellationToken) => _inner.TopicsAsync(accountId, status, cancellationToken);
+    public Task<Dictionary<Guid, ChatMessage>> LastMessagesAsync(Guid accountId, IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken) => _inner.LastMessagesAsync(accountId, topicIds, cancellationToken);
+    public Task<ChatMessage?> RecentSystemMessageAsync(Guid accountId, Guid movementId, Guid editorUserId, DateTime since, CancellationToken cancellationToken) => _inner.RecentSystemMessageAsync(accountId, movementId, editorUserId, since, cancellationToken);
+    public Task<List<Guid>> TopicParticipantsAsync(Guid topicId, CancellationToken cancellationToken) => _inner.TopicParticipantsAsync(topicId, cancellationToken);
+    public Task<ChatReadState?> ReadStateAsync(Guid userId, Guid accountId, Guid? topicId, CancellationToken cancellationToken) => _inner.ReadStateAsync(userId, accountId, topicId, cancellationToken);
+    public Task<List<ChatReadState>> ReadStatesAsync(Guid userId, Guid accountId, CancellationToken cancellationToken) => _inner.ReadStatesAsync(userId, accountId, cancellationToken);
+    public Task<Dictionary<Guid, int>> UnreadAsync(Guid userId, Guid accountId, IReadOnlyCollection<ChatReadState> marks, CancellationToken cancellationToken) => _inner.UnreadAsync(userId, accountId, marks, cancellationToken);
+    public void Add(ChatTopic topic) => _inner.Add(topic);
+    public void Add(ChatMessage message) => _inner.Add(message);
+    public void Add(ChatReadState state) => _inner.Add(state);
+
+    public void Publish<TEvent>(TEvent evt) where TEvent : class
+    {
+        _inner.Publish(evt);
+        _pending.Add((typeof(TEvent).Name, JsonSerializer.Serialize(evt)));
+    }
+
+    public async Task SaveChangesAsync(CancellationToken cancellationToken)
+    {
+        await _inner.SaveChangesAsync(cancellationToken);
+        var batch = _pending.ToList();
+        _pending.Clear();
+        foreach (var (subject, content) in batch)
+        {
+            await realtimeHandler.HandleAsync(subject, content, cancellationToken);
+            await notificationsHandler.HandleAsync(subject, content, cancellationToken);
+        }
+    }
+}
+
 /// <summary>Boots the real Chat service on an in-memory database, with Accounts faked and in-memory SignalR.</summary>
 public sealed class ChatApiFactory : ComponentTestWebApplicationFactory<Program, ChatContext>
 {
     public FakeAccounts Accounts { get; } = new();
+    public FakeChatNotificationSender NotificationSender { get; } = new();
 
     protected override string? ConnectionStringName => "Chat";
 
@@ -71,6 +134,10 @@ public sealed class ChatApiFactory : ComponentTestWebApplicationFactory<Program,
         services.AddSingleton(Accounts);
         services.RemoveAll<IAccountsGateway>();
         services.AddScoped<IAccountsGateway, FakeAccountsGateway>();
+        services.RemoveAll<IChatNotificationSender>();
+        services.AddSingleton<IChatNotificationSender>(NotificationSender);
+        services.RemoveAll<IChatRepository>();
+        services.AddScoped<IChatRepository, InlineChatBusRepository>();
     }
 
     public async Task<List<OutboxMessage>> OutboxAsync()
@@ -80,8 +147,8 @@ public sealed class ChatApiFactory : ComponentTestWebApplicationFactory<Program,
         return context.Set<OutboxMessage>().ToList();
     }
 
-    public async Task<List<ChatNotificationRequest>> NotificationsAsync()
-        => (await OutboxAsync()).Select(o => JsonSerializer.Deserialize<ChatNotificationRequest>(o.Content)!).ToList();
+    public Task<List<ChatNotificationRequest>> NotificationsAsync()
+        => Task.FromResult(NotificationSender.Sent.ToList());
 
     public HubConnection Hub(TestUser user)
         => new HubConnectionBuilder()

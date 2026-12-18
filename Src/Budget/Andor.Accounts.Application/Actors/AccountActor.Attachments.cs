@@ -8,13 +8,14 @@ using Andor.Foundation.Domain.ValuesObjects;
 
 namespace Andor.Accounts.Application.Actors;
 
-/// <summary>Attachment rows. A receipt on a planned movement already due makes it realized.</summary>
+/// <summary>Attachment rows. Receipt auto-realization is handled separately via <see cref="RealizeMovementByReceiptCommand"/>.</summary>
 public partial class AccountActor
 {
     private void ReadyAttachments()
     {
         ReceiveAsync<AddMovementAttachmentCommand>(HandleAddAttachmentAsync);
         ReceiveAsync<RemoveMovementAttachmentCommand>(HandleRemoveAttachmentAsync);
+        ReceiveAsync<RealizeMovementByReceiptCommand>(HandleRealizeByReceiptAsync);
     }
 
     private async Task HandleAddAttachmentAsync(AddMovementAttachmentCommand cmd)
@@ -39,21 +40,38 @@ public partial class AccountActor
             cmd.CurrentUser.UserId, now, cmd.AttachmentId);
         repo.AddAttachment(attachment);
         _account.RaiseAttachmentChanged(movement, added: true, Entry(MovementEventAction.AttachmentAdded, cmd.CurrentUser.UserId,
-            cmd.Mobile ? MovementEventOrigin.Mobile : MovementEventOrigin.Web, now, fileName: attachment.FileName), cmd.CurrentUser.UserId);
+            cmd.Mobile ? MovementEventOrigin.Mobile : MovementEventOrigin.Web, now, fileName: attachment.FileName),
+            cmd.CurrentUser.UserId, cmd.Kind, attachment.FileName);
 
-        // "Automático, pelo comprovante anexado"
-        if (cmd.Kind == AttachmentKind.Receipt && movement.Status != MovementStatus.Accomplished &&
-            DateOnly.FromDateTime(movement.Date) <= DateOnly.FromDateTime(now))
+        await repo.PersistAsync(_account, cmd.CancellationToken);
+        Sender.Tell((DomainResult.Success(), movement));
+    }
+
+    /// <summary>Realizes a due planned movement when a receipt attachment was added ("Automático, pelo comprovante anexado").</summary>
+    private async Task HandleRealizeByReceiptAsync(RealizeMovementByReceiptCommand cmd)
+    {
+        var (repo, movement, scope) = await LoadMovementAsync(cmd.FinancialMovementId, cmd.CancellationToken);
+        using var loadScope = scope;
+        if (movement == null || movement.IsDeleted)
         {
-            var before = MovementState.Of(movement);
-            var previousStatus = movement.Status;
-            _ = movement.MarkRealized(null, now);
-            _account.RecordStatusChange(movement, previousStatus, cmd.CurrentUser.UserId);
-            _account.RecordMovementHistory(movement, Entry(MovementEventAction.StatusChanged, null, MovementEventOrigin.System,
-                now.AddMilliseconds(1), MovementState.Diff(before, MovementState.Of(movement)), "receipt", attachment.FileName));
-            await repo.UpsertFinancialMovement(movement, cmd.CancellationToken);
+            Sender.Tell((MovementNotFound(), (FinancialMovement?)null));
+            return;
         }
 
+        var now = DateTime.UtcNow;
+        if (movement.Status == MovementStatus.Accomplished || DateOnly.FromDateTime(movement.Date) > DateOnly.FromDateTime(now))
+        {
+            Sender.Tell((DomainResult.Success(), movement));
+            return;
+        }
+
+        var before = MovementState.Of(movement);
+        var previousStatus = movement.Status;
+        _ = movement.MarkRealized(null, now);
+        _account!.RecordStatusChange(movement, previousStatus, cmd.CurrentUser.UserId);
+        _account.RecordMovementHistory(movement, Entry(MovementEventAction.StatusChanged, null, MovementEventOrigin.System,
+            now.AddMilliseconds(1), MovementState.Diff(before, MovementState.Of(movement)), "receipt", cmd.FileName));
+        await repo.UpsertFinancialMovement(movement, cmd.CancellationToken);
         await repo.PersistAsync(_account, cmd.CancellationToken);
         Sender.Tell((DomainResult.Success(), movement));
     }

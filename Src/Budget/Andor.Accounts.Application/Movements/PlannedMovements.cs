@@ -166,7 +166,6 @@ public sealed class PlannedMovementsRunner(IPlannedMovementQueries queries, IPla
             {
                 var done = await movements.RealizeDueAsync(AccountId.Load(accountId), today, cancellationToken);
                 realized += done.Count;
-                await notices.SendAutoRealizedAsync(accountId, today, done, cancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

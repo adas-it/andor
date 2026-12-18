@@ -19,7 +19,7 @@ public sealed record MembershipInfo(string Group, string Source, DateTime AddedA
 /// never against the claims of the caller's (possibly stale) token.
 /// </summary>
 public sealed class UserGroupService(
-    IIdentityDbContext db, IOptions<AccountOptions> options, TimeProvider timeProvider, AuditTrail? audit = null)
+    IIdentityDbContext db, IOptions<AccountOptions> options, TimeProvider timeProvider, IAuditEventPublisher? audit = null)
 {
     private DateTime UtcNow => timeProvider.GetUtcNow().UtcDateTime;
 
@@ -184,7 +184,7 @@ public sealed class UserGroupService(
         string action, Guid actorId, Guid userId, string group, AccountResult result, CancellationToken cancellationToken)
         => audit is null
             ? Task.CompletedTask
-            : audit.RecordResultAsync(
+            : audit.PublishResultAsync(
                 AuditCategories.Group, action, result, actorId,
                 targetType: "user", targetId: userId.ToString("D"), details: $"group={group?.Trim()}",
                 cancellationToken: cancellationToken);

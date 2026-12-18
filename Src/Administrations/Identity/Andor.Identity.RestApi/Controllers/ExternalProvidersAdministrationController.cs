@@ -18,7 +18,7 @@ public sealed class ExternalProvidersAdministrationController(
     ExternalProviderStore store,
     ExternalProviderRegistry registry,
     ExternalProviderDiagnostics diagnostics,
-    AuditTrail audit) : ControllerBase
+    IAuditEventPublisher audit) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<DefaultResponse<IReadOnlyList<ExternalProviderResponse>>>> List(CancellationToken cancellationToken)
@@ -47,7 +47,7 @@ public sealed class ExternalProvidersAdministrationController(
     {
         var result = await diagnostics.TestConnectionAsync(request.Authority, cancellationToken);
         var outcome = result.Success ? AccountResult.Ok : AccountResult.Invalid([result.FailureCode ?? ExternalProviderDiagnostics.MetadataUnavailable]);
-        await audit.RecordResultAsync(
+        await audit.PublishResultAsync(
             AuditCategories.ExternalProvider, AuditActions.ProviderTested, outcome, AdministrationApi.ActorId(User),
             AuditTargets.ExternalProvider, "authority", request.Authority.Trim(), cancellationToken: cancellationToken);
         return Ok(AdministrationApi.Envelope(
@@ -90,7 +90,7 @@ public sealed class ExternalProvidersAdministrationController(
             return ProviderNotFound();
 
         await mappingService.SetEnabledAsync(provider, request.Enabled, cancellationToken);
-        await audit.RecordResultAsync(
+        await audit.PublishResultAsync(
             AuditCategories.ExternalProvider,
             request.Enabled ? AuditActions.ProviderEnabled : AuditActions.ProviderDisabled,
             AccountResult.Ok, AdministrationApi.ActorId(User), AuditTargets.ExternalProvider, provider, provider,
@@ -169,7 +169,7 @@ public sealed class ExternalProvidersAdministrationController(
             return MappingNotFound();
 
         var result = await mappingService.DeleteAsync(mapping, AdministrationApi.ActorId(User), cancellationToken);
-        await audit.RecordResultAsync(
+        await audit.PublishResultAsync(
             AuditCategories.ExternalProvider, AuditActions.MappingDeleted, result, AdministrationApi.ActorId(User),
             AuditTargets.GroupMapping, mapping.Id.ToString("D"), provider,
             $"{mapping.ExternalGroup} -> {mapping.AndorGroup}", cancellationToken);
@@ -184,7 +184,7 @@ public sealed class ExternalProvidersAdministrationController(
     /// <summary>A rejected attempt is audited too: a denied change to an administrator mapping is an attempted elevation.</summary>
     private Task AuditMappingAsync(
         string action, ExternalGroupMapping mapping, AccountResult result, ExternalGroupMappingRequest request, CancellationToken cancellationToken)
-        => audit.RecordResultAsync(
+        => audit.PublishResultAsync(
             AuditCategories.ExternalProvider, action, result, AdministrationApi.ActorId(User),
             AuditTargets.GroupMapping, mapping.Id.ToString("D"), mapping.Provider,
             $"{request.ExternalGroup?.Trim()} -> {request.AndorGroup?.Trim()}", cancellationToken);
@@ -198,7 +198,7 @@ public sealed class ExternalProvidersAdministrationController(
         => new(key, request.Name, request.Authority, request.ClientId, request.ClientSecret, request.GroupClaim);
 
     private Task AuditProviderAsync(string action, string key, string? name, AccountResult result, CancellationToken cancellationToken)
-        => audit.RecordResultAsync(
+        => audit.PublishResultAsync(
             AuditCategories.ExternalProvider, action, result, AdministrationApi.ActorId(User),
             AuditTargets.ExternalProvider, key, string.IsNullOrWhiteSpace(name) ? key : name.Trim(),
             cancellationToken: cancellationToken);

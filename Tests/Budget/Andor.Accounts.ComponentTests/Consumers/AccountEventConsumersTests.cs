@@ -219,19 +219,73 @@ public sealed class AccountEventConsumersTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task AHistoryPushThatFails_KeepsTheRow()
+    public async Task RealtimeHandler_PushesMovementAndCashFlowKinds_AndSwallowsHubFailures()
     {
+        var accountId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
         var notifier = new Mock<IAccountRealtimeNotifier>();
-        notifier.Setup(x => x.ChangedAsync(It.IsAny<Guid>(), It.IsAny<IReadOnlyCollection<string>>(), null, It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new InvalidOperationException("The hub is down."));
-        var store = new Mock<IHistoryStore>();
-        store.Setup(x => x.AddAsync(It.IsAny<FinancialMovementEvent>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
-        var writer = new MovementHistoryWriter(store.Object, notifier.Object, NullLogger<MovementHistoryWriter>.Instance);
+        IReadOnlyCollection<string>? pushedKinds = null;
+        notifier.Setup(x => x.ChangedAsync(accountId, It.IsAny<IReadOnlyCollection<string>>(), userId, It.IsAny<CancellationToken>()))
+            .Callback<Guid, IReadOnlyCollection<string>, Guid?, CancellationToken>((_, kinds, _, _) => pushedKinds = kinds)
+            .Returns(Task.CompletedTask);
+        var handler = new AccountRealtimeHandler(notifier.Object, NullLogger<AccountRealtimeHandler>.Instance);
 
-        await writer.HandleAsync(nameof(AccountFinancialMovementRemovedDomainEvent),
-            JsonSerializer.Serialize(Removed(new MovementHistoryEntry { Action = MovementEventAction.Deleted })),
+        await handler.HandleAsync(nameof(AccountFinancialMovementAddedDomainEvent),
+            JsonSerializer.Serialize(new { Id = accountId, UserId = userId, AffectsBalance = true }),
             TestContext.Current.CancellationToken);
 
-        notifier.VerifyAll();
+        Assert.NotNull(pushedKinds);
+        Assert.Contains(AccountChangeKinds.Movements, pushedKinds);
+        Assert.Contains(AccountChangeKinds.CashFlow, pushedKinds);
+
+        // Non-balance-affecting movement pushes only Movements (not CashFlow).
+        await handler.HandleAsync(nameof(AccountFinancialMovementAddedDomainEvent),
+            JsonSerializer.Serialize(new { Id = accountId, UserId = userId, AffectsBalance = false }),
+            TestContext.Current.CancellationToken);
+        Assert.Equal([AccountChangeKinds.Movements], pushedKinds);
+
+        // Edited movement that previously affected balance still pushes CashFlow even if it no longer does.
+        await handler.HandleAsync(nameof(AccountFinancialMovementEditedDomainEvent),
+            JsonSerializer.Serialize(new { Id = accountId, UserId = userId, AffectsBalance = false, PreviousAffectsBalance = true }),
+            TestContext.Current.CancellationToken);
+        Assert.Contains(AccountChangeKinds.CashFlow, pushedKinds!);
+
+        // Hub failure is swallowed so consumer processing is not disrupted.
+        var failing = new Mock<IAccountRealtimeNotifier>();
+        failing.Setup(x => x.ChangedAsync(It.IsAny<Guid>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("The hub is down."));
+        var failingHandler = new AccountRealtimeHandler(failing.Object, NullLogger<AccountRealtimeHandler>.Instance);
+
+        await failingHandler.HandleAsync(nameof(AccountFinancialMovementRemovedDomainEvent),
+            JsonSerializer.Serialize(new { Id = accountId, AffectsBalance = true }),
+            TestContext.Current.CancellationToken);
+
+        failing.VerifyAll();
+    }
+
+    [Fact]
+    public async Task RealtimeHandler_IgnoresUnknownEventsAndInvalidJson()
+    {
+        var notifier = new Mock<IAccountRealtimeNotifier>();
+        var handler = new AccountRealtimeHandler(notifier.Object, NullLogger<AccountRealtimeHandler>.Instance);
+
+        await handler.HandleAsync("UnknownEvent", JsonSerializer.Serialize(new { Id = Guid.NewGuid() }), TestContext.Current.CancellationToken);
+        await handler.HandleAsync(nameof(AccountFinancialMovementAddedDomainEvent), "not-json", TestContext.Current.CancellationToken);
+        await handler.HandleAsync(nameof(AccountFinancialMovementAddedDomainEvent), JsonSerializer.Serialize(new { Id = Guid.Empty }), TestContext.Current.CancellationToken);
+
+        notifier.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task AccountRealtimeConsumer_DeliversEventsToHandler()
+    {
+        var consumer = new AccountRealtimeConsumer(_bus.Client,
+            Options.Create(new AccountRealtimeSubscriptionOptions { TopicName = "topic", SubscriptionName = "accounts-realtime" }),
+            Scopes, NullLogger<AccountRealtimeConsumer>.Instance);
+
+        var msg = await _bus.DeliverAsync(consumer, nameof(AccountFinancialMovementRemovedDomainEvent),
+            ServiceBusHarness.Json(Removed(null)), TestContext.Current.CancellationToken);
+
+        _bus.VerifyCompleted(msg, Times.Once());
     }
 }

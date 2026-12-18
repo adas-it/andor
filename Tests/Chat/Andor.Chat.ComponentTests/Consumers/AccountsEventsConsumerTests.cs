@@ -12,17 +12,23 @@ using Moq;
 namespace Andor.Chat.ComponentTests.Consumers;
 
 /// <summary>
-/// The Accounts topic consumer of the chat. Service Bus is replaced by a client and processor that never connect;
-/// messages go straight to the consumer's handler and the handler's work is read from the settlement.
+/// Single-responsibility Chat Service Bus consumers (movement changes, account deletion, realtime, notifications).
+/// Service Bus is replaced by a client and processor that never connect; messages go straight to each consumer.
 /// </summary>
 public sealed class AccountsEventsConsumerTests
 {
-    private static readonly Type ConsumerType = typeof(ChatExtensions).Assembly.GetType("Andor.Chat.Binder.AccountsEventsConsumer")!;
+    private static readonly Type MovementConsumerType = typeof(ChatExtensions).Assembly.GetType("Andor.Chat.Binder.ChatMovementChangesConsumer")!;
+    private static readonly Type AccountDeletedConsumerType = typeof(ChatExtensions).Assembly.GetType("Andor.Chat.Binder.ChatAccountDeletedConsumer")!;
+    private static readonly Type RealtimeConsumerType = typeof(ChatExtensions).Assembly.GetType("Andor.Chat.Binder.ChatRealtimeConsumer")!;
+    private static readonly Type NotificationsConsumerType = typeof(ChatExtensions).Assembly.GetType("Andor.Chat.Binder.ChatNotificationsConsumer")!;
 
     private readonly Mock<ServiceBusClient> _client = new();
     private readonly Mock<ServiceBusProcessor> _processor = new();
     private readonly Mock<ServiceBusReceiver> _receiver = new();
     private readonly Mock<IMovementChangedHandler> _handler = new();
+    private readonly Mock<IChatDataEraser> _eraser = new();
+    private readonly Mock<IChatRealtimeHandler> _realtime = new();
+    private readonly Mock<IChatNotificationsHandler> _notifications = new();
     private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public AccountsEventsConsumerTests()
@@ -33,21 +39,28 @@ public sealed class AccountsEventsConsumerTests
             .Returns(Task.CompletedTask);
     }
 
-    private BackgroundService Consumer(ChatAccountsSubscriptionOptions? options = null)
+    private BackgroundService BuildConsumer<TOptions>(Type consumerType, TOptions options)
+        where TOptions : ChatSubscriptionOptions
     {
         var services = new ServiceCollection();
         services.AddScoped(_ => _handler.Object);
+        services.AddScoped(_ => _eraser.Object);
+        services.AddScoped(_ => _realtime.Object);
+        services.AddScoped(_ => _notifications.Object);
         var scopeFactory = services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
-        var logger = Activator.CreateInstance(typeof(NullLogger<>).MakeGenericType(ConsumerType))!;
-        return (BackgroundService)Activator.CreateInstance(ConsumerType, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
-            null, [_client.Object, Options.Create(options ?? new ChatAccountsSubscriptionOptions()), scopeFactory, logger], null)!;
+        var logger = Activator.CreateInstance(typeof(NullLogger<>).MakeGenericType(consumerType))!;
+        return (BackgroundService)Activator.CreateInstance(consumerType, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+            null, [_client.Object, Options.Create(options), scopeFactory, logger], null)!;
     }
+
+    private BackgroundService Consumer(ChatAccountsSubscriptionOptions? options = null)
+        => BuildConsumer(MovementConsumerType, options ?? new ChatAccountsSubscriptionOptions());
 
     private async Task<ServiceBusReceivedMessage> DeliverAsync(BackgroundService consumer, string? subject, BinaryData body)
     {
         var message = ServiceBusModelFactory.ServiceBusReceivedMessage(body: body, subject: subject, deliveryCount: 1);
         var args = new ProcessMessageEventArgs(message, _receiver.Object, TestContext.Current.CancellationToken);
-        var method = ConsumerType.GetMethod("ProcessAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var method = consumer.GetType().BaseType!.GetMethod("ProcessAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
         await (Task)method.Invoke(consumer, [args])!;
         return message;
     }
@@ -123,5 +136,48 @@ public sealed class AccountsEventsConsumerTests
         _client.Verify(c => c.CreateProcessor("topic-x", "sub-y"), Times.Once);
         _processor.Verify(p => p.StartProcessingAsync(It.IsAny<CancellationToken>()), Times.Once);
         _processor.Verify(p => p.StopProcessingAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Account_deleted_consumer_only_erases_deleted_accounts_and_ignores_movement_events()
+    {
+        var accountId = Guid.NewGuid();
+        var consumer = BuildConsumer(AccountDeletedConsumerType, new ChatAccountDeletedSubscriptionOptions());
+
+        var m1 = await DeliverAsync(consumer, AccountDeletedMessage.Subject, BinaryData.FromObjectAsJson(new { Id = accountId }));
+        var m2 = await DeliverAsync(consumer, "AccountFinancialMovementEditedDomainEvent", BinaryData.FromObjectAsJson(new { Id = accountId }));
+
+        _eraser.Verify(e => e.EraseAsync(accountId, It.IsAny<CancellationToken>()), Times.Once);
+        _handler.Verify(h => h.HandleAsync(It.IsAny<MovementChangedByOtherMessage>(), It.IsAny<CancellationToken>()), Times.Never);
+        _receiver.Verify(r => r.CompleteMessageAsync(m1, It.IsAny<CancellationToken>()), Times.Once);
+        _receiver.Verify(r => r.CompleteMessageAsync(m2, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Chat_realtime_consumer_forwards_subject_and_body_to_realtime_handler()
+    {
+        var consumer = BuildConsumer(RealtimeConsumerType, new ChatRealtimeSubscriptionOptions());
+        var payload = BinaryData.FromString("""{"AccountId":"00000000-0000-0000-0000-000000000001"}""");
+
+        var msg = await DeliverAsync(consumer, nameof(ChatMessageDeletedEvent), payload);
+        var blank = await DeliverAsync(consumer, null, payload);
+
+        _realtime.Verify(h => h.HandleAsync(nameof(ChatMessageDeletedEvent), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
+        _receiver.Verify(r => r.CompleteMessageAsync(msg, It.IsAny<CancellationToken>()), Times.Once);
+        _receiver.Verify(r => r.CompleteMessageAsync(blank, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Chat_notifications_consumer_forwards_subject_and_body_to_notifications_handler()
+    {
+        var consumer = BuildConsumer(NotificationsConsumerType, new ChatNotificationsSubscriptionOptions());
+        var payload = BinaryData.FromString("""{"AccountId":"00000000-0000-0000-0000-000000000001"}""");
+
+        var msg = await DeliverAsync(consumer, nameof(ChatMessagePostedEvent), payload);
+        var blank = await DeliverAsync(consumer, "", payload);
+
+        _notifications.Verify(h => h.HandleAsync(nameof(ChatMessagePostedEvent), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
+        _receiver.Verify(r => r.CompleteMessageAsync(msg, It.IsAny<CancellationToken>()), Times.Once);
+        _receiver.Verify(r => r.CompleteMessageAsync(blank, It.IsAny<CancellationToken>()), Times.Once);
     }
 }

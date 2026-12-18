@@ -55,6 +55,13 @@ public record RemoveMovementAttachmentCommand(
     ApplicationUser CurrentUser,
     CancellationToken CancellationToken) : ICommands<AccountId>;
 
+public record RealizeMovementByReceiptCommand(
+    AccountId Id,
+    FinancialMovementId FinancialMovementId,
+    string FileName,
+    ApplicationUser CurrentUser,
+    CancellationToken CancellationToken) : ICommands<AccountId>;
+
 public sealed record AttachmentDownload(Stream Content, string ContentType, string FileName);
 
 public interface IMovementAttachmentsService

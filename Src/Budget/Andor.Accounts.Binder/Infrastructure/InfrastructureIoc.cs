@@ -51,7 +51,12 @@ internal static class InfrastructureIoc
         _ = services.AddScoped<MovementHistoryWriter>();
         _ = services.AddScoped<AccountHistoryWriter>();
         _ = services.AddScoped<MovementNoticesSender>();
+        _ = services.AddScoped<UpgradeRequestNoticesHandler>();
         _ = services.AddScoped<Andor.Accounts.Application.Movements.CardInvoicesReassigner>();
+        _ = services.AddScoped<Andor.Accounts.Application.Movements.AutoRealizedMovementNoticesHandler>();
+        _ = services.AddScoped<Andor.Accounts.Application.Movements.ImportedRecurrencesHandler>();
+        _ = services.AddScoped<Andor.Accounts.Application.Movements.ReceiptAttachmentRealizer>();
+        _ = services.AddScoped<Andor.Accounts.Application.Realtime.AccountRealtimeHandler>();
 
         _ = services.AddScoped<ICommandsCurrencyRepository, CommandsCurrencyRepository>();
 

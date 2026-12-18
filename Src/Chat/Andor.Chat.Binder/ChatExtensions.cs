@@ -52,6 +52,9 @@ public static class ChatExtensions
         services.AddScoped<IMovementChangedHandler, MovementChangedHandler>();
         services.AddScoped<IChatDataEraser, Andor.Chat.Infrastructure.ChatDataEraser>();
         services.AddScoped<IChatRepository, ChatRepository>();
+        services.AddScoped<IChatRealtimeHandler, ChatRealtimeHandler>();
+        services.AddScoped<IChatNotificationsHandler, ChatNotificationsHandler>();
+        services.AddSingleton<IChatNotificationSender, ServiceBusChatNotificationSender>();
         services.AddSingleton<IChatNotifier, SignalRChatNotifier>();
 
         // Accounts through service discovery (Aspire: "https+http://accounts-api"); the caller's token goes along.
@@ -93,7 +96,13 @@ public static class ChatExtensions
         services.AddScoped<IOutboxContextProvider, ChatOutboxContextProvider>();
         services.AddOutboxDispatcher();
         services.Configure<ChatAccountsSubscriptionOptions>(configuration.GetSection(ChatAccountsSubscriptionOptions.SectionName));
-        services.AddHostedService<AccountsEventsConsumer>();
+        services.Configure<ChatAccountDeletedSubscriptionOptions>(configuration.GetSection(ChatAccountDeletedSubscriptionOptions.SectionName));
+        services.Configure<ChatRealtimeSubscriptionOptions>(configuration.GetSection(ChatRealtimeSubscriptionOptions.SectionName));
+        services.Configure<ChatNotificationsSubscriptionOptions>(configuration.GetSection(ChatNotificationsSubscriptionOptions.SectionName));
+        services.AddHostedService<ChatMovementChangesConsumer>();
+        services.AddHostedService<ChatAccountDeletedConsumer>();
+        services.AddHostedService<ChatRealtimeConsumer>();
+        services.AddHostedService<ChatNotificationsConsumer>();
         services.AddHostedService(sp => new Andor.Foundation.Infrastructure.Encryption.EncryptionBackfillJob<ChatContext>(
             sp.GetRequiredService<IServiceScopeFactory>(),
             [new("Chat", "Messages", "Text"), new("Chat", "Messages", "SystemPayload")],

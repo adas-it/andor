@@ -1,9 +1,7 @@
 using System.Text.Json;
-using Andor.Accounts.Application.Realtime;
 using Andor.Accounts.Domain.Accounts;
 using Andor.Accounts.Domain.Accounts.DomainEvents;
 using Andor.Accounts.Domain.FinancialMovements;
-using Microsoft.Extensions.Logging;
 
 namespace Andor.Accounts.Application.History;
 
@@ -20,32 +18,8 @@ public interface IAccountEventHandler
     Task HandleAsync(string subject, string body, CancellationToken cancellationToken);
 }
 
-/// <summary>The screens that read the history again once the row is there (they refreshed on the save, before it).</summary>
-internal static class HistoryRefresh
-{
-    public static async Task PushAsync(IAccountRealtimeNotifier notifier, ILogger logger, Guid accountId, string subject,
-        CancellationToken cancellationToken)
-    {
-        var kinds = AccountChangeKinds.Of(subject);
-        if (kinds.Count == 0)
-        {
-            return;
-        }
-
-        try
-        {
-            await notifier.ChangedAsync(accountId, kinds, null, cancellationToken);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogWarning(ex, "Account real time: history push to account {AccountId} failed.", accountId);
-        }
-    }
-}
-
 /// <summary>Writes the movement history. Only that.</summary>
-public sealed class MovementHistoryWriter(IHistoryStore store, IAccountRealtimeNotifier notifier, ILogger<MovementHistoryWriter> logger)
-    : IAccountEventHandler
+public sealed class MovementHistoryWriter(IHistoryStore store) : IAccountEventHandler
 {
     private sealed record Message(Guid Id, Guid FinancialMovementId, MovementHistoryEntry? MovementHistory);
 
@@ -56,16 +30,12 @@ public sealed class MovementHistoryWriter(IHistoryStore store, IAccountRealtimeN
             return;
         }
 
-        if (await store.AddAsync(FinancialMovementEvent.From(message.Id, message.FinancialMovementId, entry), cancellationToken))
-        {
-            await HistoryRefresh.PushAsync(notifier, logger, message.Id, subject, cancellationToken);
-        }
+        _ = await store.AddAsync(FinancialMovementEvent.From(message.Id, message.FinancialMovementId, entry), cancellationToken);
     }
 }
 
 /// <summary>Writes the account history. Only that.</summary>
-public sealed class AccountHistoryWriter(IHistoryStore store, IAccountRealtimeNotifier notifier, ILogger<AccountHistoryWriter> logger)
-    : IAccountEventHandler
+public sealed class AccountHistoryWriter(IHistoryStore store) : IAccountEventHandler
 {
     private sealed record Message(Guid Id, AccountHistoryEntry? AccountHistory);
 
@@ -76,9 +46,6 @@ public sealed class AccountHistoryWriter(IHistoryStore store, IAccountRealtimeNo
             return;
         }
 
-        if (await store.AddAsync(AccountEvent.From(message.Id, entry), cancellationToken))
-        {
-            await HistoryRefresh.PushAsync(notifier, logger, message.Id, subject, cancellationToken);
-        }
+        _ = await store.AddAsync(AccountEvent.From(message.Id, entry), cancellationToken);
     }
 }

@@ -25,7 +25,7 @@ public sealed class MovementNoticesSender(INoticeAudienceQuery audiences, IMessa
     private sealed record Reverted(Guid Id, Guid UserId, Guid FinancialMovementId, string MovementName,
         Guid? RevertedEditorUserId, MovementHistoryEntry? MovementHistory);
 
-    private sealed record Imported(Guid Id, Guid UserId, Guid BatchId, int Count);
+    private sealed record Imported(Guid Id, Guid UserId, Guid BatchId, int Count, bool AnnounceImport = true);
 
     public Task HandleAsync(string subject, string body, CancellationToken cancellationToken) => subject switch
     {
@@ -55,6 +55,11 @@ public sealed class MovementNoticesSender(INoticeAudienceQuery audiences, IMessa
 
     private async Task ImportedAsync(Imported message, CancellationToken cancellationToken)
     {
+        if (!message.AnnounceImport)
+        {
+            return;
+        }
+
         var audience = await audiences.AudienceAsync(message.Id, cancellationToken);
         if (audience is null)
         {

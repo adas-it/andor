@@ -75,7 +75,8 @@ public partial class Account
     }
 
     /// <summary>The import of a file: one history item for the whole batch; the notices consumer tells the others.</summary>
-    public void RaiseFinancialMovementsImported(Guid batchId, int count, int skipped, string fileName, Guid userId)
+    public void RaiseFinancialMovementsImported(Guid batchId, int count, int skipped, string fileName, Guid userId,
+        bool hasRecurrences = false, bool announceImport = true)
         => RaiseDomainEvent(new AccountFinancialMovementsImportedDomainEvent
         {
             EventName = nameof(AccountFinancialMovementsImportedDomainEvent),
@@ -84,8 +85,22 @@ public partial class Account
             BatchId = batchId,
             Count = count,
             FileName = fileName,
-            AccountHistory = History(AccountEventKinds.Import, AccountEventActions.Imported, userId, fileName,
-                meta: $"{count}|{skipped}", refType: "import", refId: batchId),
+            HasRecurrences = hasRecurrences,
+            AnnounceImport = announceImport,
+            AccountHistory = announceImport
+                ? History(AccountEventKinds.Import, AccountEventActions.Imported, userId, fileName,
+                    meta: $"{count}|{skipped}", refType: "import", refId: batchId)
+                : null,
+        });
+
+    /// <summary>Larito realized due planned movements; a dedicated consumer notifies members.</summary>
+    public void RaiseMovementsAutoRealized(DateOnly today, IReadOnlyList<AutoRealizedMovementItem> realized)
+        => RaiseDomainEvent(new AccountMovementsAutoRealizedDomainEvent
+        {
+            EventName = nameof(AccountMovementsAutoRealizedDomainEvent),
+            Id = Id,
+            Today = today,
+            Realized = [.. realized],
         });
 
     /// <summary>
@@ -109,10 +124,16 @@ public partial class Account
     }
 
     /// <summary>A file attached to or removed from a movement.</summary>
-    public void RaiseAttachmentChanged(FinancialMovement movement, bool added, MovementHistoryEntry entry, Guid userId)
+    public void RaiseAttachmentChanged(FinancialMovement movement, bool added, MovementHistoryEntry entry, Guid userId,
+        AttachmentKind? kind = null, string? fileName = null)
     {
         MovementDomainEvent raised = added
-            ? new AccountMovementAttachmentAddedDomainEvent { EventName = nameof(AccountMovementAttachmentAddedDomainEvent) }
+            ? new AccountMovementAttachmentAddedDomainEvent
+            {
+                EventName = nameof(AccountMovementAttachmentAddedDomainEvent),
+                AttachmentKind = (int)(kind ?? AttachmentKind.Other),
+                FileName = fileName ?? string.Empty,
+            }
             : new AccountMovementAttachmentRemovedDomainEvent { EventName = nameof(AccountMovementAttachmentRemovedDomainEvent) };
         RaiseDomainEvent(raised with
         {

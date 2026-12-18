@@ -138,6 +138,8 @@ public partial class AccountActor
 
         if (realized.Count > 0)
         {
+            _account.RaiseMovementsAutoRealized(cmd.Today,
+                realized.Select(x => new AutoRealizedMovementItem(x.Id, x.Name, x.Value, x.Date)).ToList());
             await repo.PersistAsync(_account, cmd.CancellationToken);
         }
 

@@ -1,5 +1,6 @@
 using Andor.Accounts.Application.History;
 using Andor.Accounts.Application.Movements;
+using Andor.Accounts.Application.Realtime;
 using Andor.Foundation.Infrastructure.Outbox;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -37,12 +38,19 @@ public sealed class InlineAccountBus(IServiceProvider services) : SaveChangesInt
             await using var scope = services.CreateAsyncScope();
             await scope.ServiceProvider.GetRequiredService<MovementHistoryWriter>().HandleAsync(subject, body, cancellationToken);
             await scope.ServiceProvider.GetRequiredService<AccountHistoryWriter>().HandleAsync(subject, body, cancellationToken);
+            await scope.ServiceProvider.GetRequiredService<AccountRealtimeHandler>().HandleAsync(subject, body, cancellationToken);
+            await scope.ServiceProvider.GetRequiredService<AutoRealizedMovementNoticesHandler>().HandleAsync(subject, body, cancellationToken);
+            await scope.ServiceProvider.GetRequiredService<UpgradeRequestNoticesHandler>().HandleAsync(subject, body, cancellationToken);
             // the provider given here is the request's scope, gone by then: the background work opens a scope of the root
             var scopes = services.GetRequiredService<IServiceScopeFactory>();
             _ = Task.Run(async () =>
             {
                 await using var background = scopes.CreateAsyncScope();
                 await background.ServiceProvider.GetRequiredService<CardInvoicesReassigner>()
+                    .HandleAsync(subject, body, CancellationToken.None);
+                await background.ServiceProvider.GetRequiredService<ImportedRecurrencesHandler>()
+                    .HandleAsync(subject, body, CancellationToken.None);
+                await background.ServiceProvider.GetRequiredService<ReceiptAttachmentRealizer>()
                     .HandleAsync(subject, body, CancellationToken.None);
             }, CancellationToken.None);
         }

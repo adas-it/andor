@@ -70,15 +70,14 @@ public sealed class CashFlowProjectionConsumerTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task AddedMovement_PushesACashFlowChangeToTheAccountScreens()
+    public async Task AddedMovement_DoesNotPushRealtimeDirectlyFromProjectionConsumer()
     {
         var account = Guid.NewGuid();
 
         _ = await SendAsync(NewConsumer(), nameof(AccountFinancialMovementAddedDomainEvent),
             Movement(account, March, 10m, MovementType.MoneySpending, MovementStatus.Accomplished));
 
-        var push = Assert.Single(_notifier.Pushes, p => p.AccountId == account);
-        Assert.Equal([AccountChangeKinds.CashFlow], push.Kinds);
+        Assert.Empty(_notifier.Pushes);
     }
 
     [Fact]

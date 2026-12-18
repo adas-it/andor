@@ -80,7 +80,6 @@ public static class ChatNotificationTypes
 public sealed class ChatService(
     IChatRepository repository,
     IAccountsGateway accounts,
-    IChatNotifier notifier,
     ICurrentUserService currentUser,
     ChatRateLimiter rateLimiter,
     TimeProvider clock,
@@ -127,6 +126,10 @@ public sealed class ChatService(
 
         var user = currentUser.GetCurrentUser();
         var members = await accounts.MembersAsync(accountId, cancellationToken);
+        var authorName = members.FirstOrDefault(m => m.UserId == user.UserId)?.Name ?? string.Empty;
+        var movementMap = movement is null
+            ? new Dictionary<Guid, ChatMovementOutput>()
+            : new Dictionary<Guid, ChatMovementOutput> { [input.MovementId!.Value] = movement };
         var result = await WriteAsync(accountId, user, async repo =>
         {
             var now = Now;
@@ -134,9 +137,12 @@ public sealed class ChatService(
             {
                 var plain = ChatMessage.FromUser(accountId, null, user.UserId, input.Text, null, null, now);
                 repo.Add(plain);
-                NotifyMentions(repo, plain, members, user.UserId);
+                var plainOutput = Output(plain, members, movementMap, new Dictionary<Guid, ChatTopic>());
+                repo.Publish(new ChatMessagePostedEvent(
+                    accountId, plainOutput, null, false, user.UserId, authorName, null, null,
+                    [], MentionedUsers(plain.Text, members, user.UserId), NotifyUnread: true));
                 await repo.SaveChangesAsync(cancellationToken);
-                return ChatWriteResult.Ok((plain, (ChatTopic?)null, false));
+                return ChatWriteResult.Ok(plainOutput);
             }
 
             // An open topic about this movement takes the message as a reply; otherwise the message opens one.
@@ -145,20 +151,26 @@ public sealed class ChatService(
                 var reply = ChatMessage.FromUser(accountId, open.Id, user.UserId, input.Text, linked, null, now);
                 open.Touch(now, reply: true);
                 repo.Add(reply);
-                await NotifyParticipantsAsync(repo, open, reply, members, user.UserId, cancellationToken);
-                NotifyMentions(repo, reply, members, user.UserId);
+                var participants = await OtherParticipantsAsync(repo, open, members, user.UserId, cancellationToken);
+                var replyOutput = Output(reply, members, movementMap, new Dictionary<Guid, ChatTopic>());
+                repo.Publish(new ChatMessagePostedEvent(
+                    accountId, replyOutput, Ref(open), false, user.UserId, authorName, null, null,
+                    participants, MentionedUsers(reply.Text, members, user.UserId), NotifyUnread: true));
                 await repo.SaveChangesAsync(cancellationToken);
-                return ChatWriteResult.Ok((reply, (ChatTopic?)open, false));
+                return ChatWriteResult.Ok(replyOutput);
             }
 
             var topic = ChatTopic.Open(accountId, linked, user.UserId, now);
             var opening = ChatMessage.FromUser(accountId, null, user.UserId, input.Text, linked, topic.Id, now);
             repo.Add(topic);
             repo.Add(opening);
-            NotifyTopicOpened(repo, topic, opening, movement!, members, user.UserId);
-            NotifyMentions(repo, opening, members, user.UserId);
+            var openingOutput = Output(opening, members, movementMap, new Dictionary<Guid, ChatTopic> { [topic.Id] = topic });
+            var creatorId = MovementCreator(movement!, members, user.UserId);
+            repo.Publish(new ChatMessagePostedEvent(
+                accountId, openingOutput, Ref(topic), true, user.UserId, authorName, movement!.Name, creatorId,
+                [], MentionedUsers(opening.Text, members, user.UserId), NotifyUnread: true));
             await repo.SaveChangesAsync(cancellationToken);
-            return ChatWriteResult.Ok((opening, (ChatTopic?)topic, true));
+            return ChatWriteResult.Ok(openingOutput);
         }, cancellationToken);
 
         if (result.Error != ChatError.None)
@@ -166,17 +178,7 @@ public sealed class ChatService(
             return ApplicationResult<ChatMessageOutput?>.Failure([ChatErrors.Of(result.Error)]);
         }
 
-        var (message, topicOf, opened) = ((ChatMessage, ChatTopic?, bool))result.Value!;
-        var output = Output(message, members, movement is null ? [] : new Dictionary<Guid, ChatMovementOutput> { [input.MovementId!.Value] = movement },
-            topicOf is not null && opened ? new Dictionary<Guid, ChatTopic> { [topicOf.Id] = topicOf } : []);
-        await notifier.MessageCreatedAsync(accountId, output, cancellationToken);
-        if (topicOf is not null)
-        {
-            await notifier.TopicUpdatedAsync(accountId, Ref(topicOf), cancellationToken);
-        }
-
-        await notifier.UnreadChangedAsync(accountId, cancellationToken);
-        return ApplicationResult<ChatMessageOutput?>.Success(Data: output);
+        return ApplicationResult<ChatMessageOutput?>.Success(Data: (ChatMessageOutput)result.Value!);
     }
 
     public async Task<ApplicationResult<List<ChatTopicListItemOutput>?>> TopicsAsync(Guid accountId, string? status, CancellationToken cancellationToken)
@@ -260,6 +262,7 @@ public sealed class ChatService(
 
         var user = currentUser.GetCurrentUser();
         var members = await accounts.MembersAsync(accountId, cancellationToken);
+        var authorName = members.FirstOrDefault(m => m.UserId == user.UserId)?.Name ?? string.Empty;
         var result = await WriteAsync(accountId, user, async repo =>
         {
             var topic = await repo.TopicAsync(accountId, topicId, cancellationToken);
@@ -281,10 +284,13 @@ public sealed class ChatService(
             var reply = ChatMessage.FromUser(accountId, topic.Id, user.UserId, input.Text, topic.MovementId, null, now.AddTicks(reopened ? 1 : 0));
             topic.Touch(now, reply: true);
             repo.Add(reply);
-            await NotifyParticipantsAsync(repo, topic, reply, members, user.UserId, cancellationToken);
-            NotifyMentions(repo, reply, members, user.UserId);
+            var participants = await OtherParticipantsAsync(repo, topic, members, user.UserId, cancellationToken);
+            var output = Output(reply, members, new Dictionary<Guid, ChatMovementOutput>(), new Dictionary<Guid, ChatTopic>());
+            repo.Publish(new ChatMessagePostedEvent(
+                accountId, output, Ref(topic), false, user.UserId, authorName, null, null,
+                participants, MentionedUsers(reply.Text, members, user.UserId), NotifyUnread: true));
             await repo.SaveChangesAsync(cancellationToken);
-            return ChatWriteResult.Ok((reply, topic));
+            return ChatWriteResult.Ok(output);
         }, cancellationToken);
 
         if (result.Error != ChatError.None)
@@ -292,12 +298,7 @@ public sealed class ChatService(
             return ApplicationResult<ChatMessageOutput?>.Failure([ChatErrors.Of(result.Error)]);
         }
 
-        var (message, topicOf) = ((ChatMessage, ChatTopic))result.Value!;
-        var output = Output(message, members, new Dictionary<Guid, ChatMovementOutput>(), new Dictionary<Guid, ChatTopic>());
-        await notifier.MessageCreatedAsync(accountId, output, cancellationToken);
-        await notifier.TopicUpdatedAsync(accountId, Ref(topicOf), cancellationToken);
-        await notifier.UnreadChangedAsync(accountId, cancellationToken);
-        return ApplicationResult<ChatMessageOutput?>.Success(Data: output);
+        return ApplicationResult<ChatMessageOutput?>.Success(Data: (ChatMessageOutput)result.Value!);
     }
 
     public async Task<ApplicationResult<ChatTopicRefOutput?>> ResolveAsync(Guid accountId, Guid topicId, bool resolve,
@@ -327,8 +328,12 @@ public sealed class ChatService(
 
             var line = SystemLine(accountId, topic, resolve ? "resolved" : "reopened", user.UserId, members, now);
             repo.Add(line);
+            var topicRef = Ref(topic);
+            var lineOutput = Output(line, members, new Dictionary<Guid, ChatMovementOutput>(), new Dictionary<Guid, ChatTopic>());
+            repo.Publish(new ChatMessagePostedEvent(
+                accountId, lineOutput, topicRef, false, null, string.Empty, null, null, [], [], NotifyUnread: false));
             await repo.SaveChangesAsync(cancellationToken);
-            return ChatWriteResult.Ok((topic, line));
+            return ChatWriteResult.Ok(topicRef);
         }, cancellationToken);
 
         if (result.Error != ChatError.None)
@@ -336,10 +341,7 @@ public sealed class ChatService(
             return ApplicationResult<ChatTopicRefOutput?>.Failure([ChatErrors.Of(result.Error)]);
         }
 
-        var (changed, systemLine) = ((ChatTopic, ChatMessage))result.Value!;
-        await notifier.MessageCreatedAsync(accountId, Output(systemLine, members, new Dictionary<Guid, ChatMovementOutput>(), new Dictionary<Guid, ChatTopic>()), cancellationToken);
-        await notifier.TopicUpdatedAsync(accountId, Ref(changed), cancellationToken);
-        return ApplicationResult<ChatTopicRefOutput?>.Success(Data: Ref(changed));
+        return ApplicationResult<ChatTopicRefOutput?>.Success(Data: (ChatTopicRefOutput)result.Value!);
     }
 
     public Task<ApplicationResult<ChatMessageOutput?>> EditAsync(Guid accountId, Guid messageId, string text, CancellationToken cancellationToken)
@@ -414,6 +416,14 @@ public sealed class ChatService(
         }
 
         var user = currentUser.GetCurrentUser();
+        var members = await accounts.MembersAsync(accountId, cancellationToken);
+        IReadOnlyDictionary<Guid, ChatMovementOutput> movements = new Dictionary<Guid, ChatMovementOutput>();
+        if (!deleted
+            && await repository.MessageAsync(accountId, messageId, cancellationToken) is { MovementId: { } linkedMovementId, Kind: ChatMessageKind.User })
+        {
+            movements = await accounts.MovementsAsync(accountId, [linkedMovementId], cancellationToken);
+        }
+
         var result = await WriteAsync(accountId, user, async repo =>
         {
             var message = await repo.MessageAsync(accountId, messageId, cancellationToken);
@@ -428,8 +438,23 @@ public sealed class ChatService(
                 return ChatWriteResult.Fail(error);
             }
 
+            if (deleted)
+            {
+                repo.Publish(new ChatMessageDeletedEvent(accountId, message.Id, message.TopicId));
+                await repo.SaveChangesAsync(cancellationToken);
+                return ChatWriteResult.Ok((message, (ChatMessageOutput?)null));
+            }
+
+            var topics = new Dictionary<Guid, ChatTopic>();
+            if (message.OpenedTopicId is { } openedId && await repo.TopicAsync(accountId, openedId, cancellationToken) is { } topic)
+            {
+                topics[openedId] = topic;
+            }
+
+            var updatedOutput = Output(message, members, movements, topics);
+            repo.Publish(new ChatMessageUpdatedEvent(accountId, updatedOutput));
             await repo.SaveChangesAsync(cancellationToken);
-            return ChatWriteResult.Ok(message);
+            return ChatWriteResult.Ok((message, (ChatMessageOutput?)updatedOutput));
         }, cancellationToken);
 
         if (result.Error != ChatError.None)
@@ -437,18 +462,9 @@ public sealed class ChatService(
             return ApplicationResult<ChatMessageOutput?>.Failure([ChatErrors.Of(result.Error)]);
         }
 
-        var changed = (ChatMessage)result.Value!;
-        var outputs = await OutputsAsync(accountId, [changed], cancellationToken);
-        if (deleted)
-        {
-            await notifier.MessageDeletedAsync(accountId, changed.Id, changed.TopicId, cancellationToken);
-        }
-        else
-        {
-            await notifier.MessageUpdatedAsync(accountId, outputs[0], cancellationToken);
-        }
-
-        return ApplicationResult<ChatMessageOutput?>.Success(Data: outputs[0]);
+        var (changed, prebuilt) = ((ChatMessage, ChatMessageOutput?))result.Value!;
+        var output = prebuilt ?? (await OutputsAsync(accountId, [changed], cancellationToken))[0];
+        return ApplicationResult<ChatMessageOutput?>.Success(Data: output);
     }
 
     private async Task<ApplicationResult<T?>?> DeniedAsync<T>(Guid accountId, bool write, CancellationToken cancellationToken) where T : class
@@ -485,48 +501,20 @@ public sealed class ChatService(
         return ChatMessage.FromSystem(accountId, topic.Id, ChatSystemTexts.Describe(payload, name), topic.MovementId, payload.Serialize(), now);
     }
 
-    private static void NotifyTopicOpened(IChatRepository repo, ChatTopic topic, ChatMessage opening, ChatMovementOutput movement,
-        IReadOnlyList<ChatMember> members, Guid authorId)
-    {
-        if (!Guid.TryParse(movement.CreatedByUserId, out var creator) || creator == authorId || members.All(m => m.UserId != creator))
-        {
-            return;
-        }
+    private static Guid? MovementCreator(ChatMovementOutput movement, IReadOnlyList<ChatMember> members, Guid authorId)
+        => Guid.TryParse(movement.CreatedByUserId, out var creator) && creator != authorId && members.Any(m => m.UserId == creator)
+            ? creator
+            : null;
 
-        repo.Notify(creator, ChatNotificationTypes.TopicOpened, Values(opening, members, authorId, movement.Name, topic.Id),
-            $"chat-topic:{topic.Id:N}", ["in_app", "email"]);
-    }
-
-    private static async Task NotifyParticipantsAsync(IChatRepository repo, ChatTopic topic, ChatMessage reply, IReadOnlyList<ChatMember> members,
+    private static async Task<List<Guid>> OtherParticipantsAsync(IChatRepository repo, ChatTopic topic, IReadOnlyList<ChatMember> members,
         Guid authorId, CancellationToken cancellationToken)
     {
         var participants = await repo.TopicParticipantsAsync(topic.Id, cancellationToken);
-        foreach (var userId in participants.Append(topic.CreatedBy).Distinct().Where(id => id != authorId && members.Any(m => m.UserId == id)))
-        {
-            repo.Notify(userId, ChatNotificationTypes.TopicReply, Values(reply, members, authorId, null, topic.Id),
-                $"chat-reply:{reply.Id:N}:{userId:N}", ["in_app"]);
-        }
+        return participants.Append(topic.CreatedBy).Distinct().Where(id => id != authorId && members.Any(m => m.UserId == id)).ToList();
     }
 
-    private static void NotifyMentions(IChatRepository repo, ChatMessage message, IReadOnlyList<ChatMember> members, Guid authorId)
-    {
-        foreach (var userId in ChatMentions.Find(message.Text, members).Where(id => id != authorId))
-        {
-            repo.Notify(userId, ChatNotificationTypes.Mention, Values(message, members, authorId, null, message.TopicId ?? message.OpenedTopicId),
-                $"chat-mention:{message.Id:N}:{userId:N}", ["in_app"]);
-        }
-    }
-
-    /// <summary>Notice values: no message text (free text does not leave the chat, spec §1 privacy).</summary>
-    private static Dictionary<string, string> Values(ChatMessage message, IReadOnlyList<ChatMember> members, Guid authorId, string? movementName,
-        Guid? topicId)
-        => new()
-        {
-            ["<author>"] = members.FirstOrDefault(m => m.UserId == authorId)?.Name ?? string.Empty,
-            ["<movement>"] = movementName ?? string.Empty,
-            ["<account>"] = message.AccountId.ToString(),
-            ["<link>"] = topicId is { } id ? $"/chat?topic={id}" : "/chat",
-        };
+    private static List<Guid> MentionedUsers(string text, IReadOnlyList<ChatMember> members, Guid authorId)
+        => ChatMentions.Find(text, members).Where(id => id != authorId).ToList();
 
     private async Task<List<ChatMessageOutput>> OutputsAsync(Guid accountId, IReadOnlyList<ChatMessage> messages, CancellationToken cancellationToken)
     {

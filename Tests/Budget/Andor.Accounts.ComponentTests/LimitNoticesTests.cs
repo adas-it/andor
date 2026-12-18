@@ -137,7 +137,7 @@ public sealed class LimitNoticesTests : IAsyncLifetime
         var outbox = await context.Set<Andor.Foundation.Infrastructure.Outbox.OutboxMessage>()
             .Where(x => x.Type.Contains("AccountUpgradeRequestedDomainEvent")).ToListAsync(TestContext.Current.CancellationToken);
         outbox.Should().HaveCount(2);
-        outbox.Should().OnlyContain(x => x.TargetQueue == "RequestNotification" && x.Content.Contains("account.upgrade_requested"));
+        outbox.Should().OnlyContain(x => x.TargetQueue == null && (x.Content.Contains("ai_limit") || x.Content.Contains("storage_limit")));
     }
 
     [Fact]

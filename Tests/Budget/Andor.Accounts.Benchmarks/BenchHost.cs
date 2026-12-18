@@ -8,7 +8,6 @@ using Andor.Accounts.Domain.AnnualBudgets.Repositories;
 using Andor.Accounts.Domain.Members;
 using Andor.Accounts.Domain.SubCategories.Repositories;
 using Andor.Accounts.Infrastructure.Context;
-using Andor.Accounts.Infrastructure.Realtime;
 using Andor.Authorizations.Application;
 using Andor.ComponentTests.Common;
 using Microsoft.AspNetCore.Hosting;
@@ -70,7 +69,7 @@ internal sealed class BenchHost : ComponentTestWebApplicationFactory<Andor.Accou
         services.RemoveAll<IDbContextOptionsConfiguration<AccountsContext>>();
         _ = services.AddDbContext<AccountsContext>((sp, options) => options
             .UseSqlServer(BenchDatabase.ConnectionString)
-            .AddInterceptors(sp.GetRequiredService<AccountRealtimeInterceptor>(), Interceptor));
+            .AddInterceptors(Interceptor));
 
         foreach (var type in Timed)
         {

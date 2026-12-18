@@ -279,10 +279,20 @@ public sealed class MovementsListTests : IAsyncLifetime
 
         var withReceipt = await ReadAsync<FinancialMovementOutput>(await b.Owner.PostAsync(url, FileContent("application/pdf", "recibo.pdf", "receipt"), TestContext.Current.CancellationToken));
 
-        withReceipt.StatusCode.Should().Be("realized");
         var attachment = withReceipt.Attachments.Should().ContainSingle().Subject;
         attachment.Kind.Should().Be("receipt");
         attachment.FileName.Should().Be("recibo.pdf");
+
+        // Receipt realization is handled asynchronously by ReceiptAttachmentRealizer consuming AccountMovementAttachmentAddedDomainEvent.
+        FinancialMovementOutput realized = withReceipt;
+        for (var attempt = 0; attempt < 30 && realized.StatusCode != "realized"; attempt++)
+        {
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+            realized = await ReadAsync<FinancialMovementOutput>(
+                await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/{created.Id}", TestContext.Current.CancellationToken));
+        }
+
+        realized.StatusCode.Should().Be("realized");
 
         var download = await b.Owner.GetAsync($"{url}/{attachment.Id}", TestContext.Current.CancellationToken);
         download.StatusCode.Should().Be(HttpStatusCode.OK);

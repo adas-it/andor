@@ -7,30 +7,71 @@ using Microsoft.Extensions.Options;
 
 namespace Andor.Chat.Binder;
 
-public sealed class ChatAccountsSubscriptionOptions
+public abstract class ChatSubscriptionOptions
+{
+    public string TopicName { get; set; } = string.Empty;
+    public string SubscriptionName { get; set; } = string.Empty;
+}
+
+public sealed class ChatAccountsSubscriptionOptions : ChatSubscriptionOptions
 {
     public const string SectionName = "AccountsEventsSubscription";
 
-    public string TopicName { get; set; } = "andor-accounts-events";
-    public string SubscriptionName { get; set; } = "chat-movement-changes";
+    public ChatAccountsSubscriptionOptions()
+    {
+        TopicName = "andor-accounts-events";
+        SubscriptionName = "chat-movement-changes";
+    }
 }
 
-/// <summary>
-/// Accounts topic → system messages of the chat (movement edited or removed, see <see cref="MovementEventReader"/>) and
-/// removal of the chat of a deleted account. Other subjects are completed and ignored. Without a configured subscription the
-/// consumer logs and stays idle.
-/// </summary>
-internal sealed class AccountsEventsConsumer(
-    ServiceBusClient client,
-    IOptions<ChatAccountsSubscriptionOptions> options,
-    IServiceScopeFactory scopeFactory,
-    ILogger<AccountsEventsConsumer> logger) : BackgroundService
+public sealed class ChatAccountDeletedSubscriptionOptions : ChatSubscriptionOptions
 {
+    public const string SectionName = "AccountDeletedSubscription";
+
+    public ChatAccountDeletedSubscriptionOptions()
+    {
+        TopicName = "andor-accounts-events";
+        SubscriptionName = "chat-account-deleted";
+    }
+}
+
+public sealed class ChatRealtimeSubscriptionOptions : ChatSubscriptionOptions
+{
+    public const string SectionName = "ChatRealtimeSubscription";
+
+    public ChatRealtimeSubscriptionOptions()
+    {
+        TopicName = "andor-chat-events";
+        SubscriptionName = "chat-realtime";
+    }
+}
+
+public sealed class ChatNotificationsSubscriptionOptions : ChatSubscriptionOptions
+{
+    public const string SectionName = "ChatNotificationsSubscription";
+
+    public ChatNotificationsSubscriptionOptions()
+    {
+        TopicName = "andor-chat-events";
+        SubscriptionName = "chat-notifications";
+    }
+}
+
+internal abstract class ChatTopicConsumerBase<TOptions>(
+    ServiceBusClient client,
+    IOptions<TOptions> options,
+    IServiceScopeFactory scopeFactory,
+    ILogger logger,
+    string sectionName) : BackgroundService
+    where TOptions : ChatSubscriptionOptions
+{
+    protected IServiceScopeFactory ScopeFactory => scopeFactory;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (string.IsNullOrWhiteSpace(options.Value.TopicName) || string.IsNullOrWhiteSpace(options.Value.SubscriptionName))
         {
-            logger.LogWarning("AccountsEventsSubscription is not configured: the chat will not get system messages.");
+            logger.LogWarning("{Section} is not configured: consumer will stay idle.", sectionName);
             return;
         }
 
@@ -38,7 +79,7 @@ internal sealed class AccountsEventsConsumer(
         processor.ProcessMessageAsync += ProcessAsync;
         processor.ProcessErrorAsync += args =>
         {
-            logger.LogError(args.Exception, "Accounts events consumer error ({Source}).", args.ErrorSource);
+            logger.LogError(args.Exception, "{Section} consumer error ({Source}).", sectionName, args.ErrorSource);
             return Task.CompletedTask;
         };
 
@@ -59,19 +100,100 @@ internal sealed class AccountsEventsConsumer(
 
     private async Task ProcessAsync(ProcessMessageEventArgs args)
     {
+        await HandleMessageAsync(args);
+        await args.CompleteMessageAsync(args.Message, args.CancellationToken);
+    }
+
+    protected abstract Task HandleMessageAsync(ProcessMessageEventArgs args);
+}
+
+/// <summary>
+/// Single-responsibility consumer: Accounts topic → system messages of the chat (movement edited, deleted, or reverted).
+/// </summary>
+internal sealed class ChatMovementChangesConsumer(
+    ServiceBusClient client,
+    IOptions<ChatAccountsSubscriptionOptions> options,
+    IServiceScopeFactory scopeFactory,
+    ILogger<ChatMovementChangesConsumer> logger)
+    : ChatTopicConsumerBase<ChatAccountsSubscriptionOptions>(client, options, scopeFactory, logger, ChatAccountsSubscriptionOptions.SectionName)
+{
+    protected override async Task HandleMessageAsync(ProcessMessageEventArgs args)
+    {
+        if (MovementEventReader.Reads(args.Message.Subject) &&
+            MovementEventReader.Read(args.Message.Body.ToString()) is { } message)
+        {
+            using var scope = ScopeFactory.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<IMovementChangedHandler>().HandleAsync(message, args.CancellationToken);
+        }
+    }
+}
+
+/// <summary>
+/// Single-responsibility consumer: Accounts topic → erases chat data of a deleted account.
+/// </summary>
+internal sealed class ChatAccountDeletedConsumer(
+    ServiceBusClient client,
+    IOptions<ChatAccountDeletedSubscriptionOptions> options,
+    IServiceScopeFactory scopeFactory,
+    ILogger<ChatAccountDeletedConsumer> logger)
+    : ChatTopicConsumerBase<ChatAccountDeletedSubscriptionOptions>(client, options, scopeFactory, logger, ChatAccountDeletedSubscriptionOptions.SectionName)
+{
+    protected override async Task HandleMessageAsync(ProcessMessageEventArgs args)
+    {
         if (args.Message.Subject == AccountDeletedMessage.Subject)
         {
             var deleted = args.Message.Body.ToObjectFromJson<AccountDeletedMessage>();
-            using var scope = scopeFactory.CreateScope();
-            await scope.ServiceProvider.GetRequiredService<IChatDataEraser>().EraseAsync(deleted!.Id, args.CancellationToken);
+            if (deleted is not null)
+            {
+                using var scope = ScopeFactory.CreateScope();
+                await scope.ServiceProvider.GetRequiredService<IChatDataEraser>().EraseAsync(deleted.Id, args.CancellationToken);
+            }
         }
-        else if (MovementEventReader.Reads(args.Message.Subject) &&
-                 MovementEventReader.Read(args.Message.Body.ToString()) is { } message)
+    }
+}
+
+/// <summary>
+/// Single-responsibility consumer: Chat topic → real-time SignalR pushes.
+/// </summary>
+internal sealed class ChatRealtimeConsumer(
+    ServiceBusClient client,
+    IOptions<ChatRealtimeSubscriptionOptions> options,
+    IServiceScopeFactory scopeFactory,
+    ILogger<ChatRealtimeConsumer> logger)
+    : ChatTopicConsumerBase<ChatRealtimeSubscriptionOptions>(client, options, scopeFactory, logger, ChatRealtimeSubscriptionOptions.SectionName)
+{
+    protected override async Task HandleMessageAsync(ProcessMessageEventArgs args)
+    {
+        if (string.IsNullOrWhiteSpace(args.Message.Subject))
         {
-            using var scope = scopeFactory.CreateScope();
-            await scope.ServiceProvider.GetRequiredService<IMovementChangedHandler>().HandleAsync(message, args.CancellationToken);
+            return;
         }
 
-        await args.CompleteMessageAsync(args.Message, args.CancellationToken);
+        using var scope = ScopeFactory.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<IChatRealtimeHandler>()
+            .HandleAsync(args.Message.Subject, args.Message.Body.ToString(), args.CancellationToken);
+    }
+}
+
+/// <summary>
+/// Single-responsibility consumer: Chat topic → Communications notifications (topic opened, reply, mention).
+/// </summary>
+internal sealed class ChatNotificationsConsumer(
+    ServiceBusClient client,
+    IOptions<ChatNotificationsSubscriptionOptions> options,
+    IServiceScopeFactory scopeFactory,
+    ILogger<ChatNotificationsConsumer> logger)
+    : ChatTopicConsumerBase<ChatNotificationsSubscriptionOptions>(client, options, scopeFactory, logger, ChatNotificationsSubscriptionOptions.SectionName)
+{
+    protected override async Task HandleMessageAsync(ProcessMessageEventArgs args)
+    {
+        if (string.IsNullOrWhiteSpace(args.Message.Subject))
+        {
+            return;
+        }
+
+        using var scope = ScopeFactory.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<IChatNotificationsHandler>()
+            .HandleAsync(args.Message.Subject, args.Message.Body.ToString(), args.CancellationToken);
     }
 }

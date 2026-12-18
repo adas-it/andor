@@ -1,26 +1,23 @@
 using System.Text.Json;
 using Andor.Chat.Application;
 using Andor.Chat.Domain;
+using Andor.Foundation.Application;
 using Andor.Foundation.Infrastructure.Outbox;
 using Microsoft.EntityFrameworkCore;
 
 namespace Andor.Chat.Infrastructure;
 
-/// <summary>
-/// Body sent to Communications' "request-notification" queue (shape of its <c>RequestNotificationInput</c>). Written to
-/// the Outbox in the same save as the message, so a notice never goes out for a message that was not stored.
-/// </summary>
-public sealed record ChatNotificationRequest(
-    string Type,
-    Guid UserId,
-    Dictionary<string, string> Values,
-    List<string> Channels,
-    string IdempotencyKey,
-    string Trigger = "chat");
+public sealed class ServiceBusChatNotificationSender(IMessageSenderInterface sender) : IChatNotificationSender
+{
+    public const string NotificationQueue = "request-notification";
+
+    public Task SendAsync(ChatNotificationRequest request, CancellationToken cancellationToken)
+        => sender.RoutedQueueSendAsync(NotificationQueue, request, request.IdempotencyKey, cancellationToken);
+}
 
 public sealed class ChatRepository(ChatContext context) : IChatRepository
 {
-    public const string NotificationQueue = "request-notification";
+    public const string NotificationQueue = ServiceBusChatNotificationSender.NotificationQueue;
 
     public Task<ChatTopic?> TopicAsync(Guid accountId, Guid topicId, CancellationToken cancellationToken)
         => context.Topics.FirstOrDefaultAsync(t => t.AccountId == accountId && t.Id == topicId, cancellationToken);
@@ -135,17 +132,15 @@ public sealed class ChatRepository(ChatContext context) : IChatRepository
 
     public void Add(ChatReadState state) => context.ReadStates.Add(state);
 
-    public void Notify(Guid recipientUserId, string type, IReadOnlyDictionary<string, string> values, string idempotencyKey,
-        IReadOnlyList<string> channels)
+    public void Publish<TEvent>(TEvent evt) where TEvent : class
     {
-        var request = new ChatNotificationRequest(type, recipientUserId, new Dictionary<string, string>(values), [.. channels], idempotencyKey);
         context.Set<OutboxMessage>().Add(new OutboxMessage
         {
             Id = Guid.NewGuid(),
             OccurredOn = DateTimeOffset.UtcNow,
-            Type = typeof(ChatNotificationRequest).AssemblyQualifiedName!,
-            Content = JsonSerializer.Serialize(request),
-            TargetQueue = NotificationQueue,
+            Type = typeof(TEvent).AssemblyQualifiedName!,
+            Content = JsonSerializer.Serialize(evt),
+            TargetQueue = null,
         });
     }
 

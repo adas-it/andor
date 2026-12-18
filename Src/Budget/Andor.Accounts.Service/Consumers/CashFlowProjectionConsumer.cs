@@ -1,4 +1,3 @@
-using Andor.Accounts.Application.Realtime;
 using Andor.Accounts.Domain.Accounts.DomainEvents;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
 using Andor.Accounts.Domain.CashFlows;
@@ -114,8 +113,6 @@ public sealed class CashFlowProjectionConsumer : BackgroundService
 
         using var scope = _scopeFactory.CreateScope();
         var cashFlowRepo = scope.ServiceProvider.GetRequiredService<ICommandsCashFlowRepository>();
-        var realtime = scope.ServiceProvider.GetRequiredService<IAccountRealtimeNotifier>();
-        Guid? changedAccount = null;
 
         if (subject == nameof(AccountFinancialMovementEditedDomainEvent))
         {
@@ -131,7 +128,6 @@ public sealed class CashFlowProjectionConsumer : BackgroundService
             }
 
             var accountId = AccountId.Load(edited.Id);
-            changedAccount = edited.Id;
 
             // Reverse the movement's contribution as it was, then apply it as it is now.
             if (affectedBalance)
@@ -159,7 +155,6 @@ public sealed class CashFlowProjectionConsumer : BackgroundService
             }
 
             var accountId = AccountId.Load(message.Id);
-            changedAccount = message.Id;
             var signedValue = subject == nameof(AccountFinancialMovementRemovedDomainEvent)
                 ? -message.Value
                 : message.Value;
@@ -171,19 +166,6 @@ public sealed class CashFlowProjectionConsumer : BackgroundService
         }
 
         await args.CompleteMessageAsync(args.Message, args.CancellationToken);
-
-        // The balance of the account moved: its screens read the cash flow and the dashboard again.
-        if (changedAccount is { } changed)
-        {
-            try
-            {
-                await realtime.ChangedAsync(changed, [AccountChangeKinds.CashFlow], null, args.CancellationToken);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Account real time: cash flow push to account {AccountId} failed.", changed);
-            }
-        }
     }
 
     /// <summary>
