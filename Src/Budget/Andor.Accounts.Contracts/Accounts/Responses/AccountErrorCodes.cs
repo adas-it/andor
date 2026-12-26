@@ -99,6 +99,14 @@ internal sealed record AccountErrorCodes : ApplicationErrorCode
     public static readonly AccountErrorCodes MovementOneInstallmentAtATime = new(16_204);
     public static readonly AccountErrorCodes MovementCategoryTypeMismatch = new(16_205);
     public static readonly AccountErrorCodes AssistantSessionNotFound = new(16_206);
+    public static readonly AccountErrorCodes AiNoCredits = new(16_207);
+    public static readonly AccountErrorCodes DocumentReadingNotFound = new(16_208);
+    public static readonly AccountErrorCodes DocumentIsAnother = new(16_209);
+    public static readonly AccountErrorCodes MovementProposalChanged = new(16_210);
+    public static readonly AccountErrorCodes MovementProposalIncomplete = new(16_211);
+    public static readonly AccountErrorCodes DocumentRuleInvalid = new(16_212);
+    public static readonly AccountErrorCodes DocumentRuleNotFound = new(16_213);
+    public static readonly AccountErrorCodes DocumentRulesFull = new(16_214);
     public static readonly AccountErrorCodes DeactivationRefused = new(16_192);
     public static readonly AccountErrorCodes InviteAlreadyExists = new(16_106);
     public static readonly AccountErrorCodes InviteExpired = new(16_112);
@@ -218,6 +226,16 @@ public record AccountErrors
     public static ErrorModel AiFileInvalid() => new(AccountErrorCodes.AiFileInvalid, "Send a PDF, JPG, PNG or WEBP of up to 10 MB.");
     public static ErrorModel AiTooManyPages() => new(AccountErrorCodes.AiTooManyPages, "Send only the pages of the bill (up to 10).");
     public static ErrorModel AiQuota(long limit) => new(AccountErrorCodes.AiQuota, $"You used the {limit} imports of this month.");
+    /// <summary>The date is also alone in the inner message, for the app to write it its own way.</summary>
+    public static ErrorModel AiNoCredits(DateOnly renewsOn) => new(AccountErrorCodes.AiNoCredits,
+        $"You used the AI credits of this month; they renew on {renewsOn:yyyy-MM-dd}.", renewsOn.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+    public static ErrorModel DocumentReadingNotFound() => new(AccountErrorCodes.DocumentReadingNotFound, "The reading of this document no longer exists; send the file again.");
+    public static ErrorModel DocumentIsAnother() => new(AccountErrorCodes.DocumentIsAnother, "This is not the file that was read.");
+    public static ErrorModel MovementProposalChanged() => new(AccountErrorCodes.MovementProposalChanged, "This proposal was replaced by a newer one.");
+    public static ErrorModel MovementProposalIncomplete() => new(AccountErrorCodes.MovementProposalIncomplete, "The proposal still misses something and cannot be saved.");
+    public static ErrorModel DocumentRuleInvalid(string reason) => new(AccountErrorCodes.DocumentRuleInvalid, reason);
+    public static ErrorModel DocumentRuleNotFound() => new(AccountErrorCodes.DocumentRuleNotFound, "This rule no longer exists.");
+    public static ErrorModel DocumentRulesFull(int max) => new(AccountErrorCodes.DocumentRulesFull, $"An account keeps up to {max} rules; delete one first.");
     public static ErrorModel AiNotConfigured() => new(AccountErrorCodes.AiNotConfigured, "AI import is not configured.");
     public static ErrorModel AiUnavailable() => new(AccountErrorCodes.AiUnavailable, "Could not read it now; try again or fill it in by hand.");
     public static ErrorModel AiUnreadable() => new(AccountErrorCodes.AiUnreadable, "No value or date found in this file.");

@@ -8,7 +8,14 @@ public record AiDraftOutput(
     MovementDraftOutput Draft,
     IReadOnlyList<string> Warnings,
     AiUsageOutput Usage,
-    bool FromCache);
+    bool FromCache)
+{
+    /// <summary>The rules of the account ("memória do Larito") this draft follows.</summary>
+    public IReadOnlyList<Assistant.AppliedRuleOutput> AppliedRules { get; init; } = [];
+}
+
+/// <summary>Body of <c>POST .../ai-draft/{draftId}/rebuild</c>: the rules to leave out this time.</summary>
+public record AiDraftRebuildInput(IReadOnlyList<Guid>? IgnoreRuleIds);
 
 /// <summary>
 /// Fields already validated against the account. <c>AiFields</c> lists what the AI filled (the "IA" chip):

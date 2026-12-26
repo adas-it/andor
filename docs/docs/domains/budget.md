@@ -495,7 +495,11 @@ Spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`. All under `v1/account/{acco
   é prevista no vencimento; no cartão o status vem da data e a fatura do fechamento.
 - Cache por SHA-256 do arquivo + conta (24 h, `AiDraft`, blob em `ai-drafts/`); `AiDraftCleanupJob` apaga os vencidos.
   Cota `ai.imports.monthly` (escopo responsável pela cobrança; Free 15, Pro 300, Plus ilimitado) contada em `AiUsage`
-  só quando a chamada dá certo, com tokens e modelo para acompanhar o custo.
+  só quando a chamada dá certo, com tokens e modelo para acompanhar o custo. Com `ai.credits.monthly` definido no plano, os
+  créditos substituem essa cota (ver [assistant.md](assistant.md#credits)).
+- As regras de documentos da conta ([assistant.md](assistant.md#rules-about-documents-laritos-memory)) são aplicadas ao rascunho
+  em código, também quando ele vem do cache. A resposta traz `appliedRules`, e `POST /ai-draft/{draftId}/rebuild` com
+  `ignoreRuleIds` refaz o rascunho sem elas, sem chamar a IA.
 - **Holerite** (`documentType = payslip`): a IA devolve o bruto (`value`) dividido nos itens de receita (`lines`, que podem
   vir sem subcategoria), os descontos (`withholdings`, cada um com subcategoria de despesa quando houver) e o líquido do
   documento (`netValue`); o servidor confere bruto − descontos = líquido (aviso `payslip_totals_mismatch`) e indica a

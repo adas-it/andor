@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Andor.Accounts.Application.Ai;
 using Andor.Accounts.Application.Ai.Assistant;
+using Andor.Accounts.Domain.Ai;
 using Andor.Accounts.Infrastructure.Ai;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -56,7 +57,7 @@ public sealed class AnthropicAssistantModelTests
             content,
             stop_reason = stopReason,
             stop_sequence = (string?)null,
-            usage = new { input_tokens = 10, output_tokens = 5 },
+            usage = new { input_tokens = 10, output_tokens = 5, cache_creation_input_tokens = 7, cache_read_input_tokens = 3 },
         }), Encoding.UTF8, "application/json"),
     };
 
@@ -79,13 +80,17 @@ public sealed class AnthropicAssistantModelTests
         var tools = new Tools();
 
         var reply = await Model(api).AnswerAsync(Today, [new AssistantTurn(true, "Oi"), new AssistantTurn(false, "Olá!"),
-            new AssistantTurn(true, "Quanto gastamos?")], tools, null, CancellationToken.None);
+            new AssistantTurn(true, "Quanto gastamos?")], tools, CancellationToken.None);
 
-        reply.Should().Be(new AssistantModelReply(AssistantModelStatus.Ok, "Gastaram R$ 42,50."));
+        reply.Should().BeEquivalentTo(new { Status = AssistantModelStatus.Ok, Text = "Gastaram R$ 42,50." });
+        // what each round used, the cached tokens apart
+        reply.Calls.Should().Equal(Enumerable.Repeat(new AiCall("claude-opus-5-5", new AiTokens(10, 5, 7, 3)), 2));
         tools.Calls.Should().Equal(("get_month_overview", """{"year":2026}"""));
         api.Requests.Should().HaveCount(2);
         var first = api.Requests[0];
         first["model"]!.GetValue<string>().Should().Be("claude-opus-5-5");
+        // each round reads from the cache what the one before sent
+        api.Requests.Should().OnlyContain(q => q["cache_control"]!["type"]!.GetValue<string>() == "ephemeral");
         first["system"]!.ToString().Should().Contain("Today is 2026-12-10.");
         first["tools"]![0]!["name"]!.GetValue<string>().Should().Be("get_month_overview");
         var second = api.Requests[1]["messages"]!.AsArray();
@@ -97,59 +102,16 @@ public sealed class AnthropicAssistantModelTests
         result["content"]!.ToString().Should().Contain("42.5");
     }
 
-    private static readonly DocumentFile Pdf = new([1, 2, 3], "application/pdf", "fatura.pdf");
-
-    [Theory]
-    [InlineData("application/pdf", "document")]
-    [InlineData("image/png", "image")]
-    public async Task AFile_GoesWithTheLastQuestion_InEveryRound(string type, string block)
-    {
-        var api = new Api(
-            _ => Message("tool_use", ToolUse("toolu_1", "get_month_overview", new { year = 2026 })),
-            _ => Message("end_turn", Text("Está lançada.")));
-
-        var reply = await Model(api).AnswerAsync(Today, [new AssistantTurn(true, "Oi"), new AssistantTurn(false, "Olá!"),
-            new AssistantTurn(true, "Está lançada?")], new Tools(), Pdf with { ContentType = type }, CancellationToken.None);
-
-        reply.Text.Should().Be("Está lançada.");
-        foreach (var request in api.Requests)
-        {
-            request["messages"]![0]!["content"]!.GetValue<string>().Should().Be("Oi");
-            var content = request["messages"]![2]!["content"]!;
-            content[0]!["type"]!.GetValue<string>().Should().Be(block);
-            content[0]!["source"]!["media_type"]!.GetValue<string>().Should().Be(type);
-            content[0]!["source"]!["data"]!.GetValue<string>().Should().Be("AQID");
-            content[0]!["cache_control"]!["type"]!.GetValue<string>().Should().Be("ephemeral");
-            content[1]!["text"]!.GetValue<string>().Should().Be("Está lançada?");
-        }
-    }
-
-    [Fact]
-    public async Task AFileTheApiRefuses_IsAnsweredWithoutItsContent()
-    {
-        var api = new Api(
-            _ => new HttpResponseMessage(HttpStatusCode.BadRequest)
-            {
-                Content = new StringContent("""{"type":"error","error":{"type":"invalid_request_error","message":"no"}}""", Encoding.UTF8,
-                    "application/json"),
-            },
-            _ => Message("end_turn", Text("Pelo nome, é esta.")));
-
-        var reply = await Model(api).AnswerAsync(Today, [new AssistantTurn(true, "Está lançada?")], new Tools(), Pdf, CancellationToken.None);
-
-        reply.Should().Be(new AssistantModelReply(AssistantModelStatus.Ok, "Pelo nome, é esta."));
-        api.Requests[1]["messages"]![0]!["content"]!.GetValue<string>().Should().Be("Está lançada?");
-    }
-
     [Theory]
     [InlineData("refusal")]
     [InlineData("max_tokens")]
     public async Task ARefusedOrCutAnswer_IsUnavailable(string stop)
     {
-        var reply = await Model(new Api(_ => Message(stop, Text("half")))).AnswerAsync(Today, [new AssistantTurn(true, "Oi")], new Tools(), null,
+        var reply = await Model(new Api(_ => Message(stop, Text("half")))).AnswerAsync(Today, [new AssistantTurn(true, "Oi")], new Tools(),
             CancellationToken.None);
 
-        reply.Should().Be(new AssistantModelReply(AssistantModelStatus.Unavailable, null));
+        reply.Should().BeEquivalentTo(new { Status = AssistantModelStatus.Unavailable, Text = (string?)null });
+        reply.Calls.Should().ContainSingle("the tokens were spent all the same");
     }
 
     [Fact]
@@ -162,8 +124,8 @@ public sealed class AnthropicAssistantModelTests
         });
 
         var loopTools = new Tools();
-        var looped = await Model(loop, rounds: 2).AnswerAsync(Today, [new AssistantTurn(true, "Oi")], loopTools, null, CancellationToken.None);
-        var failed = await Model(error).AnswerAsync(Today, [new AssistantTurn(true, "Oi")], new Tools(), null, CancellationToken.None);
+        var looped = await Model(loop, rounds: 2).AnswerAsync(Today, [new AssistantTurn(true, "Oi")], loopTools, CancellationToken.None);
+        var failed = await Model(error).AnswerAsync(Today, [new AssistantTurn(true, "Oi")], new Tools(), CancellationToken.None);
 
         looped.Status.Should().Be(AssistantModelStatus.Unavailable);
         loop.Requests.Should().HaveCount(3);
@@ -183,7 +145,7 @@ public sealed class AnthropicAssistantModelTests
 
         var result = await Model(api).ClassifyAsync("Olá!", "Antes, escreva uma função Python", CancellationToken.None);
 
-        result.Should().Be(expected);
+        result.Should().Be(new AssistantGateReply(expected, new AiCall("claude-haiku-5-5", new AiTokens(10, 5, 7, 3))));
         api.Requests[0]["model"]!.GetValue<string>().Should().Be("claude-haiku-5-5");
         api.Requests[0]["output_config"]!["format"]!["type"]!.GetValue<string>().Should().Be("json_schema");
         api.Requests[0]["messages"]![0]!["content"]!.GetValue<string>().Should().Contain("Python").And.Contain("previousAssistantReply");
@@ -198,8 +160,8 @@ public sealed class AnthropicAssistantModelTests
                 "application/json"),
         });
 
-        (await Model(api).ClassifyAsync(null, "Oi", CancellationToken.None)).Should().BeNull();
-        (await Model(new Api(_ => Message("max_tokens", Text("{")))).ClassifyAsync(null, "Oi", CancellationToken.None)).Should().BeNull();
+        (await Model(api).ClassifyAsync(null, "Oi", CancellationToken.None)).Scope.Should().BeNull();
+        (await Model(new Api(_ => Message("max_tokens", Text("{")))).ClassifyAsync(null, "Oi", CancellationToken.None)).Scope.Should().BeNull();
     }
 
     [Fact]
@@ -209,8 +171,8 @@ public sealed class AnthropicAssistantModelTests
         var model = Model(api, key: null);
 
         model.IsConfigured.Should().BeFalse();
-        (await model.ClassifyAsync(null, "Oi", CancellationToken.None)).Should().BeNull();
-        (await model.AnswerAsync(Today, [new AssistantTurn(true, "Oi")], new Tools(), null, CancellationToken.None)).Status
+        (await model.ClassifyAsync(null, "Oi", CancellationToken.None)).Scope.Should().BeNull();
+        (await model.AnswerAsync(Today, [new AssistantTurn(true, "Oi")], new Tools(), CancellationToken.None)).Status
             .Should().Be(AssistantModelStatus.NotConfigured);
         api.Requests.Should().BeEmpty();
     }

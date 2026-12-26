@@ -282,6 +282,49 @@ public sealed class AiDraftTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TheRulesOfTheAccount_ShapeTheDraft_AndCanBeIgnoredOnce_WithoutTheAi()
+    {
+        var b = await CreateAsync();
+        var bytes = System.Text.Encoding.ASCII.GetBytes("%PDF-1.4 ruled /Type /Page");
+        var plain = await ReadAsync<AiDraftOutput>(await DraftAsync(b, File("meo.pdf", bytes: bytes)));
+        (await b.Owner.PostAsJsonAsync($"v1/account/{b.AccountId}/assistant/rules",
+            new Andor.Accounts.Contracts.Assistant.DocumentRuleInput { Kind = "single_line", Supplier = "MEO" }, ComponentTestJson.Options,
+            TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+
+        // the same file: the new rule counts without a new call
+        var ruled = await ReadAsync<AiDraftOutput>(await DraftAsync(b, File("meo.pdf", bytes: bytes)));
+        var ignored = await ReadAsync<AiDraftOutput>(await b.Owner.PostAsJsonAsync(
+            $"v1/account/{b.AccountId}/financial-movement/ai-draft/{ruled.DraftId}/rebuild",
+            new AiDraftRebuildInput([ruled.AppliedRules![0].Id]), ComponentTestJson.Options, TestContext.Current.CancellationToken));
+
+        plain.Draft.Lines.Should().HaveCount(2);
+        ruled.Draft.Lines.Should().BeNull();
+        ruled.Draft.Value.Should().Be(95);
+        ruled.AppliedRules.Should().ContainSingle().Which.Kind.Should().Be("single_line");
+        ignored.Draft.Lines.Should().HaveCount(2);
+        _extractor.Calls.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task OncePlansHaveCredits_TheyReplaceTheNumberOfImports()
+    {
+        await _factory.PublishPlansAsync(2, FreePlan with
+        {
+            Limits = new Dictionary<string, long?>(FreePlan.Limits)
+            {
+                [EntitlementCatalog.Limits.AiImportsMonthly] = 0, [EntitlementCatalog.Limits.AiCreditsMonthly] = 2,
+            },
+        });
+        var b = await CreateAsync();
+
+        _ = await ReadAsync<AiDraftOutput>(await DraftAsync(b, File("meo.pdf")));
+        _ = await ReadAsync<AiDraftOutput>(await DraftAsync(b, File("meo.pdf")));
+
+        (await ErrorCodeAsync(await DraftAsync(b, File("meo.pdf")))).Should().Be(16_207);
+        _extractor.Calls.Should().Be(2);
+    }
+
+    [Fact]
     public async Task UnlimitedPlan_NeverBlocks()
     {
         await _factory.PublishPlansAsync(2, FreePlan with

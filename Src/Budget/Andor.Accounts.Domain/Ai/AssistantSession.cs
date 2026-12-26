@@ -25,6 +25,9 @@ public class AssistantSession
 
     /// <summary>JSON list of <c>{role, text}</c>, oldest first.</summary>
     public string MessagesJson { get; private set; } = "[]";
+
+    /// <summary>The document the conversation is about (<see cref="DocumentReading"/>): later questions get it without a new reading.</summary>
+    public Guid? ReadingId { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
 
@@ -35,7 +38,8 @@ public class AssistantSession
     {
     }
 
-    public static AssistantSession New(Guid accountId, Guid userId, string firstQuestion, string messagesJson, DateTime utcNow)
+    public static AssistantSession New(Guid accountId, Guid userId, string firstQuestion, string messagesJson, DateTime utcNow,
+        Guid? readingId = null)
         => new()
         {
             Id = Guid.NewGuid(),
@@ -43,13 +47,15 @@ public class AssistantSession
             UserId = userId,
             Title = TitleOf(firstQuestion),
             MessagesJson = messagesJson,
+            ReadingId = readingId,
             CreatedAt = utcNow,
             UpdatedAt = utcNow,
         };
 
-    public void Update(string messagesJson, DateTime utcNow)
+    public void Update(string messagesJson, DateTime utcNow, Guid? readingId = null)
     {
         MessagesJson = messagesJson;
+        ReadingId = readingId ?? ReadingId;
         UpdatedAt = utcNow;
         Version = Guid.NewGuid();
     }

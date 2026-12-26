@@ -1,5 +1,6 @@
 using Andor.Accounts.Contracts.Accounts.Responses;
 using Andor.Accounts.Contracts.Entitlements;
+using Andor.Accounts.Domain.Ai;
 using Andor.Accounts.Domain.Members;
 using Andor.Authorizations.Application;
 using Andor.Authorizations.Domain;
@@ -12,10 +13,10 @@ namespace Andor.Accounts.Application.Entitlements;
 public interface IUsageQueries
 {
     /// <summary>AI uses of the billing owner in the month (all accounts), by kind.</summary>
-    Task<IReadOnlyList<(string Kind, int Count)>> AiByKindAsync(Guid billingOwnerId, DateOnly month, CancellationToken cancellationToken);
+    Task<IReadOnlyList<(string Kind, int Count, long Credits)>> AiByKindAsync(Guid billingOwnerId, DateOnly month, CancellationToken cancellationToken);
 
     /// <summary>AI uses recorded in this account in the month, by user (null = before users were tracked).</summary>
-    Task<IReadOnlyList<(Guid? UserId, int Count)>> AiByUserAsync(Guid accountId, DateOnly month, CancellationToken cancellationToken);
+    Task<IReadOnlyList<(Guid? UserId, int Count, long Credits)>> AiByUserAsync(Guid accountId, DateOnly month, CancellationToken cancellationToken);
 
     /// <summary>Attachment bytes of every account of the billing owner.</summary>
     Task<long> StorageBytesAsync(Guid billingOwnerId, CancellationToken cancellationToken);
@@ -93,19 +94,24 @@ public sealed class UsageService(
         var names = await profiles.GetManyAsync(memberIds.Append(owner).Distinct().ToList(), cancellationToken);
         var byMember = aiUsers
             .Where(x => x.UserId is { } id && memberIds.Contains(id))
-            .Select(x => (Id: x.UserId!.Value, x.Count))
+            .Select(x => (Id: x.UserId!.Value, x.Count, x.Credits))
             .GroupBy(x => x.Id)
             .Select(g =>
             {
                 var profile = names.GetValueOrDefault(g.Key);
                 return new UsageMemberCountOutput(g.Key.ToString(), profile?.Name ?? MemberProfile.Unknown, profile?.Initials ?? "M",
-                    g.Sum(x => x.Count));
+                    g.Sum(x => x.Count), g.Sum(x => x.Credits));
             })
-            .OrderByDescending(x => x.Count)
+            .OrderByDescending(x => x.Credits).ThenByDescending(x => x.Count)
             .ToList();
-        var ai = new UsageAiOutput(aiKinds.Sum(x => x.Count), Limit(EntitlementCatalog.Limits.AiImportsMonthly),
-            month.AddMonths(1).ToString("yyyy-MM-dd"),
-            aiKinds.Select(x => new UsageKindCountOutput(x.Kind, x.Count)).OrderByDescending(x => x.Count).ToList(), byMember);
+        var credits = Limit(EntitlementCatalog.Limits.AiCreditsMonthly);
+        var ai = new UsageAiOutput(aiKinds.Where(x => AiUsageKinds.Imports.Contains(x.Kind)).Sum(x => x.Count),
+            credits is null ? Limit(EntitlementCatalog.Limits.AiImportsMonthly) : null, month.AddMonths(1).ToString("yyyy-MM-dd"),
+            aiKinds.Select(x => new UsageKindCountOutput(x.Kind, x.Count, x.Credits)).OrderByDescending(x => x.Credits).ThenByDescending(x => x.Count).ToList(),
+            byMember)
+        {
+            Credits = new UsageCreditsOutput(aiKinds.Sum(x => x.Credits), credits),
+        };
 
         // storage
         var storageBytes = await queries.StorageBytesAsync(owner, cancellationToken);

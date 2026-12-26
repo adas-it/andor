@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json;
 using Andor.Accounts.Application.Ai.Assistant;
+using Andor.Accounts.Application.Ai.Documents;
 using Andor.Accounts.Application.Budgets;
 using Andor.Accounts.Application.Commands.Contracts;
 using Andor.Accounts.Application.Movements;
@@ -25,11 +26,11 @@ namespace Andor.Accounts.RestApi.Mcp;
 
 /// <summary>
 /// The tools of Lareo's MCP server (docs/docs/domains/mcp.md): reads over the same queries as Larito's chat, and changes
-/// to movements over the same commands as the app. The account is an argument here, so each tool first checks what the
+/// to movements over the same commands as the app (documents and rules in LareoMcpTools.Documents.cs). The account is an argument here, so each tool first checks what the
 /// person of the token may do in it.
 /// </summary>
 [McpServerToolType]
-public sealed class LareoMcpTools(
+public sealed partial class LareoMcpTools(
     IAccountQueriesService accounts,
     IDashboardService dashboard,
     IAccountFinancialMovementsQueriesService movements,
@@ -38,6 +39,9 @@ public sealed class LareoMcpTools(
     ICurrentUserService currentUser,
     IAccountSubCategoriesQueriesService subCategories,
     IFinancialMovementCommandsService commands,
+    IDocumentReadingsService readings,
+    IDocumentRulesService rules,
+    IAccountPaymentMethodQueriesService paymentMethods,
     IHttpContextAccessor http)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -226,15 +230,16 @@ public sealed class LareoMcpTools(
 
     private static string Error(string code) => JsonSerializer.Serialize(new { error = code }, Json);
 
-    /// <summary>The account, when the connection may change things and the person may edit its movements.</summary>
-    private async Task<(AccountId? Id, string? Error)> WritableAsync(string accountId, CancellationToken cancellationToken)
+    /// <summary>The account, when the connection may change things and the person may do it there.</summary>
+    private async Task<(AccountId? Id, string? Error)> WritableAsync(string accountId, CancellationToken cancellationToken,
+        string permission = AccountPermissions.Transactions.Edit)
     {
         if (http.HttpContext?.User.HasScope(McpTokens.WriteScope) != true)
         {
             return (null, NoWrite);
         }
 
-        return await AccountAsync(accountId, AccountPermissions.Transactions.Edit, cancellationToken) is { } id
+        return await AccountAsync(accountId, permission, cancellationToken) is { } id
             ? (id, null)
             : (null, NoAccess);
     }

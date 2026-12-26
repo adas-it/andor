@@ -60,6 +60,8 @@ public static class SeedData
             [Limits.HistoryMonths] = Limit(history),
             [Limits.AttachmentsStorageMb] = Limit(attachments),
             [Limits.AiImportsMonthly] = OptionalLimit(aiImports),
+            // not limited until the administrators set it, from the use measured (docs/docs/domains/assistant.md)
+            [Limits.AiCreditsMonthly] = EntitlementSetting.NoLimit(null),
             [Limits.AssetsMax] = OptionalLimit(assets),
             [Limits.GoalsMax] = OptionalLimit(goals),
             [Limits.TasksMax] = OptionalLimit(tasks),

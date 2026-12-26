@@ -26,7 +26,8 @@ public sealed record AssistantEdits(IAccountSubCategoriesQueriesService SubCateg
 /// Larito's tools, over the query services the screens use, so a month outside the plan's history stays locked and
 /// the budget needs <c>Budgets.View</c> as on the screens. The account and the user are fixed here. No tool writes:
 /// with <paramref name="edits"/> (the person may edit movements) a change can be proposed, and so can attaching the
-/// file waiting in the chat; both are applied only when the person confirms them in the app.
+/// file waiting in the chat; both are applied only when the person confirms them in the app. <paramref name="documents"/>
+/// adds the tools around documents (the chat has them, the MCP server has its own).
 /// </summary>
 public sealed class AccountAssistantToolbox(
     AccountId accountId,
@@ -35,7 +36,8 @@ public sealed class AccountAssistantToolbox(
     IAccountFinancialMovementsQueriesService movements,
     IBudgetVsActualService budget,
     IMemberPermissions permissions,
-    AssistantEdits? edits = null) : IAssistantToolbox
+    AssistantEdits? edits = null,
+    DocumentAssistantTools? documents = null) : IAssistantToolbox
 {
     public const string MonthOverview = "get_month_overview";
     public const string ListMovements = "list_movements";
@@ -61,12 +63,13 @@ public sealed class AccountAssistantToolbox(
     private static readonly JsonElement Year = Schema(new { type = "integer", minimum = 2000, maximum = 2100 });
     private static readonly JsonElement Month = Schema(new { type = "integer", minimum = 1, maximum = 12, description = "1 = January" });
 
-    public IReadOnlyList<AssistantToolSpec> Specs => edits switch
-    {
-        null => ReadSpecs,
-        { File: null } => [.. ReadSpecs, .. ChangeSpecs],
-        _ => [.. ReadSpecs, .. ChangeSpecs, AttachmentSpec],
-    };
+    public IReadOnlyList<AssistantToolSpec> Specs =>
+    [
+        .. ReadSpecs,
+        .. edits is null ? [] : ChangeSpecs,
+        .. edits is { File: not null } ? [AttachmentSpec] : Array.Empty<AssistantToolSpec>(),
+        .. documents?.Specs ?? [],
+    ];
 
     private static readonly AssistantToolSpec AttachmentSpec = new(ProposeAttachment,
         "Proposes attaching the waiting file to one movement: nothing is attached until the person presses Confirm under " +
@@ -138,7 +141,7 @@ public sealed class AccountAssistantToolbox(
                 ListCategories when edits is not null => await ListCategoriesAsync(edits.SubCategories, cancellationToken),
                 ProposeChange when edits is not null => await ProposeChangeAsync(edits.SubCategories, input, cancellationToken),
                 ProposeAttachment when edits is { File: { } file } => await ProposeAttachmentAsync(file, edits.UtcNow, input, cancellationToken),
-                _ => Error("unknown_tool"),
+                _ => documents is null ? Error("unknown_tool") : await documents.RunAsync(name, input, cancellationToken),
             };
         }
         catch (InvalidPeriodException)

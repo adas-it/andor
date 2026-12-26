@@ -140,25 +140,25 @@ public sealed class EntitlementService(AccountsContext context, IMemoryCache cac
         return plans;
     }
 
-    /// <summary>Every catalog key gets a value; anything missing fails closed.</summary>
+    /// <summary>Every catalog key gets a value; what is missing from the plan has the value the catalog gives it.</summary>
     private static IReadOnlyDictionary<string, EntitlementValue> Values(PlanEntitlementsSnapshot? plan)
     {
         var features = plan is null ? [] : JsonSerializer.Deserialize<Dictionary<string, bool>>(plan.FeaturesJson) ?? [];
         var limits = plan is null ? [] : JsonSerializer.Deserialize<Dictionary<string, long?>>(plan.LimitsJson) ?? [];
 
-        EntitlementValue ValueOf(string key, EntitlementKind kind)
+        EntitlementValue ValueOf(EntitlementDefinition definition)
         {
-            if (kind == EntitlementKind.Feature)
+            if (definition.Kind == EntitlementKind.Feature)
             {
-                return new FeatureValue(features.GetValueOrDefault(key));
+                return new FeatureValue(features.GetValueOrDefault(definition.Key));
             }
 
-            return limits.TryGetValue(key, out var max) ? new LimitValue(max) : new LimitValue(0);
+            return limits.TryGetValue(definition.Key, out var max) ? new LimitValue(max) : definition.MissingValue;
         }
 
         return EntitlementCatalog.All.ToDictionary(
             d => d.Key,
-            d => ValueOf(d.Key, d.Kind),
+            ValueOf,
             StringComparer.Ordinal);
     }
 }

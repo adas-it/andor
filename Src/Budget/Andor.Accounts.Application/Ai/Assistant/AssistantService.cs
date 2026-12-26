@@ -1,6 +1,8 @@
+using Andor.Accounts.Application.Ai.Documents;
 using Andor.Accounts.Application.Budgets;
 using Andor.Accounts.Application.Dashboard;
 using Andor.Accounts.Application.Entitlements;
+using Andor.Accounts.Application.Interfaces;
 using Andor.Accounts.Application.Queries;
 using Andor.Accounts.Contracts.Accounts.Responses;
 using Andor.Accounts.Contracts.Assistant;
@@ -19,9 +21,8 @@ public interface IAssistantService
 {
     AssistantStatusOutput Status();
 
-    /// <summary><paramref name="content"/>: what is in <c>input.Attachment</c>, when the app sent it to be read. It is not kept.</summary>
-    Task<ApplicationResult<AssistantReplyOutput?>> AskAsync(AccountId accountId, AssistantAskInput input, byte[]? content,
-        CancellationToken cancellationToken);
+    /// <summary>Answers a question. A document is never read here: the question carries the id of its kept reading.</summary>
+    Task<ApplicationResult<AssistantReplyOutput?>> AskAsync(AccountId accountId, AssistantAskInput input, CancellationToken cancellationToken);
 
     /// <summary>The caller's newest sessions in the account.</summary>
     Task<IReadOnlyList<AssistantSessionSummaryOutput>> SessionsAsync(AccountId accountId, CancellationToken cancellationToken);
@@ -48,15 +49,25 @@ public sealed class AssistantService(
     IAccountSubCategoriesQueriesService subCategories,
     ICurrentUserService currentUser,
     IAssistantSessionRepository sessions,
+    IDocumentReadingsService readings,
+    IDocumentReadingRepository kept,
+    IDocumentRulesService rules,
+    IAccountPaymentMethodQueriesService paymentMethods,
+    IAccountQueriesRepository accounts,
+    IAiMeter meter,
     TimeProvider clock) : IAssistantService
 {
     public const string Ok = "ok";
     public const string OffTopic = "off_topic";
     public const string Unavailable = "unavailable";
     public const string NotConfigured = "not_configured";
+    public const string NoCredits = "no_credits";
 
     /// <summary>Starts the app's note about the file waiting in the chat (the system prompt explains it).</summary>
     public const string PendingFileMarker = "[file waiting to be attached]";
+
+    /// <summary>Starts the app's note with the document of the conversation, already read, and the rules for it.</summary>
+    public const string DocumentMarker = "[document already read]";
 
     private const int MaxFileIdLength = 64;
     private const int MaxFileNameLength = 200;
@@ -67,8 +78,7 @@ public sealed class AssistantService(
 
     public AssistantStatusOutput Status() => new(model.IsConfigured);
 
-    public async Task<ApplicationResult<AssistantReplyOutput?>> AskAsync(AccountId accountId, AssistantAskInput input, byte[]? content,
-        CancellationToken cancellationToken)
+    public async Task<ApplicationResult<AssistantReplyOutput?>> AskAsync(AccountId accountId, AssistantAskInput input, CancellationToken cancellationToken)
     {
         var question = input.Text?.Trim();
         if (string.IsNullOrEmpty(question) || question.Length > _options.MaxMessageLength)
@@ -98,42 +108,96 @@ public sealed class AssistantService(
             stored = MessagesOf(session);
         }
 
-        // only the models see the note about the file: the session keeps what the person wrote
-        var asked = file is null ? question : question + PendingFileNote(file);
-        var turns = TurnsOf(stored, asked);
+        // a reading the person sent must exist; the one of the session may have expired meanwhile, and the talk goes on
+        var reading = (input.ReadingId ?? session?.ReadingId) is { } readingId
+            ? await readings.FindAsync(accountId, userId, readingId, cancellationToken)
+            : null;
+        if (input.ReadingId is not null && reading is null)
+        {
+            return ApplicationResult<AssistantReplyOutput?>.Failure([AccountErrors.DocumentReadingNotFound()]);
+        }
 
         if (!model.IsConfigured)
         {
             return Reply(NotConfigured);
         }
 
-        var previous = turns.Count > 1 && !turns[^2].FromUser ? turns[^2].Text : null;
-        // a gate that fails lets the question through: the main prompt keeps the same scope
-        if (await model.ClassifyAsync(previous, asked, cancellationToken) == AssistantScope.OffTopic)
+        if (await accounts.GetPartialAsync(accountId, AccountParts.None, cancellationToken) is not { } account)
         {
+            return ApplicationResult<AssistantReplyOutput?>.Failure([AccountErrors.AccountNotFound()]);
+        }
+
+        var balance = await meter.BalanceAsync(account.BillingOwnerUserId, cancellationToken);
+        if (!balance.HasCredits)
+        {
+            return Reply(new AssistantReplyOutput(NoCredits, null)
+            {
+                RenewsOn = balance.RenewsOn.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            });
+        }
+
+        var use = new AiUse(accountId.Value, account.BillingOwnerUserId, userId, AiUsageKinds.ChatQuestion);
+        // only the models see the notes of the app: the session keeps what the person wrote
+        var asked = file is null ? question : question + PendingFileNote(file);
+        var previous = stored.Count > 0 && stored[^1].Role != "user" ? Cut(stored[^1].Text, _options.MaxReplyLength) : null;
+        // a gate that fails lets the question through: the main prompt keeps the same scope
+        var gate = await model.ClassifyAsync(previous, asked, cancellationToken);
+        IReadOnlyList<AiCall> calls = gate.Call is { } sorted ? [sorted] : [];
+        if (gate.Scope == AssistantScope.OffTopic)
+        {
+            await meter.RecordAsync(use, calls, charged: false);
             return Reply(OffTopic);
         }
 
         var canEdit = await permissions.HasAsync(accountId.Value, userId, AccountPermissions.Transactions.Edit, cancellationToken);
+        var canCreate = await permissions.HasAsync(accountId.Value, userId, AccountPermissions.Transactions.Create, cancellationToken);
+        var documents = new DocumentAssistantTools(accountId, new AssistantDocuments(reading, canCreate, canEdit), readings, rules, paymentMethods);
         var tools = new AccountAssistantToolbox(accountId, userId, dashboard, movements, budget, permissions,
-            canEdit ? new AssistantEdits(subCategories, file, utcNow) : null);
-        var answer = await model.AnswerAsync(DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), turns, tools,
-            ReadableFile(file, content), cancellationToken);
-        return answer.Status switch
+            canEdit ? new AssistantEdits(subCategories, file, utcNow) : null, documents);
+        var turns = TurnsOf(stored, reading is null ? asked : asked + await DocumentNoteAsync(accountId, reading, cancellationToken));
+        var answer = await model.AnswerAsync(DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), turns, tools, cancellationToken);
+        var answered = answer.Status == AssistantModelStatus.Ok && !string.IsNullOrWhiteSpace(answer.Text);
+        await meter.RecordAsync(use, [.. calls, .. answer.Calls], answered);
+        if (!answered)
         {
-            AssistantModelStatus.Ok when !string.IsNullOrWhiteSpace(answer.Text)
-                => Reply(Ok, answer.Text.Trim(), tools.Proposals.Count > 0 ? tools.Proposals : null,
-                    await SaveAsync(accountId, userId, session, question, answer.Text.Trim(), utcNow, cancellationToken),
-                    tools.AttachmentProposal),
-            AssistantModelStatus.NotConfigured => Reply(NotConfigured),
-            _ => Reply(Unavailable),
-        };
+            return Reply(answer.Status == AssistantModelStatus.NotConfigured ? NotConfigured : Unavailable);
+        }
+
+        var text = answer.Text!.Trim();
+        return Reply(new AssistantReplyOutput(Ok, text, tools.Proposals.Count > 0 ? tools.Proposals : null,
+            await SaveAsync(accountId, userId, session, question, text, reading?.Id, utcNow, cancellationToken), tools.AttachmentProposal)
+        {
+            NewMovement = documents.NewMovement,
+            Rules = documents.Rules.Count > 0 ? documents.Rules : null,
+            Reread = documents.Reread,
+        });
     }
 
-    private static ApplicationResult<AssistantReplyOutput?> Reply(string status, string? text = null,
-        IReadOnlyList<AssistantChangeOutput>? changes = null, Guid? sessionId = null, AssistantAttachmentProposalOutput? attachment = null)
-        => ApplicationResult<AssistantReplyOutput?>.Success()
-            .SetData(new AssistantReplyOutput(status, text, changes, sessionId, attachment));
+    private static ApplicationResult<AssistantReplyOutput?> Reply(AssistantReplyOutput output)
+        => ApplicationResult<AssistantReplyOutput?>.Success().SetData(output);
+
+    private static ApplicationResult<AssistantReplyOutput?> Reply(string status) => Reply(new AssistantReplyOutput(status, null));
+
+    /// <summary>
+    /// The document as it was read, instead of the file, and the rules of the account for it. One line of JSON: nothing the
+    /// document says can pass for another part of the message.
+    /// </summary>
+    private async Task<string> DocumentNoteAsync(AccountId accountId, DocumentReading reading, CancellationToken cancellationToken)
+    {
+        var output = await readings.OutputAsync(reading, true, cancellationToken);
+        var active = output.Rules.Count == 0 ? [] : (await rules.ListAsync(accountId, cancellationToken)).Where(r => output.Rules.Any(a => a.Id == r.Id));
+        return "\n\n" + DocumentMarker + " " + JsonSerializer.Serialize(new
+        {
+            file = reading.FileName,
+            document = DocumentReadingsService.ContentOf(reading),
+            output.Warnings,
+            rules = active.Select(r => new
+            {
+                r.Id, r.Kind, r.Supplier, r.Text, r.SubCategory, r.Match, r.Name, r.PaymentMethod,
+                parts = r.Parts.Select(p => new { p.Match, p.SubCategory }),
+            }),
+        }, Json);
+    }
 
     private static bool IsValid(AssistantAttachmentInput file)
         => !string.IsNullOrWhiteSpace(file.FileId) && file.FileId.Length <= MaxFileIdLength && !string.IsNullOrWhiteSpace(file.FileName) &&
@@ -147,16 +211,6 @@ public sealed class AssistantService(
         => "\n\n" + PendingFileMarker + " " +
            JsonSerializer.Serialize(new { name = Cut(file.FileName!, MaxFileNameLength), type = file.ContentType, bytes = file.SizeBytes }, Json);
 
-    /// <summary>
-    /// The file for the model to read; null when it cannot (HEIC, a PDF with too many pages): the answer then goes by the
-    /// name of the file.
-    /// </summary>
-    private static DocumentFile? ReadableFile(AssistantAttachmentInput? file, byte[]? content)
-        => file is not null && content is { Length: > 0 } && AiDraftService.AllowedContentTypes.Contains(file.ContentType!) &&
-           AiDraftService.CountPdfPages(content) <= AiDraftService.MaxPages
-            ? new DocumentFile(content, file.ContentType!, file.FileName!)
-            : null;
-
     public async Task<IReadOnlyList<AssistantSessionSummaryOutput>> SessionsAsync(AccountId accountId, CancellationToken cancellationToken)
     {
         var list = await sessions.ListAsync(accountId.Value, currentUser.GetCurrentUser().UserId, clock.GetUtcNow().UtcDateTime,
@@ -168,11 +222,31 @@ public sealed class AssistantService(
     {
         var session = await sessions.GetAsync(accountId.Value, currentUser.GetCurrentUser().UserId, sessionId,
             clock.GetUtcNow().UtcDateTime, cancellationToken);
-        return session is null ? null : new AssistantSessionOutput(session.Id, session.Title, session.UpdatedAt, MessagesOf(session));
+        if (session is null)
+        {
+            return null;
+        }
+
+        var reading = session.ReadingId is { } id
+            ? await readings.FindAsync(accountId, session.UserId, id, cancellationToken)
+            : null;
+        return new AssistantSessionOutput(session.Id, session.Title, session.UpdatedAt, MessagesOf(session),
+            reading is null ? null : await readings.OutputAsync(reading, true, cancellationToken));
     }
 
+    /// <summary>What was read from its document goes too, unless another conversation still uses it.</summary>
     public async Task<bool> DeleteSessionAsync(AccountId accountId, Guid sessionId, CancellationToken cancellationToken)
-        => await sessions.DeleteAsync(accountId.Value, currentUser.GetCurrentUser().UserId, sessionId, cancellationToken);
+    {
+        var userId = currentUser.GetCurrentUser().UserId;
+        var readingId = (await sessions.GetAsync(accountId.Value, userId, sessionId, clock.GetUtcNow().UtcDateTime, cancellationToken))?.ReadingId;
+        var deleted = await sessions.DeleteAsync(accountId.Value, userId, sessionId, cancellationToken);
+        if (deleted && readingId is { } id)
+        {
+            await kept.DeleteUnusedAsync(accountId.Value, userId, id, cancellationToken);
+        }
+
+        return deleted;
+    }
 
     /// <summary>
     /// Only a good answer is saved: the question and the reply join the session (a new one when none was given). A new
@@ -181,7 +255,7 @@ public sealed class AssistantService(
     /// could not be saved.
     /// </summary>
     private async Task<Guid?> SaveAsync(AccountId accountId, Guid userId, AssistantSession? session, string question, string reply,
-        DateTime questionAt, CancellationToken cancellationToken)
+        Guid? readingId, DateTime questionAt, CancellationToken cancellationToken)
     {
         // the session is stamped with the time it is saved, not the time of the question
         var utcNow = clock.GetUtcNow().UtcDateTime > questionAt ? clock.GetUtcNow().UtcDateTime : questionAt;
@@ -194,8 +268,9 @@ public sealed class AssistantService(
             session = messages.Count > 0 ? session : null;
             messages.Add(new AssistantMessageOutput("user", question));
             messages.Add(new AssistantMessageOutput("assistant", Cut(reply, AssistantSession.MaxStoredReply)));
-            var kept = messages.Count > AssistantSession.MaxMessages ? messages[^AssistantSession.MaxMessages..] : messages;
-            session = await StoreAsync(accountId, userId, session, question, JsonSerializer.Serialize(kept, Json), utcNow, cancellationToken);
+            var last = messages.Count > AssistantSession.MaxMessages ? messages[^AssistantSession.MaxMessages..] : messages;
+            session = await StoreAsync(accountId, userId, session, question, JsonSerializer.Serialize(last, Json), readingId, utcNow,
+                cancellationToken);
             if (await sessions.SaveChangesAsync(cancellationToken))
             {
                 return session.Id;
@@ -208,16 +283,16 @@ public sealed class AssistantService(
 
     /// <summary>Updates the session, or starts a new one (pushing the oldest out) when there is none.</summary>
     private async Task<AssistantSession> StoreAsync(AccountId accountId, Guid userId, AssistantSession? session, string question,
-        string json, DateTime utcNow, CancellationToken cancellationToken)
+        string json, Guid? readingId, DateTime utcNow, CancellationToken cancellationToken)
     {
         if (session is not null)
         {
-            session.Update(json, utcNow);
+            session.Update(json, utcNow, readingId);
             return session;
         }
 
         await sessions.TrimAsync(accountId.Value, userId, AssistantSession.MaxPerUser - 1, cancellationToken);
-        var created = AssistantSession.New(accountId.Value, userId, question, json, utcNow);
+        var created = AssistantSession.New(accountId.Value, userId, question, json, utcNow, readingId);
         sessions.Add(created);
         return created;
     }

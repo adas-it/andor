@@ -15,6 +15,9 @@ public sealed class AiOptions
     /// <summary>Thinking is on by default on Haiku 5.5 and counts as output: 1500 can truncate.</summary>
     public int MaxTokens { get; set; } = 4000;
 
+    /// <summary>A whole document written down once (Larito's chat): more output than a proposal.</summary>
+    public int ReadingMaxTokens { get; set; } = 8000;
+
     /// <summary>low | medium | high. Simple extraction needs no more than low.</summary>
     public string Effort { get; set; } = "low";
 
@@ -25,6 +28,9 @@ public sealed class AiOptions
 
     /// <summary>Reading a long statement takes minutes; keep it under the proxy timeout (YARP accounts_cluster).</summary>
     public int StatementTimeoutSeconds { get; set; } = 180;
+
+    /// <summary>Price of each model in use, by its id, to charge credits (<see cref="AiCredits"/>).</summary>
+    public Dictionary<string, AiModelPrice> Prices { get; set; } = [];
 }
 
 public sealed record DocumentFile(byte[] Content, string ContentType, string FileName);
@@ -63,6 +69,9 @@ public sealed record ProposedMovement
     public string? DocumentType { get; init; }
     public string? Type { get; init; }
     public string? Name { get; init; }
+
+    /// <summary>Tax number of the issuer as printed, empty when there is none: what recognizes a supplier in the rules.</summary>
+    public string? IssuerTaxId { get; init; }
     public decimal? Amount { get; init; }
     public string? Currency { get; init; }
     public string? IssueDate { get; init; }
@@ -119,6 +128,10 @@ public sealed record ProposedWithholding
 public sealed record ProposedLine
 {
     public string? Label { get; init; }
+
+    /// <summary>The service of a part of a document read in the chat (see <c>DocumentPart</c>); the import does not fill it.</summary>
+    [JsonIgnore]
+    public string? Service { get; init; }
     public string? SubCategoryId { get; init; }
     public decimal Amount { get; init; }
 }

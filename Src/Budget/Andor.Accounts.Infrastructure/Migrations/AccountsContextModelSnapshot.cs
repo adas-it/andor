@@ -571,6 +571,9 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("ProposalJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<long>("SizeBytes")
                         .HasColumnType("bigint");
 
@@ -598,8 +601,17 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.Property<Guid>("BillingOwnerId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<long>("CacheReadTokens")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("CacheWriteTokens")
+                        .HasColumnType("bigint");
+
                     b.Property<int>("Count")
                         .HasColumnType("int");
+
+                    b.Property<long>("Credits")
+                        .HasColumnType("bigint");
 
                     b.Property<long>("InputTokens")
                         .HasColumnType("bigint");
@@ -623,6 +635,10 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         .HasColumnType("bigint");
 
                     b.Property<Guid?>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
@@ -651,6 +667,9 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("ReadingId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(367)
@@ -673,6 +692,110 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.HasIndex("AccountId", "UserId", "UpdatedAt");
 
                     b.ToTable("AssistantSession", "Accounts");
+                });
+
+            modelBuilder.Entity("Andor.Accounts.Domain.Ai.DocumentReading", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("FileHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(847)
+                        .HasColumnType("nvarchar(847)");
+
+                    b.Property<Guid?>("ProposalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ProposalJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ReadingJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.HasIndex("AccountId", "UserId", "FileHash");
+
+                    b.ToTable("DocumentReading", "Accounts");
+                });
+
+            modelBuilder.Entity("Andor.Accounts.Domain.Ai.DocumentRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DocumentType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("ParamsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Supplier")
+                        .IsRequired()
+                        .HasMaxLength(527)
+                        .HasColumnType("nvarchar(527)");
+
+                    b.Property<string>("SupplierTaxId")
+                        .IsRequired()
+                        .HasMaxLength(167)
+                        .HasColumnType("nvarchar(167)");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(1247)
+                        .HasColumnType("nvarchar(1247)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.ToTable("DocumentRule", "Accounts");
                 });
 
             modelBuilder.Entity("Andor.Accounts.Domain.AnnualBudgets.AnnualBudget", b =>

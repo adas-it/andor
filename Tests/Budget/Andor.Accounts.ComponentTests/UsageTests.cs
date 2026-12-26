@@ -38,7 +38,7 @@ public sealed class UsageTests : IAsyncLifetime
         var usage = AiUsage.New(accountId, ownerId, ThisMonth, "claude-haiku-5-5", userId, kind);
         for (var i = 0; i < count; i++)
         {
-            usage.Add(10, 10);
+            usage.Add(new AiTokens(10, 10), 2, true);
         }
 
         _ = context.Set<AiUsage>().Add(usage);
@@ -73,22 +73,42 @@ public sealed class UsageTests : IAsyncLifetime
         await SeedAiAsync(accountId, ownerUser.Id, ownerUser.Id, AiUsageKinds.DocumentRead, 5);
         await SeedAiAsync(accountId, ownerUser.Id, memberUser.Id, AiUsageKinds.StatementRead, 2);
         await SeedAiAsync(otherAccount, ownerUser.Id, ownerUser.Id, AiUsageKinds.DocumentRead, 3);
+        await SeedAiAsync(accountId, ownerUser.Id, memberUser.Id, AiUsageKinds.ChatQuestion, 4);
 
         var usage = await ReadAsync<AccountUsageOutput>(await member.GetAsync($"v1/account/{accountId}/usage", TestContext.Current.CancellationToken));
 
         usage.BillingOwner.UserId.Should().Be(ownerUser.Id.ToString());
         usage.BillingOwner.IsMe.Should().BeFalse();
-        usage.Ai.Used.Should().Be(10, "the limit is the billing owner's: every account counts");
+        usage.Ai.Used.Should().Be(10, "the limit is the billing owner's: every account counts, Larito does not");
         usage.Ai.Limit.Should().Be(15);
-        usage.Ai.ByKind.Should().BeEquivalentTo([new UsageKindCountOutput("document_read", 8), new UsageKindCountOutput("statement_read", 2)]);
-        usage.Ai.ByMember.Select(m => (m.UserId, m.Count)).Should()
-            .BeEquivalentTo([(ownerUser.Id.ToString(), 5), (memberUser.Id.ToString(), 2)], "only members of this account");
+        usage.Ai.ByKind.Should().BeEquivalentTo([new UsageKindCountOutput("document_read", 8, 16),
+            new UsageKindCountOutput("statement_read", 2, 4), new UsageKindCountOutput("chat_question", 4, 8)]);
+        usage.Ai.Credits.Should().Be(new UsageCreditsOutput(28, null), "the plan has no credits set");
+        usage.Ai.ByMember.Select(m => (m.UserId, m.Count, m.Credits)).Should()
+            .BeEquivalentTo([(ownerUser.Id.ToString(), 5, 10L), (memberUser.Id.ToString(), 6, 12L)], "only members of this account");
         usage.Ai.RenewsOn.Should().Be(ThisMonth.AddMonths(1).ToString("yyyy-MM-dd"));
         usage.Plan.Code.Should().Be("free");
         usage.Plan.IsDefault.Should().BeTrue();
         usage.Limits[Limits.BudgetsMax].Used.Should().Be(2);
         usage.Limits[Limits.BudgetsMax].Names.Should().HaveCount(2);
         usage.Limits[Limits.MembersMax].Used.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Ai_OnceThePlanHasCredits_TheImportsAreNotLimitedApart()
+    {
+        await _factory.PublishPlansAsync(2, FreePlan with
+        {
+            Limits = new Dictionary<string, long?>(FreePlan.Limits) { [Limits.AiImportsMonthly] = 15, [Limits.AiCreditsMonthly] = 200 },
+        });
+        var (accountId, owner, ownerUser) = await Api.CreateBudgetAsync();
+        await SeedAiAsync(accountId, ownerUser.Id, ownerUser.Id, AiUsageKinds.DocumentRead, 5);
+
+        var usage = await ReadAsync<AccountUsageOutput>(await owner.GetAsync($"v1/account/{accountId}/usage", TestContext.Current.CancellationToken));
+
+        usage.Ai.Credits.Should().Be(new UsageCreditsOutput(10, 200));
+        usage.Ai.Used.Should().Be(5);
+        usage.Ai.Limit.Should().BeNull();
     }
 
     [Fact]

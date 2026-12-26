@@ -20,13 +20,21 @@ public record UsagePlanOutput(string Code, string Name, bool IsDefault);
 /// <summary><c>Status</c>: trialing | active | past_due | canceled… <c>CurrentPeriodEnd</c> is the trial end while trialing.</summary>
 public record UsageSubscriptionOutput(string Status, DateTime? TrialEnd, DateTime? CurrentPeriodEnd);
 
-/// <summary><c>Used</c>/<c>ByKind</c>: every account of the billing owner. <c>ByMember</c>: members of this account only.</summary>
+/// <summary><c>Used</c>/<c>Limit</c>: the imports, not limited once the plan has credits. <c>Used</c>/<c>ByKind</c>: every account of the billing owner. <c>ByMember</c>: members of this account only.</summary>
 public record UsageAiOutput(int Used, long? Limit, string RenewsOn, IReadOnlyList<UsageKindCountOutput> ByKind,
-    IReadOnlyList<UsageMemberCountOutput> ByMember);
+    IReadOnlyList<UsageMemberCountOutput> ByMember)
+{
+    /// <summary>AI credits of the month: every account of the billing owner.</summary>
+    public UsageCreditsOutput Credits { get; init; } = new(0, null);
+}
 
-public record UsageKindCountOutput(string Kind, int Count);
+/// <summary><c>Limit</c> null: the plan does not limit them (nothing is blocked by credits).</summary>
+public record UsageCreditsOutput(long Used, long? Limit);
 
-public record UsageMemberCountOutput(string UserId, string Name, string Initials, int Count);
+/// <summary><c>Kind</c>: document_read | statement_read (the imports) | chat_question | chat_document (Larito).</summary>
+public record UsageKindCountOutput(string Kind, int Count, long Credits);
+
+public record UsageMemberCountOutput(string UserId, string Name, string Initials, int Count, long Credits);
 
 /// <summary><c>UsedMb</c>: every account of the billing owner. <c>ByKind</c>: this account (invoice | receipt | other).</summary>
 public record UsageStorageOutput(decimal UsedMb, long? LimitMb, IReadOnlyList<UsageKindMbOutput> ByKind);

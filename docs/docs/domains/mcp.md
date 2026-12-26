@@ -1,7 +1,7 @@
 # Claude connector (MCP)
 
 Lareo offers a remote [MCP](https://modelcontextprotocol.io) server so a person can add Lareo as a custom connector in
-Claude and ask about their budget accounts there, and fix their movements. It shows and changes only what the app
+Claude and ask about their budget accounts there, fix their movements and record documents. It shows and changes only what the app
 already lets that person see and change.
 
 ## What Claude can do
@@ -18,6 +18,10 @@ The server lives in the Accounts service at `/mcp` (Streamable HTTP, stateless).
 | `list_categories` | The subcategories in use, with their category, type and id. |
 | `set_movement_category` | Moves up to 50 movements to another subcategory of the same type. |
 | `update_movement` | Changes the date, value, name or description of one movement. |
+| `submit_document_reading` | Takes what a bill, receipt or payslip says, as JSON, and answers with the movements it would create, or what is missing. |
+| `create_movements` | Saves the movements of that proposal, once. |
+| `list_document_rules` | The account's [rules about documents](assistant.md#rules-about-documents-laritos-memory). |
+| `save_document_rule` / `delete_document_rule` | Keeps or forgets one of those rules, for every member. |
 
 Every tool but `list_accounts` takes an `account_id`. Before any read, the tool checks that the person may see the account's
 movements (`transactions.view`). An account that doesn't exist and one the person can't see give the same answer,
@@ -28,8 +32,16 @@ movements (`transactions.view`). An account that doesn't exist and one the perso
 `set_movement_category` and `update_movement` need the `lareo.mcp.write` scope and `transactions.edit` in the account.
 They go through the same command as an edit in the app (card bills, cashback, installments and the history window follow
 the same rules) and the history says they came from Claude. Refused: transfers, fees, purchases paid with more than one
-method, the value or categories of a movement split in categories, and a category of another type. Nothing is created or
-deleted, and attachments and the category list are managed in the app.
+method, the value or categories of a movement split in categories, and a category of another type. No movement is deleted,
+and attachments and the category list are managed in the app.
+
+### Documents
+
+The person gives the file to Claude, which reads it once and sends only its content (`DocumentContent`). The file never
+reaches Lareo, no AI call is made here and no credits are used. The account's rules and history build the proposal, exactly as
+in Larito's chat, and Claude calls `create_movements` after the person confirms. Creating needs `transactions.create`; the
+rules need `transactions.edit`; both need the write scope. The proposal id is the idempotency key, so a repeated call
+creates nothing new.
 
 A connection made before changes existed only reads. The person removes the connector in Claude, adds it again and
 allows the new consent.
