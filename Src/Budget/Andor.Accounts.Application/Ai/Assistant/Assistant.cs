@@ -10,8 +10,8 @@ public sealed class AssistantOptions
 {
     public const string SectionName = "Assistant";
 
-    /// <summary>Answers the questions and calls the tools.</summary>
-    public string Model { get; set; } = "claude-opus-5-5";
+    /// <summary>Answers the questions, calls the tools and is the second try of a reading that does not add up.</summary>
+    public string Model { get; set; } = "claude-sonnet-5-6";
 
     /// <summary>Only sorts each message into account / mixed / off topic before the answer.</summary>
     public string GateModel { get; set; } = "claude-haiku-5-5";

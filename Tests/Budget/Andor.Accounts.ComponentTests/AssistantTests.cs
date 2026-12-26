@@ -67,7 +67,7 @@ public sealed class FakeAssistantModel : IAssistantModel
         }
 
         return new AssistantModelReply(Status, Status == AssistantModelStatus.Ok ? FixedReply ?? $"answer to: {turns[^1].Text}" : null,
-            [new AiCall("claude-opus-5-5", AnswerTokens)]);
+            [new AiCall("claude-sonnet-5-6", AnswerTokens)]);
     }
 }
 

@@ -171,7 +171,7 @@ it, `status.enabled` is false and the app hides Larito's chat.
 
 | Key | Default |
 |---|---|
-| `Model` | `claude-opus-5-5` |
+| `Model` (answers, and the second try of a reading) | `claude-sonnet-5-6` |
 | `GateModel` | `claude-haiku-5-5` |
 | `Effort` | `low` |
 | `MaxTokens` / `MaxToolRounds` / `TimeoutSeconds` / `FileTimeoutSeconds` / `GateTimeoutSeconds` | 4000 / 6 / 60 / 120 / 15 |

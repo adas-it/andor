@@ -201,13 +201,13 @@ public sealed class AssistantDocumentTests : IAsyncLifetime
 
         // the reading: 10k in and 2k out of the small model = US$ 0.002
         usage.Where(u => u.Kind == AiUsageKinds.ChatDocument).Sum(u => u.Credits).Should().Be(2);
-        // one answered question: US$ 0.00011 + 0.04 = 40.11 credits; off-topic and failed ones cost nothing
+        // one answered question: US$ 0.00011 + 0.02 = 20.11 credits; off-topic and failed ones cost nothing
         var questions = usage.Where(u => u.Kind == AiUsageKinds.ChatQuestion).ToList();
-        questions.Sum(u => u.Credits).Should().Be(41);
+        questions.Sum(u => u.Credits).Should().Be(21);
         questions.Sum(u => u.Count).Should().Be(1);
         // but their tokens are measured
         questions.Single(u => u.Model == "claude-haiku-5-5").InputTokens.Should().Be(3_000);
-        questions.Single(u => u.Model == "claude-opus-5-5").InputTokens.Should().Be(10_000);
+        questions.Single(u => u.Model == "claude-sonnet-5-6").InputTokens.Should().Be(10_000);
     }
 
     [Fact]
@@ -215,7 +215,7 @@ public sealed class AssistantDocumentTests : IAsyncLifetime
     {
         await _factory.PublishPlansAsync(1, FreePlan with
         {
-            Limits = new Dictionary<string, long?>(FreePlan.Limits) { [EntitlementCatalog.Limits.AiCreditsMonthly] = 30 },
+            Limits = new Dictionary<string, long?>(FreePlan.Limits) { [EntitlementCatalog.Limits.AiCreditsMonthly] = 20 },
         });
         var b = await CreateAsync();
         // the last credits are enough to start: the use that passes the limit is finished

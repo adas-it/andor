@@ -53,7 +53,7 @@ public sealed class AnthropicAssistantModelTests
             id = "msg_1",
             type = "message",
             role = "assistant",
-            model = "claude-opus-5-5",
+            model = "claude-sonnet-5-6",
             content,
             stop_reason = stopReason,
             stop_sequence = (string?)null,
@@ -84,11 +84,11 @@ public sealed class AnthropicAssistantModelTests
 
         reply.Should().BeEquivalentTo(new { Status = AssistantModelStatus.Ok, Text = "Gastaram R$ 42,50." });
         // what each round used, the cached tokens apart
-        reply.Calls.Should().Equal(Enumerable.Repeat(new AiCall("claude-opus-5-5", new AiTokens(10, 5, 7, 3)), 2));
+        reply.Calls.Should().Equal(Enumerable.Repeat(new AiCall("claude-sonnet-5-6", new AiTokens(10, 5, 7, 3)), 2));
         tools.Calls.Should().Equal(("get_month_overview", """{"year":2026}"""));
         api.Requests.Should().HaveCount(2);
         var first = api.Requests[0];
-        first["model"]!.GetValue<string>().Should().Be("claude-opus-5-5");
+        first["model"]!.GetValue<string>().Should().Be("claude-sonnet-5-6");
         // each round reads from the cache what the one before sent
         api.Requests.Should().OnlyContain(q => q["cache_control"]!["type"]!.GetValue<string>() == "ephemeral");
         first["system"]!.ToString().Should().Contain("Today is 2026-12-10.");
