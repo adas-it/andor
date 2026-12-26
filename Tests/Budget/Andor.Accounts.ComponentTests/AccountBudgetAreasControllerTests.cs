@@ -215,6 +215,53 @@ public sealed class AccountBudgetAreasControllerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Put_WithDeductions_TakesThemFromTheIncomeAndFromTheAreas()
+    {
+        var (accountId, owner) = await CreateAccountAsync();
+        var salary = await CreateSubCategoryAsync(owner, accountId, "Receitas", "Salário", MovementType.MoneyDeposit);
+        var rent = await CreateSubCategoryAsync(owner, accountId, "Moradia", "Aluguel", MovementType.MoneySpending);
+        var union = await CreateSubCategoryAsync(owner, accountId, "Trabalho", "Sindicato", MovementType.MoneySpending);
+
+        var budgetInput = new SaveAnnualBudgetInput
+        {
+            Version = 0,
+            Lines =
+            [
+                new(salary, Enumerable.Repeat(1000m, 12).ToArray()),
+                new(rent, Enumerable.Repeat(500m, 12).ToArray()),
+                new(union, Enumerable.Repeat(200m, 12).ToArray()),
+            ]
+        };
+        (await owner.PutAsJsonAsync($"v1/account/{accountId}/budget/{Year}", budgetInput, ComponentTestJson.Options,
+            TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+
+        (await owner.PutAsJsonAsync($"v1/account/{accountId}/budget-areas?year={Year}", new SaveBudgetAreasInput
+        {
+            Areas = [new(null, "Dia a dia", "#1E88E5", 100, IsDefault: true, IsSavings: false, [])],
+            DeductionSubCategoryIds = [union]
+        }, ComponentTestJson.Options, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+
+        // Read back from the database: the deductions are stored, and are not one of the areas.
+        var output = await ReadAsync<BudgetAreasOutput>(
+            await owner.GetAsync($"v1/account/{accountId}/budget-areas?year={Year}", TestContext.Current.CancellationToken));
+
+        output.Areas.Should().ContainSingle();
+        output.PlannedIncome.Should().BePositive();
+        output.PlannedDeductions.Should().Be(output.PlannedIncome * 0.2m);
+        output.Areas.Sum(a => a.PlannedAmount).Should().Be(output.PlannedIncome * 0.5m);
+        output.DeductionSubCategoryIds.Should().Equal(union.ToString());
+        output.Areas.SelectMany(a => a.SubCategoryIds).Should().NotContain(union.ToString());
+
+        // Saving again without saying the deductions keeps them.
+        var again = await ReadAsync<BudgetAreasOutput>(await owner.PutAsJsonAsync($"v1/account/{accountId}/budget-areas?year={Year}",
+            new SaveBudgetAreasInput
+            {
+                Areas = [new(Guid.Parse(output.Areas[0].Id), "Dia a dia", "#1E88E5", 100, IsDefault: true, IsSavings: false, [])]
+            }, ComponentTestJson.Options, TestContext.Current.CancellationToken));
+        again.DeductionSubCategoryIds.Should().Equal(union.ToString());
+    }
+
+    [Fact]
     public async Task Viewer_CanGetButCannotSaveOrReset()
     {
         var (accountId, owner) = await CreateAccountAsync();

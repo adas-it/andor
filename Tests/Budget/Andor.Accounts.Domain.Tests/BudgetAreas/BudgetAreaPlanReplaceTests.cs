@@ -35,6 +35,63 @@ public class BudgetAreaPlanReplaceTests
     }
 
     [Fact]
+    public void Replace_WithoutDeductions_KeepsTheDefaultsOutOfEveryArea()
+    {
+        var socialSecurity = SubCategoryId.Load(IncomeDeductions.SocialSecurity);
+        var incomeTax = SubCategoryId.Load(IncomeDeductions.PersonalIncomeTax);
+        HashSet<SubCategoryId> spending = [_inv, _food, socialSecurity, incomeTax];
+        var values = new List<BudgetAreaValues>
+        {
+            new(null, "Investimentos", "#00796B", 35, IsDefault: false, IsSavings: true, [_inv, socialSecurity]),
+            new(null, "Dia a dia", "#1E88E5", 65, IsDefault: true, IsSavings: false, []),
+        };
+
+        var (result, plan) = BudgetAreaPlan.Replace(Account, values, spending, current: null);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(_inv, Assert.Single(plan!.Areas[0].SubCategories).SubCategoryId);
+        Assert.Equal([_inv], plan.SubCategoriesOf(plan.Areas[0], spending));
+        Assert.Equal([_food], plan.SubCategoriesOf(plan.DefaultArea, spending));
+        Assert.True(plan.IsDeduction(socialSecurity));
+        Assert.True(plan.IsDeduction(incomeTax));
+    }
+
+    [Fact]
+    public void Replace_WithChosenDeductions_ReplacesTheDefaultsAndSurvivesLoad()
+    {
+        var incomeTax = SubCategoryId.Load(IncomeDeductions.PersonalIncomeTax);
+        HashSet<SubCategoryId> spending = [_inv, _food, incomeTax];
+        var values = new List<BudgetAreaValues> { new(null, "Dia a dia", "#1E88E5", 100, IsDefault: true, IsSavings: false, []) };
+
+        var (result, saved) = BudgetAreaPlan.Replace(Account, values, spending, current: null, deductions: [_food]);
+        var plan = BudgetAreaPlan.Load(Account, saved!.Rows);
+
+        Assert.True(result.IsSuccess);
+        Assert.Single(plan.Areas);
+        Assert.True(plan.IsDeduction(_food));
+        Assert.False(plan.IsDeduction(incomeTax));
+        Assert.Equal([_inv, incomeTax], plan.SubCategoriesOf(plan.DefaultArea, spending));
+
+        values[0] = values[0] with { Id = plan.DefaultArea.Id };
+        var (_, none) = BudgetAreaPlan.Replace(Account, values, spending, plan, deductions: []);
+        Assert.False(BudgetAreaPlan.Load(Account, none!.Rows).IsDeduction(incomeTax));
+    }
+
+    [Fact]
+    public void Replace_WithSubCategoryInAnAreaAndInTheDeductions_FailsWithDuplicate()
+    {
+        var values = new List<BudgetAreaValues>
+        {
+            new(null, "Investimentos", "#00796B", 35, IsDefault: false, IsSavings: true, [_inv]),
+            new(null, "Dia a dia", "#1E88E5", 65, IsDefault: true, IsSavings: false, []),
+        };
+
+        var (result, _) = BudgetAreaPlan.Replace(Account, values, Spending, current: null, deductions: [_inv]);
+
+        Assert.Contains(result.Errors, e => e.Error == AccountErrorCode.BudgetAreasDuplicateSubCategory);
+    }
+
+    [Fact]
     public void Replace_RemovingNonDefaultArea_MovesItsSubCategoriesToDefault()
     {
         var initial = new List<BudgetAreaValues>

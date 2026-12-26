@@ -32,6 +32,12 @@ public class BudgetArea
     /// <summary>A saving/investment area: reaching the target is good (the others are limits).</summary>
     public bool IsSavings { get; private set; }
 
+    /// <summary>
+    /// Not an area: the row that holds the subcategories taken from the income (<see cref="BudgetAreaPlan.IsDeduction"/>).
+    /// Stored with the areas so the database keeps a subcategory either in one area or in the deductions.
+    /// </summary>
+    public bool IsDeduction { get; private set; }
+
     public IReadOnlyCollection<BudgetAreaSubCategory> SubCategories => [.. _subCategories];
     private readonly List<BudgetAreaSubCategory> _subCategories = [];
 
@@ -60,6 +66,21 @@ public class BudgetArea
         }
 
         return area;
+    }
+
+    internal static BudgetArea NewDeductions(AccountId accountId, Guid? id, IEnumerable<SubCategoryId> subCategoryIds, int order)
+    {
+        var row = new BudgetArea
+        {
+            Id = id ?? Guid.NewGuid(),
+            AccountId = accountId,
+            Name = "budget-area-deductions",
+            Color = "#607D8B",
+            Order = order,
+            IsDeduction = true,
+        };
+        row._subCategories.AddRange(subCategoryIds.Distinct().Select(sub => new BudgetAreaSubCategory(row.Id, accountId, sub)));
+        return row;
     }
 }
 
