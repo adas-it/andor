@@ -75,7 +75,7 @@ public sealed class AnthropicDocumentReaderTests
         var result = await Reader(api).ReadAsync(Pdf, CancellationToken.None);
 
         result.Content!.Parts[1].Amount.Should().Be(25);
-        result.Calls.Select(c => c.Model).Should().Equal("claude-haiku-5-5", "claude-opus-5-5");
+        result.Calls.Select(c => c.Model).Should().Equal("claude-haiku-5-5", "claude-sonnet-5-6");
     }
 
     [Fact]
