@@ -148,6 +148,7 @@ public sealed class DocumentRulesTests
         with.Built.WarningCodes.Should().BeEmpty();
         var draft = with.Built.Draft;
         draft.Value.Should().Be(1210);
+        (draft.NetValue, draft.IgnoredDeductions).Should().Be((790m, 200m));
         draft.Lines!.Select(l => (l.Label, l.Value)).Should().Equal(("Vencimento", 1010m), ("Subsídio de refeição", 200m));
         draft.Withholdings!.Select(w => (w.Label, w.Value)).Should()
             .BeEquivalentTo([("IRS", 100m), ("Segurança Social", 110m), ("Acerto vencimento", 10m)]);

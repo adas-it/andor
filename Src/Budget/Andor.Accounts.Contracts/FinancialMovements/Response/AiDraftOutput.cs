@@ -46,6 +46,9 @@ public record MovementDraftOutput(
     /// <summary>Payslip: the net printed on the document.</summary>
     public decimal? NetValue { get; init; }
 
+    /// <summary>Payslip: the deductions a rule left out. The printed net does not have them: gross − withholdings − this = net.</summary>
+    public decimal IgnoredDeductions { get; init; }
+
     /// <summary>Payslip: the account's "Retido na fonte" method, when it has an active one.</summary>
     public DraftPaymentMethodOutput? WithholdingPaymentMethod { get; init; }
 

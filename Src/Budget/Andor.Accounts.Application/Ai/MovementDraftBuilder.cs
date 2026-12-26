@@ -133,6 +133,7 @@ public static class MovementDraftBuilder
         {
             Withholdings = payslip.Withholdings,
             NetValue = payslip.NetValue,
+            IgnoredDeductions = ignoredDeductions,
             WithholdingPaymentMethod = payslip.Method,
             Discount = discount,
             GrossValue = discount is null ? null : value + discount.Value,
