@@ -119,6 +119,13 @@ public sealed class PlanningTask
         UpdatedAt = utcNow;
     }
 
+    /// <summary>Links the task to a movement that already exists, or removes the link; the task stays open.</summary>
+    public void LinkMovement(Guid? movementId, DateTime utcNow)
+    {
+        ExpectedMovementId = movementId;
+        UpdatedAt = utcNow;
+    }
+
     public TaskBucket ComputeBucket(DateOnly today)
     {
         if (DoneAt is not null)

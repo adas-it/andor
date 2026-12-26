@@ -55,6 +55,16 @@ public sealed class TasksController(ITasksService service) : BaseController
         CancellationToken ct = default)
         => Answer(await service.UpdateAsync(taskId, request with { AccountId = accountId }, ct));
 
+    /// <summary>Links the task to an existing movement (null removes the link); the task is not completed.</summary>
+    [HttpPut("{taskId:guid}/movement")]
+    [ProducesResponseType(typeof(PlanningTaskOutput), StatusCodes.Status200OK)]
+    public async Task<IActionResult> LinkMovementAsync(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid taskId,
+        [FromBody] LinkTaskMovementRequest request,
+        CancellationToken ct = default)
+        => Answer(await service.LinkMovementAsync(accountId, taskId, request.MovementId, ct));
+
     [HttpPost("{taskId:guid}/complete")]
     [ProducesResponseType(typeof(PlanningTaskOutput), StatusCodes.Status200OK)]
     public async Task<IActionResult> CompleteAsync(

@@ -44,6 +44,14 @@ public sealed class AccountsGateway(HttpClient httpClient, IHttpContextAccessor 
         return envelope?.Data?.MovementId;
     }
 
+    public async Task<bool> MovementExistsAsync(Guid accountId, Guid movementId, CancellationToken ct)
+    {
+        using var request = CreateRequest(HttpMethod.Get, $"v1/account/{accountId}/financial-movement/{movementId}");
+        using var response = await httpClient.SendAsync(request, ct);
+        // a movement that does not exist may also be answered with no content
+        return response.StatusCode == System.Net.HttpStatusCode.OK;
+    }
+
     private HttpRequestMessage CreateRequest(HttpMethod method, string uri)
     {
         var req = new HttpRequestMessage(method, uri);
