@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Andor.Accounts.Application.Ai;
 using Andor.Accounts.Application.Ai.Assistant;
 using Andor.Accounts.Contracts.Assistant;
 using Andor.Accounts.Contracts.FinancialMovements.Resquests;
@@ -27,6 +28,8 @@ public sealed class FakeAssistantModel : IAssistantModel
     public int Answers { get; private set; }
     public IReadOnlyList<AssistantTurn> LastTurns { get; private set; } = [];
 
+    public DocumentFile? LastFile { get; private set; }
+
     /// <summary>Replaces the answer (a long one, for instance).</summary>
     public string? FixedReply { get; set; }
 
@@ -41,9 +44,10 @@ public sealed class FakeAssistantModel : IAssistantModel
             : AssistantScope.Account);
 
     public async Task<AssistantModelReply> AnswerAsync(DateOnly today, IReadOnlyList<AssistantTurn> turns, IAssistantToolbox tools,
-        CancellationToken cancellationToken)
+        DocumentFile? file, CancellationToken cancellationToken)
     {
         Answers++;
+        LastFile = file;
         LastTurns = turns;
         Specs = tools.Specs;
         foreach (var (name, input) in Script)
@@ -245,6 +249,80 @@ public sealed class AssistantTests : IAsyncLifetime
         // a new question knows what the movement already has
         var again = await ReadAsync<AssistantReplyOutput>(await AskWithFileAsync(owner, accountId, "E este também", File));
         again.Attachment!.ExistingKinds.Should().Equal("receipt");
+    }
+
+    [Fact]
+    public async Task TheMovementsList_SaysWhichFilesEachOneAlreadyHas()
+    {
+        var (accountId, owner) = await BudgetWithAsync("AGUAS");
+        var id = await OnlyMovementAsync(owner, accountId);
+        _model.Script.Add((AccountAssistantToolbox.ListMovements, $$"""{"year":{{Today.Year}},"month":{{Today.Month}},"search":"aguas"}"""));
+        await AskAsync(owner, accountId, "Tem anexo?");
+        (await owner.PostAsync($"v1/account/{accountId}/financial-movement/{id}/attachments", Upload("invoice", "larito_chat"),
+            TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+
+        await AskAsync(owner, accountId, "E agora?");
+
+        _model.ToolResults[0].Should().Contain("\"attachments\":[]");
+        _model.ToolResults[1].Should().Contain("\"attachments\":[{\"kind\":\"invoice\",\"name\":\"recibo.pdf\",\"bytes\":2048}]");
+    }
+
+    private static Task<HttpResponseMessage> AskReadingAsync(HttpClient client, Guid accountId, byte[] content, string type, string name)
+    {
+        var file = new ByteArrayContent(content);
+        file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(type);
+        return client.PostAsync($"v1/account/{accountId}/assistant/messages/with-file", new MultipartFormDataContent
+        {
+            { file, "file", name }, { new StringContent("f1"), "fileId" }, { new StringContent("Está lançada?"), "text" },
+        });
+    }
+
+    [Fact]
+    public async Task AFileSentWithTheQuestion_IsRead_AndNotKept()
+    {
+        var (accountId, owner) = await BudgetWithAsync("AGUAS");
+        var id = await OnlyMovementAsync(owner, accountId);
+        _model.Script.Add((AccountAssistantToolbox.ProposeAttachment, $$"""{"movement_id":"{{id}}","kind":"invoice"}"""));
+        var content = "%PDF-1.4 /Type /Page "u8.ToArray();
+
+        var reply = await ReadAsync<AssistantReplyOutput>(await AskReadingAsync(owner, accountId, content, "application/pdf", "fatura.pdf"));
+
+        _model.LastFile!.Content.Should().Equal(content);
+        _model.LastFile.ContentType.Should().Be("application/pdf");
+        _model.LastTurns[^1].Text.Should().Contain(AssistantService.PendingFileMarker).And.Contain("fatura.pdf");
+        reply.Attachment.Should().BeEquivalentTo(new { FileId = "f1", MovementId = id, Kind = "invoice" });
+        var session = await ReadAsync<AssistantSessionOutput>(await owner.GetAsync(
+            $"v1/account/{accountId}/assistant/sessions/{reply.SessionId}", TestContext.Current.CancellationToken));
+        session.Messages[^2].Text.Should().Be("Está lançada?");
+        (await owner.GetStringAsync($"v1/account/{accountId}/financial-movement/{id}", TestContext.Current.CancellationToken))
+            .Should().NotContain("fatura.pdf");
+    }
+
+    [Theory]
+    [InlineData("image/heic", 1)]
+    [InlineData("application/pdf", 11)]
+    public async Task AFileTheAiCannotRead_IsAnsweredByItsName(string type, int pages)
+    {
+        var (accountId, owner) = await BudgetWithAsync("AGUAS");
+        var content = System.Text.Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat("/Type /Page ", pages)));
+
+        var reply = await ReadAsync<AssistantReplyOutput>(await AskReadingAsync(owner, accountId, content, type, "fatura"));
+
+        reply.Status.Should().Be("ok");
+        _model.LastFile.Should().BeNull();
+        _model.LastTurns[^1].Text.Should().Contain("fatura");
+    }
+
+    [Fact]
+    public async Task AFileOfAnotherType_OrFromAStranger_IsRefusedBeforeTheModel()
+    {
+        var (accountId, owner) = await BudgetWithAsync("AGUAS");
+        var (_, stranger) = await BudgetWithAsync("OUTRA CONTA");
+
+        (await AskReadingAsync(owner, accountId, [1], "application/zip", "x.zip")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await AskReadingAsync(stranger, accountId, [1], "application/pdf", "x.pdf")).StatusCode
+            .Should().BeOneOf(HttpStatusCode.Forbidden, HttpStatusCode.NotFound);
+        _model.Answers.Should().Be(0);
     }
 
     [Fact]

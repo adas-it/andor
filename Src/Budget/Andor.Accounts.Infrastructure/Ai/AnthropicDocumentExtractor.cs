@@ -389,7 +389,7 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
         }
     }
 
-    private static MediaType ImageMediaType(string contentType) => contentType.ToLowerInvariant() switch
+    internal static MediaType ImageMediaType(string contentType) => contentType.ToLowerInvariant() switch
     {
         "image/png" => MediaType.ImagePng,
         "image/webp" => MediaType.ImageWebP,

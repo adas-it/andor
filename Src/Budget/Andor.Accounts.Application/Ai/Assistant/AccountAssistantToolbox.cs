@@ -109,7 +109,8 @@ public sealed class AccountAssistantToolbox(
             new Dictionary<string, JsonElement> { ["year"] = Year, ["month"] = Month }, ["year", "month"]),
         new(ListMovements,
             $"The movements of a month, newest first, {PageSize} per page, with the totals of the month. Filter by type, " +
-            "category id (from get_month_overview), status or a text in the name.",
+            "category id (from get_month_overview), status or a text in the name or description. \"attachments\" are the files " +
+            "each movement already has (empty: none).",
             new Dictionary<string, JsonElement>
             {
                 ["year"] = Year,
@@ -117,7 +118,7 @@ public sealed class AccountAssistantToolbox(
                 ["type"] = Schema(new { type = "string", @enum = new[] { "expense", "income", "transfer" } }),
                 ["category_id"] = Schema(new { type = "string", description = "A category id from get_month_overview." }),
                 ["status"] = Schema(new { type = "string", @enum = new[] { "realized", "planned" } }),
-                ["search"] = Schema(new { type = "string", description = "Part of the movement name." }),
+                ["search"] = Schema(new { type = "string", description = "Part of the movement name or description." }),
                 ["page"] = Schema(new { type = "integer", minimum = 0, description = "0 = first page." }),
             }, ["year", "month"]),
         new(BudgetVsActual,
@@ -217,6 +218,7 @@ public sealed class AccountAssistantToolbox(
                 member = m.CreatedBy?.Name,
                 installment = m.Installment is { } i ? $"{i.Number}/{i.Total}" : null,
                 bill = m.Invoice is { } b ? $"{b.Year:0000}-{b.Month:00}" : null,
+                attachments = m.Attachments.Select(a => new { a.Kind, name = a.FileName, bytes = a.SizeBytes }),
                 split = m.Split?.Lines.Select(l => new { l.Category, l.SubCategory, l.Value }),
             }),
         });

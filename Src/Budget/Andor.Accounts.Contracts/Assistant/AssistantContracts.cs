@@ -6,7 +6,7 @@ public record AssistantMessageOutput(string Role, string Text);
 /// <summary>
 /// The person's question. Without <c>SessionId</c> a new session starts; with it the question continues that session
 /// (the server keeps the conversation). <c>Attachment</c>: the file waiting in the chat, sent with every question while it
-/// waits; only what describes it, the content stays in the app until the person confirms where it goes.
+/// waits; only what describes it. To have the content read too, the app uses <c>messages/with-file</c>.
 /// </summary>
 public record AssistantAskInput(Guid? SessionId, string? Text, AssistantAttachmentInput? Attachment = null);
 
