@@ -216,8 +216,8 @@ public static class MovementDraftBuilder
 
     private static void CheckCurrency(Reading reading)
     {
-        var currency = reading.Proposal.Currency;
-        if (!string.IsNullOrWhiteSpace(currency) && !string.Equals(currency.Trim(), reading.Context.Currency, StringComparison.OrdinalIgnoreCase))
+        var currency = Documents.DocumentContents.CurrencyCode(reading.Proposal.Currency);
+        if (currency.Length > 0 && !string.Equals(currency, reading.Context.Currency, StringComparison.OrdinalIgnoreCase))
         {
             reading.Raised.Add(Warnings.CurrencyMismatch);
         }
