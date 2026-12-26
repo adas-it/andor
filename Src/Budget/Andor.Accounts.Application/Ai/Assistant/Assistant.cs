@@ -27,7 +27,7 @@ public sealed class AssistantOptions
     /// <summary>The answer, tool rounds included.</summary>
     public int TimeoutSeconds { get; set; } = 60;
 
-    /// <summary>The answer when it reads a file; keep it under the proxy timeout (YARP accounts_cluster).</summary>
+    /// <summary>Reading a document, the second try included; keep it under the proxy timeout (YARP accounts_cluster).</summary>
     public int FileTimeoutSeconds { get; set; } = 120;
 
     /// <summary>The gate; past it the question goes on to the answer.</summary>
@@ -86,17 +86,21 @@ public enum AssistantModelStatus
     Unavailable = 3,
 }
 
-public sealed record AssistantModelReply(AssistantModelStatus Status, string? Text);
+/// <summary><paramref name="Calls"/>: what each request to the model used, also when there is no answer.</summary>
+public sealed record AssistantModelReply(AssistantModelStatus Status, string? Text, IReadOnlyList<AiCall> Calls);
+
+/// <summary><paramref name="Scope"/> null: the gate could not answer.</summary>
+public sealed record AssistantGateReply(AssistantScope? Scope, AiCall? Call);
 
 /// <summary>The language model behind Larito (Claude). Never logs questions, tool results or answers.</summary>
 public interface IAssistantModel
 {
     bool IsConfigured { get; }
 
-    /// <summary>Sorts the last user message; null when the gate could not answer.</summary>
-    Task<AssistantScope?> ClassifyAsync(string? previousReply, string message, CancellationToken cancellationToken);
+    /// <summary>Sorts the last user message.</summary>
+    Task<AssistantGateReply> ClassifyAsync(string? previousReply, string message, CancellationToken cancellationToken);
 
-    /// <summary>Answers the last user message. <paramref name="file"/>: the waiting file, read together with it.</summary>
+    /// <summary>Answers the last user message.</summary>
     Task<AssistantModelReply> AnswerAsync(DateOnly today, IReadOnlyList<AssistantTurn> turns, IAssistantToolbox tools,
-        DocumentFile? file, CancellationToken cancellationToken);
+        CancellationToken cancellationToken);
 }

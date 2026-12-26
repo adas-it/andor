@@ -27,6 +27,7 @@ public static class MovementDraftBuilder
         public const string DateDiscarded = "date_discarded";
         public const string PayslipTotalsMismatch = "payslip_totals_mismatch";
         public const string NoWithheldMethod = "no_withheld_method";
+        public const string RuleSplitMissing = "rule_split_missing";
     }
 
     public sealed record Result(MovementDraftOutput Draft, IReadOnlyList<string> WarningCodes)
@@ -47,7 +48,8 @@ public static class MovementDraftBuilder
     private static decimal Cents(decimal amount) => Math.Round(amount, 2, MidpointRounding.AwayFromZero);
 
     /// <summary>What is being read: the proposal, the account and what was said about the fields so far.</summary>
-    private sealed record Reading(ProposedMovement Proposal, ExtractionContext Context, ProposedConfidence Confidence)
+    private sealed record Reading(ProposedMovement Proposal, ExtractionContext Context, ProposedConfidence Confidence,
+        decimal IgnoredDeductions)
     {
         public List<string> Raised { get; } = [];
         public List<string> AiFields { get; } = [];
@@ -59,9 +61,17 @@ public static class MovementDraftBuilder
 
     private sealed record PayslipTotals(List<DraftWithholdingOutput>? Withholdings, decimal? NetValue, DraftPaymentMethodOutput? Method);
 
-    public static Result Build(ProposedMovement proposal, ExtractionContext context)
+    /// <summary>The draft of a proposal after the rules of the account.</summary>
+    public static Result Build(Documents.DocumentRules.Result ruled, ExtractionContext context)
     {
-        var reading = new Reading(proposal, context, proposal.Confidence ?? new ProposedConfidence());
+        var built = Build(ruled.Proposal, context, ruled.IgnoredDeductions);
+        return ruled.SplitMissing ? built with { WarningCodes = [.. built.WarningCodes, Warnings.RuleSplitMissing] } : built;
+    }
+
+    /// <param name="ignoredDeductions">Deductions of the payslip a rule left out: the printed net already misses them.</param>
+    public static Result Build(ProposedMovement proposal, ExtractionContext context, decimal ignoredDeductions = 0)
+    {
+        var reading = new Reading(proposal, context, proposal.Confidence ?? new ProposedConfidence(), ignoredDeductions);
         var kind = string.Equals(proposal.Type, Income, StringComparison.OrdinalIgnoreCase) ||
                    string.Equals(proposal.DocumentType, Payslip, StringComparison.OrdinalIgnoreCase)
             ? Income
@@ -123,6 +133,7 @@ public static class MovementDraftBuilder
         {
             Withholdings = payslip.Withholdings,
             NetValue = payslip.NetValue,
+            IgnoredDeductions = ignoredDeductions,
             WithholdingPaymentMethod = payslip.Method,
             Discount = discount,
             GrossValue = discount is null ? null : value + discount.Value,
@@ -353,14 +364,15 @@ public static class MovementDraftBuilder
     /// <summary>Gross (value + income lines) and the deductions, each one an expense "withheld at source".</summary>
     private static PayslipTotals ReadPayslip(Reading reading, string documentType, decimal? value)
     {
-        if (documentType != Payslip || reading.Proposal.Withholdings is not { Count: > 0 } proposed)
+        var proposed = reading.Proposal.Withholdings ?? [];
+        if (documentType != Payslip || (proposed.Count == 0 && reading.IgnoredDeductions == 0))
         {
             return new PayslipTotals(null, null, null);
         }
 
         var withholdings = proposed.Where(w => w.Amount > 0).Select(w => WithholdingOf(reading.Context, w)).ToList();
         decimal? netValue = reading.Proposal.NetAmount is > 0 ? Cents(reading.Proposal.NetAmount.Value) : null;
-        if (value is null || netValue is null || value - withholdings.Sum(w => w.Value) != netValue)
+        if (value is null || netValue is null || value - withholdings.Sum(w => w.Value) - reading.IgnoredDeductions != netValue)
         {
             reading.Raised.Add(Warnings.PayslipTotalsMismatch);
         }

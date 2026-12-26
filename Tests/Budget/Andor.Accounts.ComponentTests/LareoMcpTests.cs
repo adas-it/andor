@@ -82,9 +82,11 @@ public sealed class LareoMcpTests : IAsyncDisposable
 
         tools["tools"]!.AsArray().Select(t => t!["name"]!.GetValue<string>()).Should()
             .BeEquivalentTo("list_accounts", "get_month_overview", "list_movements", "get_budget_vs_actual", "list_categories",
-                "set_movement_category", "update_movement");
+                "set_movement_category", "update_movement", "submit_document_reading", "create_movements", "list_document_rules",
+                "save_document_rule", "delete_document_rule");
         tools["tools"]!.AsArray().Where(t => !t!["annotations"]!["readOnlyHint"]!.GetValue<bool>())
-            .Select(t => t!["name"]!.GetValue<string>()).Should().BeEquivalentTo("set_movement_category", "update_movement");
+            .Select(t => t!["name"]!.GetValue<string>()).Should().BeEquivalentTo("set_movement_category", "update_movement",
+                "submit_document_reading", "create_movements", "save_document_rule", "delete_document_rule");
         accounts.Should().Contain(accountId.ToString()).And.NotContain(otherId.ToString());
         mine.Should().Contain("\"balance\"");
         theirs.Should().Be("""{"error":"not_found_or_no_access"}""");
@@ -126,6 +128,61 @@ public sealed class LareoMcpTests : IAsyncDisposable
         item["subCategory"]!.GetValue<string>().Should().Be("Bakery");
         item["date"]!.GetValue<string>().Should().Be(day);
         item["value"]!.GetValue<decimal>().Should().Be(12.5m);
+    }
+
+    [Fact]
+    public async Task ADocumentClaudeRead_FollowsTheRules_AndIsSavedOnce()
+    {
+        var (accountId, owner, _) = await new AccountsTestApi(_factory).CreateBudgetAsync();
+        var home = await CreateCategoryAsync(owner, accountId, "Home");
+        var power = await CreateSubCategoryAsync(owner, accountId, home.Id, "Power");
+        var gas = await CreateSubCategoryAsync(owner, accountId, home.Id, "Heating");
+        var debit = await CreatePaymentMethodAsync(owner, accountId, new CreatePaymentMethodInput { Name = "Direct debit", Kind = 6 });
+        AsMcpToken(owner, canWrite: true);
+        var account_id = accountId.ToString();
+        var reading = new
+        {
+            documentType = "invoice", issuer = new { name = "Energy Co" }, issueDate = DateTime.UtcNow.ToString("yyyy-MM-dd"), total = 100,
+            parts = new[] { new { label = "Electricity", service = "electricity", net = 60, taxes = 15, amount = 75 }, new { label = "Gas", service = "natural_gas", net = 20, taxes = 5, amount = 25 } },
+        };
+
+        var rule = await CallAsync(owner, "save_document_rule", new
+        {
+            account_id, kind = "split_by_service", supplier = "Energy Co",
+            parts = new[] { new { match = "electricity", subcategoryId = power.Id }, new { match = "gas", subcategoryId = gas.Id } },
+        });
+        var missing = await CallAsync(owner, "submit_document_reading", new { account_id, file_name = "bill.pdf", reading });
+        var submitted = await CallAsync(owner, "submit_document_reading",
+            new { account_id, file_name = "bill.pdf", reading, choices = new { paymentMethodId = debit.Id } });
+        var proposal = JsonNode.Parse(submitted)!;
+        var ids = new { account_id, reading_id = proposal["reading_id"]!.GetValue<string>(), proposal_id = proposal["proposal_id"]?.GetValue<string>() };
+        var created = await CallAsync(owner, "create_movements", ids);
+        var again = await CallAsync(owner, "create_movements", ids);
+        var rules = await CallAsync(owner, "list_document_rules", new { account_id });
+        var ruleId = JsonNode.Parse(rule)!["rule"]!["id"]!.GetValue<string>();
+        var deleted = await CallAsync(owner, "delete_document_rule", new { account_id, rule_id = ruleId });
+
+        missing.Should().Contain("\"proposed\":false").And.Contain("payment_method").And.Contain(debit.Id);
+        submitted.Should().Contain("Power").And.Contain("Heating");
+        created.Should().Contain("\"ok\":true");
+        JsonNode.Parse(again)!["movement_ids"]!.ToJsonString().Should().Be(JsonNode.Parse(created)!["movement_ids"]!.ToJsonString());
+        rules.Should().Contain("Energy Co");
+        deleted.Should().Contain("\"ok\":true");
+    }
+
+    [Fact]
+    public async Task WithoutTheWriteScope_ClaudeCannotCreate_NorKeepRules()
+    {
+        var (accountId, owner, _) = await new AccountsTestApi(_factory).CreateBudgetAsync();
+        AsMcpToken(owner);
+        var account_id = accountId.ToString();
+
+        var submitted = await CallAsync(owner, "submit_document_reading", new { account_id, file_name = "x.pdf", reading = new { total = 1 } });
+        var rule = await CallAsync(owner, "save_document_rule", new { account_id, kind = "note", text = "x" });
+
+        submitted.Should().Contain("error");
+        rule.Should().Contain("error");
+        (await CallAsync(owner, "list_document_rules", new { account_id })).Should().Be("[]");
     }
 
     [Fact]

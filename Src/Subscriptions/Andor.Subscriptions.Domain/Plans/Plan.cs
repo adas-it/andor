@@ -147,12 +147,11 @@ public sealed class Plan
     public EntitlementSetting? Setting(string key)
         => _entitlements.FirstOrDefault(e => e.Key == key)?.Setting;
 
-    /// <summary>Effective values, for every catalog key. A key missing from the plan is off / zero (fails closed).</summary>
+    /// <summary>Effective values, for every catalog key. A key missing from the plan has its <see cref="EntitlementDefinition.MissingValue"/>.</summary>
     public IReadOnlyDictionary<string, EntitlementValue> EffectiveEntitlements()
         => EntitlementCatalog.All.ToDictionary(
             d => d.Key,
-            d => Setting(d.Key)?.ToValue()
-                 ?? (d.Kind == EntitlementKind.Feature ? new FeatureValue(false) : new LimitValue(0)),
+            d => Setting(d.Key)?.ToValue() ?? d.MissingValue,
             StringComparer.Ordinal);
 
     /// <summary>Applies an already validated update and describes every change for the audit log.</summary>

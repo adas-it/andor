@@ -37,12 +37,6 @@ public interface IAiDraftRepository
 
     void Remove(AiDraft draft);
 
-    /// <summary>AI calls of the billing owner (all accounts) in the month of <paramref name="month"/>.</summary>
-    Task<int> UsedAsync(Guid billingOwnerId, DateOnly month, CancellationToken cancellationToken);
-
-    Task RecordUsageAsync(Guid accountId, Guid billingOwnerId, DateOnly month, string model, long inputTokens, long outputTokens,
-        Guid? userId, string kind, CancellationToken cancellationToken);
-
     /// <summary>Up to <paramref name="take"/> statement names of the last 12 months with their most used subcategory and method.</summary>
     Task<IReadOnlyList<KnownMerchant>> KnownMerchantsAsync(Guid accountId, DateTime since, int take, CancellationToken cancellationToken);
 
@@ -54,6 +48,13 @@ public interface IAiDraftService
     Task<ApplicationResult<AiStatusOutput?>> StatusAsync(AccountId accountId, CancellationToken cancellationToken);
 
     Task<ApplicationResult<AiDraftOutput?>> CreateAsync(AccountId accountId, DocumentFile file, ApplicationUser user,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The same draft again with the rules of the account as they are now, without <paramref name="ignoredRules"/> ("Ignorar
+    /// desta vez"). No new reading.
+    /// </summary>
+    Task<ApplicationResult<AiDraftOutput?>> RebuildAsync(AccountId accountId, Guid draftId, IReadOnlyCollection<Guid> ignoredRules,
         CancellationToken cancellationToken);
 
     Task<ApplicationResult<object?>> DiscardAsync(AccountId accountId, Guid draftId, CancellationToken cancellationToken);
@@ -89,9 +90,10 @@ public partial class AiDraftService(
     IAiDraftRepository drafts,
     IAttachmentStorage storage,
     IEntitlementService entitlements,
+    IAiMeter meter,
+    IExtractionContexts contexts,
+    Documents.IDocumentRuleRepository rules,
     Interfaces.IAccountQueriesRepository accounts,
-    IAccountSubCategoriesQueriesService subCategories,
-    IAccountPaymentMethodQueriesService paymentMethods,
     IFinancialMovementCommandsService movements,
     Akka.Hosting.ActorRegistry actorRegistry,
     ILogger<AiDraftService> logger,
@@ -100,7 +102,6 @@ public partial class AiDraftService(
     public const long MaxSizeBytes = 10 * 1024 * 1024;
     public const int MaxPages = 10;
     public const int MaxStatementPages = 20;
-    public const int MaxKnownMerchants = 50;
 
     public static readonly IReadOnlySet<string> AllowedContentTypes =
         new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "application/pdf", "image/jpeg", "image/png", "image/webp" };
@@ -109,15 +110,13 @@ public partial class AiDraftService(
 
     private static ApplicationResult<T?> Fail<T>(ErrorModel error) where T : class => ApplicationResult<T?>.Failure([error]);
 
-    private static DateOnly MonthOf(DateTime utcNow) => new(utcNow.Year, utcNow.Month, 1);
+    private static AiUsageOutput UsageOf(AiBalance balance, int more = 0) => new(balance.Imports + more, balance.EffectiveImportLimit);
 
-    private async Task<(int Used, long? Limit)> QuotaAsync(Guid billingOwnerId, DateTime utcNow, CancellationToken cancellationToken)
-    {
-        var used = await drafts.UsedAsync(billingOwnerId, MonthOf(utcNow), cancellationToken);
-        var limit = (await entitlements.GetForBillingOwnerAsync(billingOwnerId, cancellationToken))
-            .EnforceableLimit(EntitlementCatalog.Limits.AiImportsMonthly);
-        return (used, limit?.Max);
-    }
+    /// <summary>Why an import cannot start: no credits, or no readings left in a plan without credits.</summary>
+    private static ErrorModel? Blocked(AiBalance balance)
+        => !balance.HasCredits ? AccountErrors.AiNoCredits(balance.RenewsOn)
+            : balance.CanImport ? null
+            : AccountErrors.AiQuota(balance.EffectiveImportLimit ?? 0);
 
     public async Task<ApplicationResult<AiStatusOutput?>> StatusAsync(AccountId accountId, CancellationToken cancellationToken)
     {
@@ -127,8 +126,9 @@ public partial class AiDraftService(
             return Fail<AiStatusOutput>(AccountErrors.AccountNotFound());
         }
 
-        var (used, limit) = await QuotaAsync(account.BillingOwnerUserId, DateTime.UtcNow, cancellationToken);
-        return ApplicationResult<AiStatusOutput?>.Success().SetData(new AiStatusOutput(extractor.IsConfigured, used, limit));
+        var balance = await meter.BalanceAsync(account.BillingOwnerUserId, cancellationToken);
+        return ApplicationResult<AiStatusOutput?>.Success()
+            .SetData(new AiStatusOutput(extractor.IsConfigured, balance.Imports, balance.EffectiveImportLimit));
     }
 
     /// <summary>Counts <c>/Type /Page</c> objects; 0 when the page tree is compressed (then the API is the judge).</summary>
@@ -165,35 +165,38 @@ public partial class AiDraftService(
 
         var now = DateTime.UtcNow;
         var hash = Convert.ToHexString(SHA256.HashData(file.Content));
-        var (used, limit) = await QuotaAsync(account.BillingOwnerUserId, now, cancellationToken);
+        var balance = await meter.BalanceAsync(account.BillingOwnerUserId, cancellationToken);
 
-        // same file in 24 h: same draft, no new call, no quota
+        // same file in 24 h: same reading, no new call, no quota; the rules are the ones of now
         if (await drafts.FindByHashAsync(accountId.Value, hash, now, cancellationToken) is { } cached)
         {
-            return ApplicationResult<AiDraftOutput?>.Success().SetData(new AiDraftOutput(cached.Id.ToString(), cached.FileName,
-                cached.SizeBytes, JsonSerializer.Deserialize<MovementDraftOutput>(cached.DraftJson, Json)!,
-                JsonSerializer.Deserialize<List<string>>(cached.WarningsJson, Json) ?? [], new AiUsageOutput(used, limit), true));
+            return ApplicationResult<AiDraftOutput?>.Success()
+                .SetData(await OutputOfAsync(cached, account, [], UsageOf(balance), cancellationToken));
         }
 
-        if (limit is { } max && used >= max)
+        if (Blocked(balance) is { } blocked)
         {
-            return Fail<AiDraftOutput>(AccountErrors.AiQuota(max));
+            return Fail<AiDraftOutput>(blocked);
         }
 
-        var context = await ContextAsync(accountId, account.Currency.Iso, DateOnly.FromDateTime(now), cancellationToken);
+        var context = await contexts.GetAsync(accountId, account.Currency.Iso, DateOnly.FromDateTime(now), cancellationToken);
         var watch = Stopwatch.StartNew();
         var extraction = await extractor.ExtractAsync(file, context, cancellationToken);
         logger.LogInformation("AI extraction for account {AccountId}: {Status} in {Elapsed} ms, {Input} in / {Output} out tokens ({Model})",
             accountId.Value, extraction.Status, watch.ElapsedMilliseconds, extraction.InputTokens, extraction.OutputTokens, extraction.Model);
 
+        var use = new AiUse(accountId.Value, account.BillingOwnerUserId, user.UserId, AiUsageKinds.DocumentRead);
         if (!extraction.IsOk)
         {
+            await meter.RecordAsync(use, CallsOf(extraction.Model, extraction.InputTokens, extraction.OutputTokens), charged: false);
             return Fail<AiDraftOutput>(extraction.Status == ExtractionStatus.NotConfigured
                 ? AccountErrors.AiNotConfigured()
                 : AccountErrors.AiUnavailable());
         }
 
-        var built = MovementDraftBuilder.Build(extraction.Proposal!, context);
+        var applied = Documents.DocumentRules.Apply(extraction.Proposal!, await rules.ListAsync(accountId.Value, cancellationToken), [], context);
+        var built = MovementDraftBuilder.Build(applied, context);
+        await meter.RecordAsync(use, CallsOf(extraction.Model, extraction.InputTokens, extraction.OutputTokens), charged: !built.IsUnreadable);
         if (built.IsUnreadable)
         {
             return Fail<AiDraftOutput>(AccountErrors.AiUnreadable());
@@ -208,13 +211,48 @@ public partial class AiDraftService(
 
         drafts.Add(AiDraft.New(draftId, accountId.Value, account.BillingOwnerUserId, hash, file.FileName, file.ContentType,
             file.Content.Length, blobName, built.Draft.DocumentType, JsonSerializer.Serialize(built.Draft, Json),
-            JsonSerializer.Serialize(built.WarningCodes, Json), user.UserId, now));
-        await drafts.RecordUsageAsync(accountId.Value, account.BillingOwnerUserId, MonthOf(now), extraction.Model, extraction.InputTokens,
-            extraction.OutputTokens, user.UserId, Domain.Ai.AiUsageKinds.DocumentRead, cancellationToken);
+            JsonSerializer.Serialize(built.WarningCodes, Json), user.UserId, now, JsonSerializer.Serialize(extraction.Proposal, Json)));
         await drafts.SaveChangesAsync(cancellationToken);
 
         return ApplicationResult<AiDraftOutput?>.Success().SetData(new AiDraftOutput(draftId.ToString(), Path.GetFileName(file.FileName),
-            file.Content.Length, built.Draft, built.WarningCodes, new AiUsageOutput(used + 1, limit), false));
+            file.Content.Length, built.Draft, built.WarningCodes, UsageOf(balance, 1), false) { AppliedRules = applied.Rules });
+    }
+
+    private static IReadOnlyList<AiCall> CallsOf(string model, long input, long output)
+        => input + output == 0 ? [] : [new AiCall(model, new AiTokens(input, output))];
+
+    public async Task<ApplicationResult<AiDraftOutput?>> RebuildAsync(AccountId accountId, Guid draftId, IReadOnlyCollection<Guid> ignoredRules,
+        CancellationToken cancellationToken)
+    {
+        var draft = await drafts.GetAsync(accountId.Value, draftId, cancellationToken);
+        var account = await accounts.GetPartialAsync(accountId, Interfaces.AccountParts.None, cancellationToken);
+        if (account is null || draft is null || draft.IsExpired(DateTime.UtcNow))
+        {
+            return Fail<AiDraftOutput>(AccountErrors.AiDraftNotFound());
+        }
+
+        var usage = UsageOf(await meter.BalanceAsync(account.BillingOwnerUserId, cancellationToken));
+        return ApplicationResult<AiDraftOutput?>.Success().SetData(await OutputOfAsync(draft, account, ignoredRules, usage, cancellationToken));
+    }
+
+    /// <summary>A kept draft with the rules of now; one from before the proposal was kept stays as it was built.</summary>
+    private async Task<AiDraftOutput> OutputOfAsync(AiDraft draft, Domain.Accounts.Account account, IReadOnlyCollection<Guid> ignoredRules,
+        AiUsageOutput usage, CancellationToken cancellationToken)
+    {
+        if (draft.ProposalJson is not { } json || JsonSerializer.Deserialize<ProposedMovement>(json, Json) is not { } proposal)
+        {
+            return new AiDraftOutput(draft.Id.ToString(), draft.FileName, draft.SizeBytes,
+                JsonSerializer.Deserialize<MovementDraftOutput>(draft.DraftJson, Json)!,
+                JsonSerializer.Deserialize<List<string>>(draft.WarningsJson, Json) ?? [], usage, true);
+        }
+
+        var context = await contexts.GetAsync(account.Id, account.Currency.Iso, DateOnly.FromDateTime(DateTime.UtcNow), cancellationToken);
+        var applied = Documents.DocumentRules.Apply(proposal, await rules.ListAsync(account.Id.Value, cancellationToken), ignoredRules, context);
+        var built = MovementDraftBuilder.Build(applied, context);
+        return new AiDraftOutput(draft.Id.ToString(), draft.FileName, draft.SizeBytes, built.Draft, built.WarningCodes, usage, true)
+        {
+            AppliedRules = applied.Rules,
+        };
     }
 
     public async Task<ApplicationResult<StatementReading?>> ReadStatementAsync(AccountId accountId, DocumentFile file, ApplicationUser user,
@@ -243,13 +281,13 @@ public partial class AiDraftService(
         }
 
         var now = DateTime.UtcNow;
-        var (used, limit) = await QuotaAsync(account.BillingOwnerUserId, now, cancellationToken);
-        if (limit is { } max && used >= max)
+        var balance = await meter.BalanceAsync(account.BillingOwnerUserId, cancellationToken);
+        if (Blocked(balance) is { } blocked)
         {
-            return Fail<StatementReading>(AccountErrors.AiQuota(max));
+            return Fail<StatementReading>(blocked);
         }
 
-        var context = await ContextAsync(accountId, account.Currency.Iso, DateOnly.FromDateTime(now), cancellationToken);
+        var context = await contexts.GetAsync(accountId, account.Currency.Iso, DateOnly.FromDateTime(now), cancellationToken);
         var watch = Stopwatch.StartNew();
         var extraction = await statementExtractor.ExtractStatementAsync(file, context, cancellationToken);
         logger.LogInformation(
@@ -257,6 +295,10 @@ public partial class AiDraftService(
             accountId.Value, extraction.Status, extraction.Statement?.Rows?.Count ?? 0, watch.ElapsedMilliseconds, extraction.InputTokens,
             extraction.OutputTokens, extraction.Model);
 
+        // like a draft: only a usable reading is charged
+        var usable = extraction is { IsOk: true, Statement.Rows.Count: > 0 };
+        await meter.RecordAsync(new AiUse(accountId.Value, account.BillingOwnerUserId, user.UserId, AiUsageKinds.StatementRead),
+            CallsOf(extraction.Model, extraction.InputTokens, extraction.OutputTokens), usable);
         if (!extraction.IsOk)
         {
             return Fail<StatementReading>(extraction.Status == ExtractionStatus.NotConfigured
@@ -269,13 +311,8 @@ public partial class AiDraftService(
             return Fail<StatementReading>(AccountErrors.AiUnreadable());
         }
 
-        // like a draft: only a usable reading counts in the monthly quota
-        await drafts.RecordUsageAsync(accountId.Value, account.BillingOwnerUserId, MonthOf(now), extraction.Model, extraction.InputTokens,
-            extraction.OutputTokens, user.UserId, Domain.Ai.AiUsageKinds.StatementRead, cancellationToken);
-        await drafts.SaveChangesAsync(cancellationToken);
-
         return ApplicationResult<StatementReading?>.Success().SetData(new StatementReading(extraction.Statement, Path.GetFileName(file.FileName),
-            new AiUsageOutput(used + 1, limit)));
+            UsageOf(balance, 1)));
     }
 
     public async Task<ApplicationResult<object?>> DiscardAsync(AccountId accountId, Guid draftId, CancellationToken cancellationToken)
@@ -391,56 +428,5 @@ public partial class AiDraftService(
         drafts.Remove(draft);
         await drafts.SaveChangesAsync(cancellationToken);
         return ApplicationResult<Contracts.FinancialMovements.Import.ImportResultOutput?>.Success().SetData(output);
-    }
-
-    private static string KindCode(int kind) => (PaymentMethodKind)kind switch
-    {
-        PaymentMethodKind.Cash => "cash",
-        PaymentMethodKind.Debit => "debit",
-        PaymentMethodKind.Credit => "credit",
-        PaymentMethodKind.Pix => "pix",
-        PaymentMethodKind.Transfer => "transfer",
-        PaymentMethodKind.AutomaticDebit => "automatic_debit",
-        PaymentMethodKind.Boleto => "boleto",
-        PaymentMethodKind.WithheldAtSource => "withheld_at_source",
-        PaymentMethodKind.InvoicePayment => "invoice_payment",
-        PaymentMethodKind.MbWay => "mbway",
-        PaymentMethodKind.MultibancoReference => "multibanco",
-        _ => "other",
-    };
-
-    private async Task<ExtractionContext> ContextAsync(AccountId accountId, string currency, DateOnly today,
-        CancellationToken cancellationToken)
-    {
-        var subs = (await subCategories.GetByAccountIdAndSubCategoryAsync(
-            new ListSubCategoriesQuery { AccountId = accountId, Page = 0, PerPage = 1000 }, cancellationToken)).Data?.Items ?? [];
-        var methods = (await paymentMethods.GetByAccountIdAndPaymentMethodAsync(
-            new ListPaymentMethodsQuery { AccountId = accountId, Page = 0, PerPage = 1000 }, cancellationToken)).Data?.Items ?? [];
-
-        var contextSubs = subs.Select(s =>
-        {
-            var (from, to) = PeriodText.Both((s.ValidFrom, s.ValidTo), (s.Category.ValidFrom, s.Category.ValidTo));
-            return new ContextSubCategory(Guid.Parse(s.Id), s.Name, Guid.Parse(s.Category.Id), s.Category.Name,
-                s.Category.Type.Key == MovementType.MoneyDeposit.Key ? "income" : "expense", s.Category.Avatar, s.Category.Color)
-            { ValidFrom = from, ValidTo = to };
-        }).ToList();
-        var contextMethods = methods.Where(m => m.IsActive && m.IsAvailable)
-            .Select(m => new ContextPaymentMethod(Guid.Parse(m.Id), m.Name, m.Kind, KindCode(m.Kind), m.ClosingDay, m.DueDay, m.Color, m.Last4)
-            {
-                ValidFrom = PeriodText.Month(m.ValidFrom),
-                ValidTo = PeriodText.Month(m.ValidTo),
-            })
-            .ToList();
-
-        var known = (await drafts.KnownMerchantsAsync(accountId.Value, today.ToDateTime(TimeOnly.MinValue).AddMonths(-12),
-                MaxKnownMerchants, cancellationToken))
-            .Select(k => k with
-            {
-                SubCategoryId = contextSubs.Any(s => s.Id == k.SubCategoryId) ? k.SubCategoryId : null,
-                PaymentMethodId = contextMethods.Any(m => m.Id == k.PaymentMethodId) ? k.PaymentMethodId : null,
-            })
-            .ToList();
-
-        return new ExtractionContext(currency, today, contextSubs, contextMethods, known);
     }
 }

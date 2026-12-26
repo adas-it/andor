@@ -26,6 +26,14 @@ public static class EncryptedColumns
         new("Accounts", "AccountEvent", "Meta"),
         new("Accounts", "AssistantSession", "Title"),
         new("Accounts", "AssistantSession", "MessagesJson"),
+        new("Accounts", "AiDraft", "ProposalJson"),
+        new("Accounts", "DocumentReading", "FileName"),
+        new("Accounts", "DocumentReading", "ReadingJson"),
+        new("Accounts", "DocumentReading", "ProposalJson"),
+        new("Accounts", "DocumentRule", "Supplier"),
+        new("Accounts", "DocumentRule", "SupplierTaxId"),
+        new("Accounts", "DocumentRule", "Text"),
+        new("Accounts", "DocumentRule", "ParamsJson"),
         new("Accounts", "BudgetArea", "Name"),
     ];
 }

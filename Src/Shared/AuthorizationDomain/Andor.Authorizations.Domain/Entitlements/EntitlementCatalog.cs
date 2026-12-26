@@ -28,13 +28,23 @@ public enum LimitWindow
 }
 
 /// <param name="Key">Stable identifier stored in the database and returned by the API; never rename it.</param>
-/// <param name="Unit">For limits: <c>count</c>, <c>months</c> or <c>mb</c>. Empty for features.</param>
+/// <param name="Unit">For limits: <c>count</c>, <c>months</c>, <c>mb</c> or <c>credits</c>. Empty for features.</param>
+/// <param name="UnlimitedWhenMissing">
+/// What a plan without the key gets: a key added to a running catalog must not turn off what people already use.
+/// </param>
 public sealed record EntitlementDefinition(
     string Key,
     EntitlementKind Kind,
     EntitlementScope Scope,
     string Unit = "",
-    LimitWindow Window = LimitWindow.Lifetime);
+    LimitWindow Window = LimitWindow.Lifetime,
+    bool UnlimitedWhenMissing = false)
+{
+    /// <summary>The value for a plan that does not have the key: off or zero (fails closed), unless the key says otherwise.</summary>
+    public EntitlementValue MissingValue => Kind == EntitlementKind.Feature
+        ? new FeatureValue(false)
+        : new LimitValue(UnlimitedWhenMissing ? null : 0);
+}
 
 /// <summary>Typed value of an entitlement for a plan. No free-form strings.</summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Sonar", "S1694",
@@ -85,6 +95,9 @@ public static class EntitlementCatalog
         public const string HistoryMonths = "history.months";
         public const string AttachmentsStorageMb = "attachments.storage.mb";
         public const string AiImportsMonthly = "ai.imports.monthly";
+
+        /// <summary>AI credits per month (Larito, readings, imports). Once a plan limits them, <see cref="AiImportsMonthly"/> is not counted.</summary>
+        public const string AiCreditsMonthly = "ai.credits.monthly";
         public const string AssetsMax = "assets.max";
         public const string GoalsMax = "goals.max";
         public const string TasksMax = "tasks.max";
@@ -105,6 +118,7 @@ public static class EntitlementCatalog
         new(Limits.HistoryMonths, EntitlementKind.Limit, EntitlementScope.Budget, "months"),
         new(Limits.AttachmentsStorageMb, EntitlementKind.Limit, EntitlementScope.BillingOwner, "mb"),
         new(Limits.AiImportsMonthly, EntitlementKind.Limit, EntitlementScope.BillingOwner, CountUnit, LimitWindow.Monthly),
+        new(Limits.AiCreditsMonthly, EntitlementKind.Limit, EntitlementScope.BillingOwner, "credits", LimitWindow.Monthly, UnlimitedWhenMissing: true),
         new(Limits.AssetsMax, EntitlementKind.Limit, EntitlementScope.Budget, CountUnit),
         new(Limits.GoalsMax, EntitlementKind.Limit, EntitlementScope.Budget, CountUnit),
         new(Limits.TasksMax, EntitlementKind.Limit, EntitlementScope.Budget, CountUnit),

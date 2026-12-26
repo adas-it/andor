@@ -12,23 +12,23 @@ namespace Andor.Accounts.Infrastructure.Entitlements;
 
 public sealed class UsageQueries(AccountsContext context) : IUsageQueries
 {
-    public async Task<IReadOnlyList<(string Kind, int Count)>> AiByKindAsync(Guid billingOwnerId, DateOnly month,
+    public async Task<IReadOnlyList<(string Kind, int Count, long Credits)>> AiByKindAsync(Guid billingOwnerId, DateOnly month,
         CancellationToken cancellationToken)
         => (await context.Set<AiUsage>().AsNoTracking()
                 .Where(x => x.BillingOwnerId == billingOwnerId && x.Month == month)
                 .GroupBy(x => x.Kind)
-                .Select(g => new { g.Key, Count = g.Sum(x => x.Count) })
+                .Select(g => new { g.Key, Count = g.Sum(x => x.Count), Credits = g.Sum(x => x.Credits) })
                 .ToListAsync(cancellationToken))
-            .Select(x => (x.Key, x.Count))
+            .Select(x => (x.Key, x.Count, x.Credits))
             .ToList();
 
-    public async Task<IReadOnlyList<(Guid? UserId, int Count)>> AiByUserAsync(Guid accountId, DateOnly month, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<(Guid? UserId, int Count, long Credits)>> AiByUserAsync(Guid accountId, DateOnly month, CancellationToken cancellationToken)
         => (await context.Set<AiUsage>().AsNoTracking()
                 .Where(x => x.AccountId == accountId && x.Month == month)
                 .GroupBy(x => x.UserId)
-                .Select(g => new { g.Key, Count = g.Sum(x => x.Count) })
+                .Select(g => new { g.Key, Count = g.Sum(x => x.Count), Credits = g.Sum(x => x.Credits) })
                 .ToListAsync(cancellationToken))
-            .Select(x => (x.Key, x.Count))
+            .Select(x => (x.Key, x.Count, x.Credits))
             .ToList();
 
     public async Task<long> StorageBytesAsync(Guid billingOwnerId, CancellationToken cancellationToken)

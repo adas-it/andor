@@ -3,6 +3,7 @@ using Andor.Accounts.Application.Movements;
 using Andor.Accounts.Domain.Ai;
 using Andor.Accounts.Domain.FinancialMovements;
 using Andor.Accounts.Infrastructure.Context;
+using Andor.Foundation.Infrastructure.Encryption;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,22 +26,9 @@ public class AiDraftConfig : IEntityTypeConfiguration<AiDraft>
         _ = entity.Property(x => x.DocumentType).HasMaxLength(20).IsRequired();
         _ = entity.Property(x => x.DraftJson).IsRequired();
         _ = entity.Property(x => x.WarningsJson).IsRequired();
+        _ = entity.Property(x => x.ProposalJson).HasConversion(FieldEncryption.Converter("Accounts.AiDraft.ProposalJson"));
         _ = entity.HasIndex(x => new { x.AccountId, x.FileHash });
         _ = entity.HasIndex(x => x.ExpiresAt);
-    }
-}
-
-public class AiUsageConfig : IEntityTypeConfiguration<AiUsage>
-{
-    public void Configure(EntityTypeBuilder<AiUsage> entity)
-    {
-        _ = entity.ToTable(nameof(AiUsage), "Accounts");
-        _ = entity.HasKey(x => x.Id);
-        _ = entity.Property(x => x.Id).ValueGeneratedNever();
-        _ = entity.Property(x => x.Model).HasMaxLength(100).IsRequired();
-        _ = entity.Property(x => x.Kind).HasMaxLength(30).IsRequired().HasDefaultValue(AiUsageKinds.DocumentRead);
-        _ = entity.HasIndex(x => new { x.AccountId, x.Month, x.Model, x.UserId, x.Kind }).IsUnique();
-        _ = entity.HasIndex(x => new { x.BillingOwnerId, x.Month });
     }
 }
 
@@ -62,31 +50,6 @@ public class AiDraftRepository(AccountsContext context) : IAiDraftRepository
     public void Add(AiDraft draft) => context.Set<AiDraft>().Add(draft);
 
     public void Remove(AiDraft draft) => context.Set<AiDraft>().Remove(draft);
-
-    public async Task<int> UsedAsync(Guid billingOwnerId, DateOnly month, CancellationToken cancellationToken)
-    {
-        var first = new DateOnly(month.Year, month.Month, 1);
-        return await context.Set<AiUsage>().Where(x => x.BillingOwnerId == billingOwnerId && x.Month == first)
-            .SumAsync(x => (int?)x.Count, cancellationToken) ?? 0;
-    }
-
-    public async Task RecordUsageAsync(Guid accountId, Guid billingOwnerId, DateOnly month, string model, long inputTokens,
-        long outputTokens, Guid? userId, string kind, CancellationToken cancellationToken)
-    {
-        var first = new DateOnly(month.Year, month.Month, 1);
-        bool Same(AiUsage x) => x.AccountId == accountId && x.Month == first && x.Model == model && x.UserId == userId && x.Kind == kind;
-        var usage = context.Set<AiUsage>().Local.FirstOrDefault(Same)
-                    ?? await context.Set<AiUsage>()
-                        .FirstOrDefaultAsync(x => x.AccountId == accountId && x.Month == first && x.Model == model && x.UserId == userId &&
-                                                  x.Kind == kind, cancellationToken);
-        if (usage is null)
-        {
-            usage = AiUsage.New(accountId, billingOwnerId, first, model, userId, kind);
-            _ = context.Set<AiUsage>().Add(usage);
-        }
-
-        usage.Add(inputTokens, outputTokens);
-    }
 
     public async Task<IReadOnlyList<KnownMerchant>> KnownMerchantsAsync(Guid accountId, DateTime since, int take,
         CancellationToken cancellationToken)

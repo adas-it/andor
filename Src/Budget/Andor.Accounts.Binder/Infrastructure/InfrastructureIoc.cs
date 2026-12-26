@@ -109,7 +109,11 @@ internal static class InfrastructureIoc
         _ = services.AddHostedService<FinancialMovementPurgeJob>();
 
         // AI import: Claude through the official SDK; without the anthropic-api-key secret the endpoint answers "not configured".
-        _ = services.Configure<Andor.Accounts.Application.Ai.AiOptions>(configuration.GetSection(Andor.Accounts.Application.Ai.AiOptions.SectionName));
+        _ = services.AddOptions<Andor.Accounts.Application.Ai.AiOptions>()
+            .Bind(configuration.GetSection(Andor.Accounts.Application.Ai.AiOptions.SectionName))
+            .ValidateOnStart();
+        _ = services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<Andor.Accounts.Application.Ai.AiOptions>,
+            Andor.Accounts.Application.Ai.AiPricesValidator>();
         _ = services.Configure<Andor.Accounts.Application.Ai.Assistant.AssistantOptions>(
             configuration.GetSection(Andor.Accounts.Application.Ai.Assistant.AssistantOptions.SectionName));
         _ = services.AddSingleton<Andor.Accounts.Application.Ai.Assistant.IAssistantModel, Andor.Accounts.Infrastructure.Ai.AnthropicAssistantModel>();
@@ -118,6 +122,11 @@ internal static class InfrastructureIoc
             sp.GetRequiredService<Andor.Accounts.Infrastructure.Ai.AnthropicDocumentExtractor>());
         _ = services.AddSingleton<Andor.Accounts.Application.Ai.IStatementExtractor>(sp =>
             sp.GetRequiredService<Andor.Accounts.Infrastructure.Ai.AnthropicDocumentExtractor>());
+        _ = services.AddSingleton<Andor.Accounts.Application.Ai.Documents.IDocumentReader, Andor.Accounts.Infrastructure.Ai.AnthropicDocumentReader>();
+        _ = services.AddScoped<Andor.Accounts.Application.Ai.Documents.IDocumentReadingRepository, Andor.Accounts.Infrastructure.Ai.DocumentReadingRepository>();
+        _ = services.AddScoped<Andor.Accounts.Application.Ai.Documents.IDocumentRuleRepository, Andor.Accounts.Infrastructure.Ai.DocumentRuleRepository>();
+        _ = services.AddHostedService<Andor.Accounts.Infrastructure.Ai.DocumentReadingCleanupJob>();
+        _ = services.AddScoped<Andor.Accounts.Application.Ai.IAiUsageRepository, Andor.Accounts.Infrastructure.Ai.AiUsageRepository>();
         _ = services.AddScoped<Andor.Accounts.Application.Ai.IAiDraftRepository, Andor.Accounts.Infrastructure.Ai.AiDraftRepository>();
         _ = services.AddHostedService<Andor.Accounts.Infrastructure.Ai.AiDraftCleanupJob>();
         _ = services.AddScoped<Andor.Accounts.Application.Ai.Assistant.IAssistantSessionRepository, Andor.Accounts.Infrastructure.Ai.AssistantSessionRepository>();

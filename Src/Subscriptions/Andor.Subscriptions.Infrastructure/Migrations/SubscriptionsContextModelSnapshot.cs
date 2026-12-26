@@ -326,6 +326,13 @@ namespace Andor.Subscriptions.Infrastructure.Migrations
                         new
                         {
                             PlanId = new Guid("1f4d3b1e-0c6a-4d0e-9f53-7e2a10000001"),
+                            Key = "ai.credits.monthly",
+                            IsUnlimited = true,
+                            Kind = 2
+                        },
+                        new
+                        {
+                            PlanId = new Guid("1f4d3b1e-0c6a-4d0e-9f53-7e2a10000001"),
                             Key = "assets.max",
                             IsUnlimited = false,
                             Kind = 2,
@@ -438,6 +445,13 @@ namespace Andor.Subscriptions.Infrastructure.Migrations
                         new
                         {
                             PlanId = new Guid("1f4d3b1e-0c6a-4d0e-9f53-7e2a10000002"),
+                            Key = "ai.credits.monthly",
+                            IsUnlimited = true,
+                            Kind = 2
+                        },
+                        new
+                        {
+                            PlanId = new Guid("1f4d3b1e-0c6a-4d0e-9f53-7e2a10000002"),
                             Key = "assets.max",
                             IsUnlimited = false,
                             Kind = 2,
@@ -543,6 +557,13 @@ namespace Andor.Subscriptions.Infrastructure.Migrations
                         {
                             PlanId = new Guid("1f4d3b1e-0c6a-4d0e-9f53-7e2a10000003"),
                             Key = "ai.imports.monthly",
+                            IsUnlimited = true,
+                            Kind = 2
+                        },
+                        new
+                        {
+                            PlanId = new Guid("1f4d3b1e-0c6a-4d0e-9f53-7e2a10000003"),
+                            Key = "ai.credits.monthly",
                             IsUnlimited = true,
                             Kind = 2
                         },

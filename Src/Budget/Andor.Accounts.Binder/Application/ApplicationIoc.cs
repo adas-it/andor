@@ -42,6 +42,10 @@ internal static class ApplicationIoc
 
         _ = services.AddScoped<Andor.Accounts.Application.Movements.IMovementAttachmentsService, Andor.Accounts.Application.Movements.MovementAttachmentsService>();
 
+        _ = services.AddScoped<Andor.Accounts.Application.Ai.IAiMeter, Andor.Accounts.Application.Ai.AiMeter>();
+        _ = services.AddScoped<Andor.Accounts.Application.Ai.IExtractionContexts, Andor.Accounts.Application.Ai.ExtractionContexts>();
+        _ = services.AddScoped<Andor.Accounts.Application.Ai.Documents.IDocumentRulesService, Andor.Accounts.Application.Ai.Documents.DocumentRulesService>();
+        _ = services.AddScoped<Andor.Accounts.Application.Ai.Documents.IDocumentReadingsService, Andor.Accounts.Application.Ai.Documents.DocumentReadingsService>();
         _ = services.AddScoped<Andor.Accounts.Application.Ai.IAiDraftService, Andor.Accounts.Application.Ai.AiDraftService>();
 
         _ = services.AddScoped<Andor.Accounts.Application.Import.IMovementImportService, Andor.Accounts.Application.Import.MovementImportService>();

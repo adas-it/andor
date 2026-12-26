@@ -58,6 +58,7 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
           payment method of the context has the same last4, it is that method: this is the strongest signal, ahead of
           the name. Never guess a method from digits that match none.
         - name: the merchant/issuer as it would appear on a bank statement, short (e.g. "MEO", "MERCADONA").
+        - issuerTaxId: the tax number (NIF, NIPC, CNPJ, VAT) of the issuer as printed, never the customer's; "" when absent.
         - amount: the total to pay/paid, positive, 2 decimals, in the document currency (ISO code in currency).
         - Dates as YYYY-MM-DD or null. dueDate only for bills; paidDate only when the document proves a payment.
         - type: "income" only for money received (salary slip, refund); otherwise "expense".
@@ -182,6 +183,7 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
             ["documentType"] = new { type = StringType, @enum = new[] { "invoice", "receipt", "payment_proof", "payslip", "other" } },
             ["type"] = new { type = StringType, @enum = new[] { "expense", "income" } },
             ["name"] = Nullable(StringType),
+            ["issuerTaxId"] = new { type = StringType },
             [AmountField] = Nullable(NumberType),
             ["currency"] = Nullable(StringType),
             ["issueDate"] = Nullable(StringType),
@@ -325,11 +327,6 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
             return result(ExtractionStatus.NotConfigured, null, 0, 0);
         }
 
-        var data = Convert.ToBase64String(file.Content);
-        ContentBlockParam fileBlock = string.Equals(file.ContentType, "application/pdf", StringComparison.OrdinalIgnoreCase)
-            ? new DocumentBlockParam { Source = new Base64PdfSource { Data = data } }
-            : new ImageBlockParam { Source = new Base64ImageSource { Data = data, MediaType = ImageMediaType(file.ContentType) } };
-
         var parameters = new MessageCreateParams
         {
             Model = _options.Model,
@@ -337,19 +334,14 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
             System = system,
             OutputConfig = new OutputConfig
             {
-                Effort = _options.Effort.ToLowerInvariant() switch
-                {
-                    "high" => Effort.High,
-                    "medium" => Effort.Medium,
-                    _ => Effort.Low,
-                },
+                Effort = AnthropicCalls.EffortOf(_options.Effort),
                 Format = new JsonOutputFormat { Schema = schema },
             },
             Messages =
             [
                 new UserMessageParam
                 {
-                    Content = new List<ContentBlockParam> { fileBlock, new TextBlockParam { Text = contextText } },
+                    Content = new List<ContentBlockParam> { AnthropicCalls.FileBlock(file), new TextBlockParam { Text = contextText } },
                 },
             ],
         };
@@ -388,11 +380,4 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
             return result(ExtractionStatus.Unavailable, null, 0, 0);
         }
     }
-
-    internal static MediaType ImageMediaType(string contentType) => contentType.ToLowerInvariant() switch
-    {
-        "image/png" => MediaType.ImagePng,
-        "image/webp" => MediaType.ImageWebP,
-        _ => MediaType.ImageJpeg,
-    };
 }

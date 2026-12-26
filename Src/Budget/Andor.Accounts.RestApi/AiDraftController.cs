@@ -50,6 +50,17 @@ public class AiDraftController(IAiDraftService drafts, ICurrentUserService curre
             input.Movements.Select(AccountFinancialMovementsController.DataOf).ToList(), currentUserService.GetCurrentUser(), cancellationToken,
             input.Movements.Select((m, i) => (m, i)).Where(x => x.m.RepeatMonthly == true).Select(x => x.i).ToHashSet()));
 
+    /// <summary>The same draft with the rules of the account as they are now, leaving out the ones the person ignores this time.</summary>
+    [HttpPost("{draftId:guid}/rebuild")]
+    [Authorize(Policy = AccountOperations.TransactionsCreate)]
+    [MapToApiVersion("1.0")]
+    [Consumes("application/json")]
+    [ProducesResponseType(typeof(DefaultResponse<AiDraftOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Rebuild([FromRoute] Guid accountId, [FromRoute] Guid draftId, [FromBody] AiDraftRebuildInput input,
+        CancellationToken cancellationToken)
+        => Result(await drafts.RebuildAsync(AccountId.Load(accountId), draftId, input.IgnoreRuleIds ?? [], cancellationToken));
+
     [HttpDelete("{draftId:guid}")]
     [Authorize(Policy = AccountOperations.TransactionsCreate)]
     [MapToApiVersion("1.0")]
