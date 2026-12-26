@@ -95,6 +95,33 @@ public class TasksFullCoverageTests
     }
 
     [Fact]
+    public async Task LinkMovement_KeepsTheTaskOpen_AndOnlyTakesMovementsOfTheAccount()
+    {
+        var accountId = Guid.NewGuid();
+        var movementId = Guid.NewGuid();
+        var accountsGw = new Mock<IAccountsGateway>();
+        _ = accountsGw.Setup(x => x.GetPlanningAccessAsync(accountId, Token))
+            .ReturnsAsync(new PlanningAccessDto(accountId, true, true, true, Guid.NewGuid(), "EUR", 10, 10, 20));
+        _ = accountsGw.Setup(x => x.MovementExistsAsync(accountId, movementId, Token)).ReturnsAsync(true);
+        var service = new TasksService(new TaskRepository(CreateContext(Guid.NewGuid().ToString())), accountsGw.Object, TimeProvider.System);
+        var task = (await service.CreateAsync(new CreateTaskRequest(accountId, "Pay the water", null, null, null, null, null, null, null), Token)).Data!;
+
+        var linked = await service.LinkMovementAsync(accountId, task.Id, movementId, Token);
+        linked.Data!.ExpectedMovementId.Should().Be(movementId);
+        linked.Data.DoneAt.Should().BeNull();
+
+        (await service.LinkMovementAsync(accountId, task.Id, Guid.NewGuid(), Token)).IsFailure.Should().BeTrue();
+        (await service.GetByIdAsync(accountId, task.Id, Token)).Data!.ExpectedMovementId.Should().Be(movementId);
+        (await service.LinkMovementAsync(accountId, Guid.NewGuid(), movementId, Token)).IsFailure.Should().BeTrue();
+
+        (await service.LinkMovementAsync(accountId, task.Id, null, Token)).Data!.ExpectedMovementId.Should().BeNull();
+
+        _ = accountsGw.Setup(x => x.GetPlanningAccessAsync(accountId, Token))
+            .ReturnsAsync(new PlanningAccessDto(accountId, true, true, false, Guid.NewGuid(), "EUR", 10, 10, 20));
+        (await service.LinkMovementAsync(accountId, task.Id, movementId, Token)).IsFailure.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task AccountsGateway_CoversSuccessAndFailureResponses()
     {
         var accountId = Guid.NewGuid();
@@ -121,10 +148,13 @@ public class TasksFullCoverageTests
             new CreateExpectedMovementCommand(Guid.NewGuid(), 100m, new DateOnly(2026, 6, 1), "Task", null, null, null), Token))
             .Should().Be(expectedMovementId);
 
+        (await gw.MovementExistsAsync(accountId, expectedMovementId, Token)).Should().BeTrue();
+
         var errClient = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.BadGateway))) { BaseAddress = new Uri("https://local/") };
         var errGw = new AccountsGateway(errClient, accessor);
 
         (await errGw.GetPlanningAccessAsync(accountId, Token)).Should().BeNull();
+        (await errGw.MovementExistsAsync(accountId, expectedMovementId, Token)).Should().BeFalse();
         (await errGw.CreateExpectedMovementAsync(accountId,
             new CreateExpectedMovementCommand(Guid.NewGuid(), 100m, new DateOnly(2026, 6, 1), "Task", null, null, null), Token))
             .Should().BeNull();
@@ -144,6 +174,7 @@ public class TasksFullCoverageTests
         _ = svc.Setup(x => x.CreateAsync(It.IsAny<CreateTaskRequest>(), Token)).ReturnsAsync(ApplicationResult<PlanningTaskOutput>.Success(Data: null!));
         _ = svc.Setup(x => x.UpdateAsync(taskId, It.IsAny<UpdateTaskRequest>(), Token)).ReturnsAsync(ApplicationResult<PlanningTaskOutput>.Success(Data: null!));
         _ = svc.Setup(x => x.CompleteAsync(accountId, taskId, Token)).ReturnsAsync(ApplicationResult<PlanningTaskOutput>.Success(Data: null!));
+        _ = svc.Setup(x => x.LinkMovementAsync(accountId, taskId, null, Token)).ReturnsAsync(ApplicationResult<PlanningTaskOutput>.Success(Data: null!));
         _ = svc.Setup(x => x.ReopenAsync(accountId, taskId, Token)).ReturnsAsync(ApplicationResult<PlanningTaskOutput>.Success(Data: null!));
         _ = svc.Setup(x => x.DeleteAsync(accountId, taskId, Token)).ReturnsAsync(ApplicationResult<object?>.Success(Data: null));
         _ = svc.Setup(x => x.GetUsageAsync(accountId, Token))
@@ -156,6 +187,7 @@ public class TasksFullCoverageTests
         (await ctrl.CreateAsync(accountId, new CreateTaskRequest(accountId, "T", null, null, null, null, null, null, null), Token)).Should().BeOfType<NoContentResult>();
         (await ctrl.UpdateAsync(accountId, taskId, new UpdateTaskRequest(accountId, "T", null, null, null, null, null, null, null), Token)).Should().BeOfType<NoContentResult>();
         (await ctrl.CompleteAsync(accountId, taskId, Token)).Should().BeOfType<NoContentResult>();
+        (await ctrl.LinkMovementAsync(accountId, taskId, new LinkTaskMovementRequest(null), Token)).Should().BeOfType<NoContentResult>();
         (await ctrl.ReopenAsync(accountId, taskId, Token)).Should().BeOfType<NoContentResult>();
         (await ctrl.DeleteAsync(accountId, taskId, Token)).Should().BeOfType<NoContentResult>();
         (await ctrl.GetUsageAsync(accountId, Token)).Should().BeOfType<OkObjectResult>();

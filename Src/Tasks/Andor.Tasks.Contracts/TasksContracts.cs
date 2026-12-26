@@ -22,6 +22,9 @@ public record UpdateTaskRequest(
     Guid? ExpectedSubCategoryId,
     Guid? ExpectedPaymentMethodId);
 
+/// <param name="MovementId">The movement of the account the task is about; null removes the link.</param>
+public record LinkTaskMovementRequest(Guid? MovementId);
+
 public record PlanningTaskOutput(
     Guid Id,
     Guid AccountId,

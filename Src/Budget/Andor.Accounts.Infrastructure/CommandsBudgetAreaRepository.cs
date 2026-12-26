@@ -32,7 +32,7 @@ public class CommandsBudgetAreaRepository(AccountsContext context) : ICommandsBu
 
         if (plan is not null)
         {
-            foreach (var area in plan.Areas)
+            foreach (var area in plan.Rows)
             {
                 var tracked = stale.FirstOrDefault(x => x.Id == area.Id);
                 if (tracked is not null)

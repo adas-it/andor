@@ -81,7 +81,8 @@ public class BudgetAreasActor : ReceiveActor, IWithUnboundedStash
 
             var spending = Spending(account);
             var current = _plan ?? BudgetAreaPlan.Default(_accountId, spending);
-            var (result, plan) = BudgetAreaPlan.Replace(_accountId, cmd.Areas, spending.Select(x => x.Id).ToHashSet(), current);
+            var (result, plan) = BudgetAreaPlan.Replace(_accountId, cmd.Areas, spending.Select(x => x.Id).ToHashSet(), current,
+                cmd.Deductions);
             if (result.IsFailure)
             {
                 Reply(result, null);

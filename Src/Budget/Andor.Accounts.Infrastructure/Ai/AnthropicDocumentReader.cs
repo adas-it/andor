@@ -58,6 +58,7 @@ public sealed class AnthropicDocumentReader : IDocumentReader
         - issuer: who issued the document, never the customer; taxId is its own tax number (NIF, NIPC, CNPJ, VAT). On a
           payslip it is the employer.
         - numbers: the numbers that identify the document. period: the month or period it refers to (YYYY-MM when it is one).
+        - currency: the ISO code (EUR, BRL, USD), also when only the symbol is printed.
         - total: what is to pay or was paid, with taxes. One file may have more than one invoice paid together: then total is
           the single payment that covers them all, and numbers has each invoice.
         - payment: how it is or was paid, as printed, and the last 4 digits of the card when printed.

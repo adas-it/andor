@@ -50,6 +50,17 @@ public static class DocumentContents
     private static List<DocumentItem> Items(IReadOnlyList<DocumentItem>? items)
         => [.. (items ?? []).Where(i => i is { Amount: not 0 }).Take(MaxItems).Select(i => new DocumentItem { Label = Cut(i.Label, MaxLabel), Amount = Cents(i.Amount) })];
 
+    /// <summary>The ISO code of a currency written as printed ("€", "R$"): a symbol is not another currency.</summary>
+    public static string CurrencyCode(string? currency)
+        => (currency ?? string.Empty).Trim().ToUpperInvariant() switch
+        {
+            "€" or "EURO" or "EUROS" => "EUR",
+            "R$" or "REAL" or "REAIS" => "BRL",
+            "£" => "GBP",
+            "$" or "US$" => "USD",
+            var code => code,
+        };
+
     /// <summary>Known values, cents and bounded sizes; a missing part of the JSON is an empty one.</summary>
     public static DocumentContent Clean(DocumentContent content)
     {
@@ -67,7 +78,7 @@ public static class DocumentContents
             DocumentType = type is not null && Types.Contains(type) ? type : "other",
             Issuer = new DocumentIssuer { Name = Cut(content.Issuer?.Name, MaxLabel), TaxId = Cut(content.Issuer?.TaxId, 30) },
             Numbers = [.. (content.Numbers ?? []).Where(n => !string.IsNullOrWhiteSpace(n)).Take(MaxNumbers).Select(n => Cut(n, 60))],
-            Currency = Cut(content.Currency, 3).ToUpperInvariant(),
+            Currency = Cut(CurrencyCode(content.Currency), 3),
             IssueDate = Cut(content.IssueDate, 10),
             DueDate = Cut(content.DueDate, 10),
             PaidDate = Cut(content.PaidDate, 10),

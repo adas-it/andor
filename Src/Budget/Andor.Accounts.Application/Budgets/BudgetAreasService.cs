@@ -71,7 +71,8 @@ public sealed class BudgetAreasService(
             return response.AddError(AccountErrors.BudgetYearOutOfRange());
         }
 
-        if ((input.Areas ?? []).Any(x => x is null || (x.SubCategoryIds ?? []).Any(id => id == Guid.Empty)))
+        if ((input.Areas ?? []).Any(x => x is null || (x.SubCategoryIds ?? []).Any(id => id == Guid.Empty)) ||
+            (input.DeductionSubCategoryIds ?? []).Any(id => id == Guid.Empty))
         {
             return response.AddError(AccountErrors.BudgetAreasInvalid());
         }
@@ -82,7 +83,7 @@ public sealed class BudgetAreasService(
             .ToList();
 
         var (result, plan) = await _manager.Ask<(DomainResult, BudgetAreaPlan?)>(
-            new SaveBudgetAreasCommand(accountId, values, currentUser, cancellationToken), cancellationToken);
+            new SaveBudgetAreasCommand(accountId, values, input.DeductionSubCategoryIds?.Select(SubCategoryId.Load).ToList(), currentUser, cancellationToken), cancellationToken);
         return await RespondAsync(accountId, year, result, plan, response, cancellationToken);
     }
 
@@ -133,24 +134,28 @@ public sealed class BudgetAreasService(
             })
             .ToList();
 
-        return new BudgetAreasOutput(year, account.Currency?.Iso, plan.IsCustomized, totals.PlannedIncome, totals.ActualIncome, output);
+        return new BudgetAreasOutput(year, account.Currency?.Iso, plan.IsCustomized, totals.PlannedIncome, totals.ActualIncome,
+            totals.PlannedDeductions, totals.ActualDeductions,
+            [.. spending.Where(plan.IsDeduction).Select(x => x.ToString())], output);
     }
 }
 
-/// <summary>The planned and realized amounts of the year per area, and the income they are compared with.</summary>
+/// <summary>The planned and realized amounts of the year per area, and the income and deductions that make the net income.</summary>
 public sealed record BudgetAreaTotals(
     IReadOnlyDictionary<Guid, (decimal Planned, decimal Actual)> ByArea,
     decimal PlannedIncome,
-    decimal ActualIncome)
+    decimal ActualIncome,
+    decimal PlannedDeductions,
+    decimal ActualDeductions)
 {
     /// <summary>
     /// Each expense line goes to the area of its subcategory (a deleted one, linked to nothing, to the default area);
-    /// income lines make the base. Months in <paramref name="lockedMonths"/> are left out, as <c>vs-actual</c> hides them.
+    /// the income minus the deductions of the plan, which are in no area, makes the base. Months in <paramref name="lockedMonths"/> are left out, as <c>vs-actual</c> hides them.
     /// </summary>
     public static BudgetAreaTotals Of(BudgetAreaPlan plan, IEnumerable<BudgetYearLine> lines, IReadOnlyCollection<int> lockedMonths)
     {
         var byArea = plan.Areas.ToDictionary(x => x.Id, _ => (Planned: 0m, Actual: 0m));
-        decimal plannedIncome = 0, actualIncome = 0;
+        decimal plannedIncome = 0, actualIncome = 0, plannedDeductions = 0, actualDeductions = 0;
 
         foreach (var line in lines)
         {
@@ -173,11 +178,19 @@ public sealed record BudgetAreaTotals(
                 continue;
             }
 
-            var area = plan.AreaOf(SubCategoryId.Load(line.SubCategoryId)).Id;
+            var subCategoryId = SubCategoryId.Load(line.SubCategoryId);
+            if (plan.IsDeduction(subCategoryId))
+            {
+                plannedDeductions += planned;
+                actualDeductions += actual;
+                continue;
+            }
+
+            var area = plan.AreaOf(subCategoryId).Id;
             var (p, a) = byArea[area];
             byArea[area] = (p + planned, a + actual);
         }
 
-        return new BudgetAreaTotals(byArea, plannedIncome, actualIncome);
+        return new BudgetAreaTotals(byArea, plannedIncome, actualIncome, plannedDeductions, actualDeductions);
     }
 }

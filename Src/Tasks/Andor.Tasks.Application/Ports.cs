@@ -38,6 +38,7 @@ public interface IAccountsGateway
 {
     Task<PlanningAccessDto?> GetPlanningAccessAsync(Guid accountId, CancellationToken ct);
     Task<Guid?> CreateExpectedMovementAsync(Guid accountId, CreateExpectedMovementCommand command, CancellationToken ct);
+    Task<bool> MovementExistsAsync(Guid accountId, Guid movementId, CancellationToken ct);
 }
 
 public interface ITasksService
@@ -46,6 +47,7 @@ public interface ITasksService
     Task<ApplicationResult<PlanningTaskOutput>> GetByIdAsync(Guid accountId, Guid taskId, CancellationToken ct);
     Task<ApplicationResult<PlanningTaskOutput>> CreateAsync(CreateTaskRequest request, CancellationToken ct);
     Task<ApplicationResult<PlanningTaskOutput>> UpdateAsync(Guid taskId, UpdateTaskRequest request, CancellationToken ct);
+    Task<ApplicationResult<PlanningTaskOutput>> LinkMovementAsync(Guid accountId, Guid taskId, Guid? movementId, CancellationToken ct);
     Task<ApplicationResult<PlanningTaskOutput>> CompleteAsync(Guid accountId, Guid taskId, CancellationToken ct);
     Task<ApplicationResult<PlanningTaskOutput>> ReopenAsync(Guid accountId, Guid taskId, CancellationToken ct);
     Task<ApplicationResult<object?>> DeleteAsync(Guid accountId, Guid taskId, CancellationToken ct);

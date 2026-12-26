@@ -1,5 +1,6 @@
 using Andor.Accounts.Domain.Accounts.ValueObjects;
 using Andor.Accounts.Domain.BudgetAreas;
+using Andor.Accounts.Domain.SubCategories.ValueObjects;
 using Andor.Authorizations.Domain;
 
 namespace Andor.Accounts.Application.Commands.Contracts;
@@ -8,6 +9,7 @@ namespace Andor.Accounts.Application.Commands.Contracts;
 public record SaveBudgetAreasCommand(
     AccountId AccountId,
     IReadOnlyList<BudgetAreaValues> Areas,
+    IReadOnlyList<SubCategoryId>? Deductions,
     ApplicationUser CurrentUser,
     CancellationToken CancellationToken);
 

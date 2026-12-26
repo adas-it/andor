@@ -223,6 +223,18 @@ public sealed class DocumentRulesTests
             .LinesWithoutSubCategory.Should().Contain("Sindicato");
     }
 
+    [Theory]
+    [InlineData("€")]
+    [InlineData(" eur ")]
+    [InlineData("Euros")]
+    public void ACurrencyWrittenAsPrinted_IsNotAnotherCurrency(string printed)
+    {
+        // as read now and as kept by an earlier reading
+        Build(DocumentContents.Clean(WaterBill with { Currency = printed })).Missing.Should().NotContain("currency");
+        Build(WaterBill with { Currency = printed }).Missing.Should().NotContain("currency");
+        DocumentContents.Clean(WaterBill with { Currency = printed }).Currency.Should().Be("EUR");
+    }
+
     [Fact]
     public void WhatAModelSends_IsBounded()
     {

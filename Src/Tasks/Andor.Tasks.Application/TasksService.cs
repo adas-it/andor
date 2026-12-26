@@ -167,6 +167,32 @@ public sealed class TasksService(
         return ApplicationResult<PlanningTaskOutput>.Success(Data: MapOutput(task, today));
     }
 
+    public async Task<ApplicationResult<PlanningTaskOutput>> LinkMovementAsync(Guid accountId, Guid taskId, Guid? movementId, CancellationToken ct)
+    {
+        var access = await accountsGateway.GetPlanningAccessAsync(accountId, ct);
+        if (access is null || !access.CanEdit)
+        {
+            return Forbidden<PlanningTaskOutput>();
+        }
+
+        var task = await repository.GetByIdAsync(accountId, taskId, ct);
+        if (task is null)
+        {
+            return NotFound<PlanningTaskOutput>();
+        }
+
+        if (movementId is { } id && !await accountsGateway.MovementExistsAsync(accountId, id, ct))
+        {
+            return ApplicationResult<PlanningTaskOutput>.Failure(
+                [new ErrorModel((int)TaskErrorCode.NotFound, "Movement not found.", "movementId")]);
+        }
+
+        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+        task.LinkMovement(movementId, utcNow);
+        await repository.SaveChangesAsync(ct);
+        return ApplicationResult<PlanningTaskOutput>.Success(Data: MapOutput(task, DateOnly.FromDateTime(utcNow)));
+    }
+
     public async Task<ApplicationResult<PlanningTaskOutput>> CompleteAsync(Guid accountId, Guid taskId, CancellationToken ct)
     {
         var access = await accountsGateway.GetPlanningAccessAsync(accountId, ct);
