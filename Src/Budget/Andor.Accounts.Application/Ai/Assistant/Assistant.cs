@@ -27,6 +27,9 @@ public sealed class AssistantOptions
     /// <summary>The answer, tool rounds included.</summary>
     public int TimeoutSeconds { get; set; } = 60;
 
+    /// <summary>The answer when it reads a file; keep it under the proxy timeout (YARP accounts_cluster).</summary>
+    public int FileTimeoutSeconds { get; set; } = 120;
+
     /// <summary>The gate; past it the question goes on to the answer.</summary>
     public int GateTimeoutSeconds { get; set; } = 15;
 
@@ -93,6 +96,7 @@ public interface IAssistantModel
     /// <summary>Sorts the last user message; null when the gate could not answer.</summary>
     Task<AssistantScope?> ClassifyAsync(string? previousReply, string message, CancellationToken cancellationToken);
 
+    /// <summary>Answers the last user message. <paramref name="file"/>: the waiting file, read together with it.</summary>
     Task<AssistantModelReply> AnswerAsync(DateOnly today, IReadOnlyList<AssistantTurn> turns, IAssistantToolbox tools,
-        CancellationToken cancellationToken);
+        DocumentFile? file, CancellationToken cancellationToken);
 }

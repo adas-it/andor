@@ -10,6 +10,7 @@ groceries") and attaching a bill or receipt picked in the chat, which the person
 |---|---|---|
 | GET | `v1/account/{accountId}/assistant/status` | `TransactionsView` |
 | POST | `v1/account/{accountId}/assistant/messages` | `TransactionsView`, per-user rate limit |
+| POST | `v1/account/{accountId}/assistant/messages/with-file` | `TransactionsView`, the same rate limit |
 | GET | `v1/account/{accountId}/assistant/sessions` | `TransactionsView` |
 | GET / DELETE | `v1/account/{accountId}/assistant/sessions/{sessionId}` | `TransactionsView` |
 
@@ -55,7 +56,7 @@ continues and deletes filter by account **and** user, so someone else's id is a 
       characters. Replies sent back as history are cut to `MaxReplyLength`, so a long answer does not block the
       conversation.
     - At most `MaxToolRounds` tool rounds per question.
-    - `MaxTokens` per answer, a `TimeoutSeconds` timeout for the answer and `GateTimeoutSeconds` for the gate.
+    - `MaxTokens` per answer, a `TimeoutSeconds` timeout for the answer (`FileTimeoutSeconds` when it reads a file) and `GateTimeoutSeconds` for the gate.
     - At most `RatePermitLimit` questions per user every `RateWindowMinutes` (429 past that).
 
 The history comes from the stored session, not from the client, so a forged `assistant` message is not possible; and
@@ -66,7 +67,7 @@ every fact still comes from tools that are bound to the account.
 | Tool | Data |
 |---|---|
 | `get_month_overview(year, month)` | Balance, spending, KPIs, spending by category (with ids), the month's budget (if allowed), card bills |
-| `list_movements(year, month, type?, category_id?, status?, search?, page?)` | Movements of the month, 50 per page, with the month's totals |
+| `list_movements(year, month, type?, category_id?, status?, search?, page?)` | Movements of the month, 50 per page, with the month's totals and the files each one already has (kind, name, size) |
 | `get_budget_vs_actual(year)` | Yearly budget against realized amounts, by category and month (needs `Budgets.View`) |
 | `list_categories()` | Subcategories in use, with ids (needs `Transactions.Edit`) |
 | `propose_movement_change(movement_id, ...)` | Records a proposal: category, date, value, name, description, `apply_to` for installments (needs `Transactions.Edit`) |
@@ -84,14 +85,20 @@ Creating and deleting movements stays on the screens.
 
 ## Attaching a file
 
-1. The person picks a file in the chat. It stays in the app: while it waits, each question carries only what describes it,
+1. The person picks a file in the chat. While it waits, each question goes to `messages/with-file` (multipart: `file`,
+   `fileId`, `text`, `sessionId`), so Larito can read it. `messages` also takes only what describes the file,
    `"attachment":{"fileId":"...","fileName":"...","contentType":"...","sizeBytes":0}`. The type and size follow the rules of
    the movement attachments (error 16061 otherwise). `fileId` is the app's own id and is never shown to the model.
-2. The models see the name, type and size in a one-line note after the question. The name is data, like the results of the
-   tools. The content is never sent to them, and the note is not saved in the session.
-3. The model finds the movement and calls `propose_attachment`. The reply carries `attachment`: the movement, the kind,
-   `receiptRealizes` (as a receipt it would also mark the movement as realized) and `existingKinds` (what is already there).
-4. Confirm uploads the file with `POST v1/account/{accountId}/financial-movement/{id}/attachments` (policy
+2. Both models see the name, type and size in a one-line note after the question. Only the main model gets the content, as a
+   document or image block of the last message (cached for the tool rounds of that question). The content is data, like the
+   results of the tools. Neither the note nor the content is saved or logged; attaching is a separate upload.
+3. PDF (up to 10 pages), JPEG and PNG are read. HEIC, a longer PDF, or a file the API refuses (a password, damaged) is not:
+   Larito then goes by the name of the file, as a clue, and says it could not read it.
+4. The model finds the movement, compares it with the document and, when asked, calls `propose_attachment`. The files listed
+   in each movement tell whether this one is already attached (same name and size). The reply carries `attachment`: the
+   movement, the kind, `receiptRealizes` (as a receipt it would also mark the movement as realized) and `existingKinds`
+   (what is already there).
+5. Confirm uploads the file with `POST v1/account/{accountId}/financial-movement/{id}/attachments` (policy
    `TransactionsEdit`), with the form field `originDetail=larito_chat` so the history says it came from the chat. Any
    other value of that field is ignored.
 
@@ -105,14 +112,16 @@ it, `status.enabled` is false and the app hides Larito's chat.
 | `Model` | `claude-opus-5-5` |
 | `GateModel` | `claude-haiku-5-5` |
 | `Effort` | `low` |
-| `MaxTokens` / `MaxToolRounds` / `TimeoutSeconds` / `GateTimeoutSeconds` | 4000 / 6 / 60 / 15 |
+| `MaxTokens` / `MaxToolRounds` / `TimeoutSeconds` / `FileTimeoutSeconds` / `GateTimeoutSeconds` | 4000 / 6 / 60 / 120 / 15 |
 | `MaxTurns` / `MaxMessageLength` / `MaxReplyLength` | 20 / 1000 / 6000 |
 | `RatePermitLimit` / `RateWindowMinutes` | 30 / 60 |
 
 ## Privacy
 
-- Questions and the account data the tools return are sent to Anthropic to produce the answer. The app tells the person
-  this before the first question.
+- Questions, the content of a waiting file and the account data the tools return are sent to Anthropic to produce the
+  answer. The app tells the person this before the first question.
+- Reading a file in the chat does not use the plan's `ai.imports.monthly`; the per-user rate limit is what bounds its cost. The
+  file is sent again with each question asked while it waits.
 - The service logs only token counts and stop reasons, never the conversation. The conversation itself is kept in the
   sessions above: the last 10 per user and account, 30 days, encrypted, and only its owner can read them. The app says
   so under Larito's title.

@@ -4,6 +4,7 @@ using System.Threading.RateLimiting;
 using Andor.Accounts.Application.Ai.Assistant;
 using Andor.Accounts.Contracts.Assistant;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
+using Andor.Accounts.Domain.FinancialMovements;
 using Andor.Authorizations.Domain.Permissions;
 using Andor.Foundation.Api;
 using Andor.Foundation.Contracts.Results;
@@ -88,7 +89,30 @@ public class AssistantController(IAssistantService assistant) : BaseController
     public async Task<IActionResult> Ask([FromRoute] Guid accountId, [FromBody] AssistantAskInput input, CancellationToken cancellationToken)
     {
         Response.Headers.CacheControl = "no-store";
-        return Result(await assistant.AskAsync(AccountId.Load(accountId), input, cancellationToken));
+        return Result(await assistant.AskAsync(AccountId.Load(accountId), input, null, cancellationToken));
+    }
+
+    /// <summary>
+    /// The same question with the waiting file, for Larito to read it (PDF, JPEG or PNG; of any other the name is used). The
+    /// file goes to the AI with this question and is not kept: attaching it is still the upload of the movement.
+    /// </summary>
+    [HttpPost("messages/with-file")]
+    [Authorize(Policy = AccountOperations.TransactionsView)]
+    [EnableRateLimiting(AssistantRateLimits.Policy)]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(FinancialMovementAttachment.MaxSizeBytes + 64 * 1024)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<AssistantReplyOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> AskWithFile([FromRoute] Guid accountId, IFormFile file, [FromForm] string? fileId,
+        [FromForm] string? text, [FromForm] Guid? sessionId, CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        using var buffer = new MemoryStream();
+        await file.CopyToAsync(buffer, cancellationToken);
+        var input = new AssistantAskInput(sessionId, text, new AssistantAttachmentInput(fileId, file.FileName, file.ContentType, file.Length));
+        return Result(await assistant.AskAsync(AccountId.Load(accountId), input, buffer.ToArray(), cancellationToken));
     }
 }
 

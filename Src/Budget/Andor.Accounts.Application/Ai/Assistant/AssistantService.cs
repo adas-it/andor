@@ -19,7 +19,9 @@ public interface IAssistantService
 {
     AssistantStatusOutput Status();
 
-    Task<ApplicationResult<AssistantReplyOutput?>> AskAsync(AccountId accountId, AssistantAskInput input, CancellationToken cancellationToken);
+    /// <summary><paramref name="content"/>: what is in <c>input.Attachment</c>, when the app sent it to be read. It is not kept.</summary>
+    Task<ApplicationResult<AssistantReplyOutput?>> AskAsync(AccountId accountId, AssistantAskInput input, byte[]? content,
+        CancellationToken cancellationToken);
 
     /// <summary>The caller's newest sessions in the account.</summary>
     Task<IReadOnlyList<AssistantSessionSummaryOutput>> SessionsAsync(AccountId accountId, CancellationToken cancellationToken);
@@ -65,7 +67,7 @@ public sealed class AssistantService(
 
     public AssistantStatusOutput Status() => new(model.IsConfigured);
 
-    public async Task<ApplicationResult<AssistantReplyOutput?>> AskAsync(AccountId accountId, AssistantAskInput input,
+    public async Task<ApplicationResult<AssistantReplyOutput?>> AskAsync(AccountId accountId, AssistantAskInput input, byte[]? content,
         CancellationToken cancellationToken)
     {
         var question = input.Text?.Trim();
@@ -115,7 +117,8 @@ public sealed class AssistantService(
         var canEdit = await permissions.HasAsync(accountId.Value, userId, AccountPermissions.Transactions.Edit, cancellationToken);
         var tools = new AccountAssistantToolbox(accountId, userId, dashboard, movements, budget, permissions,
             canEdit ? new AssistantEdits(subCategories, file, utcNow) : null);
-        var answer = await model.AnswerAsync(DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), turns, tools, cancellationToken);
+        var answer = await model.AnswerAsync(DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), turns, tools,
+            ReadableFile(file, content), cancellationToken);
         return answer.Status switch
         {
             AssistantModelStatus.Ok when !string.IsNullOrWhiteSpace(answer.Text)
@@ -143,6 +146,16 @@ public sealed class AssistantService(
     private static string PendingFileNote(AssistantAttachmentInput file)
         => "\n\n" + PendingFileMarker + " " +
            JsonSerializer.Serialize(new { name = Cut(file.FileName!, MaxFileNameLength), type = file.ContentType, bytes = file.SizeBytes }, Json);
+
+    /// <summary>
+    /// The file for the model to read; null when it cannot (HEIC, a PDF with too many pages): the answer then goes by the
+    /// name of the file.
+    /// </summary>
+    private static DocumentFile? ReadableFile(AssistantAttachmentInput? file, byte[]? content)
+        => file is not null && content is { Length: > 0 } && AiDraftService.AllowedContentTypes.Contains(file.ContentType!) &&
+           AiDraftService.CountPdfPages(content) <= AiDraftService.MaxPages
+            ? new DocumentFile(content, file.ContentType!, file.FileName!)
+            : null;
 
     public async Task<IReadOnlyList<AssistantSessionSummaryOutput>> SessionsAsync(AccountId accountId, CancellationToken cancellationToken)
     {
