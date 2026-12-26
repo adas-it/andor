@@ -2,7 +2,7 @@
 
 Larito answers questions about **one budget account** in a chat: "how much did we spend on food in March?", "which
 bills are still open?", "are we over budget?". It can also propose changes to movements ("move this one to
-groceries"), which the person confirms. It lives in the Accounts module (`Andor.Accounts.Application/Ai/Assistant`).
+groceries") and attaching a bill or receipt picked in the chat, which the person confirms. It lives in the Accounts module (`Andor.Accounts.Application/Ai/Assistant`).
 
 ## Endpoints
 
@@ -70,6 +70,7 @@ every fact still comes from tools that are bound to the account.
 | `get_budget_vs_actual(year)` | Yearly budget against realized amounts, by category and month (needs `Budgets.View`) |
 | `list_categories()` | Subcategories in use, with ids (needs `Transactions.Edit`) |
 | `propose_movement_change(movement_id, ...)` | Records a proposal: category, date, value, name, description, `apply_to` for installments (needs `Transactions.Edit`) |
+| `propose_attachment(movement_id, kind)` | Records where the waiting file would go, as `invoice` or `receipt` (needs `Transactions.Edit` and a file waiting) |
 
 ## Changing a movement
 
@@ -80,6 +81,19 @@ every fact still comes from tools that are bound to the account.
    are edited on the movement screen, and a refusal is shown under the proposal. The history says "larito_chat".
 
 Creating and deleting movements stays on the screens.
+
+## Attaching a file
+
+1. The person picks a file in the chat. It stays in the app: while it waits, each question carries only what describes it,
+   `"attachment":{"fileId":"...","fileName":"...","contentType":"...","sizeBytes":0}`. The type and size follow the rules of
+   the movement attachments (error 16061 otherwise). `fileId` is the app's own id and is never shown to the model.
+2. The models see the name, type and size in a one-line note after the question. The name is data, like the results of the
+   tools. The content is never sent to them, and the note is not saved in the session.
+3. The model finds the movement and calls `propose_attachment`. The reply carries `attachment`: the movement, the kind,
+   `receiptRealizes` (as a receipt it would also mark the movement as realized) and `existingKinds` (what is already there).
+4. Confirm uploads the file with `POST v1/account/{accountId}/financial-movement/{id}/attachments` (policy
+   `TransactionsEdit`), with the form field `originDetail=larito_chat` so the history says it came from the chat. Any
+   other value of that field is ignored.
 
 ## Configuration
 

@@ -6,8 +6,10 @@ using Andor.Accounts.Application.Entitlements;
 using Andor.Accounts.Application.Queries;
 using Andor.Accounts.Application.Queries.Contracts;
 using Andor.Accounts.Contracts.Assistant;
+using Andor.Accounts.Contracts.FinancialMovements.Response;
 using Andor.Accounts.Contracts.SubCategories.Responses;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
+using Andor.Accounts.Domain.FinancialMovements;
 using Andor.Accounts.Domain.FinancialMovements.ValueObjects;
 using Andor.Accounts.Domain.SubCategories.ValueObjects;
 using Andor.Authorizations.Domain.Permissions;
@@ -15,10 +17,16 @@ using Andor.Authorizations.Domain.Permissions;
 namespace Andor.Accounts.Application.Ai.Assistant;
 
 /// <summary>
+/// What a person who may edit movements adds to the tools: the subcategories to move to and, when one is waiting in the
+/// chat, the (already validated) file to attach.
+/// </summary>
+public sealed record AssistantEdits(IAccountSubCategoriesQueriesService SubCategories, AssistantAttachmentInput? File, DateTime UtcNow);
+
+/// <summary>
 /// Larito's tools, over the query services the screens use, so a month outside the plan's history stays locked and
 /// the budget needs <c>Budgets.View</c> as on the screens. The account and the user are fixed here. No tool writes:
-/// with <paramref name="subCategories"/> (the person may edit movements) a change can be proposed, and it is applied
-/// only when the person confirms it in the app.
+/// with <paramref name="edits"/> (the person may edit movements) a change can be proposed, and so can attaching the
+/// file waiting in the chat; both are applied only when the person confirms them in the app.
 /// </summary>
 public sealed class AccountAssistantToolbox(
     AccountId accountId,
@@ -27,13 +35,14 @@ public sealed class AccountAssistantToolbox(
     IAccountFinancialMovementsQueriesService movements,
     IBudgetVsActualService budget,
     IMemberPermissions permissions,
-    IAccountSubCategoriesQueriesService? subCategories = null) : IAssistantToolbox
+    AssistantEdits? edits = null) : IAssistantToolbox
 {
     public const string MonthOverview = "get_month_overview";
     public const string ListMovements = "list_movements";
     public const string BudgetVsActual = "get_budget_vs_actual";
     public const string ListCategories = "list_categories";
     public const string ProposeChange = "propose_movement_change";
+    public const string ProposeAttachment = "propose_attachment";
     public const int PageSize = 50;
     public const int MaxProposals = 50;
 
@@ -42,6 +51,9 @@ public sealed class AccountAssistantToolbox(
     /// <summary>The changes waiting for the person's confirmation.</summary>
     public IReadOnlyList<AssistantChangeOutput> Proposals => _proposals;
 
+    /// <summary>Where the waiting file would be attached, for the person to confirm. One file goes to one movement.</summary>
+    public AssistantAttachmentProposalOutput? AttachmentProposal { get; private set; }
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private static JsonElement Schema(object value) => JsonSerializer.SerializeToElement(value);
@@ -49,7 +61,23 @@ public sealed class AccountAssistantToolbox(
     private static readonly JsonElement Year = Schema(new { type = "integer", minimum = 2000, maximum = 2100 });
     private static readonly JsonElement Month = Schema(new { type = "integer", minimum = 1, maximum = 12, description = "1 = January" });
 
-    public IReadOnlyList<AssistantToolSpec> Specs => subCategories is null ? ReadSpecs : [.. ReadSpecs, .. ChangeSpecs];
+    public IReadOnlyList<AssistantToolSpec> Specs => edits switch
+    {
+        null => ReadSpecs,
+        { File: null } => [.. ReadSpecs, .. ChangeSpecs],
+        _ => [.. ReadSpecs, .. ChangeSpecs, AttachmentSpec],
+    };
+
+    private static readonly AssistantToolSpec AttachmentSpec = new(ProposeAttachment,
+        "Proposes attaching the waiting file to one movement: nothing is attached until the person presses Confirm under " +
+        "your answer. The file goes to one movement: a second call replaces the first.",
+        new Dictionary<string, JsonElement>
+        {
+            ["movement_id"] = Schema(new { type = "string", description = "A movement id from list_movements." }),
+            ["kind"] = Schema(new { type = "string", @enum = new[] { "invoice", "receipt" },
+                description = "receipt = proof of payment, it marks a due planned movement as realized; invoice = the bill, " +
+                              "and what to send when the person did not say which." }),
+        }, ["movement_id", "kind"]);
 
     private static readonly IReadOnlyList<AssistantToolSpec> ChangeSpecs =
     [
@@ -106,8 +134,9 @@ public sealed class AccountAssistantToolbox(
                 MonthOverview => await MonthOverviewAsync(input, cancellationToken),
                 ListMovements => await ListMovementsAsync(input, cancellationToken),
                 BudgetVsActual => await BudgetVsActualAsync(input, cancellationToken),
-                ListCategories when subCategories is not null => await ListCategoriesAsync(cancellationToken),
-                ProposeChange when subCategories is not null => await ProposeChangeAsync(input, cancellationToken),
+                ListCategories when edits is not null => await ListCategoriesAsync(edits.SubCategories, cancellationToken),
+                ProposeChange when edits is not null => await ProposeChangeAsync(edits.SubCategories, input, cancellationToken),
+                ProposeAttachment when edits is { File: { } file } => await ProposeAttachmentAsync(file, edits.UtcNow, input, cancellationToken),
                 _ => Error("unknown_tool"),
             };
         }
@@ -175,7 +204,7 @@ public sealed class AccountAssistantToolbox(
             items = list.Items.Select(m => new
             {
                 id = m.Id,
-                date = m.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                date = Day(m.Date),
                 m.Name,
                 m.Value,
                 type = m.Kind,
@@ -205,9 +234,9 @@ public sealed class AccountAssistantToolbox(
         return result.Data is { } data ? Serialize(data) : Error("not_found");
     }
 
-    private async Task<string> ListCategoriesAsync(CancellationToken cancellationToken)
+    private async Task<string> ListCategoriesAsync(IAccountSubCategoriesQueriesService subCategories, CancellationToken cancellationToken)
     {
-        var result = await subCategories!.GetByAccountIdAndSubCategoryAsync(
+        var result = await subCategories.GetByAccountIdAndSubCategoryAsync(
             new ListSubCategoriesQuery { AccountId = accountId, PerPage = 500 }, cancellationToken);
         return Serialize((result.Data?.Items ?? []).Select(s => new
         {
@@ -218,25 +247,55 @@ public sealed class AccountAssistantToolbox(
         }));
     }
 
-    private async Task<string> ProposeChangeAsync(JsonElement input, CancellationToken cancellationToken)
+    /// <summary>The movement of <c>movement_id</c>; null when it is not in this account or is in the trash.</summary>
+    private async Task<FinancialMovementOutput?> MovementOfAsync(JsonElement input, CancellationToken cancellationToken)
     {
         if (!Guid.TryParse(Text(input, "movement_id"), out var movementId))
         {
-            return Error("movement_not_found");
+            return null;
         }
 
         var found = await movements.GetByAccountIdAndFinancialMovementIdAsync(accountId, FinancialMovementId.Load(movementId),
             cancellationToken);
-        if (found.Data is not { } movement || movement.DeletedAt is not null)
+        return found.Data is { DeletedAt: null } movement ? movement : null;
+    }
+
+    private async Task<string> ProposeAttachmentAsync(AssistantAttachmentInput file, DateTime utcNow, JsonElement input,
+        CancellationToken cancellationToken)
+    {
+        if (await MovementOfAsync(input, cancellationToken) is not { } movement)
         {
             return Error("movement_not_found");
         }
+
+        if (Text(input, "kind") is not ("invoice" or "receipt"))
+        {
+            return Error("invalid_kind");
+        }
+
+        // the file id is the one of the request, never one the model wrote
+        AttachmentProposal = new AssistantAttachmentProposalOutput(file.FileId!, movement.Id, movement.Name, Day(movement.Date),
+            movement.Value, Text(input, "kind")!,
+            FinancialMovementAttachment.ReceiptRealizes(movement.StatusCode == "realized", movement.Date, utcNow),
+            [.. movement.Attachments.Select(a => a.Kind).Distinct()]);
+        return Serialize(new { proposed = true, waitingFor = "the person's confirmation" });
+    }
+
+    private async Task<string> ProposeChangeAsync(IAccountSubCategoriesQueriesService subCategories, JsonElement input,
+        CancellationToken cancellationToken)
+    {
+        if (await MovementOfAsync(input, cancellationToken) is not { } movement)
+        {
+            return Error("movement_not_found");
+        }
+
+        var movementId = movement.Id;
 
         SubCategoryOutput? target = null;
         if (Text(input, "subcategory_id") is { } subCategory)
         {
             target = Guid.TryParse(subCategory, out var id)
-                ? (await subCategories!.GetByAccountIdAndSubCategoryIdAsync(accountId, SubCategoryId.Load(id), cancellationToken)).Data
+                ? (await subCategories.GetByAccountIdAndSubCategoryIdAsync(accountId, SubCategoryId.Load(id), cancellationToken)).Data
                 : null;
             if (target is null)
             {
@@ -280,11 +339,13 @@ public sealed class AccountAssistantToolbox(
         }
 
         _proposals.Add(new AssistantChangeOutput(movementId, movement.Name,
-            movement.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), movement.Value, movement.SubCategory?.Name,
+            Day(movement.Date), movement.Value, movement.SubCategory?.Name,
             name, description, value, day, target is null ? null : Guid.Parse(target.Id), target?.Name,
             Text(input, "apply_to") is "following" or "all" ? Text(input, "apply_to")! : "this"));
         return Serialize(new { proposed = true, waitingFor = "the person's confirmation" });
     }
+
+    private static string Day(DateTime date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private static string Serialize(object value) => JsonSerializer.Serialize(value, Json);
 

@@ -46,6 +46,9 @@ public record AddMovementAttachmentCommand(
 {
     public Guid AttachmentId { get; init; } = Guid.NewGuid();
     public bool Mobile { get; init; }
+
+    /// <summary>One of <see cref="FinancialMovementOriginDetails"/>, or null for the movement screen.</summary>
+    public string? OriginDetail { get; init; }
 }
 
 public record RemoveMovementAttachmentCommand(
@@ -62,12 +65,15 @@ public record RealizeMovementByReceiptCommand(
     ApplicationUser CurrentUser,
     CancellationToken CancellationToken) : ICommands<AccountId>;
 
+/// <summary>Where an upload came from, for the history: the app and, when it was not the movement screen, the detail.</summary>
+public sealed record AttachmentOrigin(bool Mobile, string? Detail = null);
+
 public sealed record AttachmentDownload(Stream Content, string ContentType, string FileName);
 
 public interface IMovementAttachmentsService
 {
     Task<ApplicationResult<FinancialMovementOutput?>> UploadAsync(AccountId accountId, FinancialMovementId movementId, Stream content,
-        string fileName, string contentType, long sizeBytes, string? kind, ApplicationUser user, bool mobile, CancellationToken cancellationToken);
+        string fileName, string contentType, long sizeBytes, string? kind, ApplicationUser user, AttachmentOrigin origin, CancellationToken cancellationToken);
 
     Task<ApplicationResult<FinancialMovementOutput?>> RemoveAsync(AccountId accountId, FinancialMovementId movementId, Guid attachmentId,
         ApplicationUser user, CancellationToken cancellationToken);
@@ -91,11 +97,10 @@ public class MovementAttachmentsService(
         => ApplicationResult<FinancialMovementOutput?>.Failure([error]);
 
     public async Task<ApplicationResult<FinancialMovementOutput?>> UploadAsync(AccountId accountId, FinancialMovementId movementId,
-        Stream content, string fileName, string contentType, long sizeBytes, string? kind, ApplicationUser user, bool mobile,
+        Stream content, string fileName, string contentType, long sizeBytes, string? kind, ApplicationUser user, AttachmentOrigin origin,
         CancellationToken cancellationToken)
     {
-        if (sizeBytes <= 0 || sizeBytes > FinancialMovementAttachment.MaxSizeBytes ||
-            !FinancialMovementAttachment.AllowedContentTypes.Contains(contentType))
+        if (!FinancialMovementAttachment.Accepts(contentType, sizeBytes))
         {
             return Fail(Contracts.Accounts.Responses.AccountErrors.AttachmentInvalid());
         }
@@ -122,7 +127,7 @@ public class MovementAttachmentsService(
         await storage.UploadAsync(blobName, content, contentType, cancellationToken);
 
         var command = new AddMovementAttachmentCommand(accountId, movementId, FinancialMovementAttachment.ParseKind(kind), fileName,
-            contentType, sizeBytes, blobName, user, cancellationToken) { Mobile = mobile };
+            contentType, sizeBytes, blobName, user, cancellationToken) { Mobile = origin.Mobile, OriginDetail = origin.Detail };
         var result = await movements.RunAttachmentAsync(command);
         if (result.IsFailure)
         {
