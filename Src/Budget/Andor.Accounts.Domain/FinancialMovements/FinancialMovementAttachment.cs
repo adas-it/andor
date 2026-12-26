@@ -47,6 +47,14 @@ public class FinancialMovementAttachment
             UploadedAt = utcNow,
         };
 
+    /// <summary>Whether a file of this type and size can be attached.</summary>
+    public static bool Accepts(string? contentType, long sizeBytes)
+        => sizeBytes is > 0 and <= MaxSizeBytes && contentType is not null && AllowedContentTypes.Contains(contentType);
+
+    /// <summary>Whether a receipt marks the movement as realized: it is planned and its date is today or earlier.</summary>
+    public static bool ReceiptRealizes(bool alreadyRealized, DateTime date, DateTime utcNow)
+        => !alreadyRealized && DateOnly.FromDateTime(date) <= DateOnly.FromDateTime(utcNow);
+
     public static string KindCode(AttachmentKind kind) => kind switch
     {
         AttachmentKind.Invoice => "invoice",

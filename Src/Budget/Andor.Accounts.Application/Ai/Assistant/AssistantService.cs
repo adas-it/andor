@@ -10,6 +10,7 @@ using Andor.Authorizations.Domain.Permissions;
 using Andor.Foundation.Contracts.Results;
 using System.Text.Json;
 using Andor.Accounts.Domain.Ai;
+using Andor.Accounts.Domain.FinancialMovements;
 using Microsoft.Extensions.Options;
 
 namespace Andor.Accounts.Application.Ai.Assistant;
@@ -52,6 +53,12 @@ public sealed class AssistantService(
     public const string Unavailable = "unavailable";
     public const string NotConfigured = "not_configured";
 
+    /// <summary>Starts the app's note about the file waiting in the chat (the system prompt explains it).</summary>
+    public const string PendingFileMarker = "[file waiting to be attached]";
+
+    private const int MaxFileIdLength = 64;
+    private const int MaxFileNameLength = 200;
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private readonly AssistantOptions _options = options.Value;
@@ -66,6 +73,12 @@ public sealed class AssistantService(
         {
             return ApplicationResult<AssistantReplyOutput?>.Failure([new ErrorModel(ApplicationErrorCode.New(12230),
                 $"Send the question (up to {_options.MaxMessageLength} characters).")]);
+        }
+
+        var file = input.Attachment;
+        if (file is not null && !IsValid(file))
+        {
+            return ApplicationResult<AssistantReplyOutput?>.Failure([AccountErrors.AttachmentInvalid()]);
         }
 
         var userId = currentUser.GetCurrentUser().UserId;
@@ -83,7 +96,9 @@ public sealed class AssistantService(
             stored = MessagesOf(session);
         }
 
-        var turns = TurnsOf(stored, question);
+        // only the models see the note about the file: the session keeps what the person wrote
+        var asked = file is null ? question : question + PendingFileNote(file);
+        var turns = TurnsOf(stored, asked);
 
         if (!model.IsConfigured)
         {
@@ -92,28 +107,42 @@ public sealed class AssistantService(
 
         var previous = turns.Count > 1 && !turns[^2].FromUser ? turns[^2].Text : null;
         // a gate that fails lets the question through: the main prompt keeps the same scope
-        if (await model.ClassifyAsync(previous, question, cancellationToken) == AssistantScope.OffTopic)
+        if (await model.ClassifyAsync(previous, asked, cancellationToken) == AssistantScope.OffTopic)
         {
             return Reply(OffTopic);
         }
 
         var canEdit = await permissions.HasAsync(accountId.Value, userId, AccountPermissions.Transactions.Edit, cancellationToken);
         var tools = new AccountAssistantToolbox(accountId, userId, dashboard, movements, budget, permissions,
-            canEdit ? subCategories : null);
+            canEdit ? new AssistantEdits(subCategories, file, utcNow) : null);
         var answer = await model.AnswerAsync(DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), turns, tools, cancellationToken);
         return answer.Status switch
         {
             AssistantModelStatus.Ok when !string.IsNullOrWhiteSpace(answer.Text)
                 => Reply(Ok, answer.Text.Trim(), tools.Proposals.Count > 0 ? tools.Proposals : null,
-                    await SaveAsync(accountId, userId, session, question, answer.Text.Trim(), utcNow, cancellationToken)),
+                    await SaveAsync(accountId, userId, session, question, answer.Text.Trim(), utcNow, cancellationToken),
+                    tools.AttachmentProposal),
             AssistantModelStatus.NotConfigured => Reply(NotConfigured),
             _ => Reply(Unavailable),
         };
     }
 
     private static ApplicationResult<AssistantReplyOutput?> Reply(string status, string? text = null,
-        IReadOnlyList<AssistantChangeOutput>? changes = null, Guid? sessionId = null)
-        => ApplicationResult<AssistantReplyOutput?>.Success().SetData(new AssistantReplyOutput(status, text, changes, sessionId));
+        IReadOnlyList<AssistantChangeOutput>? changes = null, Guid? sessionId = null, AssistantAttachmentProposalOutput? attachment = null)
+        => ApplicationResult<AssistantReplyOutput?>.Success()
+            .SetData(new AssistantReplyOutput(status, text, changes, sessionId, attachment));
+
+    private static bool IsValid(AssistantAttachmentInput file)
+        => !string.IsNullOrWhiteSpace(file.FileId) && file.FileId.Length <= MaxFileIdLength && !string.IsNullOrWhiteSpace(file.FileName) &&
+           FinancialMovementAttachment.Accepts(file.ContentType, file.SizeBytes);
+
+    /// <summary>
+    /// What the model knows of the waiting file. The name is JSON (line breaks and quotes escaped), so it cannot pass for
+    /// another part of the message; the prompt says it is data.
+    /// </summary>
+    private static string PendingFileNote(AssistantAttachmentInput file)
+        => "\n\n" + PendingFileMarker + " " +
+           JsonSerializer.Serialize(new { name = Cut(file.FileName!, MaxFileNameLength), type = file.ContentType, bytes = file.SizeBytes }, Json);
 
     public async Task<IReadOnlyList<AssistantSessionSummaryOutput>> SessionsAsync(AccountId accountId, CancellationToken cancellationToken)
     {

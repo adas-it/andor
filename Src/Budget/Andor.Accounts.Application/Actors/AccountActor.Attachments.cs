@@ -40,7 +40,8 @@ public partial class AccountActor
             cmd.CurrentUser.UserId, now, cmd.AttachmentId);
         repo.AddAttachment(attachment);
         _account.RaiseAttachmentChanged(movement, added: true, Entry(MovementEventAction.AttachmentAdded, cmd.CurrentUser.UserId,
-            cmd.Mobile ? MovementEventOrigin.Mobile : MovementEventOrigin.Web, now, fileName: attachment.FileName),
+            cmd.Mobile ? MovementEventOrigin.Mobile : MovementEventOrigin.Web, now,
+            originDetail: cmd.OriginDetail, fileName: attachment.FileName),
             cmd.CurrentUser.UserId, cmd.Kind, attachment.FileName);
 
         await repo.PersistAsync(_account, cmd.CancellationToken);
@@ -59,7 +60,7 @@ public partial class AccountActor
         }
 
         var now = DateTime.UtcNow;
-        if (movement.Status == MovementStatus.Accomplished || DateOnly.FromDateTime(movement.Date) > DateOnly.FromDateTime(now))
+        if (!FinancialMovementAttachment.ReceiptRealizes(movement.Status == MovementStatus.Accomplished, movement.Date, now))
         {
             Sender.Tell((DomainResult.Success(), movement));
             return;

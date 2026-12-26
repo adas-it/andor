@@ -29,12 +29,14 @@ public class MovementAttachmentsController(IMovementAttachmentsService attachmen
     [ProducesResponseType(typeof(DefaultResponse<FinancialMovementOutput>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Upload([FromRoute] Guid accountId, [FromRoute] Guid id, IFormFile file, [FromForm] string? kind,
-        CancellationToken cancellationToken)
+        [FromForm] string? originDetail, CancellationToken cancellationToken)
     {
         await using var stream = file.OpenReadStream();
-        var mobile = Request.IsFromMobile();
+        // the only detail a client may state: the file was attached from Larito's chat
+        var origin = new AttachmentOrigin(Request.IsFromMobile(),
+            originDetail == FinancialMovementOriginDetails.LaritoChat ? FinancialMovementOriginDetails.LaritoChat : null);
         return Result(await attachments.UploadAsync(AccountId.Load(accountId), FinancialMovementId.Load(id), stream, file.FileName,
-            file.ContentType, file.Length, kind, currentUserService.GetCurrentUser(), mobile, cancellationToken));
+            file.ContentType, file.Length, kind, currentUserService.GetCurrentUser(), origin, cancellationToken));
     }
 
     [HttpGet("{attachmentId:guid}")]
