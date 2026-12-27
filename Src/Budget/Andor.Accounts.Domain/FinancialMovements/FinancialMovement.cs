@@ -507,6 +507,20 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
         return DomainResult.Success();
     }
 
+    /// <summary>
+    /// Gone for good: past the trash window, so it is no longer listed nor restorable and the purge job removes it with its
+    /// lines, history and files.
+    /// </summary>
+    public void Discard(Guid userId, DateTime utcNow)
+    {
+        IsDeleted = true;
+        DeletedByUserId = userId;
+        DeletedAt = utcNow.AddDays(-(TrashDays + 1));
+    }
+
+    /// <summary>In the trash and still restorable.</summary>
+    public bool IsInTrash(DateTime utcNow) => IsDeleted && !(DeletedAt is { } deletedAt && deletedAt.AddDays(TrashDays) < utcNow);
+
     /// <summary>Takes the movement out of the trash, within <see cref="TrashDays"/> days.</summary>
     public DomainResult RestoreFromTrash(Guid userId, DateTime utcNow)
     {

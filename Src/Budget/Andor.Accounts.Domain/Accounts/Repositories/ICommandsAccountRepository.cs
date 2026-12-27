@@ -74,4 +74,13 @@ public interface ICommandsAccountRepository : ICommandRepository<Account, Accoun
         IReadOnlyCollection<Andor.Accounts.Domain.SubCategories.ValueObjects.SubCategoryId>? subCategoryIds,
         Andor.Accounts.Domain.PaymentMethods.ValueObjects.PaymentMethodId? paymentMethodId,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The movements in the trash (still restorable at <paramref name="utcNow"/>) using any of the subcategories, or the
+    /// payment method, with the ones that are only restored together with them (parent and children).
+    /// </summary>
+    Task<IReadOnlyList<FinancialMovement>> TrashedMovementsAsync(AccountId accountId,
+        IReadOnlyCollection<Andor.Accounts.Domain.SubCategories.ValueObjects.SubCategoryId>? subCategoryIds,
+        Andor.Accounts.Domain.PaymentMethods.ValueObjects.PaymentMethodId? paymentMethodId,
+        DateTime utcNow, CancellationToken cancellationToken);
 }

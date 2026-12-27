@@ -177,6 +177,61 @@ public sealed class RecurringMovementsTests : IAsyncLifetime
         (await b.Owner.GetAsync($"v1/account/{b.AccountId}/recurring-movement/{Guid.NewGuid()}", TestContext.Current.CancellationToken)).StatusCode.Should().NotBe(HttpStatusCode.OK);
     }
 
+    [Fact]
+    public async Task DeletingTheSubCategory_StopsTheRecurrence_AndNoMonthComesBack()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var b = await CreateAsync();
+        (await b.Owner.PostAsJsonAsync($"v1/account/{b.AccountId}/financial-movement", Input(b, "MEO", 95, ThisMonth(8)),
+            ComponentTestJson.Options, ct)).EnsureSuccessStatusCode();
+        for (var i = 0; i <= 3; i++)
+        {
+            var movement = (await MonthAsync(b, ThisMonth(1).AddMonths(i))).Single();
+            (await b.Owner.DeleteAsync($"v1/account/{b.AccountId}/financial-movement/{movement.Id}", ct)).EnsureSuccessStatusCode();
+        }
+
+        (await b.Owner.DeleteAsync($"v1/account/{b.AccountId}/sub-category/{b.Internet}?discardTrashed=true", ct)).StatusCode
+            .Should().Be(HttpStatusCode.NoContent);
+
+        (await PurgeAsync()).Should().Be(4);
+        (await RunJobAsync()).Should().Be(0);
+        (await MonthAsync(b, ThisMonth(1).AddMonths(1))).Should().BeEmpty();
+        (await MonthAsync(b, ThisMonth(1).AddMonths(1), "&audit=deleted")).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Purge_KeepsTheDeletedMonthOfAnActiveRecurrence_SoItIsNotCreatedAgain()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var b = await CreateAsync();
+        var other = await CreateSubCategoryAsync(b.Owner, b.AccountId, (await CreateCategoryAsync(b.Owner, b.AccountId, "Casa")).Id, "Luz");
+        (await b.Owner.PostAsJsonAsync($"v1/account/{b.AccountId}/financial-movement", Input(b, "MEO", 95, ThisMonth(8)),
+            ComponentTestJson.Options, ct)).EnsureSuccessStatusCode();
+        var next = (await MonthAsync(b, ThisMonth(1).AddMonths(1))).Single();
+        var url = $"v1/account/{b.AccountId}/financial-movement/{next.Id}";
+        // only this month is of another subcategory, which is deleted afterwards
+        (await b.Owner.PutAsJsonAsync(url, Input(b, "MEO", 95, next.Date) with { SubCategoryId = Guid.Parse(other.Id), StatusId = 2, RepeatMonthly = null },
+            ComponentTestJson.Options, ct)).EnsureSuccessStatusCode();
+        (await b.Owner.DeleteAsync(url, ct)).EnsureSuccessStatusCode();
+        (await b.Owner.DeleteAsync($"v1/account/{b.AccountId}/sub-category/{other.Id}?discardTrashed=true", ct)).StatusCode
+            .Should().Be(HttpStatusCode.NoContent);
+
+        (await PurgeAsync()).Should().Be(0);
+        (await RunJobAsync()).Should().Be(0);
+        (await MonthAsync(b, next.Date)).Should().BeEmpty();
+        (await MonthAsync(b, next.Date, "&audit=deleted")).Should().BeEmpty();
+        (await MonthAsync(b, next.Date.AddMonths(1))).Should().ContainSingle();
+    }
+
+    private Task<int> PurgeAsync()
+        => new Andor.Accounts.Infrastructure.FinancialMovementPurgeJob(
+                Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<
+                    Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>(_factory.Services),
+                Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<
+                    Andor.Accounts.Application.Movements.IAttachmentStorage>(_factory.Services),
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<Andor.Accounts.Infrastructure.FinancialMovementPurgeJob>.Instance)
+            .PurgeAsync(DateTime.UtcNow, CancellationToken.None);
+
     private async Task<Guid> RecurrenceIdAsync(Guid movementId)
     {
         using var scope = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.CreateScope(_factory.Services);

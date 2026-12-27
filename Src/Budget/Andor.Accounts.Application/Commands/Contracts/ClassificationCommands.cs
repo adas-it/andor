@@ -24,6 +24,7 @@ public record UpdateCategoryCommand(
 public record DeleteCategoryCommand(
     AccountId Id,
     CategoryId CategoryId,
+    bool DiscardTrashed,
     ApplicationUser CurrentUser,
     CancellationToken CancellationToken) : ICommands<AccountId>;
 
@@ -47,6 +48,7 @@ public record UpdateSubCategoryCommand(
 public record DeleteSubCategoryCommand(
     AccountId Id,
     SubCategoryId SubCategoryId,
+    bool DiscardTrashed,
     ApplicationUser CurrentUser,
     CancellationToken CancellationToken) : ICommands<AccountId>;
 
@@ -84,6 +86,7 @@ public record SetPaymentMethodActiveCommand(
 public record DeletePaymentMethodCommand(
     AccountId Id,
     PaymentMethodId PaymentMethodId,
+    bool DiscardTrashed,
     ApplicationUser CurrentUser,
     CancellationToken CancellationToken) : ICommands<AccountId>;
 

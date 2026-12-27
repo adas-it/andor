@@ -36,6 +36,8 @@ public sealed record AccountErrorCode
     public static readonly DomainErrorCode TemplateCannotBeDeleted = DomainErrorCode.New(3_212);
     /// <summary>The notification message is the number of movements.</summary>
     public static readonly DomainErrorCode HasMovements = DomainErrorCode.New(3_213);
+    /// <summary>The notification message is the number of movements in the trash that would be gone for good.</summary>
+    public static readonly DomainErrorCode HasTrashedMovements = DomainErrorCode.New(3_222);
     public static readonly DomainErrorCode PaymentMethodLocked = DomainErrorCode.New(3_214);
     public static readonly DomainErrorCode InvalidPeriod = DomainErrorCode.New(3_290);
     public static readonly DomainErrorCode HolderNotMember = DomainErrorCode.New(3_215);

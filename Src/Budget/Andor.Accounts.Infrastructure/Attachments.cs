@@ -4,6 +4,7 @@ using Andor.Accounts.Domain.Accounts;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
 using Andor.Accounts.Domain.FinancialMovements;
 using Andor.Accounts.Domain.FinancialMovements.ValueObjects;
+using Andor.Accounts.Domain.RecurringMovements;
 using Andor.Accounts.Infrastructure.Context;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
@@ -155,6 +156,7 @@ public sealed class FinancialMovementPurgeJob(IServiceScopeFactory scopes, IAtta
     public async Task<int> PurgeAsync(DateTime utcNow, CancellationToken cancellationToken)
     {
         var limit = utcNow.AddDays(-FinancialMovement.TrashDays);
+        var month = new DateTime(utcNow.Year, utcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc);
         var total = 0;
         while (true)
         {
@@ -163,6 +165,9 @@ public sealed class FinancialMovementPurgeJob(IServiceScopeFactory scopes, IAtta
             var movements = await context.Set<FinancialMovement>().IgnoreQueryFilters()
                 .Include(x => x.Lines)
                 .Where(x => x.IsDeleted && x.DeletedAt != null && x.DeletedAt < limit)
+                // the deleted month of an active recurrence is what keeps it from being generated again, until that month is over
+                .Where(x => x.RecurrenceId == null || x.Date < month ||
+                            !context.Set<RecurringMovement>().Any(r => r.Id == x.RecurrenceId && r.IsActive))
                 .OrderBy(x => x.DeletedAt)
                 .Take(BatchSize)
                 .ToListAsync(cancellationToken);

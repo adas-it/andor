@@ -78,12 +78,13 @@ public sealed class AccountHistoryQueries(AccountsContext context) : IAccountHis
         var ids = events.Select(e => FinancialMovementId.Load(e.FinancialMovementId)).Distinct().ToList();
         var movements = await context.Set<FinancialMovement>().AsNoTracking().IgnoreQueryFilters()
             .Where(m => ids.Contains(m.Id))
-            .Select(m => new { m.Id, m.Name, m.Value, m.Date, m.IsDeleted })
+            .Select(m => new { m.Id, m.Name, m.Value, m.Date, m.IsDeleted, m.DeletedAt })
             .ToListAsync(cancellationToken);
+        var limit = DateTime.UtcNow.AddDays(-FinancialMovement.TrashDays);
         return events.Select(e =>
             {
                 var m = movements.FirstOrDefault(x => x.Id.Value == e.FinancialMovementId);
-                return new MovementHistoryRow(e, m?.Name, m?.Value, m?.Date, m?.IsDeleted ?? false);
+                return new MovementHistoryRow(e, m?.Name, m?.Value, m?.Date, m is { IsDeleted: true } && !(m.DeletedAt < limit));
             })
             .ToList();
     }

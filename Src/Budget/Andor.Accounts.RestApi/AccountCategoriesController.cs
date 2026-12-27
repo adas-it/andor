@@ -147,14 +147,19 @@ public class AccountCategoriesController(IAccountCategoriesQueriesService servic
     }
 
     /// <summary>Deletes a custom category and its subcategories. Template → 400 (16033); with movements → 400 (16034, inner message = count).</summary>
+    /// <summary>
+    /// Refused while a movement uses it. The movements in the trash that use it cannot be restored afterwards: they are refused
+    /// with their number (16215) until <paramref name="discardTrashed"/>, which deletes them for good.
+    /// </summary>
     [HttpDelete("{accountId:guid}/category/{categoryId:guid}")]
     [Authorize(Policy = AccountOperations.CategoriesDelete)]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> Delete([FromRoute] Guid accountId, [FromRoute] Guid categoryId, CancellationToken cancellationToken)
+    public async Task<IActionResult> Delete([FromRoute] Guid accountId, [FromRoute] Guid categoryId,
+        CancellationToken cancellationToken, [FromQuery] bool discardTrashed = false)
         => Result(await commandsService.DeleteCategoryAsync(new DeleteCategoryCommand(AccountId.Load(accountId),
-            CategoryId.Load(categoryId), currentUserService.GetCurrentUser(), cancellationToken)));
+            CategoryId.Load(categoryId), discardTrashed, currentUserService.GetCurrentUser(), cancellationToken)));
 
     [HttpGet("{accountId:guid}/category/{categoryId:guid}")]
     [Authorize(Policy = AccountOperations.CategoriesView)]

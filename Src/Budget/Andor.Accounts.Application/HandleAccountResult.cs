@@ -74,6 +74,7 @@ public static class HandleAccountResult
         { AccountErrorCode.PaymentMethodNameAlreadyExists, AccountErrors.PaymentMethodNameTaken() },
         { AccountErrorCode.TemplateCannotBeDeleted, AccountErrors.TemplateCannotBeDeleted() },
         { AccountErrorCode.HasMovements, AccountErrors.HasMovements() },
+        { AccountErrorCode.HasTrashedMovements, AccountErrors.HasTrashedMovements() },
         { AccountErrorCode.PaymentMethodLocked, AccountErrors.PaymentMethodLocked() },
         { AccountErrorCode.InvalidPeriod, AccountErrors.InvalidPeriod() },
         { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.OutsidePeriod, AccountErrors.MovementOutsidePeriod() },

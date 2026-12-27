@@ -228,6 +228,41 @@ public class CommandsAccountRepositoryTests
         persisted.Status.Should().Be(MovementStatus.Accomplished);
     }
 
+    [Fact]
+    public async Task CountMovementsAsync_LeavesOutTheDeletedOnes()
+    {
+        var (_, account) = await CreateValidAccountAsync();
+        var ownerId = account!.Members.Single().UserId;
+        account.CreateCustomCategory(GeneralFixture.GetValidName(), GeneralFixture.GetValidDescription(), MovementType.MoneySpending, ownerId);
+        account.CreateCustomPaymentMethod(GeneralFixture.GetValidName(), GeneralFixture.GetValidDescription(),
+            Andor.Accounts.Domain.PaymentMethods.PaymentMethodKind.Cash, null, null, ownerId);
+        account.CreateCustomSubCategory(GeneralFixture.GetValidName(), GeneralFixture.GetValidDescription(),
+            account.Categories.Single().Category, null, ownerId);
+        await new CommandsAccountRepository(CreateContext()).PersistAsync(account, CancellationToken.None);
+
+        var loadRepository = new CommandsAccountRepository(CreateContext());
+        var loaded = (await loadRepository.GetByIdAsync(account.Id, CancellationToken.None))!;
+        var subCategory = loaded.SubCategories.Single();
+        var paymentMethod = loaded.PaymentMethods.Single();
+        var (_, movement) = FinancialMovement.Create(Andor.Accounts.Domain.FinancialMovements.ValueObjects.FinancialMovementId.New(),
+            new MovementDetails(DateTime.UtcNow, "initial", null, 10m, paymentMethod.RequiredPaymentMethod, MovementStatus.Accomplished,
+                SubCategory: subCategory.SubCategory), loaded, ownerId, DateTime.UtcNow);
+        var addRepository = new CommandsAccountRepository(CreateContext());
+        await addRepository.UpsertFinancialMovement(movement!, CancellationToken.None);
+        await addRepository.PersistAsync(loaded, CancellationToken.None);
+
+        Task<long> CountAsync() => new CommandsAccountRepository(CreateContext())
+            .CountMovementsAsync(account.Id, [subCategory.SubCategoryId], null, CancellationToken.None);
+        (await CountAsync()).Should().Be(1);
+
+        var deleteContext = CreateContext();
+        var toDelete = await deleteContext.Set<FinancialMovement>().SingleAsync();
+        _ = toDelete.Delete(ownerId, DateTime.UtcNow);
+        await deleteContext.SaveChangesAsync();
+
+        (await CountAsync()).Should().Be(0);
+    }
+
     private static async Task<(DomainResult result, Account? account)> CreateValidAccountAsync()
     {
         var validatorMock = new Mock<IAccountValidator>();

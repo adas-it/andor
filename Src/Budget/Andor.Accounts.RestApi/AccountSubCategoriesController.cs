@@ -132,15 +132,19 @@ public class AccountSubCategoriesController(IAccountSubCategoriesQueriesService 
         return Result(await commandsService.UpdateSubCategoryAsync(command));
     }
 
+    /// <summary>
+    /// Refused while a movement uses it. The movements in the trash that use it cannot be restored afterwards: they are refused
+    /// with their number (16215) until <paramref name="discardTrashed"/>, which deletes them for good.
+    /// </summary>
     [HttpDelete("{accountId:guid}/sub-category/{subCategoryId:guid}")]
     [Authorize(Policy = AccountOperations.CategoriesDelete)]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> Delete([FromRoute] Guid accountId, [FromRoute] Guid subCategoryId, CancellationToken cancellationToken)
+    public async Task<IActionResult> Delete([FromRoute] Guid accountId, [FromRoute] Guid subCategoryId,
+        CancellationToken cancellationToken, [FromQuery] bool discardTrashed = false)
         => Result(await commandsService.DeleteSubCategoryAsync(new DeleteSubCategoryCommand(AccountId.Load(accountId),
-            Andor.Accounts.Domain.SubCategories.ValueObjects.SubCategoryId.Load(subCategoryId),
-            currentUserService.GetCurrentUser(), cancellationToken)));
+            Andor.Accounts.Domain.SubCategories.ValueObjects.SubCategoryId.Load(subCategoryId), discardTrashed, currentUserService.GetCurrentUser(), cancellationToken)));
 
     [HttpGet("{accountId:guid}/sub-category/{subCategoryId:guid}")]
     [Authorize(Policy = AccountOperations.CategoriesView)]
