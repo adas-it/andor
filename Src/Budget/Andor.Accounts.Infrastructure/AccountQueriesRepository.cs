@@ -26,10 +26,11 @@ public class AccountQueriesRepository : QueryHelper<Account, AccountId>, IAccoun
 
     protected override bool ScopeToLoggedUser => _currentUserService.GetCurrentUser().IsAuthenticated;
 
-    /// <summary>The movements, of the accounts the logged user belongs to when there is a user.</summary>
+    /// <summary>The movements (not deleted), of the accounts the logged user belongs to when there is a user.</summary>
     private IQueryable<Andor.Accounts.Domain.FinancialMovements.FinancialMovement> Movements()
     {
-        var movements = context.Set<Andor.Accounts.Domain.FinancialMovements.FinancialMovement>().AsNoTracking();
+        var movements = context.Set<Andor.Accounts.Domain.FinancialMovements.FinancialMovement>().AsNoTracking()
+            .Where(x => !x.IsDeleted);
         if (!ScopeToLoggedUser)
         {
             return movements;

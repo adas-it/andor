@@ -462,7 +462,7 @@ public sealed class MovementHistoryLookup(AccountsContext context) : IMovementHi
         var start = from.ToDateTime(TimeOnly.MinValue);
         var end = to.ToDateTime(TimeOnly.MaxValue);
         var rows = await context.Set<FinancialMovement>().AsNoTracking()
-            .Where(x => x.AccountId == id && x.Date >= start && x.Date <= end)
+            .Where(x => x.AccountId == id && !x.IsDeleted && x.Date >= start && x.Date <= end)
             .Select(x => new { x.Id, x.Date, x.Name, x.Value })
             .ToListAsync(cancellationToken);
         return rows.Select(x => new ExistingMovement(x.Id.Value, DateOnly.FromDateTime(x.Date), MovementNames.Normalize(x.Name), x.Name, x.Value))

@@ -67,7 +67,7 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
     public async Task<long> CountMovementsAsync(AccountId accountId, IReadOnlyCollection<SubCategoryId>? subCategoryIds,
         PaymentMethodId? paymentMethodId, CancellationToken cancellationToken)
     {
-        var query = context.Set<FinancialMovement>().AsNoTracking().Where(x => x.AccountId == accountId);
+        var query = context.Set<FinancialMovement>().AsNoTracking().Where(x => x.AccountId == accountId && !x.IsDeleted);
         if (subCategoryIds is { Count: > 0 })
         {
             var nullable = subCategoryIds.Select(x => (SubCategoryId?)x).ToList();
