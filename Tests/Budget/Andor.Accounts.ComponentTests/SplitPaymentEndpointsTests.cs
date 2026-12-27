@@ -216,6 +216,21 @@ public sealed class SplitPaymentEndpointsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task DeletingTheMethodOfOnePayment_DiscardsTheWholePurchaseOfTheTrash_AsOneItem()
+    {
+        var b = await CreateAsync();
+        var id = await CreateSplitAsync(b);
+        (await b.Owner.DeleteAsync($"{b.Movements}/{id}", Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        var card = $"v1/account/{b.AccountId}/payment-method/{b.Card}";
+
+        (await ErrorAsync(await b.Owner.DeleteAsync(card, Ct))).Should().Be((16_215, "1"));
+        (await b.Owner.DeleteAsync($"{card}?discardTrashed=true", Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        (await b.Owner.PostAsync($"{b.Movements}/{id}/restore", null, Ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ListAsync(b)).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task EditingThePurchase_RefusesOnePaymentOnly()
     {
         var b = await CreateAsync();

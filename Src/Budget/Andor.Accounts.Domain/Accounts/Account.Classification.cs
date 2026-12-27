@@ -151,9 +151,10 @@ public partial class Account
 
     /// <summary>
     /// Deletes a custom category and its subcategories. <paramref name="movementCount"/> = movements (not deleted)
-    /// of any of its subcategories; any of them blocks the delete.
+    /// of any of its subcategories; any of them blocks the delete. So does <paramref name="trashedCount"/> (movements in
+    /// the trash), 0 once the person accepted to lose them.
     /// </summary>
-    public DomainResult DeleteCategory(CategoryId id, long movementCount, Guid userId)
+    public DomainResult DeleteCategory(CategoryId id, long movementCount, Guid userId, long trashedCount = 0)
     {
         ValidateMember(userId);
         var link = ActiveCategory(id);
@@ -172,6 +173,11 @@ public partial class Account
         {
             AddNotification(nameof(Category), movementCount.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 AccountErrorCode.HasMovements);
+        }
+        else if (trashedCount > 0)
+        {
+            AddNotification(nameof(Category), trashedCount.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                AccountErrorCode.HasTrashedMovements);
         }
 
         var result = Validate();
@@ -313,7 +319,7 @@ public partial class Account
         return result;
     }
 
-    public DomainResult DeleteSubCategory(SubCategoryId id, long movementCount, Guid userId)
+    public DomainResult DeleteSubCategory(SubCategoryId id, long movementCount, Guid userId, long trashedCount = 0)
     {
         ValidateMember(userId);
         var link = ActiveSubCategory(id);
@@ -332,6 +338,11 @@ public partial class Account
         {
             AddNotification(nameof(SubCategory), movementCount.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 AccountErrorCode.HasMovements);
+        }
+        else if (trashedCount > 0)
+        {
+            AddNotification(nameof(SubCategory), trashedCount.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                AccountErrorCode.HasTrashedMovements);
         }
 
         var result = Validate();
@@ -501,7 +512,7 @@ public partial class Account
     /// Deletes a custom payment method nobody uses (<paramref name="usageCount"/> = movements, not deleted). The
     /// subcategories that suggested it lose the suggestion.
     /// </summary>
-    public DomainResult DeletePaymentMethod(PaymentMethodId id, long usageCount, Guid userId)
+    public DomainResult DeletePaymentMethod(PaymentMethodId id, long usageCount, Guid userId, long trashedCount = 0)
     {
         ValidateMember(userId);
         var link = ActivePaymentMethodLink(id);
@@ -524,6 +535,11 @@ public partial class Account
         {
             AddNotification(nameof(PaymentMethod), usageCount.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 AccountErrorCode.HasMovements);
+        }
+        else if (trashedCount > 0)
+        {
+            AddNotification(nameof(PaymentMethod), trashedCount.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                AccountErrorCode.HasTrashedMovements);
         }
 
         var result = Validate();

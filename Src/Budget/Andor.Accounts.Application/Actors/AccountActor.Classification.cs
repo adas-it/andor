@@ -32,7 +32,8 @@ public partial class AccountActor
                 .Select(x => x.SubCategoryId)
                 .ToList();
             var count = await repo.CountMovementsAsync(_account.Id, subIds, null, cmd.CancellationToken);
-            return _account.DeleteCategory(cmd.CategoryId, count, cmd.CurrentUser.UserId);
+            return await DeleteWithTrashAsync(repo, subIds, null, cmd.DiscardTrashed, cmd.CurrentUser.UserId,
+                trashed => _account.DeleteCategory(cmd.CategoryId, count, cmd.CurrentUser.UserId, trashed), cmd.CancellationToken);
         }));
 
         ReceiveAsync<SetCategoryPeriodCommand>(cmd => RunAsync(cmd.CancellationToken, _ =>
@@ -48,7 +49,8 @@ public partial class AccountActor
         ReceiveAsync<DeleteSubCategoryCommand>(cmd => RunAsync(cmd.CancellationToken, async repo =>
         {
             var count = await repo.CountMovementsAsync(_account!.Id, [cmd.SubCategoryId], null, cmd.CancellationToken);
-            return _account.DeleteSubCategory(cmd.SubCategoryId, count, cmd.CurrentUser.UserId);
+            return await DeleteWithTrashAsync(repo, [cmd.SubCategoryId], null, cmd.DiscardTrashed, cmd.CurrentUser.UserId,
+                trashed => _account.DeleteSubCategory(cmd.SubCategoryId, count, cmd.CurrentUser.UserId, trashed), cmd.CancellationToken);
         }));
 
         ReceiveAsync<SetSubCategoryPeriodCommand>(cmd => RunAsync(cmd.CancellationToken, _ =>
@@ -77,8 +79,45 @@ public partial class AccountActor
         ReceiveAsync<DeletePaymentMethodCommand>(cmd => RunAsync(cmd.CancellationToken, async repo =>
         {
             var count = await repo.CountMovementsAsync(_account!.Id, null, cmd.PaymentMethodId, cmd.CancellationToken);
-            return _account.DeletePaymentMethod(cmd.PaymentMethodId, count, cmd.CurrentUser.UserId);
+            return await DeleteWithTrashAsync(repo, null, cmd.PaymentMethodId, cmd.DiscardTrashed, cmd.CurrentUser.UserId,
+                trashed => _account.DeletePaymentMethod(cmd.PaymentMethodId, count, cmd.CurrentUser.UserId, trashed), cmd.CancellationToken);
         }));
+    }
+
+    /// <summary>
+    /// Deletes subcategories or a payment method. The movements in the trash that use them could only come back to something
+    /// that no longer exists: unless <paramref name="discardTrashed"/>, the delete is refused with their number; with it they
+    /// are gone for good. The recurrences that use them stop.
+    /// </summary>
+    private async Task<DomainResult> DeleteWithTrashAsync(ICommandsAccountRepository repo, IReadOnlyCollection<SubCategoryId>? subCategoryIds,
+        PaymentMethodId? paymentMethodId, bool discardTrashed, Guid userId, Func<long, DomainResult> delete, CancellationToken cancellationToken)
+    {
+        var now = DateTime.UtcNow;
+        var trashed = await repo.TrashedMovementsAsync(_account!.Id, subCategoryIds, paymentMethodId, now, cancellationToken);
+        // a purchase and its other payments are one item of the trash
+        var items = trashed.Count(m => m.ParentMovementId is not { } parent || trashed.All(p => p.Id != parent));
+        var result = delete(discardTrashed ? 0 : items);
+        if (result.IsFailure)
+        {
+            return result;
+        }
+
+        foreach (var movement in trashed)
+        {
+            movement.Discard(userId, now);
+            await repo.UpsertFinancialMovement(movement, cancellationToken);
+        }
+
+        var subs = (subCategoryIds ?? []).Select(x => x.Value).ToHashSet();
+        foreach (var recurrence in await repo.ActiveRecurrencesAsync(_account.Id, cancellationToken))
+        {
+            if (recurrence.Uses(subs, paymentMethodId?.Value))
+            {
+                await StopRecurrenceAsync(repo, recurrence.Id, now, userId, now, cancellationToken);
+            }
+        }
+
+        return result;
     }
 
     private int? ClosingDayOf(PaymentMethodId id)

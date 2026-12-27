@@ -195,7 +195,7 @@ public partial class Account
         // out of the purchase for good: past the trash window so the purge takes them, and never restorable on their own
         foreach (var gone in unmatched)
         {
-            _ = gone.Delete(userId, utcNow.AddDays(-(FinancialMovement.TrashDays + 1)));
+            gone.Discard(userId, utcNow);
         }
 
         if (added.Count > 0)

@@ -107,6 +107,7 @@ internal sealed record AccountErrorCodes : ApplicationErrorCode
     public static readonly AccountErrorCodes DocumentRuleInvalid = new(16_212);
     public static readonly AccountErrorCodes DocumentRuleNotFound = new(16_213);
     public static readonly AccountErrorCodes DocumentRulesFull = new(16_214);
+    public static readonly AccountErrorCodes HasTrashedMovements = new(16_215);
     public static readonly AccountErrorCodes DeactivationRefused = new(16_192);
     public static readonly AccountErrorCodes InviteAlreadyExists = new(16_106);
     public static readonly AccountErrorCodes InviteExpired = new(16_112);
@@ -182,6 +183,9 @@ public record AccountErrors
 
     /// <summary>The inner message is the number of movements.</summary>
     public static ErrorModel HasMovements() => new(AccountErrorCodes.HasMovements, "Used by movements.");
+
+    /// <summary>The inner message is the number of movements in the trash; the delete goes ahead with <c>discardTrashed=true</c>.</summary>
+    public static ErrorModel HasTrashedMovements() => new(AccountErrorCodes.HasTrashedMovements, "Used by movements in the trash.");
     public static ErrorModel InvalidPeriod() => new(AccountErrorCodes.InvalidPeriod, "The period must end in or after the month it starts.");
     public static ErrorModel MovementOutsidePeriod() => new(AccountErrorCodes.MovementOutsidePeriod, "The category or payment method is not used in the month of the movement.");
     public static ErrorModel PaymentMethodLocked() => new(AccountErrorCodes.PaymentMethodLocked, "This system payment method cannot be changed.");

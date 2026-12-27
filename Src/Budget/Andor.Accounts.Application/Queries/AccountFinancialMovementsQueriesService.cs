@@ -58,7 +58,8 @@ public class AccountFinancialMovementsQueriesService(
                 invoiceYear, invoiceMonth, cancellationToken)
             : await movements.GetMonthAsync(query.AccountId, query.Year, query.Month, includeDeleted: true, cancellationToken);
         var live = all.Where(x => !x.IsDeleted).ToList();
-        var deleted = all.Where(x => x.IsDeleted).ToList();
+        var now = DateTime.UtcNow;
+        var deleted = all.Where(x => x.IsInTrash(now)).ToList();
 
         var filtered = Filter(query.Audit == "deleted" ? deleted : live, query).ToList();
         if (query.Audit == "edited_by_others")

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Andor.Accounts.Contracts.Categories;
 using Andor.Accounts.Contracts.Categories.Response;
+using Andor.Accounts.Contracts.FinancialMovements.Response;
 using Andor.Accounts.Contracts.PaymentMethods;
 using Andor.Accounts.Contracts.PaymentMethods.Responses;
 using Andor.Accounts.Contracts.SubCategories;
@@ -115,6 +116,44 @@ public sealed class ClassificationEndpointsTests : IAsyncLifetime
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await ErrorAsync(response)).Should().Be((16_034, "1"));
+    }
+
+    [Theory]
+    [InlineData("category")]
+    [InlineData("sub-category")]
+    [InlineData("payment-method")]
+    public async Task Delete_WithMovementsInTheTrash_WarnsFirst_ThenTheyAreGoneForGood(string what)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (accountId, owner, _) = await Api.CreateBudgetAsync();
+        var category = await CreateCategoryAsync(owner, accountId, "Mercado");
+        var sub = await CreateSubCategoryAsync(owner, accountId, category.Id, "Feira");
+        var other = await CreateSubCategoryAsync(owner, accountId, (await CreateCategoryAsync(owner, accountId, "Casa")).Id, "Luz");
+        var pm = await CreatePaymentMethodAsync(owner, accountId, new CreatePaymentMethodInput { Name = "Débito", Kind = 2 });
+        var cash = await CreatePaymentMethodAsync(owner, accountId, new CreatePaymentMethodInput { Name = "Boleto", Kind = 7 });
+        var linked = await ReadAsync<FinancialMovementOutput>(await AddMovementAsync(owner, accountId, sub.Id, pm.Id, 30));
+        var unrelated = await ReadAsync<FinancialMovementOutput>(await AddMovementAsync(owner, accountId, other.Id, cash.Id, 40));
+        var movements = $"v1/account/{accountId}/financial-movement";
+        (await owner.DeleteAsync($"{movements}/{linked.Id}", ct)).EnsureSuccessStatusCode();
+        (await owner.DeleteAsync($"{movements}/{unrelated.Id}", ct)).EnsureSuccessStatusCode();
+        var url = $"v1/account/{accountId}/{what}/" + what switch { "category" => category.Id, "sub-category" => sub.Id, _ => pm.Id };
+
+        (await ErrorAsync(await owner.DeleteAsync(url, ct))).Should().Be((16_215, "1"));
+
+        (await owner.DeleteAsync($"{url}?discardTrashed=true", ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await ListAsync<CategoryOutput>(owner, $"v1/account/{accountId}/category")).Any(x => x.Id == category.Id).Should().Be(what != "category");
+        (await ListAsync<SubCategoryOutput>(owner, $"v1/account/{accountId}/sub-category")).Any(x => x.Id == sub.Id).Should().Be(what == "payment-method");
+        (await ListAsync<PaymentMethodOutput>(owner, $"v1/account/{accountId}/payment-method")).Any(x => x.Id == pm.Id).Should().Be(what != "payment-method");
+        (await owner.PostAsync($"{movements}/{linked.Id}/restore", null, ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var today = DateTime.UtcNow;
+        (await ListAsync<FinancialMovementOutput>(owner, $"{movements}?year={today.Year}&month={today.Month}&audit=deleted"))
+            .Should().ContainSingle(x => x.Id == unrelated.Id);
+
+        var job = new Andor.Accounts.Infrastructure.FinancialMovementPurgeJob(_factory.Services.GetRequiredService<IServiceScopeFactory>(),
+            _factory.Services.GetRequiredService<Andor.Accounts.Application.Movements.IAttachmentStorage>(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Andor.Accounts.Infrastructure.FinancialMovementPurgeJob>.Instance);
+        (await job.PurgeAsync(DateTime.UtcNow, ct)).Should().Be(1);
+        (await owner.PostAsync($"{movements}/{unrelated.Id}/restore", null, ct)).EnsureSuccessStatusCode();
     }
 
     [Fact]

@@ -103,6 +103,11 @@ public class RecurringMovement
         UpdatedAt = utcNow;
     }
 
+    /// <summary>Whether its movements use any of the subcategories or the payment method.</summary>
+    public bool Uses(IReadOnlySet<Guid> subCategoryIds, Guid? paymentMethodId)
+        => (SubCategoryId is { } sub && subCategoryIds.Contains(sub)) || Lines.Any(l => subCategoryIds.Contains(l.SubCategoryId)) ||
+           (paymentMethodId is { } method && (PaymentMethodId == method || InvoiceCardId == method));
+
     /// <summary>Stops repeating after <paramref name="lastMonth"/> (that month's movement stays).</summary>
     public void Stop(DateTime lastMonth, Guid userId, DateTime utcNow)
     {

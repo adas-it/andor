@@ -87,6 +87,64 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
         return await query.LongCountAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<FinancialMovement>> TrashedMovementsAsync(AccountId accountId,
+        IReadOnlyCollection<SubCategoryId>? subCategoryIds, PaymentMethodId? paymentMethodId, DateTime utcNow,
+        CancellationToken cancellationToken)
+    {
+        var limit = utcNow.AddDays(-FinancialMovement.TrashDays);
+        var trash = context.Set<FinancialMovement>()
+            .IgnoreQueryFilters()
+            .Include(x => x.SubCategory!.Category)
+            .Include(x => x.Lines).ThenInclude(x => x.SubCategory.Category)
+            .Include(x => x.PaymentMethod)
+            .Include(x => x.Account)
+            .IgnoreAutoIncludes()
+            .AsNoTracking()
+            .Where(x => x.AccountId == accountId && x.IsDeleted && (x.DeletedAt == null || x.DeletedAt >= limit));
+
+        List<FinancialMovement> found;
+        if (paymentMethodId is { } method)
+        {
+            var card = (PaymentMethodId?)method;
+            found = await trash.Where(x => x.PaymentMethodId == method || x.InvoiceCardId == card).ToListAsync(cancellationToken);
+        }
+        else if (subCategoryIds is { Count: > 0 })
+        {
+            var nullable = subCategoryIds.Select(x => (SubCategoryId?)x).ToList();
+            var plain = subCategoryIds.ToList();
+            found = await trash.Where(x => nullable.Contains(x.SubCategoryId) || x.Lines.Any(l => plain.Contains(l.SubCategoryId)))
+                .ToListAsync(cancellationToken);
+        }
+        else
+        {
+            return [];
+        }
+
+        // a child deleted with its parent (the other payment of a purchase) comes back only with it: the group goes as a whole
+        var parentIds = found.Where(x => x.ParentMovementId is not null).Select(x => x.ParentMovementId!.Value).Distinct().ToList();
+        if (parentIds.Count > 0)
+        {
+            var parents = await trash.Where(x => parentIds.Contains(x.Id)).ToListAsync(cancellationToken);
+            Add(parents.Where(p => found.Any(c => c.ParentMovementId == p.Id && c.DeletedAt == p.DeletedAt)));
+        }
+
+        var above = found.Select(x => (FinancialMovementId?)x.Id).ToList();
+        while (above.Count > 0)
+        {
+            var parentsNow = above;
+            above = Add(await trash.Where(x => parentsNow.Contains(x.ParentMovementId)).ToListAsync(cancellationToken));
+        }
+
+        return found;
+
+        List<FinancialMovementId?> Add(IEnumerable<FinancialMovement> more)
+        {
+            var added = more.Where(m => found.TrueForAll(f => f.Id != m.Id)).ToList();
+            found.AddRange(added);
+            return added.ConvertAll(x => (FinancialMovementId?)x.Id);
+        }
+    }
+
     public void AddUpgradeRequest(UpgradeRequest request) => context.Set<UpgradeRequest>().Add(request);
 
     public Task<UpgradeRequest?> LastUpgradeRequestAsync(AccountId accountId, Guid requestedBy, string reason, CancellationToken cancellationToken)

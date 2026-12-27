@@ -127,14 +127,19 @@ public class AccountPaymentMethodController(IAccountPaymentMethodQueriesService 
             PaymentMethodId.Load(paymentMethodId), input.IsActive, currentUserService.GetCurrentUser(), cancellationToken)));
 
     /// <summary>Template/locked → 400; used by movements → 400 (16034, inner message = count). Clears the subcategory suggestions.</summary>
+    /// <summary>
+    /// Refused while a movement uses it. The movements in the trash that use it cannot be restored afterwards: they are refused
+    /// with their number (16215) until <paramref name="discardTrashed"/>, which deletes them for good.
+    /// </summary>
     [HttpDelete("{accountId:guid}/payment-method/{paymentMethodId:guid}")]
     [Authorize(Policy = AccountOperations.PaymentMethodsDelete)]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> Delete([FromRoute] Guid accountId, [FromRoute] Guid paymentMethodId, CancellationToken cancellationToken)
+    public async Task<IActionResult> Delete([FromRoute] Guid accountId, [FromRoute] Guid paymentMethodId,
+        CancellationToken cancellationToken, [FromQuery] bool discardTrashed = false)
         => Result(await commandsService.DeletePaymentMethodAsync(new DeletePaymentMethodCommand(AccountId.Load(accountId),
-            PaymentMethodId.Load(paymentMethodId), currentUserService.GetCurrentUser(), cancellationToken)));
+            PaymentMethodId.Load(paymentMethodId), discardTrashed, currentUserService.GetCurrentUser(), cancellationToken)));
 
     private static CreditCardDetails? CardOf(int? closingDay, int? dueDay, decimal? limit, Guid? holderUserId, string? color, string? last4)
         => closingDay is null && dueDay is null && limit is null && holderUserId is null && string.IsNullOrWhiteSpace(last4)
