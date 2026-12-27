@@ -118,6 +118,9 @@ public sealed class AnthropicAssistantModel : IAssistantModel
         Style
         - Reply in the language of the person's last message, in plain text: a few short sentences or a short list, no
           tables and no headings.
+        - The app's own categories, subcategories and payment methods come from the tools as codes in English
+          ("personal-allowance", "payment_method_b_debit_card"). Never write the code: write the name in the language of
+          the reply ("Mesada pessoal", "Cartão de débito"). Names people typed, like "Não toque", stay as they are.
         """;
 
     internal const string GatePrompt = """
