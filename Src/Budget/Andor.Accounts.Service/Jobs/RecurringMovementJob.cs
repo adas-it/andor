@@ -1,5 +1,4 @@
 using Andor.Accounts.Application.Movements;
-using Andor.Accounts.Domain.Accounts.ValueObjects;
 
 namespace Andor.Accounts.Service.Jobs;
 
@@ -38,21 +37,6 @@ public sealed class RecurringMovementJob(IServiceScopeFactory scopes, ILogger<Re
     public async Task<int> RunAsync(CancellationToken cancellationToken)
     {
         using var scope = scopes.CreateScope();
-        var queries = scope.ServiceProvider.GetRequiredService<IRecurringMovementQueries>();
-        var service = scope.ServiceProvider.GetRequiredService<IRecurringMovementsService>();
-        var total = 0;
-        foreach (var accountId in await queries.AccountsWithActiveAsync(cancellationToken))
-        {
-            try
-            {
-                total += await service.GenerateAsync(AccountId.Load(accountId), cancellationToken);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger.LogWarning(ex, "Recurring movements failed for account {AccountId}", accountId);
-            }
-        }
-
-        return total;
+        return await scope.ServiceProvider.GetRequiredService<RecurringMovementsRunner>().RunAsync(cancellationToken);
     }
 }

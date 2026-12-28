@@ -1,6 +1,7 @@
 using Andor.Accounts.Application.Ai.Assistant;
 using Andor.Accounts.Application.Ai.Documents;
 using Andor.Accounts.Application.Movements;
+using Andor.Accounts.Application.Queries;
 using FluentAssertions;
 using Moq;
 using Xunit;
@@ -28,6 +29,15 @@ public class CleanupServicesTests
 
         purged.Should().Be(204);
         storage.Verify(x => x.DeleteAsync(It.IsAny<string>(), Token), Times.Exactly(3));
+    }
+
+    [Fact]
+    public async Task TheHistory_Keeps12Months()
+    {
+        var history = new Mock<IAccountHistoryQueries>(MockBehavior.Strict);
+        _ = history.Setup(x => x.PurgeAsync(new DateTime(2025, 12, 28, 15, 0, 0, DateTimeKind.Utc), Token)).ReturnsAsync(7);
+
+        (await new AccountHistoryRetentionService(history.Object).PurgeAsync(Now, Token)).Should().Be(7);
     }
 
     [Fact]

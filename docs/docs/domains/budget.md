@@ -493,7 +493,7 @@ Spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`. All under `v1/account/{acco
 - `MovementDraftBuilder` valida: ids fora do contexto viram null, linhas que não somam caem para uma categoria, datas
   fora de ±2 anos saem, confiança < 0.6 não preenche (com aviso), moeda diferente avisa; fatura com vencimento futuro
   é prevista no vencimento; no cartão o status vem da data e a fatura do fechamento.
-- Cache por SHA-256 do arquivo + conta (24 h, `AiDraft`, blob em `ai-drafts/`); `AiDraftCleanupJob` apaga os vencidos.
+- Cache por SHA-256 do arquivo + conta (24 h, `AiDraft`, blob em `ai-drafts/`); `AiDraftCleanupJob` (chama o `IAiDraftsCleanupService`) apaga os vencidos.
   Cota `ai.imports.monthly` (escopo responsável pela cobrança; Free 15, Pro 300, Plus ilimitado) contada em `AiUsage`
   só quando a chamada dá certo, com tokens e modelo para acompanhar o custo. Com `ai.credits.monthly` definido no plano, os
   créditos substituem essa cota (ver [assistant.md](assistant.md#credits)).
@@ -518,7 +518,7 @@ Spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`. All under `v1/account/{acco
 - `RecurringMovement` (tabela própria, por conta): modelo do movimento (nome, valor, subcategoria ou linhas, forma,
   cartão, descrição), `DayOfMonth` (meses curtos usam o último dia), `StartMonth`, `EndMonth`, `IsActive`, autoria.
 - `POST /financial-movement` com `repeatMonthly: true` cria a recorrência, liga o movimento (`RecurrenceId`) e já gera
-  os previstos dos próximos 3 meses. O `RecurringMovementJob` (diário, no accounts-api) mantém essa janela, idempotente
+  os previstos dos próximos 3 meses. O `RecurringMovementJob` (diário, no accounts-api, chama o `RecurringMovementsRunner`) mantém essa janela, idempotente
   por recorrência + mês (um mês excluído não volta), e realiza as compras no cartão quando a data chega.
 - `PUT` com `repeatMonthly`: `true` começa, `false` para a partir deste mês (apaga os previstos futuros que ninguém
   editou), `null` mantém; `applyToFuture: true` ("este e os próximos") leva a edição para a recorrência e os previstos
