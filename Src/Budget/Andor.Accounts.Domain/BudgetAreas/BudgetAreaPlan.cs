@@ -19,6 +19,9 @@ public sealed class BudgetAreaPlan
     public const int MaxAreas = 12;
     public const int MaxNameLength = 60;
 
+    /// <summary>Decimal places of a percent: enough for one made from an amount per month to give back that amount.</summary>
+    public const int PercentDecimals = 6;
+
     public AccountId AccountId { get; }
 
     /// <summary>False while the account uses the default areas (nothing stored).</summary>
@@ -68,7 +71,7 @@ public sealed class BudgetAreaPlan
 
     /// <summary>
     /// Validates and builds a new plan: 1 to <see cref="MaxAreas"/> areas, exactly one default, percents from 0 to 100
-    /// adding up to 100, a name and a <c>#RRGGBB</c> color each, every subcategory a spending subcategory of the account
+    /// (up to <see cref="PercentDecimals"/> decimal places) adding up to 100, a name and a <c>#RRGGBB</c> color each, every subcategory a spending subcategory of the account
     /// (<paramref name="spending"/>) in at most one area. <paramref name="current"/> is the plan in use: its default area
     /// has to stay (it can be renamed, never removed). <paramref name="deductions"/> are the spending
     /// subcategories taken from the income, in no area; null keeps the ones in use (and drops them from the areas).
@@ -108,7 +111,7 @@ public sealed class BudgetAreaPlan
         foreach (var area in areas)
         {
             if (string.IsNullOrWhiteSpace(area.Name) || area.Name.Trim().Length > MaxNameLength || !HexColor.IsValid(area.Color) ||
-                area.Percent is < 0 or > 100 || decimal.Round(area.Percent, 2) != area.Percent)
+                area.Percent is < 0 or > 100 || decimal.Round(area.Percent, PercentDecimals) != area.Percent)
             {
                 Fail(nameof(Areas), AccountErrorMessages.BudgetAreasInvalid, AccountErrorCode.BudgetAreasInvalid);
             }

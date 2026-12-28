@@ -37,7 +37,7 @@ continues and deletes filter by account **and** user, so someone else's id is a 
 - The list returns the newest **10** sessions of the user in the account, each alive **30 days** after its last
   message.
 - A new session pushes the oldest ones out right away, so the cap of 10 holds before the job runs.
-- `AssistantSessionCleanupJob` (hourly, `Andor.Accounts.Infrastructure/Ai`) deletes what is past 30 days and, per user
+- `AssistantSessionCleanupJob` (hourly, calls `IAssistantSessionsCleanupService`) deletes what is past 30 days and, per user
   and account, whatever is beyond the newest 10. Sessions of a deleted account, or of a member who left it, are not erased at once: they are unreachable (every read filters by account and user, and access to the account is checked first) and age out by the same job, so up to 30 days of encrypted data stays after that. This retention is accepted.
 - Title and messages are stored encrypted (`FieldEncryption`, see `EncryptedColumns`). Proposed changes are not
   stored: a reopened session shows the text only, and asking again produces a new proposal.
@@ -105,7 +105,7 @@ the payslip items, facts), and every later question carries that JSON, never the
    once more. Sums that still do not match are reported in `warnings` and are never used to split a movement.
 2. The reading (`Accounts.DocumentReading`) belongs to one user in one account, is encrypted, and lives **30 days**. The
    same file (SHA-256) gives the kept one, with no AI call. The file is not kept. The reading goes away with the last
-   conversation that uses it; `DocumentReadingCleanupJob` (hourly) deletes the expired ones.
+   conversation that uses it; `DocumentReadingCleanupJob` (hourly, calls `IDocumentReadingsCleanupService`) deletes the expired ones.
 3. A question sends `readingId`; the session remembers it for the next ones. The main model gets the JSON in one line after
    the question, with the rules that apply. The gate sees only the question.
 4. When the reading lacks what was asked, the model calls `read_document_again` and the app offers it. `details` takes the

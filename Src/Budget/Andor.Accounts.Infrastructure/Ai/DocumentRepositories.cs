@@ -126,24 +126,13 @@ public sealed class DocumentReadingRepository(AccountsContext context) : IDocume
 public sealed class DocumentReadingCleanupJob(IServiceScopeFactory scopes, ILogger<DocumentReadingCleanupJob> logger)
     : HourlyCleanupJob(logger, TimeSpan.FromMinutes(4))
 {
-    private const int Batch = 200;
-
     protected override string Name => "Document reading cleanup";
 
     protected override async Task CleanOnceAsync(CancellationToken cancellationToken) => _ = await CleanAsync(DateTime.UtcNow, cancellationToken);
 
     public async Task<int> CleanAsync(DateTime utcNow, CancellationToken cancellationToken)
     {
-        var total = 0;
-        int removed;
-        do
-        {
-            using var scope = scopes.CreateScope();
-            removed = await scope.ServiceProvider.GetRequiredService<IDocumentReadingRepository>().DeleteExpiredAsync(utcNow, Batch, cancellationToken);
-            total += removed;
-        }
-        while (removed == Batch);
-
-        return total;
+        using var scope = scopes.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<IDocumentReadingsCleanupService>().CleanAsync(utcNow, cancellationToken);
     }
 }

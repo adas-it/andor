@@ -17,6 +17,8 @@ public class RecurringMovementJobTests
         var provider = new ServiceCollection()
             .AddSingleton(_queries.Object)
             .AddSingleton(_service.Object)
+            .AddLogging()
+            .AddScoped<RecurringMovementsRunner>()
             .BuildServiceProvider();
         return new RecurringMovementJob(provider.GetRequiredService<IServiceScopeFactory>(), NullLogger<RecurringMovementJob>.Instance);
     }

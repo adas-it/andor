@@ -29,7 +29,7 @@ public class BudgetAreaConfig : IEntityTypeConfiguration<BudgetArea>
             .HasMaxLength(FieldEncryption.EncryptedLength(BudgetAreaPlan.MaxNameLength))
             .IsRequired();
         _ = entity.Property(x => x.Color).HasMaxLength(7).IsRequired();
-        _ = entity.Property(x => x.Percent).HasPrecision(5, 2);
+        _ = entity.Property(x => x.Percent).HasPrecision(3 + BudgetAreaPlan.PercentDecimals, BudgetAreaPlan.PercentDecimals);
         _ = entity.HasIndex(x => x.AccountId);
 
         _ = entity.HasMany(x => x.SubCategories)

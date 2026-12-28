@@ -339,7 +339,6 @@ public sealed class MovementsListTests : IAsyncLifetime
         }
 
         var job = new Andor.Accounts.Infrastructure.FinancialMovementPurgeJob(scopes,
-            _factory.Services.GetRequiredService<Andor.Accounts.Application.Movements.IAttachmentStorage>(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<Andor.Accounts.Infrastructure.FinancialMovementPurgeJob>.Instance);
 
         (await job.PurgeAsync(DateTime.UtcNow, CancellationToken.None)).Should().Be(1);

@@ -227,8 +227,6 @@ public sealed class RecurringMovementsTests : IAsyncLifetime
         => new Andor.Accounts.Infrastructure.FinancialMovementPurgeJob(
                 Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<
                     Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>(_factory.Services),
-                Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<
-                    Andor.Accounts.Application.Movements.IAttachmentStorage>(_factory.Services),
                 Microsoft.Extensions.Logging.Abstractions.NullLogger<Andor.Accounts.Infrastructure.FinancialMovementPurgeJob>.Instance)
             .PurgeAsync(DateTime.UtcNow, CancellationToken.None);
 

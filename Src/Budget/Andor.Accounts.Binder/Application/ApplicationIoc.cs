@@ -25,8 +25,10 @@ internal static class ApplicationIoc
         _ = services.AddScoped<Andor.Accounts.Application.Planning.ICategoryLinksService, Andor.Accounts.Application.Planning.CategoryLinksService>();
         _ = services.AddScoped<Andor.Accounts.Application.Planning.IPlanningSupportService, Andor.Accounts.Application.Planning.PlanningSupportService>();
         _ = services.AddScoped<Andor.Accounts.Application.Ai.Assistant.IAssistantService, Andor.Accounts.Application.Ai.Assistant.AssistantService>();
+        _ = services.AddScoped<Andor.Accounts.Application.Ai.Assistant.IAssistantSessionsCleanupService, Andor.Accounts.Application.Ai.Assistant.AssistantSessionsCleanupService>();
         _ = services.AddScoped<Andor.Accounts.Application.Entitlements.IMemberPermissions, Andor.Accounts.Application.Entitlements.MemberPermissions>();
         _ = services.AddScoped<Andor.Accounts.Application.Queries.IAccountHistoryService, Andor.Accounts.Application.Queries.AccountHistoryService>();
+        _ = services.AddScoped<Andor.Accounts.Application.Queries.IAccountHistoryRetentionService, Andor.Accounts.Application.Queries.AccountHistoryRetentionService>();
         _ = services.AddScoped<Andor.Accounts.Application.Entitlements.IUpgradeRequestService, Andor.Accounts.Application.Entitlements.UpgradeRequestService>();
         _ = services.AddScoped<Andor.Accounts.Application.Invites.IInviteService, Andor.Accounts.Application.Invites.InviteService>();
         _ = services.AddScoped<Andor.Accounts.Application.Entitlements.IAccountExportService, Andor.Accounts.Application.Entitlements.AccountExportService>();
@@ -41,12 +43,15 @@ internal static class ApplicationIoc
         _ = services.AddScoped<Andor.Accounts.Application.Movements.IFinancialMovementCommandsService, Andor.Accounts.Application.Movements.FinancialMovementCommandsService>();
 
         _ = services.AddScoped<Andor.Accounts.Application.Movements.IMovementAttachmentsService, Andor.Accounts.Application.Movements.MovementAttachmentsService>();
+        _ = services.AddScoped<Andor.Accounts.Application.Movements.IMovementTrashService, Andor.Accounts.Application.Movements.MovementTrashService>();
 
         _ = services.AddScoped<Andor.Accounts.Application.Ai.IAiMeter, Andor.Accounts.Application.Ai.AiMeter>();
         _ = services.AddScoped<Andor.Accounts.Application.Ai.IExtractionContexts, Andor.Accounts.Application.Ai.ExtractionContexts>();
         _ = services.AddScoped<Andor.Accounts.Application.Ai.Documents.IDocumentRulesService, Andor.Accounts.Application.Ai.Documents.DocumentRulesService>();
         _ = services.AddScoped<Andor.Accounts.Application.Ai.Documents.IDocumentReadingsService, Andor.Accounts.Application.Ai.Documents.DocumentReadingsService>();
+        _ = services.AddScoped<Andor.Accounts.Application.Ai.Documents.IDocumentReadingsCleanupService, Andor.Accounts.Application.Ai.Documents.DocumentReadingsCleanupService>();
         _ = services.AddScoped<Andor.Accounts.Application.Ai.IAiDraftService, Andor.Accounts.Application.Ai.AiDraftService>();
+        _ = services.AddScoped<Andor.Accounts.Application.Ai.IAiDraftsCleanupService, Andor.Accounts.Application.Ai.AiDraftsCleanupService>();
 
         _ = services.AddScoped<Andor.Accounts.Application.Import.IMovementImportService, Andor.Accounts.Application.Import.MovementImportService>();
 
@@ -54,6 +59,7 @@ internal static class ApplicationIoc
         _ = services.AddScoped<Andor.Accounts.Application.Movements.IPlannedMovementsService, Andor.Accounts.Application.Movements.PlannedMovementsService>();
         _ = services.AddScoped<Andor.Accounts.Application.Movements.PlannedMovementNotices>();
         _ = services.AddScoped<Andor.Accounts.Application.Movements.PlannedMovementsRunner>();
+        _ = services.AddScoped<Andor.Accounts.Application.Movements.RecurringMovementsRunner>();
 
         _ = services.AddScoped<IAccountQueriesService, AccountQueriesService>();
         _ = services.AddScoped<ICurrencyQueriesService, CurrencyQueriesService>();

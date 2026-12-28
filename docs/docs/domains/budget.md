@@ -470,7 +470,7 @@ Spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`. All under `v1/account/{acco
   anterior em `BeforeJson`), status_changed, attachment_added/removed, deleted, restored, reverted. Só a última edição
   não revertida pode ser desfeita (`POST /{id}/history/{eventId}/revert`), desde que o movimento ainda esteja como
   essa edição o deixou; quem tinha editado recebe um aviso.
-- **Lixeira:** `DELETE` é soft delete; `POST /{id}/restore` até 30 dias; `FinancialMovementPurgeJob` apaga de vez depois
+- **Lixeira:** `DELETE` é soft delete; `POST /{id}/restore` até 30 dias; `FinancialMovementPurgeJob` (a cada 6 h, chama o `IMovementTrashService`) apaga de vez depois
   (linhas, histórico, anexos e arquivos).
 - **Anexos:** `POST /{id}/attachments` (multipart `file` + `kind` = invoice|receipt|other; JPG/PNG/HEIC/PDF ≤10 MB),
   `GET`/`DELETE /{id}/attachments/{attachmentId}`. Blob privado (`movements-blob-connection`), cota
@@ -493,7 +493,7 @@ Spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`. All under `v1/account/{acco
 - `MovementDraftBuilder` valida: ids fora do contexto viram null, linhas que não somam caem para uma categoria, datas
   fora de ±2 anos saem, confiança < 0.6 não preenche (com aviso), moeda diferente avisa; fatura com vencimento futuro
   é prevista no vencimento; no cartão o status vem da data e a fatura do fechamento.
-- Cache por SHA-256 do arquivo + conta (24 h, `AiDraft`, blob em `ai-drafts/`); `AiDraftCleanupJob` apaga os vencidos.
+- Cache por SHA-256 do arquivo + conta (24 h, `AiDraft`, blob em `ai-drafts/`); `AiDraftCleanupJob` (chama o `IAiDraftsCleanupService`) apaga os vencidos.
   Cota `ai.imports.monthly` (escopo responsável pela cobrança; Free 15, Pro 300, Plus ilimitado) contada em `AiUsage`
   só quando a chamada dá certo, com tokens e modelo para acompanhar o custo. Com `ai.credits.monthly` definido no plano, os
   créditos substituem essa cota (ver [assistant.md](assistant.md#credits)).
@@ -518,7 +518,7 @@ Spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`. All under `v1/account/{acco
 - `RecurringMovement` (tabela própria, por conta): modelo do movimento (nome, valor, subcategoria ou linhas, forma,
   cartão, descrição), `DayOfMonth` (meses curtos usam o último dia), `StartMonth`, `EndMonth`, `IsActive`, autoria.
 - `POST /financial-movement` com `repeatMonthly: true` cria a recorrência, liga o movimento (`RecurrenceId`) e já gera
-  os previstos dos próximos 3 meses. O `RecurringMovementJob` (diário, no accounts-api) mantém essa janela, idempotente
+  os previstos dos próximos 3 meses. O `RecurringMovementJob` (diário, no accounts-api, chama o `RecurringMovementsRunner`) mantém essa janela, idempotente
   por recorrência + mês (um mês excluído não volta), e realiza as compras no cartão quando a data chega.
 - `PUT` com `repeatMonthly`: `true` começa, `false` para a partir deste mês (apaga os previstos futuros que ninguém
   editou), `null` mantém; `applyToFuture: true` ("este e os próximos") leva a edição para a recorrência e os previstos
@@ -641,6 +641,8 @@ gained a `ToString()` override (it was missing, unlike `AccountId`/`UserId`), si
   `movements-due-soon` (e-mail, what falls in the next 3 days, ⏰ = schedule it, 🤖 = Larito marks it). Idempotency keys carry the
   day and a digest of the movements, so replicas and re-runs do not repeat them. Types and templates (br/en/es) are seeded by the
   Communications migration `SeedPlannedMovementNotices`.
+- `movements-auto-realized` also carries `<account_id>` and `<movement_ids>` (comma separated, in the order of `<list>`), so the
+  bell can open each movement.
 
 ## Encrypted text columns
 
