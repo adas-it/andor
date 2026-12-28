@@ -106,14 +106,13 @@ public sealed class AttachmentQueries(AccountsContext context) : IAttachmentQuer
 }
 
 /// <summary>
-/// Removes for good the movements that stayed in the trash for more than 30 days: lines, history, attachments and
-/// their files. Runs every 6 hours, in batches.
+/// Every 6 hours: removes for good the movements that stayed in the trash for more than 30 days
+/// (<see cref="IMovementTrashService"/>).
 /// </summary>
-public sealed class FinancialMovementPurgeJob(IServiceScopeFactory scopes, IAttachmentStorage storage, ILogger<FinancialMovementPurgeJob> logger)
+public sealed class FinancialMovementPurgeJob(IServiceScopeFactory scopes, ILogger<FinancialMovementPurgeJob> logger)
     : BackgroundService
 {
     private static readonly TimeSpan Interval = TimeSpan.FromHours(6);
-    private const int BatchSize = 200;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -155,58 +154,49 @@ public sealed class FinancialMovementPurgeJob(IServiceScopeFactory scopes, IAtta
     /// <summary>Purges what is due at <paramref name="utcNow"/>; returns how many movements went away.</summary>
     public async Task<int> PurgeAsync(DateTime utcNow, CancellationToken cancellationToken)
     {
-        var limit = utcNow.AddDays(-FinancialMovement.TrashDays);
-        var month = new DateTime(utcNow.Year, utcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-        var total = 0;
-        while (true)
+        using var scope = scopes.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<IMovementTrashService>().PurgeAsync(utcNow, cancellationToken);
+    }
+}
+
+public sealed class MovementTrashRepository(AccountsContext context) : IMovementTrashRepository
+{
+    public async Task<MovementTrashBatch> RemoveAsync(DateTime deletedBefore, DateTime currentMonth, int take, CancellationToken cancellationToken)
+    {
+        var movements = await context.Set<FinancialMovement>().IgnoreQueryFilters()
+            .Include(x => x.Lines)
+            .Where(x => x.IsDeleted && x.DeletedAt != null && x.DeletedAt < deletedBefore)
+            // the deleted month of an active recurrence is what keeps it from being generated again, until that month is over
+            .Where(x => x.RecurrenceId == null || x.Date < currentMonth ||
+                        !context.Set<RecurringMovement>().Any(r => r.Id == x.RecurrenceId && r.IsActive))
+            .OrderBy(x => x.DeletedAt)
+            .Take(take)
+            .ToListAsync(cancellationToken);
+        if (movements.Count == 0)
         {
-            using var scope = scopes.CreateScope();
-            var context = scope.ServiceProvider.GetRequiredService<AccountsContext>();
-            var movements = await context.Set<FinancialMovement>().IgnoreQueryFilters()
-                .Include(x => x.Lines)
-                .Where(x => x.IsDeleted && x.DeletedAt != null && x.DeletedAt < limit)
-                // the deleted month of an active recurrence is what keeps it from being generated again, until that month is over
-                .Where(x => x.RecurrenceId == null || x.Date < month ||
-                            !context.Set<RecurringMovement>().Any(r => r.Id == x.RecurrenceId && r.IsActive))
-                .OrderBy(x => x.DeletedAt)
-                .Take(BatchSize)
-                .ToListAsync(cancellationToken);
-            if (movements.Count == 0)
-            {
-                return total;
-            }
-
-            // the children (the fee of a card cash advance) go with their parent: the self reference has no database cascade
-            var due = movements.Count;
-            await AddChildrenAsync(context, movements, cancellationToken);
-            var ids = movements.Select(x => x.Id.Value).ToList();
-            var attachments = await context.Set<FinancialMovementAttachment>().Where(x => ids.Contains(x.FinancialMovementId))
-                .ToListAsync(cancellationToken);
-            // the "deleted" event stays (name and value in its state) until the 12-month account history retention
-            var events = await context.Set<FinancialMovementEvent>()
-                .Where(x => ids.Contains(x.FinancialMovementId) && x.Action != MovementEventAction.Deleted)
-                .ToListAsync(cancellationToken);
-
-            context.RemoveRange(attachments);
-            context.RemoveRange(events);
-            context.RemoveRange(movements);
-            _ = await context.SaveChangesAsync(cancellationToken);
-
-            foreach (var attachment in attachments)
-            {
-                await storage.DeleteAsync(attachment.BlobName, cancellationToken);
-            }
-
-            total += movements.Count;
-            if (due < BatchSize)
-            {
-                return total;
-            }
+            return new MovementTrashBatch(0, 0, []);
         }
+
+        // the children (the fee of a card cash advance) go with their parent: the self reference has no database cascade
+        var due = movements.Count;
+        await AddChildrenAsync(movements, cancellationToken);
+        var ids = movements.Select(x => x.Id.Value).ToList();
+        var attachments = await context.Set<FinancialMovementAttachment>().Where(x => ids.Contains(x.FinancialMovementId))
+            .ToListAsync(cancellationToken);
+        // the "deleted" event stays (name and value in its state) until the 12-month account history retention
+        var events = await context.Set<FinancialMovementEvent>()
+            .Where(x => ids.Contains(x.FinancialMovementId) && x.Action != MovementEventAction.Deleted)
+            .ToListAsync(cancellationToken);
+
+        context.RemoveRange(attachments);
+        context.RemoveRange(events);
+        context.RemoveRange(movements);
+        _ = await context.SaveChangesAsync(cancellationToken);
+        return new MovementTrashBatch(due, movements.Count, [.. attachments.Select(x => x.BlobName)]);
     }
 
     /// <summary>Adds the children of the movements being purged (whatever their state), and theirs, not listed yet.</summary>
-    private static async Task AddChildrenAsync(AccountsContext context, List<FinancialMovement> movements, CancellationToken cancellationToken)
+    private async Task AddChildrenAsync(List<FinancialMovement> movements, CancellationToken cancellationToken)
     {
         var parents = movements.Select(x => (FinancialMovementId?)x.Id).ToList();
         while (parents.Count > 0)

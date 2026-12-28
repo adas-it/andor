@@ -106,6 +106,7 @@ internal static class InfrastructureIoc
             _ = services.AddSingleton<Andor.Accounts.Application.Movements.IAttachmentStorage, InMemoryAttachmentStorage>();
         }
 
+        _ = services.AddScoped<Andor.Accounts.Application.Movements.IMovementTrashRepository, MovementTrashRepository>();
         _ = services.AddHostedService<FinancialMovementPurgeJob>();
 
         // AI import: Claude through the official SDK; without the anthropic-api-key secret the endpoint answers "not configured".

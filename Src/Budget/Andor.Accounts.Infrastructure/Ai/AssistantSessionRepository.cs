@@ -157,24 +157,7 @@ public sealed class AssistantSessionCleanupJob(IServiceScopeFactory scopes, ILog
 
     public async Task<int> CleanAsync(DateTime utcNow, CancellationToken cancellationToken)
     {
-        var total = 0;
-        while (true)
-        {
-            using var scope = scopes.CreateScope();
-            var sessions = scope.ServiceProvider.GetRequiredService<IAssistantSessionRepository>();
-            var batch = await sessions.ToCleanAsync(utcNow, 200, cancellationToken);
-            if (batch.Count == 0)
-            {
-                return total;
-            }
-
-            var removed = await sessions.DeleteManyAsync(batch, cancellationToken);
-            total += removed;
-            // nothing removed (a conflict that did not go away): the next run tries again, this one does not loop
-            if (removed == 0 || batch.Count < 200)
-            {
-                return total;
-            }
-        }
+        using var scope = scopes.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<IAssistantSessionsCleanupService>().CleanAsync(utcNow, cancellationToken);
     }
 }
