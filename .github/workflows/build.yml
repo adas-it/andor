@@ -112,7 +112,9 @@ jobs:
       # Each module's Sonar project measures only its own code: the shared code (Src/Shared) is excluded from the
       # modules (ci-matrix "sonarExclusions") and measured once, by the "shared" entry with the Tests/Common projects.
       # Coverage leaves out EF migrations (generated schema code) and the JS/PowerShell files, which are not .NET code.
+      # Dependabot pull requests get no secrets (no SONAR_TOKEN): they skip the analysis, and are still built and tested.
       - name: Begin SonarCloud analysis
+        if: github.event.pull_request.user.login != 'dependabot[bot]'
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           MODULE_EXCLUSIONS: ${{ matrix.sonarExclusions }}
@@ -154,6 +156,7 @@ jobs:
       # On pull requests the end step waits for the SonarCloud quality gate and fails the job when it is red, which
       # fails "CI result" (the required check). Pushes to main only report, so a red gate never blocks a deploy.
       - name: End SonarCloud analysis
+        if: github.event.pull_request.user.login != 'dependabot[bot]'
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: dotnet-sonarscanner end /d:sonar.token="${{ secrets.SONAR_TOKEN }}"
