@@ -8,6 +8,9 @@ namespace Andor.Goals.Infrastructure;
 
 public sealed class AccountsGateway(HttpClient httpClient, IHttpContextAccessor httpContextAccessor) : IAccountsGateway
 {
+    /// <summary>The status of a movement that happened; a planned one is not progress yet.</summary>
+    private const int Accomplished = 1;
+
     public async Task<PlanningAccessDto?> GetPlanningAccessAsync(Guid accountId, CancellationToken ct)
     {
         using var request = CreateRequest(HttpMethod.Get, $"v1/account/{accountId}/planning-access");
@@ -46,7 +49,7 @@ public sealed class AccountsGateway(HttpClient httpClient, IHttpContextAccessor 
         var envelope = await response.Content.ReadFromJsonAsync<DataEnvelope<GoalMovementsPayload>>(ct);
         var movements = envelope?.Data?.Movements ?? [];
         return movements
-            .Where(m => m.Status?.Key is null or 2)
+            .Where(m => m.Status?.Key is null or Accomplished)
             .Select(m => new GoalMovementOutput(
                 m.Id,
                 m.Description ?? string.Empty,

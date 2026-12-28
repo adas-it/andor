@@ -29,7 +29,15 @@ public record AssetSnapshotDto(
     decimal CurrentValue,
     decimal EstimatedValue,
     decimal? DebtBalance,
-    bool Archived);
+    bool Archived)
+{
+    private const int RealEstate = 2;
+    private const int Vehicle = 3;
+    private const int Business = 4;
+
+    /// <summary>Money that can pay for a goal, unlike a house, a vehicle or a business.</summary>
+    public bool HoldsMoney => Type is not (RealEstate or Vehicle or Business);
+}
 
 public interface IGoalRepository
 {

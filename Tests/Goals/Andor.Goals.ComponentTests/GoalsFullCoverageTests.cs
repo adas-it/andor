@@ -134,7 +134,7 @@ public class GoalsFullCoverageTests
 
             if (path.Contains("goal-movements"))
             {
-                return JsonResponse(new { data = new { totalAmount = 300m, movements = new[] { new { id = Guid.NewGuid(), description = "Dep", value = 300m, date = DateTime.UtcNow, subCategory = new { id = Guid.NewGuid(), name = "S" }, type = new { key = 1, name = "In" }, status = new { key = 2, name = "Acc" } } } } });
+                return JsonResponse(new { data = new { totalAmount = 300m, movements = new[] { Movement("Dep", 1), Movement("Planned", 2) } } });
             }
 
             return JsonResponse(new { data = new[] { new { id = assetId, name = "A", type = 1, currentValue = 100m, estimatedValue = 100m, netValue = 100m, debtBalance = (decimal?)null, archived = false } } });
@@ -146,7 +146,7 @@ public class GoalsFullCoverageTests
 
         (await accGw.GetPlanningAccessAsync(accountId, Token))!.CanEdit.Should().BeTrue();
         (await accGw.GetCategoryLinksAsync(accountId, Token)).Should().ContainSingle();
-        (await accGw.GetGoalMovementsAsync(accountId, goalId, Token)).Should().ContainSingle();
+        (await accGw.GetGoalMovementsAsync(accountId, goalId, Token)).Should().ContainSingle(m => m.Description == "Dep");
         (await astGw.GetAssetsBatchAsync(accountId, [], Token)).Should().BeEmpty();
         (await astGw.GetAssetsBatchAsync(accountId, [assetId], Token)).Should().ContainKey(assetId);
 
@@ -193,6 +193,12 @@ public class GoalsFullCoverageTests
         (await ctrl.BatchLookupAsync(accountId, new GoalBatchLookupRequest(accountId, []), Token)).Should().BeOfType<OkObjectResult>();
         (await ctrl.GetUsageAsync(accountId, Token)).Should().BeOfType<OkObjectResult>();
     }
+
+    private static object Movement(string description, int status) => new
+    {
+        id = Guid.NewGuid(), description, value = 300m, date = DateTime.UtcNow, subCategory = new { id = Guid.NewGuid(), name = "S" },
+        type = new { key = 1, name = "In" }, status = new { key = status, name = "S" },
+    };
 
     private static HttpResponseMessage JsonResponse(object body)
         => new(HttpStatusCode.OK) { Content = JsonContent.Create(body) };
