@@ -153,8 +153,8 @@ public sealed class AccountEventRetentionJob(IServiceScopeFactory scopes, ILogge
             try
             {
                 using var scope = scopes.CreateScope();
-                var purged = await scope.ServiceProvider.GetRequiredService<IAccountHistoryQueries>()
-                    .PurgeAsync(DateTime.UtcNow.AddMonths(-AccountEvent.RetentionMonths), stoppingToken);
+                var purged = await scope.ServiceProvider.GetRequiredService<IAccountHistoryRetentionService>()
+                    .PurgeAsync(DateTime.UtcNow, stoppingToken);
                 if (purged > 0)
                 {
                     logger.LogInformation("Purged {Count} history events older than 12 months", purged);

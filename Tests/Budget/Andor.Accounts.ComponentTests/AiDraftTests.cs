@@ -426,7 +426,6 @@ public sealed class AiDraftTests : IAsyncLifetime
 
         var scopes = _factory.Services.GetRequiredService<IServiceScopeFactory>();
         var job = new Andor.Accounts.Infrastructure.Ai.AiDraftCleanupJob(scopes,
-            _factory.Services.GetRequiredService<Andor.Accounts.Application.Movements.IAttachmentStorage>(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<Andor.Accounts.Infrastructure.Ai.AiDraftCleanupJob>.Instance);
         (await job.CleanAsync(DateTime.UtcNow, CancellationToken.None)).Should().Be(0);
         (await job.CleanAsync(DateTime.UtcNow.AddHours(25), CancellationToken.None)).Should().Be(1);

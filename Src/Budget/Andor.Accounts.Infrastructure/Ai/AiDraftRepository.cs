@@ -1,5 +1,4 @@
 using Andor.Accounts.Application.Ai;
-using Andor.Accounts.Application.Movements;
 using Andor.Accounts.Domain.Ai;
 using Andor.Accounts.Domain.FinancialMovements;
 using Andor.Accounts.Infrastructure.Context;
@@ -78,7 +77,7 @@ public class AiDraftRepository(AccountsContext context) : IAiDraftRepository
 }
 
 /// <summary>Hourly: removes the drafts older than 24 h and their temporary files.</summary>
-public sealed class AiDraftCleanupJob(IServiceScopeFactory scopes, IAttachmentStorage storage, ILogger<AiDraftCleanupJob> logger)
+public sealed class AiDraftCleanupJob(IServiceScopeFactory scopes, ILogger<AiDraftCleanupJob> logger)
     : HourlyCleanupJob(logger, TimeSpan.FromMinutes(2))
 {
     protected override string Name => "AI draft cleanup";
@@ -87,33 +86,7 @@ public sealed class AiDraftCleanupJob(IServiceScopeFactory scopes, IAttachmentSt
 
     public async Task<int> CleanAsync(DateTime utcNow, CancellationToken cancellationToken)
     {
-        var total = 0;
-        while (true)
-        {
-            using var scope = scopes.CreateScope();
-            var drafts = scope.ServiceProvider.GetRequiredService<IAiDraftRepository>();
-            var expired = await drafts.ExpiredAsync(utcNow, 200, cancellationToken);
-            if (expired.Count == 0)
-            {
-                return total;
-            }
-
-            foreach (var draft in expired)
-            {
-                drafts.Remove(draft);
-            }
-
-            await drafts.SaveChangesAsync(cancellationToken);
-            foreach (var draft in expired)
-            {
-                await storage.DeleteAsync(draft.BlobName, cancellationToken);
-            }
-
-            total += expired.Count;
-            if (expired.Count < 200)
-            {
-                return total;
-            }
-        }
+        using var scope = scopes.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<IAiDraftsCleanupService>().CleanAsync(utcNow, cancellationToken);
     }
 }
