@@ -346,6 +346,27 @@ public sealed class InstallmentPurchaseEndpointsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TenYearsOfInstallments_AreCreatedAndEditedTogether()
+    {
+        var b = await CreateAsync();
+        var first = await PostAsync(b, b.Sofa(b.Debit) with
+        {
+            Date = DateTime.UtcNow.Date, Value = 12000m, Installments = new MovementInstallmentsInput(120),
+        });
+        var rows = await SeriesAsync(b, first.Id.ToString()!);
+
+        (await b.Owner.PutAsJsonAsync($"{b.Movements}/{rows[0].Id}?scope=all", new ModifyFinancialMovementInput
+        {
+            Date = rows[0].Date, Name = "CAR", Value = rows[0].Value, PaymentMethodId = b.Debit, StatusId = 1, SubCategoryId = b.Home,
+        }, ComponentTestJson.Options, Ct)).EnsureSuccessStatusCode();
+        var last = await ReadAsync<FinancialMovementOutput>(await b.Owner.GetAsync($"{b.Movements}/{rows[^1].Id}", Ct));
+
+        rows.Should().HaveCount(120);
+        last.Name.Should().Be("CAR");
+        last.Date.Date.Should().Be(DateTime.UtcNow.Date.AddMonths(119));
+    }
+
+    [Fact]
     public async Task PaidInstallments_ChangeLikeTheOthers()
     {
         var b = await CreateAsync();
