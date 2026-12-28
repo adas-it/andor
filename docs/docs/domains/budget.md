@@ -470,7 +470,7 @@ Spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`. All under `v1/account/{acco
   anterior em `BeforeJson`), status_changed, attachment_added/removed, deleted, restored, reverted. Só a última edição
   não revertida pode ser desfeita (`POST /{id}/history/{eventId}/revert`), desde que o movimento ainda esteja como
   essa edição o deixou; quem tinha editado recebe um aviso.
-- **Lixeira:** `DELETE` é soft delete; `POST /{id}/restore` até 30 dias; `FinancialMovementPurgeJob` apaga de vez depois
+- **Lixeira:** `DELETE` é soft delete; `POST /{id}/restore` até 30 dias; `FinancialMovementPurgeJob` (a cada 6 h, chama o `IMovementTrashService`) apaga de vez depois
   (linhas, histórico, anexos e arquivos).
 - **Anexos:** `POST /{id}/attachments` (multipart `file` + `kind` = invoice|receipt|other; JPG/PNG/HEIC/PDF ≤10 MB),
   `GET`/`DELETE /{id}/attachments/{attachmentId}`. Blob privado (`movements-blob-connection`), cota

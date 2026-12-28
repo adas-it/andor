@@ -681,8 +681,7 @@ public sealed class CardCashAdvanceEndpointsTests : IAsyncLifetime
             _ = await context.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        var job = new FinancialMovementPurgeJob(scopes, _factory.Services.GetRequiredService<IAttachmentStorage>(),
-            NullLogger<FinancialMovementPurgeJob>.Instance);
+        var job = new FinancialMovementPurgeJob(scopes, NullLogger<FinancialMovementPurgeJob>.Instance);
 
         (await job.PurgeAsync(DateTime.UtcNow, CancellationToken.None)).Should().Be(2);
         (await ListAsync(b, "&audit=deleted")).Items.Should().BeEmpty();

@@ -150,7 +150,6 @@ public sealed class ClassificationEndpointsTests : IAsyncLifetime
             .Should().ContainSingle(x => x.Id == unrelated.Id);
 
         var job = new Andor.Accounts.Infrastructure.FinancialMovementPurgeJob(_factory.Services.GetRequiredService<IServiceScopeFactory>(),
-            _factory.Services.GetRequiredService<Andor.Accounts.Application.Movements.IAttachmentStorage>(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<Andor.Accounts.Infrastructure.FinancialMovementPurgeJob>.Instance);
         (await job.PurgeAsync(DateTime.UtcNow, ct)).Should().Be(1);
         (await owner.PostAsync($"{movements}/{unrelated.Id}/restore", null, ct)).EnsureSuccessStatusCode();
