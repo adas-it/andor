@@ -641,6 +641,8 @@ gained a `ToString()` override (it was missing, unlike `AccountId`/`UserId`), si
   `movements-due-soon` (e-mail, what falls in the next 3 days, ⏰ = schedule it, 🤖 = Larito marks it). Idempotency keys carry the
   day and a digest of the movements, so replicas and re-runs do not repeat them. Types and templates (br/en/es) are seeded by the
   Communications migration `SeedPlannedMovementNotices`.
+- `movements-auto-realized` also carries `<account_id>` and `<movement_ids>` (comma separated, in the order of `<list>`), so the
+  bell can open each movement.
 
 ## Encrypted text columns
 

@@ -118,6 +118,9 @@ public sealed class PlannedMovementNotices(INoticeAudienceQuery audiences, IPlan
             ["<account>"] = audience.AccountName,
             ["<count>"] = realized.Count.ToString(CultureInfo.InvariantCulture),
             ["<list>"] = string.Join('\n', realized.Select(x => Line(new PlannedMovementLine(x.Id, x.Name, x.Value, x.Date, true), currency, withMarker: false))),
+            // for the bell: which movements to open, in the order of the list
+            ["<account_id>"] = accountId.ToString(),
+            ["<movement_ids>"] = string.Join(',', realized.Select(x => x.Id)),
         };
         var digest = Digest(realized.Select(x => x.Id));
         foreach (var member in audience.MemberIds)

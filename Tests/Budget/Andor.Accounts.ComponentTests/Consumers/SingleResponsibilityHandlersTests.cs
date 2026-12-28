@@ -68,6 +68,8 @@ public sealed class SingleResponsibilityHandlersTests : IAsyncLifetime
         Assert.Equal(PlannedMovementNotices.AutoRealizedType, notice.Type);
         Assert.Equal(memberId, notice.UserId);
         Assert.Contains("Internet", notice.Values["<list>"]);
+        Assert.Equal(accountId.ToString(), notice.Values["<account_id>"]);
+        Assert.Equal(movementId.ToString(), notice.Values["<movement_ids>"]);
     }
 
     [Fact]
