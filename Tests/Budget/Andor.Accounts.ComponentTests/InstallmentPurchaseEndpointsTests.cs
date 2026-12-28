@@ -346,37 +346,84 @@ public sealed class InstallmentPurchaseEndpointsTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task PaidInstallments_ChangeOnlyWhenTheEditIsForAll()
+    public async Task PaidInstallments_ChangeLikeTheOthers()
     {
         var b = await CreateAsync();
         var first = await PostAsync(b, b.Sofa(b.Debit) with
         {
-            Date = DateTime.UtcNow.AddMonths(-2), Value = 300m, Installments = new MovementInstallmentsInput(4),
+            Date = DateTime.UtcNow.Date.AddMonths(-2), Value = 300m, Installments = new MovementInstallmentsInput(4),
         });
-        Task<HttpResponseMessage> RenameAsync(string name, string scope) => b.Owner.PutAsJsonAsync(
-            $"{b.Movements}/{first.Id}?scope={scope}", new ModifyFinancialMovementInput
+        var rows = await SeriesAsync(b, first.Id.ToString()!);
+        Task<HttpResponseMessage> EditAsync(int index, string name, Guid method, string scope, List<MovementInstallmentRowInput>? plan = null)
+            => b.Owner.PutAsJsonAsync($"{b.Movements}/{rows[index].Id}?scope={scope}", new ModifyFinancialMovementInput
             {
-                Date = first.Date, Name = name, Value = first.Value, PaymentMethodId = b.Debit, StatusId = 1, SubCategoryId = b.Home,
+                Date = rows[index].Date, Name = name, Value = rows[index].Value, PaymentMethodId = method, StatusId = 1, SubCategoryId = b.Home,
+                Plan = plan,
             }, ComponentTestJson.Options, Ct);
-        async Task<List<string>> NamesAsync()
+        async Task<List<FinancialMovementOutput>> AllAsync()
         {
-            var names = new List<string>();
-            foreach (var row in await SeriesAsync(b, first.Id.ToString()!))
+            var all = new List<FinancialMovementOutput>();
+            foreach (var row in rows)
             {
-                names.Add((await ReadAsync<FinancialMovementOutput>(await b.Owner.GetAsync($"{b.Movements}/{row.Id}", Ct))).Name);
+                all.Add(await ReadAsync<FinancialMovementOutput>(await b.Owner.GetAsync($"{b.Movements}/{row.Id}", Ct)));
             }
 
-            return names;
+            return all;
         }
 
-        var rows = await SeriesAsync(b, first.Id.ToString()!);
-        (await RenameAsync("NEW", "following")).EnsureSuccessStatusCode();
-        var following = await NamesAsync();
-        (await RenameAsync("ALL", "all")).EnsureSuccessStatusCode();
+        (await EditAsync(1, "NEW", b.Debit, "following")).EnsureSuccessStatusCode();
+        var following = await AllAsync();
+        (await EditAsync(3, "ALL", b.Card, "all")).EnsureSuccessStatusCode();
+        var changed = await AllAsync();
 
         rows.Select(r => r.Paid).Should().Equal(true, true, true, false);
-        following.Should().Equal("NEW", "IKEA SOFA", "IKEA SOFA", "NEW");
-        (await NamesAsync()).Should().Equal("ALL", "ALL", "ALL", "ALL");
+        following.Select(m => m.Name).Should().Equal("IKEA SOFA", "NEW", "NEW", "NEW");
+        changed.Select(m => m.Name).Should().Equal("ALL", "ALL", "ALL", "ALL");
+        changed.Should().OnlyContain(m => m.PaymentMethod.Id == b.Card.ToString() && m.Invoice != null);
+    }
+
+    [Fact]
+    public async Task ThePlan_ChangesTheDateAndValueOfPaidInstallments()
+    {
+        var b = await CreateAsync();
+        var first = await PostAsync(b, b.Sofa(b.Debit) with
+        {
+            Date = DateTime.UtcNow.Date.AddMonths(-2), Value = 300m, Installments = new MovementInstallmentsInput(4),
+        });
+        var before = await SeriesAsync(b, first.Id.ToString()!);
+
+        (await b.Owner.PutAsJsonAsync($"{b.Movements}/{before[3].Id}", new ModifyFinancialMovementInput
+        {
+            Date = before[3].Date, Name = first.Name, Value = before[3].Value, PaymentMethodId = b.Debit, StatusId = 2, SubCategoryId = b.Home,
+            Plan = [new(1, before[0].Date.AddDays(-3), 80m), new(2, before[1].Date.AddDays(-3), 90m)],
+        }, ComponentTestJson.Options, Ct)).EnsureSuccessStatusCode();
+        var after = await SeriesAsync(b, first.Id.ToString()!);
+
+        before[0].Paid.Should().BeTrue();
+        after.Select(r => r.Value).Should().Equal(80m, 90m, 75m, 75m);
+        after[0].Date.Date.Should().Be(before[0].Date.Date.AddDays(-3));
+        after[1].Paid.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task APaidInstallmentMovedToTheFuture_IsPlannedAgain()
+    {
+        var b = await CreateAsync();
+        var first = await PostAsync(b, b.Sofa(b.Debit) with
+        {
+            Date = DateTime.UtcNow.Date.AddMonths(-1), Value = 300m, Installments = new MovementInstallmentsInput(3),
+        });
+        var before = await SeriesAsync(b, first.Id.ToString()!);
+
+        (await b.Owner.PutAsJsonAsync($"{b.Movements}/{before[0].Id}?scope=following", new ModifyFinancialMovementInput
+        {
+            Date = before[0].Date, Name = first.Name, Value = before[0].Value, PaymentMethodId = b.Debit, StatusId = 1, SubCategoryId = b.Home,
+            Plan = before.Select(r => new MovementInstallmentRowInput(r.Number, r.Date.AddDays(10), r.Value)).ToList(),
+        }, ComponentTestJson.Options, Ct)).EnsureSuccessStatusCode();
+        var after = await SeriesAsync(b, first.Id.ToString()!);
+
+        before.Select(r => r.Paid).Should().Equal(true, true, false);
+        after.Select(r => r.Paid).Should().Equal(true, false, false);
     }
 
     [Fact]

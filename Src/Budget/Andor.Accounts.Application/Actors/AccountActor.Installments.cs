@@ -352,9 +352,17 @@ public partial class AccountActor
                 Date = row.Date,
                 Value = row.Value,
                 Lines = MovementLineValues.Apportion(details.Lines, row.Value),
+                Status = StatusOn(details.Status, movement.Date, row.Date, DateTime.UtcNow),
                 Invoice = row.Invoice ?? (row.Date.Date == movement.Date.Date ? details.Invoice : null),
             };
     }
+
+    /// <summary>A realized installment moved to a day still to come is planned again: its money did not leave yet.</summary>
+    private static Domain.MovementStatuses.MovementStatus? StatusOn(Domain.MovementStatuses.MovementStatus? status, DateTime from, DateTime to,
+        DateTime now)
+        => status == Domain.MovementStatuses.MovementStatus.Accomplished && from.Date <= now.Date && to.Date > now.Date
+            ? Domain.MovementStatuses.MovementStatus.Expected
+            : status;
 
     /// <summary>
     /// The other installments of the plan, each one in the invoice its new date falls in. Those the edit already reached
@@ -451,6 +459,7 @@ public partial class AccountActor
             Value = row.Value,
             Lines = MovementLineValues.Apportion(details.Lines, row.Value),
             Invoice = row.Invoice ?? (row.Date.Date == movement.Date.Date ? InvoiceOf(movement) : null),
+            Status = StatusOn(movement.Status, movement.Date, row.Date, now),
             Installment = movement.Installment,
             Principal = principal,
         }, userId, now);
@@ -476,30 +485,23 @@ public partial class AccountActor
 
     /// <summary>
     /// The same edit on other installments: what the purchase is follows it; when each one is paid does not, and neither does
-    /// its value unless the edit changed it (a bank plan has a different one in each). "This and the following" leaves the
-    /// paid ones alone; "all" reaches them too, without moving their method or invoice.
+    /// its value or method unless the edit changed it (a bank plan has a different value in each). The paid ones are data of
+    /// the person like the others, so the edit reaches them too.
     /// <para>
     /// An installment with a row in the plan takes it here, in the same revision: revising it twice in one save fails.
     /// Returns the installments revised.
     /// </para>
     /// </summary>
     private async Task<IReadOnlySet<FinancialMovementId>> ApplyToInstallmentsAsync(ICommandsAccountRepository repo,
-        FinancialMovement edited, MovementDetails details, decimal previousValue, InstallmentScope scope,
+        FinancialMovement edited, MovementDetails details, decimal previousValue, Guid previousMethodId, InstallmentScope scope,
         IReadOnlyList<Domain.Accounts.InstallmentPlanRow>? plan, Guid userId, DateTime now, CancellationToken cancellationToken)
     {
         var revised = new HashSet<FinancialMovementId>();
         var others = scope == InstallmentScope.All
             ? await OtherInstallmentsAsync(repo, edited, cancellationToken)
             : await FollowingInstallmentsAsync(repo, edited, cancellationToken);
-        var paidInvoices = new Dictionary<PaymentMethodId, IReadOnlySet<Domain.PaymentMethods.InvoicePeriod.Invoice>>();
         foreach (var movement in others)
         {
-            var paid = await IsPaidAsync(repo, movement, paidInvoices, cancellationToken);
-            if (paid && scope != InstallmentScope.All)
-            {
-                continue;
-            }
-
             var before = MovementState.Of(movement);
             var row = plan?.FirstOrDefault(r => r.Number == movement.Installment!.Number && !IsAsPlanned(movement, r));
             var date = row?.Date ?? movement.Date;
@@ -509,8 +511,8 @@ public partial class AccountActor
                 Date = date,
                 Value = value,
                 Lines = MovementLineValues.Apportion(details.Lines, value),
-                PaymentMethod = paid ? movement.RequiredPaymentMethod : details.PaymentMethod,
-                Status = movement.Status,
+                PaymentMethod = details.PaymentMethod.Id.Value == previousMethodId ? movement.RequiredPaymentMethod : details.PaymentMethod,
+                Status = StatusOn(movement.Status, movement.Date, date, now),
                 Invoice = row is null ? InvoiceOf(movement) : row.Invoice ?? (date.Date == movement.Date.Date ? InvoiceOf(movement) : null),
                 InvoiceIsManual = row is null ? movement.InvoiceIsManual : null,
                 Installment = movement.Installment,
@@ -538,23 +540,4 @@ public partial class AccountActor
                 .Where(m => !m.IsDeleted && m.Id != movement.Id)
                 .OrderBy(m => m.Installment!.Number)
                 .ToList();
-
-    /// <summary>On a card, paid when its invoice is; elsewhere, when it is realized.</summary>
-    private async Task<bool> IsPaidAsync(ICommandsAccountRepository repo, FinancialMovement movement,
-        Dictionary<PaymentMethodId, IReadOnlySet<Domain.PaymentMethods.InvoicePeriod.Invoice>> paidInvoices,
-        CancellationToken cancellationToken)
-    {
-        if (InvoiceOf(movement) is not { } invoice)
-        {
-            return movement.Status == Domain.MovementStatuses.MovementStatus.Accomplished;
-        }
-
-        if (!paidInvoices.TryGetValue(movement.PaymentMethodId, out var paid))
-        {
-            paid = await repo.SettledInvoicesAsync(_account!.Id, movement.PaymentMethodId, cancellationToken);
-            paidInvoices[movement.PaymentMethodId] = paid;
-        }
-
-        return paid.Contains(invoice);
-    }
 }

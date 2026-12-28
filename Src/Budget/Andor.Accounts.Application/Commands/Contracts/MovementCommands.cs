@@ -10,7 +10,7 @@ using Andor.Foundation.Application.Commands;
 
 namespace Andor.Accounts.Application.Commands.Contracts;
 
-/// <summary>Which installments an edit of one of them reaches: itself, itself and the later unpaid ones, or every one.</summary>
+/// <summary>Which installments an edit of one of them reaches: itself, itself and the later ones, or every one.</summary>
 public enum InstallmentScope
 {
     This,
