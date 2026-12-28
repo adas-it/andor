@@ -429,7 +429,7 @@ public static class MovementDraftBuilder
     /// <summary>All of the plan or nothing: a line that cannot be read would shift the others.</summary>
     private static List<DraftInstallmentOutput>? ReadInstallmentPlan(Reading reading, string kind)
     {
-        if (kind != Expense || reading.Proposal.InstallmentPlan is not { Count: >= 2 and <= 48 } proposed)
+        if (kind != Expense || reading.Proposal.InstallmentPlan is not { Count: >= InstallmentPurchase.MinCount and <= InstallmentPurchase.MaxCount } proposed)
         {
             return null;
         }

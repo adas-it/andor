@@ -20,7 +20,7 @@ public sealed record InstallmentPurchase(int Count, IReadOnlyList<InstallmentPla
     IReadOnlyDictionary<int, InvoicePeriod.Invoice>? Invoices = null)
 {
     public const int MinCount = 2;
-    public const int MaxCount = 48;
+    public const int MaxCount = 120;
 
     /// <summary>Equal parts in cents; what does not divide goes to the first one.</summary>
     public static IReadOnlyList<decimal> Split(decimal total, int count)

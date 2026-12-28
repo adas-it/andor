@@ -76,7 +76,7 @@ One income or expense line. Implements `ISoftDeletableEntity`.
 | `Status` (`MovementStatus`) | `Expected` (forecast) or `Accomplished` (settled). Defaults to `Expected`. |
 | `IsDeleted` | Soft-delete flag. |
 
-Validation: `Value > 0` (5000), `Date` at most 5 years in the future (5001),
+Validation: `Value > 0` (5000), `Date` at most 5 years in the future (5001; an installment, that plus one month per installment before it),
 payment-method type must equal sub-category type (5006).
 
 #### Discount and cashback
@@ -580,7 +580,7 @@ spending. The installments add up to at least the amount advanced. The card cann
 
 ## Installment purchases
 
-A card expense can be bought in 2–48 installments (`POST .../financial-movement` with
+A card expense can be bought in 2–120 installments (`POST .../financial-movement` with
 `installments: { count, plan? }`; `value` is the total). All the movements are created in one unit of work, share a
 group id and are numbered 1..N:
 

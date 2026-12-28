@@ -449,7 +449,7 @@ public partial class AccountActor
             {
                 // with a plan the values come from it, so the others keep theirs here
                 reached = await ApplyToInstallmentsAsync(repo, movement, details, cmd.Plan is null ? before.Value : details.Value,
-                    cmd.Scope, cmd.Plan, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
+                    before.PaymentMethodId, cmd.Scope, cmd.Plan, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
             }
 
             var converting = await AddConversionAsync(repo, scope.ServiceProvider, movement, cmd, newOnes, now);

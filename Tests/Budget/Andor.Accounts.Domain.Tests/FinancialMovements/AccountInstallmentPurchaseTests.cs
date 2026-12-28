@@ -93,14 +93,38 @@ public class AccountInstallmentPurchaseTests
     }
 
     [Fact]
-    public async Task Only_a_one_off_expense_in_2_to_48_parts_can_be_split()
+    public async Task Ten_years_of_installments_fit_past_the_five_years_of_a_single_movement()
+    {
+        var f = await MovementFixture.CreateAsync();
+        var today = DateTime.UtcNow;
+
+        var (result, movements) = Build(f, f.Simple(12000m, f.Card, today), new InstallmentPurchase(120));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(120, movements.Count);
+        Assert.Equal(today.AddMonths(119), movements[^1].Date);
+    }
+
+    [Fact]
+    public async Task An_installment_too_far_for_its_number_fails()
+    {
+        var f = await MovementFixture.CreateAsync();
+
+        var (result, movements) = Build(f, f.Simple(100m, f.Card, DateTime.UtcNow.AddYears(5).AddDays(10)), new InstallmentPurchase(2));
+
+        Assert.Empty(movements);
+        Assert.Contains(result.Errors, e => e.Error == FinancialMovementErrorCode.DateCannotBeTooFarInFuture);
+    }
+
+    [Fact]
+    public async Task Only_a_one_off_expense_in_2_to_120_parts_can_be_split()
     {
         var f = await MovementFixture.CreateAsync();
         var card = f.Simple(100m, f.Card);
         (MovementDetails Details, InstallmentPurchase Plan)[] refused =
         [
             (card, new(1)),
-            (card, new(49)),
+            (card, new(121)),
             (card, new(3, [Row(1, 3, 2, 10m), Row(2, 3, 9, 10m)])),
             (card, new(2, [Row(1, 3, 2, 10m), Row(1, 3, 9, 10m)])),
             (card, new(2, [Row(1, 3, 2, 10m), Row(2, 3, 9, 0m)])),

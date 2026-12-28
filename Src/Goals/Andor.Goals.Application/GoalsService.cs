@@ -36,8 +36,8 @@ public sealed class GoalsService(
         foreach (var goal in goals)
         {
             var currentAmount = await ComputeCurrentAmountAsync(goal, assetsMap, ct);
-            var plannedMonthly = ComputePlannedMonthly(goal, links);
-            items.Add(MapOutput(goal, currentAmount, plannedMonthly, today));
+            var plannedMonthly = ComputePlannedMonthly(goal, assetsMap, links);
+            items.Add(MapOutput(goal, currentAmount, plannedMonthly, today, assetsMap));
         }
 
         var active = items.Where(x => x.CompletedAt is null).ToList();
@@ -82,11 +82,11 @@ public sealed class GoalsService(
         var movements = await accountsGateway.GetGoalMovementsAsync(accountId, goalId, ct);
         var today = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
 
-        var currentAmount = ComputeCurrentAmountFromLoaded(goal, assetsMap, movements);
-        var plannedMonthly = ComputePlannedMonthly(goal, links);
+        var currentAmount = ComputeCurrentAmount(goal, assetsMap, movements);
+        var plannedMonthly = ComputePlannedMonthly(goal, assetsMap, links);
 
         return ApplicationResult<GoalDetailOutput>.Success(Data: new GoalDetailOutput(
-            MapOutput(goal, currentAmount, plannedMonthly, today),
+            MapOutput(goal, currentAmount, plannedMonthly, today, assetsMap),
             movements));
     }
 
@@ -259,78 +259,66 @@ public sealed class GoalsService(
         IReadOnlyDictionary<Guid, AssetSnapshotDto> assetsMap,
         CancellationToken ct)
     {
-        if (goal.Kind == GoalKind.PayOffDebt)
-        {
-            var debtAssetId = goal.AboutAssetId ?? goal.FundingAssets.FirstOrDefault()?.AssetId;
-            if (debtAssetId.HasValue && assetsMap.TryGetValue(debtAssetId.Value, out var debtAsset))
-            {
-                var remainingDebt = debtAsset.DebtBalance ?? Math.Abs(debtAsset.EstimatedValue);
-                return Math.Max(0m, goal.TargetAmount - remainingDebt);
-            }
-
-            return 0m;
-        }
-
-        if (goal.FundingAssets.Count > 0)
-        {
-            return goal.FundingAssets
-                .Select(f => assetsMap.TryGetValue(f.AssetId, out var a) ? Math.Max(0m, a.EstimatedValue) : 0m)
-                .Sum();
-        }
-
-        var movements = await accountsGateway.GetGoalMovementsAsync(goal.AccountId, goal.Id, ct);
-        return movements.Sum(m => Math.Abs(m.Value));
+        var movements = goal.Kind == GoalKind.PayOffDebt || FundingAssetIds(goal, assetsMap).Length > 0
+            ? []
+            : await accountsGateway.GetGoalMovementsAsync(goal.AccountId, goal.Id, ct);
+        return ComputeCurrentAmount(goal, assetsMap, movements);
     }
 
-    private static decimal ComputeCurrentAmountFromLoaded(
+    private static decimal ComputeCurrentAmount(
         Goal goal,
         IReadOnlyDictionary<Guid, AssetSnapshotDto> assetsMap,
         IReadOnlyCollection<GoalMovementOutput> movements)
     {
         if (goal.Kind == GoalKind.PayOffDebt)
         {
-            var debtAssetId = goal.AboutAssetId ?? goal.FundingAssets.FirstOrDefault()?.AssetId;
-            if (debtAssetId.HasValue && assetsMap.TryGetValue(debtAssetId.Value, out var debtAsset))
-            {
-                var remainingDebt = debtAsset.DebtBalance ?? Math.Abs(debtAsset.EstimatedValue);
-                return Math.Max(0m, goal.TargetAmount - remainingDebt);
-            }
-
-            return 0m;
+            return DebtAssetId(goal, assetsMap) is { } debtAssetId && assetsMap.GetValueOrDefault(debtAssetId)?.DebtBalance is { } remaining
+                ? Math.Max(0m, goal.TargetAmount - remaining)
+                : 0m;
         }
 
-        if (goal.FundingAssets.Count > 0)
-        {
-            return goal.FundingAssets
-                .Select(f => assetsMap.TryGetValue(f.AssetId, out var a) ? Math.Max(0m, a.EstimatedValue) : 0m)
-                .Sum();
-        }
-
-        return movements.Sum(m => Math.Abs(m.Value));
+        var funding = FundingAssetIds(goal, assetsMap);
+        return funding.Length > 0
+            ? funding.Sum(id => Math.Max(0m, assetsMap.GetValueOrDefault(id)?.EstimatedValue ?? 0m))
+            : movements.Sum(m => Math.Abs(m.Value));
     }
 
-    private static decimal ComputePlannedMonthly(Goal goal, IReadOnlyCollection<CategoryLinkSummaryDto> links)
+    /// <summary>
+    /// The assets whose money is saved for the goal. A house, a vehicle or a business is what a goal is about: its value is not
+    /// progress, even when it was picked as the funding.
+    /// </summary>
+    private static Guid[] FundingAssetIds(Goal goal, IReadOnlyDictionary<Guid, AssetSnapshotDto> assetsMap)
+        => [.. goal.FundingAssets.Select(f => f.AssetId).Where(id => !assetsMap.TryGetValue(id, out var asset) || asset.HoldsMoney)];
+
+    /// <summary>The asset the goal is about, also when it was picked as the funding.</summary>
+    private static Guid? RelatedAssetId(Goal goal, IReadOnlyDictionary<Guid, AssetSnapshotDto> assetsMap)
+        => goal.AboutAssetId ?? goal.FundingAssets
+            .Select(f => (Guid?)f.AssetId)
+            .FirstOrDefault(id => assetsMap.TryGetValue(id!.Value, out var asset) && !asset.HoldsMoney);
+
+    private static Guid? DebtAssetId(Goal goal, IReadOnlyDictionary<Guid, AssetSnapshotDto> assetsMap)
+        => goal.AboutAssetId ?? goal.FundingAssets
+            .Select(f => (Guid?)f.AssetId)
+            .FirstOrDefault(id => assetsMap.GetValueOrDefault(id!.Value)?.DebtBalance is not null);
+
+    private static decimal ComputePlannedMonthly(Goal goal, IReadOnlyDictionary<Guid, AssetSnapshotDto> assetsMap,
+        IReadOnlyCollection<CategoryLinkSummaryDto> links)
     {
-        var fundingIds = goal.FundingAssets.Select(f => f.AssetId).ToHashSet();
-        var total = 0m;
-
-        foreach (var link in links)
+        var assetIds = FundingAssetIds(goal, assetsMap).ToHashSet();
+        if (goal.Kind == GoalKind.PayOffDebt && DebtAssetId(goal, assetsMap) is { } debtAssetId)
         {
-            var matchesGoal = link.GoalId == goal.Id;
-            var matchesAsset = link.AssetId.HasValue
-                && (fundingIds.Contains(link.AssetId.Value) || (goal.Kind == GoalKind.PayOffDebt && goal.AboutAssetId == link.AssetId));
-
-            if (matchesGoal || matchesAsset)
-            {
-                total += link.PlannedMonthlyAmount ?? link.SubCategoryPlannedMonthly;
-            }
+            assetIds.Add(debtAssetId);
         }
 
-        return total;
+        return links
+            .Where(link => link.GoalId == goal.Id || (link.AssetId is { } assetId && assetIds.Contains(assetId)))
+            .Sum(link => link.PlannedMonthlyAmount ?? link.SubCategoryPlannedMonthly);
     }
 
-    private static GoalOutput MapOutput(Goal goal, decimal currentAmount, decimal plannedMonthly, DateOnly today)
+    private static GoalOutput MapOutput(Goal goal, decimal currentAmount, decimal plannedMonthly, DateOnly today,
+        IReadOnlyDictionary<Guid, AssetSnapshotDto>? assetsMap = null)
     {
+        assetsMap ??= new Dictionary<Guid, AssetSnapshotDto>();
         var (progress, monthlyNeeded, pace, projected) = goal.ComputeProgress(currentAmount, plannedMonthly, today);
         return new GoalOutput(
             goal.Id,
@@ -345,8 +333,8 @@ public sealed class GoalsService(
             (int)pace,
             goal.Deadline,
             projected,
-            goal.AboutAssetId,
-            goal.FundingAssets.Select(f => f.AssetId).ToArray(),
+            RelatedAssetId(goal, assetsMap),
+            FundingAssetIds(goal, assetsMap),
             goal.Notes,
             goal.CompletedAt,
             goal.CreatedAt,

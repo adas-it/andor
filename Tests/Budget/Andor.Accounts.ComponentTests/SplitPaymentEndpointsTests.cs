@@ -140,7 +140,7 @@ public sealed class SplitPaymentEndpointsTests : IAsyncLifetime
         var b = await CreateAsync();
 
         (await PostAsync(b, b.Receipt(100m, new(b.Meal, 10m), new(b.Card, null, new MovementInstallmentsInput(1))))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await PostAsync(b, b.Receipt(100m, new(b.Meal, 10m), new(b.Card, null, new MovementInstallmentsInput(49))))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await PostAsync(b, b.Receipt(100m, new(b.Meal, 10m), new(b.Card, null, new MovementInstallmentsInput(121))))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await ListAsync(b)).Should().BeEmpty("nothing is saved when a payment is refused");
         (await PostAsync(b, b.Receipt(100m, new(b.Meal, 30m, new MovementInstallmentsInput(3)), new(b.Card)))).StatusCode.Should().Be(HttpStatusCode.OK);
     }

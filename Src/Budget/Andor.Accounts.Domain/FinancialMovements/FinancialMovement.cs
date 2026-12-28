@@ -777,7 +777,7 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
             AddNotification(nameof(InvoiceMonth), FinancialMovementErrorMessages.InvoiceRequired, FinancialMovementErrorCode.InvoiceRequired);
         }
 
-        if (Installment is { } installment && (installment.Total is < 2 or > 120 || installment.Number < 1 || installment.Number > installment.Total))
+        if (Installment is { } installment && (installment.Total is < Accounts.InstallmentPurchase.MinCount or > Accounts.InstallmentPurchase.MaxCount || installment.Number < 1 || installment.Number > installment.Total))
         {
             AddNotification(nameof(Installment), FinancialMovementErrorMessages.InvalidInstallment, FinancialMovementErrorCode.InvalidInstallment);
         }
@@ -851,7 +851,8 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
                 FinancialMovementErrorCode.ValueMustBeGreaterThanZero);
         }
 
-        if (Date > DateTime.UtcNow.AddYears(5))
+        // the last installment of a long purchase is as far from the first one as its number
+        if (Date > DateTime.UtcNow.AddYears(5).AddMonths((InstallmentNumber ?? 1) - 1))
         {
             AddNotification(nameof(Date),
                 FinancialMovementErrorMessages.DateCannotBeTooFarInFuture,
