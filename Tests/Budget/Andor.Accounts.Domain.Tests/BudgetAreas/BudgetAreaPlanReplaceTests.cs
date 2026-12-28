@@ -205,6 +205,7 @@ public class BudgetAreaPlanReplaceTests
     [InlineData("Dia a dia", "blue", 100)]
     [InlineData("Dia a dia", "#00796B", -1)]
     [InlineData("Dia a dia", "#00796B", 101)]
+    [InlineData("Dia a dia", "#00796B", 99.9999999)]
     public void Replace_WithInvalidField_FailsWithInvalid(string name, string color, decimal percent)
     {
         var values = new List<BudgetAreaValues>
@@ -217,6 +218,21 @@ public class BudgetAreaPlanReplaceTests
         Assert.True(result.IsFailure);
         Assert.Null(plan);
         Assert.Contains(result.Errors, e => e.Error.Equals(AccountErrorCode.BudgetAreasInvalid));
+    }
+
+    [Fact]
+    public void Replace_WithPercentsMadeFromAnAmount_KeepsTheirDecimals()
+    {
+        var values = new List<BudgetAreaValues>
+        {
+            new(null, "Gastos pessoais", "#D84315", 5.373113m, IsDefault: false, IsSavings: false, []),
+            new(null, "Dia a dia", "#1E88E5", 94.626887m, IsDefault: true, IsSavings: false, []),
+        };
+
+        var (result, plan) = BudgetAreaPlan.Replace(Account, values, Spending, current: null);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal([5.373113m, 94.626887m], plan!.Areas.Select(x => x.Percent));
     }
 
     [Fact]

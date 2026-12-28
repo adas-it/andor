@@ -927,8 +927,8 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("Percent")
-                        .HasPrecision(5, 2)
-                        .HasColumnType("decimal(5,2)");
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
 
                     b.HasKey("Id");
 
