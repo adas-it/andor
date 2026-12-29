@@ -22,9 +22,15 @@ public sealed class ChatRepository(ChatContext context) : IChatRepository
     public Task<ChatTopic?> TopicAsync(Guid accountId, Guid topicId, CancellationToken cancellationToken)
         => context.Topics.FirstOrDefaultAsync(t => t.AccountId == accountId && t.Id == topicId, cancellationToken);
 
+    public Task<ChatTopic?> TopicBySubjectAsync(Guid accountId, ChatSubjectType subjectType, Guid subjectId, CancellationToken cancellationToken)
+        => context.Topics
+            .Where(t => t.AccountId == accountId && t.SubjectType == subjectType && t.SubjectId == subjectId)
+            .OrderByDescending(t => t.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
     public Task<ChatTopic?> OpenTopicOfMovementAsync(Guid accountId, Guid movementId, CancellationToken cancellationToken)
         => context.Topics
-            .Where(t => t.AccountId == accountId && t.MovementId == movementId && t.Status == ChatTopicStatus.Open)
+            .Where(t => t.AccountId == accountId && t.SubjectType == ChatSubjectType.Movement && t.MovementId == movementId && t.Status == ChatTopicStatus.Open)
             .OrderByDescending(t => t.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken);
 

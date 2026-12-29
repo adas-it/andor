@@ -39,8 +39,13 @@ public class ChatContext(DbContextOptions<ChatContext> options)
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Id).ValueGeneratedNever();
             entity.Property(x => x.Status).HasConversion<int>();
+            entity.Property(x => x.SubjectType).HasConversion<int>().HasDefaultValue(ChatSubjectType.Movement);
+            entity.Property(x => x.SubjectName).HasConversion(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.Converter("Chat.Topics.SubjectName"));
             entity.HasIndex(x => new { x.AccountId, x.MovementId, x.Status });
             entity.HasIndex(x => new { x.AccountId, x.LastMessageAt });
+            entity.HasIndex(x => new { x.AccountId, x.SubjectType, x.SubjectId })
+                .IsUnique()
+                .HasFilter("[SubjectType] IN (2, 3)");
         });
 
         modelBuilder.Entity<ChatMessage>(entity =>

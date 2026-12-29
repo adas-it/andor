@@ -21,6 +21,8 @@ public sealed class FakeAccounts
 {
     public ConcurrentDictionary<Guid, ConcurrentDictionary<Guid, (string Name, bool CanView, bool CanWrite)>> Members { get; } = new();
     public ConcurrentDictionary<Guid, ConcurrentDictionary<Guid, ChatMovementOutput>> Movements { get; } = new();
+    public ConcurrentDictionary<Guid, ConcurrentDictionary<Guid, ChatSubjectOutput>> Assets { get; } = new();
+    public ConcurrentDictionary<Guid, ConcurrentDictionary<Guid, ChatSubjectOutput>> Projects { get; } = new();
 
     public void Member(Guid accountId, TestUser user, string name, bool canView = true, bool canWrite = true)
         => Members.GetOrAdd(accountId, _ => new())[user.Id] = (name, canView, canWrite);
@@ -32,6 +34,35 @@ public sealed class FakeAccounts
             "restaurant", "#E65100", "Restaurantes", "Nubank", deleted, createdBy.ToString());
         return id;
     }
+
+    public Guid Asset(Guid accountId, string name, string? color = "#1976D2", int? coverScene = 0, string? templateKey = "house", bool deleted = false)
+    {
+        var id = Guid.NewGuid();
+        Assets.GetOrAdd(accountId, _ => new())[id] = new ChatSubjectOutput("asset", id.ToString(), name, color, coverScene, templateKey, deleted);
+        return id;
+    }
+
+    public Guid Project(Guid accountId, string name, string? color = "#2E7D32", int? coverScene = 1, string? templateKey = "trip", bool deleted = false)
+    {
+        var id = Guid.NewGuid();
+        Projects.GetOrAdd(accountId, _ => new())[id] = new ChatSubjectOutput("project", id.ToString(), name, color, coverScene, templateKey, deleted);
+        return id;
+    }
+}
+
+internal sealed class FakeSubjectsGateway(FakeAccounts accounts) : ISubjectsGateway
+{
+    public Task<IReadOnlyDictionary<Guid, ChatSubjectOutput>> AssetsAsync(Guid accountId, IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken)
+        => Task.FromResult<IReadOnlyDictionary<Guid, ChatSubjectOutput>>(accounts.Assets.TryGetValue(accountId, out var assets)
+            ? ids.Where(id => assets.TryGetValue(id, out var a) && !a.Deleted).ToDictionary(id => id, id => assets[id])
+            : new Dictionary<Guid, ChatSubjectOutput>());
+
+    public Task<IReadOnlyDictionary<Guid, ChatSubjectOutput>> ProjectsAsync(Guid accountId, IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken)
+        => Task.FromResult<IReadOnlyDictionary<Guid, ChatSubjectOutput>>(accounts.Projects.TryGetValue(accountId, out var projects)
+            ? ids.Where(id => projects.TryGetValue(id, out var p) && !p.Deleted).ToDictionary(id => id, id => projects[id])
+            : new Dictionary<Guid, ChatSubjectOutput>());
 }
 
 internal sealed class FakeAccountsGateway(FakeAccounts accounts, ICurrentUserService currentUser) : IAccountsGateway
@@ -87,6 +118,7 @@ internal sealed class InlineChatBusRepository(
     private readonly List<(string Subject, string Content)> _pending = [];
 
     public Task<ChatTopic?> TopicAsync(Guid accountId, Guid topicId, CancellationToken cancellationToken) => _inner.TopicAsync(accountId, topicId, cancellationToken);
+    public Task<ChatTopic?> TopicBySubjectAsync(Guid accountId, ChatSubjectType subjectType, Guid subjectId, CancellationToken cancellationToken) => _inner.TopicBySubjectAsync(accountId, subjectType, subjectId, cancellationToken);
     public Task<ChatTopic?> OpenTopicOfMovementAsync(Guid accountId, Guid movementId, CancellationToken cancellationToken) => _inner.OpenTopicOfMovementAsync(accountId, movementId, cancellationToken);
     public Task<ChatMessage?> MessageAsync(Guid accountId, Guid messageId, CancellationToken cancellationToken) => _inner.MessageAsync(accountId, messageId, cancellationToken);
     public Task<List<ChatMessage>> MessagesAsync(Guid accountId, Guid? topicId, Guid? before, int take, CancellationToken cancellationToken) => _inner.MessagesAsync(accountId, topicId, before, take, cancellationToken);
@@ -134,6 +166,8 @@ public sealed class ChatApiFactory : ComponentTestWebApplicationFactory<Program,
         services.AddSingleton(Accounts);
         services.RemoveAll<IAccountsGateway>();
         services.AddScoped<IAccountsGateway, FakeAccountsGateway>();
+        services.RemoveAll<ISubjectsGateway>();
+        services.AddScoped<ISubjectsGateway, FakeSubjectsGateway>();
         services.RemoveAll<IChatNotificationSender>();
         services.AddSingleton<IChatNotificationSender>(NotificationSender);
         services.RemoveAll<IChatRepository>();

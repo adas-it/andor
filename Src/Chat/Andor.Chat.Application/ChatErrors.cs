@@ -9,12 +9,15 @@ public static class ChatErrors
     public const int Forbidden = 17_001;
     public const int RateLimited = 17_012;
     public const int MovementNotFound = 17_013;
+    public const int SubjectDeleted = 17_013;
 
     public static ErrorModel NoAccess() => new(Forbidden, "You don't have access to this account's chat.");
 
     public static ErrorModel TooManyMessages() => new(RateLimited, "Too many messages. Wait a minute and try again.");
 
     public static ErrorModel UnknownMovement() => new(MovementNotFound, "Movement not found in this account.");
+
+    public static ErrorModel SubjectDeletedError() => new(SubjectDeleted, "Conversation of a deleted subject: read only.");
 
     public static ErrorModel Of(ChatError error) => error switch
     {
@@ -28,6 +31,8 @@ public static class ChatErrors
         ChatError.MessageNotFound => new ErrorModel(17_009, "Message not found."),
         ChatError.AlreadyResolved => new ErrorModel(17_010, "The topic is already resolved."),
         ChatError.AlreadyOpen => new ErrorModel(17_011, "The topic is already open."),
+        ChatError.SubjectDeleted => SubjectDeletedError(),
+        ChatError.InvalidSubject => new ErrorModel(17_014, "Invalid subject type."),
         _ => new ErrorModel(17_000, "Chat error."),
     };
 }

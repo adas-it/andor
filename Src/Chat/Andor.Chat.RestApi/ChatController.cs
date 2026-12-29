@@ -83,6 +83,35 @@ public class ChatController(IChatService chat) : BaseController
     public async Task<IActionResult> Reopen([FromRoute] Guid accountId, [FromRoute] Guid topicId, CancellationToken cancellationToken)
         => Answer(await chat.ResolveAsync(accountId, topicId, false, cancellationToken));
 
+    [HttpPost("topics/{topicId:guid}/dismiss-archive")]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<ChatTopicRefOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> DismissArchive([FromRoute] Guid accountId, [FromRoute] Guid topicId, CancellationToken cancellationToken)
+        => Answer(await chat.DismissArchiveOfferAsync(accountId, topicId, cancellationToken));
+
+    [HttpGet("subjects/{subjectType}/{subjectId:guid}")]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<ChatTopicOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> SubjectTopic([FromRoute] Guid accountId, [FromRoute] string subjectType, [FromRoute] Guid subjectId,
+        CancellationToken cancellationToken)
+    {
+        var result = await chat.SubjectTopicAsync(accountId, subjectType, subjectId, cancellationToken);
+        if (result.IsSuccess && result.Data is null)
+        {
+            return Ok(new DefaultResponse<ChatTopicOutput?> { Data = null });
+        }
+
+        return Answer(result);
+    }
+
+    [HttpPost("subjects/{subjectType}/{subjectId:guid}/messages")]
+    [Consumes(MediaTypeNames.Application.Json)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<ChatMessageOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> PostSubjectMessage([FromRoute] Guid accountId, [FromRoute] string subjectType, [FromRoute] Guid subjectId,
+        [FromBody] PostMessageInput input, CancellationToken cancellationToken)
+        => Answer(await chat.PostSubjectMessageAsync(accountId, subjectType, subjectId, input, cancellationToken));
+
     [HttpPost("read")]
     [Consumes(MediaTypeNames.Application.Json)]
     [MapToApiVersion("1.0")]

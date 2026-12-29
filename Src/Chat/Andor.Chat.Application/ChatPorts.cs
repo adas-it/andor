@@ -24,10 +24,22 @@ public interface IAccountsGateway
     Task<System.Text.Json.JsonElement?> PickerAsync(Guid accountId, string? q, int days, CancellationToken cancellationToken);
 }
 
+/// <summary>Reads of Assets and Goals for chat topics by subject (spec planejamento-v2 §8).</summary>
+public interface ISubjectsGateway
+{
+    Task<IReadOnlyDictionary<Guid, ChatSubjectOutput>> AssetsAsync(Guid accountId, IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyDictionary<Guid, ChatSubjectOutput>> ProjectsAsync(Guid accountId, IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken);
+}
+
 /// <summary>Persistence of the chat (own schema, ADR-0005).</summary>
 public interface IChatRepository
 {
     Task<ChatTopic?> TopicAsync(Guid accountId, Guid topicId, CancellationToken cancellationToken);
+
+    Task<ChatTopic?> TopicBySubjectAsync(Guid accountId, ChatSubjectType subjectType, Guid subjectId, CancellationToken cancellationToken);
 
     Task<ChatTopic?> OpenTopicOfMovementAsync(Guid accountId, Guid movementId, CancellationToken cancellationToken);
 
