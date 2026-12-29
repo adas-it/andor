@@ -153,7 +153,8 @@ public sealed class BrokerTemplateWriter : IBrokerTemplateWriter
         int Column(string key) => columns.ToList().IndexOf(key) + 1;
         data.Range(2, Column(BrokerTemplateTexts.ColDate), LastDataRow, Column(BrokerTemplateTexts.ColDate)).Style.DateFormat.Format = "dd/mm/yyyy";
         data.Range(2, Column(BrokerTemplateTexts.ColQuantity), LastDataRow, Column(BrokerTemplateTexts.ColQuantity)).Style.NumberFormat.Format = "0.##########";
-        foreach (var amount in new[] { BrokerTemplateTexts.ColTotal, BrokerTemplateTexts.ColFees, BrokerTemplateTexts.ColResult })
+        foreach (var amount in new[] { BrokerTemplateTexts.ColTotal, BrokerTemplateTexts.ColFees, BrokerTemplateTexts.ColResult,
+                     BrokerTemplateTexts.ColGross, BrokerTemplateTexts.ColTax })
         {
             data.Range(2, Column(amount), LastDataRow, Column(amount)).Style.NumberFormat.Format = "#,##0.00";
         }
@@ -203,6 +204,8 @@ public sealed class BrokerTemplateWriter : IBrokerTemplateWriter
                 (BrokerTemplateTexts.ColTotal, Text(e.Total)),
                 (BrokerTemplateTexts.ColFees, Text(e.Fees)),
                 (BrokerTemplateTexts.ColResult, Text(e.Result)),
+                (BrokerTemplateTexts.ColGross, Text(e.Gross)),
+                (BrokerTemplateTexts.ColTax, Text(e.Tax)),
             };
             help.Cell(row, 1).Value = $"{date} · {texts.Kinds[e.Kind]}";
             help.Cell(row++, 2).Value = string.Join(" · ", parts.Where(p => p.Item2.Length > 0).Select(p => $"{texts.Columns[p.Item1]}: {p.Item2}"));

@@ -47,7 +47,8 @@ public static class TemplateRowsReader
     private static FileReading Read(List<TableRow> rows, Dictionary<string, int> columns)
     {
         int? Column(string key) => columns.TryGetValue(key, out var c) ? c : null;
-        var numeric = new[] { BrokerTemplateTexts.ColQuantity, BrokerTemplateTexts.ColTotal, BrokerTemplateTexts.ColFees, BrokerTemplateTexts.ColResult }
+        var numeric = new[] { BrokerTemplateTexts.ColQuantity, BrokerTemplateTexts.ColTotal, BrokerTemplateTexts.ColFees, BrokerTemplateTexts.ColResult,
+                BrokerTemplateTexts.ColGross, BrokerTemplateTexts.ColTax }
             .Select(Column).OfType<int>().ToList();
         var separator = ImportValues.DecimalSeparator(
             rows.SelectMany(r => numeric.Select(c => r.Cell(c))).Where(c => c.Number is null).Select(c => c.Text), ',');
@@ -67,7 +68,9 @@ public static class TemplateRowsReader
                 ImportValues.Number(row.Cell(Column(BrokerTemplateTexts.ColQuantity)), separator),
                 ImportValues.Number(row.Cell(Column(BrokerTemplateTexts.ColTotal)), separator),
                 ImportValues.Number(row.Cell(Column(BrokerTemplateTexts.ColFees)), separator) ?? 0m,
-                ImportValues.Number(row.Cell(Column(BrokerTemplateTexts.ColResult)), separator))));
+                ImportValues.Number(row.Cell(Column(BrokerTemplateTexts.ColResult)), separator),
+                Gross: ImportValues.Number(row.Cell(Column(BrokerTemplateTexts.ColGross)), separator),
+                Tax: ImportValues.Number(row.Cell(Column(BrokerTemplateTexts.ColTax)), separator))));
         }
 
         return new FileReading(Source, ImportValues.WithContentKeys(read), []);
@@ -132,6 +135,8 @@ public static class MappedRowsReader
             var date = ImportValues.DateOf(row.Cell(mapping.Date), mapping.DateOrder);
             var time = mapping.Time is { } t && t != mapping.Date ? TimeIn(row.Cell(t)) : null;
             var hasTime = time is not null || date is { TimeOfDay.Ticks: > 0 };
+            var (gross, _) = DividendAmount(row, mapping, mapping.Gross, currency, separator);
+            var (tax, taxNote) = DividendAmount(row, mapping, mapping.Taxes, currency, separator);
             var id = row.Cell(mapping.Id).Text.Trim();
             rows.Add(RowFactory.Create(
                 new RawRow(
@@ -145,7 +150,10 @@ public static class MappedRowsReader
                     RowFactory.WithFees(kind, total, fees, includesFees),
                     fees,
                     ImportValues.Number(row.Cell(mapping.Result), separator),
-                    hasTime),
+                    hasTime,
+                    gross,
+                    tax is { } withheld ? Math.Abs(withheld) : null,
+                    taxNote),
                 wrongCurrency || !SameCurrency(stated, currency),
                 // an id that repeats is of something else (an order, an account): those rows go by their content
                 id.Length is > 0 and <= MaxIdLength && ids.Add(id) ? $"id:{id}" : string.Empty));
@@ -181,20 +189,52 @@ public static class MappedRowsReader
             return null;
         }
 
+        return InAccountCurrency(price, row.Cell(mapping.PriceCurrency).Text.Trim(), row, mapping, currency, separator);
+    }
+
+    private static (decimal Value, string? Currency) InAccountCurrency(
+        decimal value, string stated, TableRow row, BrokerColumnMapping mapping, string currency, char separator)
+    {
         // some exchanges quote in cents: GBX or GBp is a penny
-        var stated = row.Cell(mapping.PriceCurrency).Text.Trim();
-        (price, stated) = stated switch
+        (value, stated) = stated switch
         {
-            "GBX" or "GBp" => (price / 100m, "GBP"),
-            "ZAc" or "ZAC" => (price / 100m, "ZAR"),
-            _ => (price, stated),
+            "GBX" or "GBp" => (value / 100m, "GBP"),
+            "ZAc" or "ZAC" => (value / 100m, "ZAR"),
+            _ => (value, stated),
         };
         if (!SameCurrency(stated, currency) && ImportValues.Number(row.Cell(mapping.ExchangeRate), separator) is { } rate && rate > 0m)
         {
-            return (mapping.RateDivides ? price / rate : price * rate, currency);
+            return (mapping.RateDivides ? value / rate : value * rate, currency);
         }
 
-        return (price, stated);
+        return (value, stated);
+    }
+
+    /// <summary>
+    /// Gross amount or tax of a dividend, in the account's currency. When the file has it only in another currency and no rate,
+    /// the value stays empty and the text goes along, for the person to convert.
+    /// </summary>
+    private static (decimal? Value, string? Note) DividendAmount(
+        TableRow row, BrokerColumnMapping mapping, IReadOnlyList<BrokerAmountColumn> columns, string currency, char separator)
+    {
+        string? note = null;
+        foreach (var column in columns)
+        {
+            if (ImportValues.Number(row.Cell(column.Column), separator) is not { } raw)
+            {
+                continue;
+            }
+
+            var (value, stated) = InAccountCurrency(raw, row.Cell(column.Currency).Text.Trim(), row, mapping, currency, separator);
+            if (raw == 0m || SameCurrency(stated, currency))
+            {
+                return (value, null);
+            }
+
+            note ??= RowFactory.TaxNote(value, stated);
+        }
+
+        return (null, note);
     }
 
     private static bool SameCurrency(string? stated, string currency)
@@ -219,9 +259,13 @@ public static class MappedRowsReader
 
             var date = ImportValues.DateOf(d.Date, "ymd");
             var time = ImportValues.TimeOf(d.Time);
+            var foreign = !SameCurrency(d.TaxCurrency, currency);
             rows.Add(RowFactory.Create(
                 new RawRow(i + 1, kind, time is { } t ? date?.Date + t : date, d.Ticker, d.Name, d.Isin, d.Quantity, d.Total,
-                    Math.Abs(d.Fees ?? 0m), d.Result, time is not null),
+                    Math.Abs(d.Fees ?? 0m), d.Result, time is not null,
+                    foreign ? null : d.Gross,
+                    foreign || d.Tax is null ? null : Math.Abs(d.Tax.Value),
+                    foreign && d.Tax is { } tax ? RowFactory.TaxNote(tax, d.TaxCurrency) : null),
                 !SameCurrency(d.Currency, currency)));
         }
 
@@ -240,7 +284,10 @@ public sealed record RawRow(
     decimal? Total,
     decimal Fees,
     decimal? Result,
-    bool HasTime = false);
+    bool HasTime = false,
+    decimal? Gross = null,
+    decimal? Tax = null,
+    string? TaxNote = null);
 
 public static class RowFactory
 {
@@ -260,9 +307,13 @@ public static class RowFactory
         };
     }
 
+    public static string TaxNote(decimal value, string? currency)
+        => FormattableString.Invariant($"{Math.Abs(value):0.00##} {currency}");
+
     public static ReadRow Create(RawRow raw, bool wrongCurrency = false, string key = "")
     {
         var isTrade = BrokerRowKinds.IsTrade(raw.Kind);
+        var isDividend = raw.Kind == BrokerRowKinds.Dividend;
         var isin = ImportValues.Clean(raw.Isin)?.ToUpperInvariant();
         if (isin?.Length != 12)
         {
@@ -293,7 +344,10 @@ public static class RowFactory
             isTrade && raw.Quantity is { } quantity ? Math.Abs(quantity) : null,
             total,
             isTrade ? raw.Fees : 0m,
-            raw.Kind == BrokerRowKinds.Sell ? raw.Result : null);
+            raw.Kind == BrokerRowKinds.Sell ? raw.Result : null,
+            isDividend ? raw.Gross : null,
+            isDividend ? raw.Tax : null,
+            isDividend ? raw.TaxNote : null);
         return new ReadRow(raw.Line, row, wrongCurrency ? [BrokerRowValidator.FieldCurrency] : []);
     }
 

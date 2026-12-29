@@ -120,6 +120,10 @@ public sealed record BrokerColumnMapping
     public IReadOnlyList<BrokerAmountColumn> Totals { get; init; } = [];
     public IReadOnlyList<BrokerAmountColumn> Fees { get; init; } = [];
 
+    /// <summary>Of a dividend: the amount before the tax withheld abroad, and that tax.</summary>
+    public IReadOnlyList<BrokerAmountColumn> Gross { get; init; } = [];
+    public IReadOnlyList<BrokerAmountColumn> Taxes { get; init; } = [];
+
     /// <summary>The broker's own id of the row.</summary>
     public int? Id { get; init; }
     public int? Result { get; init; }
@@ -147,7 +151,10 @@ public sealed record BrokerDocumentRow(
     decimal? Total,
     decimal? Fees,
     decimal? Result,
-    string? Currency);
+    string? Currency,
+    decimal? Gross = null,
+    decimal? Tax = null,
+    string? TaxCurrency = null);
 
 public sealed record BrokerAiResult<T>(AssetExtractionStatus Status, T? Data, AiTokenUse? Use) where T : class;
 
@@ -178,6 +185,9 @@ public interface IBrokerImportRepository
     Task<BrokerImport?> GetImportAsync(Guid accountId, Guid brokerId, Guid importId, CancellationToken cancellationToken);
     Task<List<BrokerImport>> ListImportsAsync(Guid accountId, Guid brokerId, CancellationToken cancellationToken);
     Task<List<BrokerActivity>> ListActivitiesAsync(Guid accountId, Guid brokerId, CancellationToken cancellationToken);
+
+    /// <summary>The same rows, to be changed.</summary>
+    Task<List<BrokerActivity>> ListActivitiesToEditAsync(Guid accountId, Guid brokerId, CancellationToken cancellationToken);
     Task<BrokerActivity?> GetActivityAsync(Guid accountId, Guid brokerId, Guid activityId, CancellationToken cancellationToken);
     Task AddAsync(BrokerImport import, IReadOnlyList<Holding> newHoldings, IReadOnlyList<HoldingTrade> trades,
         IReadOnlyList<BrokerActivity> activities, CancellationToken cancellationToken);

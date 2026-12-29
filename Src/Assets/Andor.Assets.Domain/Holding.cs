@@ -64,6 +64,13 @@ public sealed class Holding
 
     /// <summary>International code of the security, known when the holding came from a broker file.</summary>
     public string? Isin { get; private set; }
+
+    /// <summary>What the person corrected for the tax summary; null keeps the suggestion.</summary>
+    public string? TaxCountry { get; private set; }
+    public string? TaxCode { get; private set; }
+
+    /// <summary>Traded on an exchange, or a share of an open fund.</summary>
+    public bool? TaxListed { get; private set; }
     public string ClassKey { get; private set; } = HoldingClasses.Stocks;
     public decimal Price { get; private set; }
     public DateOnly? PriceDate { get; private set; }
@@ -181,6 +188,21 @@ public sealed class Holding
 
         Isin = trimmed;
         UpdatedAt = utcNow;
+    }
+
+    public DomainResult SetTax(string? country, string? code, bool? listed, DateTime utcNow)
+    {
+        var normalized = TaxCountries.Normalize(country);
+        if ((!string.IsNullOrWhiteSpace(country) && normalized is null) || (code is not null && !TaxCodes.IsSale(code)))
+        {
+            return DomainResult.Failure(errors: [new Notification("tax", "Unknown country or code.", AssetErrorCode.InvalidTaxData)]);
+        }
+
+        TaxCountry = normalized;
+        TaxCode = code;
+        TaxListed = listed;
+        UpdatedAt = utcNow;
+        return DomainResult.Success();
     }
 
     public void DetachPart(DateTime utcNow)

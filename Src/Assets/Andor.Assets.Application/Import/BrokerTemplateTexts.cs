@@ -25,19 +25,21 @@ public sealed record BrokerTemplateTexts(
     public const string ColTotal = "total";
     public const string ColFees = "fees";
     public const string ColResult = "result";
+    public const string ColGross = "gross";
+    public const string ColTax = "tax";
 
     public static readonly IReadOnlyList<string> ColumnOrder =
-        [ColDate, ColKind, ColTicker, ColName, ColIsin, ColQuantity, ColTotal, ColFees, ColResult];
+        [ColDate, ColKind, ColTicker, ColName, ColIsin, ColQuantity, ColTotal, ColFees, ColResult, ColGross, ColTax];
 
     public static readonly IReadOnlyList<string> RequiredColumns = [ColDate, ColKind, ColTotal];
 
-    /// <summary>Invented rows: kind, ticker, name, quantity, total, fees, result.</summary>
-    public static readonly IReadOnlyList<(string Date, string Kind, string Ticker, string Name, decimal? Quantity, decimal Total, decimal? Fees, decimal? Result)> Examples =
+    /// <summary>Invented rows: kind, ticker, name, quantity, total, fees, result, gross, tax.</summary>
+    public static readonly IReadOnlyList<(string Date, string Kind, string Ticker, string Name, decimal? Quantity, decimal Total, decimal? Fees, decimal? Result, decimal? Gross, decimal? Tax)> Examples =
     [
-        ("2026-01-05", BrokerRowKinds.Deposit, "", "", null, 500m, null, null),
-        ("2026-01-06", BrokerRowKinds.Buy, "EXMP", "Example Company", 10m, 201.50m, 1.50m, null),
-        ("2026-03-10", BrokerRowKinds.Dividend, "EXMP", "Example Company", null, 3.20m, null, null),
-        ("2026-05-20", BrokerRowKinds.Sell, "EXMP", "Example Company", 4m, 94.50m, 1.50m, 16m),
+        ("2026-01-05", BrokerRowKinds.Deposit, "", "", null, 500m, null, null, null, null),
+        ("2026-01-06", BrokerRowKinds.Buy, "EXMP", "Example Company", 10m, 201.50m, 1.50m, null, null, null),
+        ("2026-03-10", BrokerRowKinds.Dividend, "EXMP", "Example Company", null, 3.20m, null, null, 4m, 0.80m),
+        ("2026-05-20", BrokerRowKinds.Sell, "EXMP", "Example Company", 4m, 94.50m, 1.50m, 16m, null, null),
     ];
 
     public static BrokerTemplateTexts For(string? lang)
@@ -62,6 +64,8 @@ public sealed record BrokerTemplateTexts(
         (ColTotal, new("Total com taxas", "Total with fees", "Total con comisiones")),
         (ColFees, new("Taxas", "Fees", "Comisiones")),
         (ColResult, new("Lucro da venda", "Sale profit", "Ganancia de la venta")),
+        (ColGross, new("Dividendo bruto", "Gross dividend", "Dividendo bruto")),
+        (ColTax, new("Imposto retido no estrangeiro", "Tax withheld abroad", "Impuesto retenido en el extranjero")),
     ];
 
     private static readonly (string Key, Text Text)[] KindTexts =
@@ -111,6 +115,14 @@ public sealed record BrokerTemplateTexts(
             "Opcional. O lucro da venda que a corretora informa, antes das taxas. Em branco, o Lareo calcula pelo preço médio.",
             "Optional. The profit the broker states for the sale, before fees. When empty, Lareo uses the average price.",
             "Opcional. La ganancia que indica el bróker, antes de comisiones. En blanco, Lareo la calcula con el precio medio.")),
+        (ColGross, new(
+            "Opcional, só em dividendos. O valor antes do imposto retido no estrangeiro.",
+            "Optional, dividends only. The amount before the tax withheld abroad.",
+            "Opcional, solo en dividendos. El importe antes del impuesto retenido en el extranjero.")),
+        (ColTax, new(
+            "Opcional, só em dividendos. Use 0 quando não houve imposto.",
+            "Optional, dividends only. Use 0 when there was no tax.",
+            "Opcional, solo en dividendos. Usa 0 cuando no hubo impuesto.")),
     ];
 
     private static readonly (string Key, Text Text)[] KindHelpTexts =
