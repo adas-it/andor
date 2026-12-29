@@ -168,7 +168,7 @@ public sealed class AccountsGateway(HttpClient httpClient, IHttpContextAccessor 
     {
         try
         {
-            using var request = CreateRequest(HttpMethod.Get, $"v1/account/{accountId}/planning/members/{userId}");
+            using var request = CreateRequest(HttpMethod.Get, $"v1/account/{Uri.EscapeDataString(accountId.ToString())}/planning/members/{Uri.EscapeDataString(userId.ToString())}");
             using var response = await httpClient.SendAsync(request, ct);
             if (!response.IsSuccessStatusCode)
             {
