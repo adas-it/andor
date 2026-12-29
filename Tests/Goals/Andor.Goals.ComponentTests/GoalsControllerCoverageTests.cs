@@ -1,4 +1,7 @@
+using System.Net;
 using System.Security.Claims;
+using System.Text;
+using System.Text.Json;
 using Andor.Goals.Application;
 using Andor.Goals.Contracts;
 using Andor.Goals.Domain;
@@ -154,5 +157,130 @@ public sealed class GoalsControllerCoverageTests
 
         var deleted = await controller.DeleteAsync(accountId, created.Data!.Id, CancellationToken.None);
         deleted.Should().BeOfType<NoContentResult>();
+    }
+
+    private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> handler) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(handler(request));
+    }
+
+    [Fact]
+    public async Task Gateways_CoverSuccessErrorAndExceptionBranches()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var accountId = Guid.NewGuid();
+        var goalId = Guid.NewGuid();
+        var assetId = Guid.NewGuid();
+        var httpCtx = new DefaultHttpContext();
+        httpCtx.Request.Headers.Authorization = "Bearer test-token";
+        var accessor = new HttpContextAccessor { HttpContext = httpCtx };
+
+        static HttpResponseMessage JsonResp(HttpStatusCode code, object payload) => new(code)
+        {
+            Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
+        };
+
+        var okAccClient = new HttpClient(new StubHttpHandler(req =>
+        {
+            req.Headers.Authorization?.Scheme.Should().Be("Bearer");
+            var path = req.RequestUri!.AbsolutePath;
+            if (path.Contains("planning-access"))
+            {
+                return JsonResp(HttpStatusCode.OK, new { data = new PlanningAccessDto(accountId, true, true, true, Guid.NewGuid(), "EUR", null, null, null) });
+            }
+
+            if (path.Contains("budget/links"))
+            {
+                return JsonResp(HttpStatusCode.OK, new { data = new { links = new[] { new CategoryLinkSummaryDto(Guid.NewGuid(), null, goalId, 100m, 100m) } } });
+            }
+
+            return JsonResp(HttpStatusCode.OK, new
+            {
+                data = new
+                {
+                    totalAmount = 200m,
+                    movements = new[]
+                    {
+                        new { id = Guid.NewGuid(), description = "Deposit", value = 200m, date = DateTime.UtcNow, subCategory = new { id = Guid.NewGuid(), name = "Save" }, type = new { key = 1, name = "Spending" }, status = new { key = 1, name = "Accomplished" } },
+                        new { id = Guid.NewGuid(), description = "Planned", value = 50m, date = DateTime.UtcNow, subCategory = new { id = Guid.NewGuid(), name = "Save" }, type = new { key = 1, name = "Spending" }, status = new { key = 0, name = "Expected" } }
+                    }
+                }
+            });
+        })) { BaseAddress = new Uri("http://localhost/") };
+
+        var okAccGw = new AccountsGateway(okAccClient, accessor);
+        (await okAccGw.GetPlanningAccessAsync(accountId, ct)).Should().NotBeNull();
+        (await okAccGw.GetCategoryLinksAsync(accountId, ct)).Should().ContainSingle();
+        (await okAccGw.GetGoalMovementsAsync(accountId, goalId, ct)).Should().ContainSingle();
+
+        var errAccGw = new AccountsGateway(new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError))) { BaseAddress = new Uri("http://localhost/") }, accessor);
+        (await errAccGw.GetPlanningAccessAsync(accountId, ct)).Should().BeNull();
+        (await errAccGw.GetCategoryLinksAsync(accountId, ct)).Should().BeNull();
+        (await errAccGw.GetGoalMovementsAsync(accountId, goalId, ct)).Should().BeNull();
+
+        var exAccGw = new AccountsGateway(new HttpClient(new StubHttpHandler(_ => throw new HttpRequestException("down"))) { BaseAddress = new Uri("http://localhost/") }, accessor);
+        (await exAccGw.GetCategoryLinksAsync(accountId, ct)).Should().BeNull();
+        (await exAccGw.GetGoalMovementsAsync(accountId, goalId, ct)).Should().BeNull();
+
+        var okAssetsGw = new AssetsGateway(new HttpClient(new StubHttpHandler(_ =>
+            JsonResp(HttpStatusCode.OK, new { data = new[] { new AssetSnapshotDto(assetId, "XP", 1, 1000m, 1000m, null, false) } }))) { BaseAddress = new Uri("http://localhost/") }, accessor);
+        (await okAssetsGw.GetAssetsBatchAsync(accountId, [], ct)).Should().BeEmpty();
+        (await okAssetsGw.GetAssetsBatchAsync(accountId, [assetId], ct)).Should().ContainKey(assetId);
+
+        var errAssetsGw = new AssetsGateway(new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError))) { BaseAddress = new Uri("http://localhost/") }, accessor);
+        (await errAssetsGw.GetAssetsBatchAsync(accountId, [assetId], ct)).Should().BeNull();
+
+        var exAssetsGw = new AssetsGateway(new HttpClient(new StubHttpHandler(_ => throw new HttpRequestException("down"))) { BaseAddress = new Uri("http://localhost/") }, accessor);
+        (await exAssetsGw.GetAssetsBatchAsync(accountId, [assetId], ct)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GoalsService_AndDomain_CoverValidationAndErrorBranches()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var accountId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var (context, service, _, storage) = CreateSut(userId);
+        await using var _ = context;
+
+        var created = await service.CreateAsync(new CreateGoalRequest(
+            accountId, "Retirement", (int)GoalKind.Project, 10000m,
+            new DateOnly(2030, 1, 1), null, null, null), ct);
+        var goalId = created.Data!.Id;
+        var missingId = Guid.NewGuid();
+
+        // Not-found branches across appearance, notes, cover, complete, reopen
+        (await service.UpdateAppearanceAsync(accountId, missingId, new UpdateGoalAppearanceRequest("#112233", null, null, null, null, false), ct)).IsFailure.Should().BeTrue();
+        (await service.UpdateAppearanceAsync(accountId, goalId, new UpdateGoalAppearanceRequest("not-a-hex", null, null, null, null, false), ct)).IsFailure.Should().BeTrue();
+        (await service.AddNoteAsync(accountId, missingId, userId, new CreateGoalNoteRequest("hi"), ct)).IsFailure.Should().BeTrue();
+        (await service.AddNoteAsync(accountId, goalId, userId, new CreateGoalNoteRequest("   "), ct)).IsFailure.Should().BeTrue();
+        (await service.DeleteNoteAsync(accountId, missingId, Guid.NewGuid(), ct)).IsFailure.Should().BeTrue();
+        (await service.DeleteNoteAsync(accountId, goalId, Guid.NewGuid(), ct)).IsFailure.Should().BeTrue();
+        (await service.CompleteAsync(accountId, missingId, ct)).IsFailure.Should().BeTrue();
+        (await service.ReopenAsync(accountId, missingId, ct)).IsFailure.Should().BeTrue();
+        (await service.DeleteCoverAsync(accountId, missingId, ct)).IsFailure.Should().BeTrue();
+        (await service.DeleteCoverAsync(accountId, goalId, ct)).IsSuccess.Should().BeTrue();
+        (await service.GetCoverAsync(accountId, missingId, ct)).IsFailure.Should().BeTrue();
+
+        // Cover validation errors: unsupported content type, too large, empty
+        using var ms = new MemoryStream([1, 2, 3]);
+        (await service.UploadCoverAsync(accountId, missingId, ms, "image/png", 3, ct)).IsFailure.Should().BeTrue();
+        (await service.UploadCoverAsync(accountId, goalId, ms, "application/pdf", 3, ct)).IsFailure.Should().BeTrue();
+        (await service.UploadCoverAsync(accountId, goalId, ms, "image/png", 0, ct)).IsFailure.Should().BeTrue();
+        (await service.UploadCoverAsync(accountId, goalId, ms, "image/png", 10 * 1024 * 1024, ct)).IsFailure.Should().BeTrue();
+
+        // Upload + replace cover (exercises deleting previous cover) + delete cover when missing in storage
+        using var jpg1 = new MemoryStream([0xFF, 0xD8, 0xFF, 0xE0]);
+        (await service.UploadCoverAsync(accountId, goalId, jpg1, "image/jpeg", 4, ct)).IsSuccess.Should().BeTrue();
+        using var webp = new MemoryStream([0x52, 0x49, 0x46, 0x46]);
+        (await service.UploadCoverAsync(accountId, goalId, webp, "image/webp", 4, ct)).IsSuccess.Should().BeTrue();
+
+        // Batch lookup with empty list
+        (await service.BatchLookupAsync(new GoalBatchLookupRequest(accountId, []), ct)).Data.Should().BeEmpty();
+
+        // InMemoryGoalCoverStorage missing open/delete
+        (await storage.OpenReadAsync("nonexistent", ct)).Should().BeNull();
+        await storage.DeleteAsync("nonexistent", ct);
     }
 }

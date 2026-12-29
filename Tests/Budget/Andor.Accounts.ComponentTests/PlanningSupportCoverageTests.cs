@@ -282,6 +282,7 @@ public sealed class PlanningSupportCoverageTests
         var goalId = Guid.NewGuid();
 
         var (account, subCat, pm) = await CreateSeededAccountAsync(accountId, userId);
+        ctx.Set<Account>().Add(account);
 
         var m1 = CreateMovement(account, pm, subCat, userId, 200m, MovementStatus.Accomplished, assetId: assetId, assetRole: AssetMovementRole.Contribution);
         var m2 = CreateMovement(account, pm, subCat, userId, 50m, MovementStatus.Accomplished, assetId: assetId, assetRole: AssetMovementRole.Expense, goalId: goalId);
@@ -298,6 +299,13 @@ public sealed class PlanningSupportCoverageTests
         summaries[0].SumSinceValueDate.Should().Be(200m);
         summaries[0].YearExpenses.Should().Be(50m);
 
+        (await repo.GetAssetMovementsAsync(accountId, assetId, Token)).Should().HaveCount(2);
+        (await repo.GetGoalMovementsAsync(accountId, goalId, Token)).Should().ContainSingle();
+        (await repo.GetFirstActivePaymentMethodIdAsync(accountId, Token)).Should().Be(pm.Id.Value);
+        (await repo.GetFirstActiveNonCreditPaymentMethodIdAsync(accountId, Token)).Should().Be(pm.Id.Value);
+        (await repo.IsActiveNonCreditPaymentMethodAsync(accountId, pm.Id.Value, Token)).Should().BeTrue();
+        (await repo.IsActiveNonCreditPaymentMethodAsync(accountId, Guid.NewGuid(), Token)).Should().BeFalse();
+
         (await repo.LinkMovementsToAssetAsync(accountId, assetId, [], AssetMovementRole.Expense, Token)).Should().Be(0);
         (await repo.LinkMovementsToAssetAsync(accountId, assetId, [m3.Id.Value], AssetMovementRole.Expense, Token)).Should().Be(1);
         (await repo.UnlinkMovementsFromAssetAsync(accountId, assetId, [], Token)).Should().Be(0);
@@ -308,6 +316,20 @@ public sealed class PlanningSupportCoverageTests
 
         var found = await repo.FindMatchingExpenseMovementAsync(accountId, 75m, DateOnly.FromDateTime(DateTime.UtcNow), subCat.Id.Value, Token);
         found.Should().NotBeNull();
+
+        (await repo.GetMovementForPlanningAsync(accountId, m3.Id.Value, Token)).Should().NotBeNull();
+        (await repo.GetMovementForPlanningAsync(accountId, Guid.NewGuid(), Token)).Should().BeNull();
+
+        var taskId = Guid.NewGuid();
+        await repo.LinkExistingMovementToTaskAsync(accountId, m3.Id.Value, taskId, assetId, AssetMovementRole.Expense, null, Token);
+        await repo.LinkExistingMovementToTaskAsync(accountId, m3.Id.Value, taskId, null, null, goalId, Token);
+        await repo.LinkExistingMovementToTaskAsync(accountId, Guid.NewGuid(), taskId, null, null, null, Token);
+        await repo.UnlinkMovementFromTaskAsync(accountId, m3.Id.Value, Token);
+        await repo.UnlinkMovementFromTaskAsync(accountId, Guid.NewGuid(), Token);
+
+        (await repo.GetUnassignedTaskAssetMovementsAsync(Token)).Should().BeEmpty();
+        (await repo.AssignRoleToTaskMovementsAsync([], AssetMovementRole.Expense, Token)).Should().Be(0);
+        (await repo.AssignRoleToTaskMovementsAsync([m3.Id.Value], AssetMovementRole.Expense, Token)).Should().Be(0);
 
         await repo.ClearAssetReferencesAsync(accountId, assetId, Token);
         await repo.ClearGoalReferencesAsync(accountId, goalId, Token);
