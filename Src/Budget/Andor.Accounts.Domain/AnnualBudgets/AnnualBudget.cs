@@ -8,8 +8,14 @@ using Andor.Foundation.Domain.ValuesObjects;
 
 namespace Andor.Accounts.Domain.AnnualBudgets;
 
-/// <summary>The planned amounts of one subcategory for the 12 months of a year, as sent by the client.</summary>
-public sealed record AnnualBudgetLineValues(SubCategoryId SubCategoryId, IReadOnlyList<decimal> Amounts);
+/// <summary>
+/// The planned amounts of one subcategory for the 12 months of a year, as sent by the client.
+/// <see cref="OpeningReserve"/> is optional: <c>null</c> preserves the stored opening reserve (CA-28).
+/// </summary>
+public sealed record AnnualBudgetLineValues(
+    SubCategoryId SubCategoryId,
+    IReadOnlyList<decimal> Amounts,
+    decimal? OpeningReserve = null);
 
 /// <summary>
 /// The yearly plan of an account: a planned amount per subcategory and month. Category and section totals are never
@@ -86,6 +92,7 @@ public class AnnualBudget : AggregateRoot<AnnualBudgetId>
 
         var current = _lines.ToDictionary(x => x.SubCategoryId);
         var seen = new HashSet<SubCategoryId>();
+        var resolved = new List<(SubCategoryId SubCategoryId, IReadOnlyList<decimal> Amounts, decimal OpeningReserve)>();
 
         foreach (var line in lines)
         {
@@ -95,21 +102,33 @@ public class AnnualBudget : AggregateRoot<AnnualBudgetId>
                 continue;
             }
 
-            if (!AreValidAmounts(line.Amounts))
+            if (!AreValidAmounts(line.Amounts) || (line.OpeningReserve is { } opening && !IsValidAmount(opening)))
             {
                 AddNotification(nameof(Lines), AccountErrorMessages.AnnualBudgetInvalidAmounts, AccountErrorCode.AnnualBudgetInvalidAmounts);
                 continue;
             }
 
-            if (accountSubCategories.Contains(line.SubCategoryId) || line.Amounts.All(x => x == 0))
+            var hasCurrent = current.TryGetValue(line.SubCategoryId, out var kept);
+            var effectiveOpening = line.OpeningReserve ?? (hasCurrent ? kept!.OpeningReserve : 0m);
+
+            if (!accountSubCategories.Contains(line.SubCategoryId))
             {
-                continue;
+                if (line.Amounts.All(x => x == 0) && effectiveOpening == 0m)
+                {
+                    continue;
+                }
+
+                // Not usable any more: only an untouched line that is already in the budget may stay.
+                if (!hasCurrent || !kept!.Amounts.SequenceEqual(line.Amounts) || kept.OpeningReserve != effectiveOpening)
+                {
+                    AddNotification(nameof(Lines), AccountErrorMessages.AnnualBudgetSubCategoryNotInAccount, AccountErrorCode.AnnualBudgetSubCategoryNotInAccount);
+                    continue;
+                }
             }
 
-            // Not usable any more: only an untouched line that is already in the budget may stay.
-            if (!current.TryGetValue(line.SubCategoryId, out var kept) || !kept.Amounts.SequenceEqual(line.Amounts))
+            if (line.Amounts.Any(a => a != 0) || effectiveOpening > 0m)
             {
-                AddNotification(nameof(Lines), AccountErrorMessages.AnnualBudgetSubCategoryNotInAccount, AccountErrorCode.AnnualBudgetSubCategoryNotInAccount);
+                resolved.Add((line.SubCategoryId, line.Amounts, effectiveOpening));
             }
         }
 
@@ -119,10 +138,19 @@ public class AnnualBudget : AggregateRoot<AnnualBudgetId>
             return result;
         }
 
+        var zeros = new decimal[Months];
+        foreach (var existing in current.Values)
+        {
+            if (!seen.Contains(existing.SubCategoryId) &&
+                accountSubCategories.Contains(existing.SubCategoryId) &&
+                existing.OpeningReserve > 0m)
+            {
+                resolved.Add((existing.SubCategoryId, zeros, existing.OpeningReserve));
+            }
+        }
+
         _lines.Clear();
-        _lines.AddRange(lines
-            .Where(x => x.Amounts.Any(a => a != 0))
-            .Select(x => AnnualBudgetLine.New(Id, x.SubCategoryId, x.Amounts)));
+        _lines.AddRange(resolved.Select(x => AnnualBudgetLine.New(Id, x.SubCategoryId, x.Amounts, x.OpeningReserve)));
 
         Version++;
         UpdatedAt = DateTime.UtcNow;
@@ -133,6 +161,9 @@ public class AnnualBudget : AggregateRoot<AnnualBudgetId>
         return result;
     }
 
+    private static bool IsValidAmount(decimal value)
+        => value is >= 0 and <= MaxAmount && decimal.Round(value, 2) == value;
+
     private static bool AreValidAmounts(IReadOnlyList<decimal>? amounts)
-        => amounts is { Count: Months } && amounts.All(x => x is >= 0 and <= MaxAmount && decimal.Round(x, 2) == x);
+        => amounts is { Count: Months } && amounts.All(IsValidAmount);
 }
