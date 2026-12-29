@@ -92,6 +92,32 @@ internal sealed class TasksAccountDeletedConsumer(
                     args.CancellationToken);
             }
         }
+        else if (args.Message.Subject == AssetDeletedMessage.Subject)
+        {
+            var deleted = args.Message.Body.ToObjectFromJson<AssetDeletedMessage>();
+            if (deleted is not null && deleted.AssetId != Guid.Empty)
+            {
+                using var scope = scopeFactory.CreateScope();
+                await scope.ServiceProvider.GetRequiredService<ITasksService>().OnSubjectDeletedAsync(
+                    deleted.AccountId,
+                    Andor.Tasks.Domain.PlanSubjectType.Asset,
+                    deleted.AssetId,
+                    args.CancellationToken);
+            }
+        }
+        else if (args.Message.Subject == GoalDeletedMessage.Subject)
+        {
+            var deleted = args.Message.Body.ToObjectFromJson<GoalDeletedMessage>();
+            if (deleted is not null && deleted.GoalId != Guid.Empty)
+            {
+                using var scope = scopeFactory.CreateScope();
+                await scope.ServiceProvider.GetRequiredService<ITasksService>().OnSubjectDeletedAsync(
+                    deleted.AccountId,
+                    Andor.Tasks.Domain.PlanSubjectType.Project,
+                    deleted.GoalId,
+                    args.CancellationToken);
+            }
+        }
 
         await args.CompleteMessageAsync(args.Message, args.CancellationToken);
     }
@@ -115,4 +141,20 @@ internal sealed record MovementRemovedMessage
 
     public Guid Id { get; init; }
     public Guid FinancialMovementId { get; init; }
+}
+
+internal sealed record AssetDeletedMessage
+{
+    public const string Subject = "AssetDeletedEvent";
+
+    public Guid AccountId { get; init; }
+    public Guid AssetId { get; init; }
+}
+
+internal sealed record GoalDeletedMessage
+{
+    public const string Subject = "GoalDeletedEvent";
+
+    public Guid AccountId { get; init; }
+    public Guid GoalId { get; init; }
 }

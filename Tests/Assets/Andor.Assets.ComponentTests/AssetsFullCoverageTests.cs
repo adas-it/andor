@@ -182,7 +182,7 @@ public class AssetsFullCoverageTests
         _ = svc.Setup(x => x.RecordValuationAsync(accountId, assetId, It.IsAny<AssetValuationInput>(), Token)).ReturnsAsync(ApplicationResult<AssetOutput?>.Success(Data: null));
         _ = svc.Setup(x => x.ArchiveAsync(accountId, assetId, Token)).ReturnsAsync(ApplicationResult<AssetOutput?>.Success(Data: null));
         _ = svc.Setup(x => x.UnarchiveAsync(accountId, assetId, Token)).ReturnsAsync(ApplicationResult<AssetOutput?>.Success(Data: null));
-        _ = svc.Setup(x => x.DeleteAsync(accountId, assetId, Token)).ReturnsAsync(ApplicationResult<object?>.Success(Data: null));
+        _ = svc.Setup(x => x.DeleteAsync(accountId, assetId, Token, It.IsAny<Guid?>())).ReturnsAsync(ApplicationResult<object?>.Success(Data: null));
         _ = svc.Setup(x => x.GetBatchAsync(accountId, It.IsAny<AssetsBatchInput>(), Token)).ReturnsAsync(ApplicationResult<List<AssetBatchItemOutput>?>.Success(Data: []));
         _ = svc.Setup(x => x.GetUsageAsync(accountId, Token)).ReturnsAsync(ApplicationResult<AssetsUsageOutput?>.Success(Data: new AssetsUsageOutput(0)));
 

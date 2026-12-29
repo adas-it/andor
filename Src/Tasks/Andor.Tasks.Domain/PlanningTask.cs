@@ -299,6 +299,20 @@ public sealed class PlanningTask
         UpdatedAt = utcNow;
     }
 
+    public void ClearSubjectLink(PlanSubjectType subjectType, Guid subjectId, DateTime utcNow)
+    {
+        if (subjectType == PlanSubjectType.Asset && AssetId == subjectId)
+        {
+            AssetId = null;
+            UpdatedAt = utcNow;
+        }
+        else if (subjectType == PlanSubjectType.Project && GoalId == subjectId)
+        {
+            GoalId = null;
+            UpdatedAt = utcNow;
+        }
+    }
+
     public PlanningTask? TryCreateNextOccurrence(DateOnly? projectEnd, DateTime utcNow)
     {
         if (Repeat == TaskRepeat.None || !DueDate.HasValue)

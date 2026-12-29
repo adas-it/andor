@@ -94,7 +94,80 @@ public sealed class AssetsController(IAssetsService service) : BaseController
         [FromRoute] Guid accountId,
         [FromRoute] Guid assetId,
         CancellationToken cancellationToken = default)
-        => Answer(await service.DeleteAsync(accountId, assetId, cancellationToken));
+        => Answer(await service.DeleteAsync(accountId, assetId, cancellationToken, ResolveUserId()));
+
+    [HttpPatch("{assetId:guid}/appearance")]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<AssetOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateAppearance(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid assetId,
+        [FromBody] AssetAppearanceInput input,
+        CancellationToken cancellationToken = default)
+        => Answer(await service.UpdateAppearanceAsync(accountId, assetId, input, cancellationToken));
+
+    [HttpPut("{assetId:guid}/cover")]
+    [MapToApiVersion("1.0")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(AssetCoverRules.MaxSizeBytes + 64 * 1024)]
+    [ProducesResponseType(typeof(DefaultResponse<AssetOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UploadCover(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid assetId,
+        IFormFile file,
+        CancellationToken cancellationToken = default)
+    {
+        await using var stream = file.OpenReadStream();
+        return Answer(await service.UploadCoverAsync(accountId, assetId, stream, file.ContentType, file.Length, cancellationToken));
+    }
+
+    [HttpGet("{assetId:guid}/cover")]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DownloadCover(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid assetId,
+        CancellationToken cancellationToken = default)
+    {
+        var download = await service.DownloadCoverAsync(accountId, assetId, cancellationToken);
+        return download is null ? NotFound() : File(download.Content, download.ContentType, download.FileName);
+    }
+
+    [HttpDelete("{assetId:guid}/cover")]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<AssetOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> DeleteCover(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid assetId,
+        CancellationToken cancellationToken = default)
+        => Answer(await service.DeleteCoverAsync(accountId, assetId, cancellationToken));
+
+    [HttpPost("{assetId:guid}/notes")]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<AssetNoteOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> AddNote(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid assetId,
+        [FromBody] AssetNoteInput input,
+        CancellationToken cancellationToken = default)
+        => Answer(await service.AddNoteAsync(accountId, assetId, ResolveUserId(), input, cancellationToken));
+
+    [HttpDelete("{assetId:guid}/notes/{noteId:guid}")]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> DeleteNote(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid assetId,
+        [FromRoute] Guid noteId,
+        CancellationToken cancellationToken = default)
+        => Answer(await service.DeleteNoteAsync(accountId, assetId, noteId, cancellationToken));
+
+    private Guid ResolveUserId()
+    {
+        var sub = User?.FindFirst("sub")?.Value ?? User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        return Guid.TryParse(sub, out var parsed) ? parsed : Guid.Empty;
+    }
 
     [HttpPost("batch")]
     [MapToApiVersion("1.0")]

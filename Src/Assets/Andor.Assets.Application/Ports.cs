@@ -12,6 +12,10 @@ public interface IAssetRepository
     Task AddAttachmentAsync(AssetAttachment attachment, CancellationToken cancellationToken);
     Task<AssetAttachment?> GetAttachmentAsync(Guid accountId, Guid assetId, Guid attachmentId, CancellationToken cancellationToken);
     Task DeleteAttachmentAsync(AssetAttachment attachment, CancellationToken cancellationToken);
+    Task AddNoteAsync(AssetNote note, CancellationToken cancellationToken);
+    Task<AssetNote?> GetNoteAsync(Guid accountId, Guid assetId, Guid noteId, CancellationToken cancellationToken);
+    Task DeleteNoteAsync(AssetNote note, CancellationToken cancellationToken);
+    Task EnqueueAssetDeletedEventAsync(Guid accountId, Guid assetId, Guid userId, DateTime utcNow, CancellationToken cancellationToken);
     Task SaveChangesAsync(CancellationToken cancellationToken);
     Task DeleteAsync(Asset asset, CancellationToken cancellationToken);
 }

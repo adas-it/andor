@@ -1,5 +1,19 @@
 namespace Andor.Assets.Contracts;
 
+public sealed record AssetDetailField(string Label, string Value);
+
+public sealed record AssetNoteInput(DateOnly Date, string Text);
+
+public sealed record AssetNoteOutput(Guid Id, Guid UserId, DateOnly Date, string Text, DateTime CreatedAt);
+
+public sealed record AssetAppearanceInput(
+    string? Color = null,
+    byte? CoverScene = null,
+    byte? Priority = null,
+    bool? IsFavorite = null,
+    Guid? ResponsibleUserId = null,
+    bool ClearResponsible = false);
+
 public sealed record AssetInput(
     string Name,
     int Type,
@@ -15,7 +29,15 @@ public sealed record AssetInput(
     decimal? DebtBalance,
     decimal? DebtMonthlyPayment,
     DateOnly? DebtEndDate,
-    string? Notes);
+    string? Notes,
+    string? TemplateKey = null,
+    string? Color = null,
+    byte? CoverScene = null,
+    byte? Priority = null,
+    bool? IsFavorite = null,
+    Guid? ResponsibleUserId = null,
+    string? Currency = null,
+    List<AssetDetailField>? Details = null);
 
 public sealed record AssetValuationInput(DateOnly Date, decimal Value);
 
@@ -74,7 +96,17 @@ public sealed record AssetOutput(
     decimal YearExpenses = 0m,
     decimal AcquisitionTotal = 0m,
     decimal LoanDisbursementTotal = 0m,
-    List<AssetAttachmentOutput>? Attachments = null);
+    List<AssetAttachmentOutput>? Attachments = null,
+    string? TemplateKey = null,
+    string? Color = null,
+    byte CoverScene = 0,
+    bool HasCover = false,
+    byte Priority = 3,
+    bool IsFavorite = false,
+    Guid? ResponsibleUserId = null,
+    string? Currency = null,
+    List<AssetDetailField>? Details = null,
+    List<AssetNoteOutput>? AssetNotes = null);
 
 public sealed record AssetsLiquiditySummary(decimal Daily, decimal Days30, decimal Locked, decimal Illiquid);
 

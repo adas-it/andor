@@ -120,4 +120,7 @@ public interface ITasksService
     // Event-driven movement sync (idempotent, never calls Accounts back)
     Task SyncMovementChangedAsync(Guid accountId, Guid movementId, bool accomplished, decimal amount, DateOnly date, Guid actorUserId, CancellationToken ct);
     Task SyncMovementRemovedAsync(Guid accountId, Guid movementId, CancellationToken ct);
+
+    // Event-driven subject deletion cleanup (B-07)
+    Task OnSubjectDeletedAsync(Guid accountId, PlanSubjectType subjectType, Guid subjectId, CancellationToken ct);
 }

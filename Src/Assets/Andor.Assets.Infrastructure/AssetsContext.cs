@@ -22,6 +22,7 @@ public sealed class AssetsContext(DbContextOptions<AssetsContext> options) : Pri
     public DbSet<Asset> Assets => Set<Asset>();
     public DbSet<AssetValuation> AssetValuations => Set<AssetValuation>();
     public DbSet<AssetAttachment> AssetAttachments => Set<AssetAttachment>();
+    public DbSet<AssetNote> AssetNotes => Set<AssetNote>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -42,6 +43,16 @@ public sealed class AssetsContext(DbContextOptions<AssetsContext> options) : Pri
             entity.Property(x => x.PurchaseValue).HasPrecision(18, 2);
             entity.Property(x => x.DebtBalance).HasPrecision(18, 2);
             entity.Property(x => x.DebtMonthlyPayment).HasPrecision(18, 2);
+            entity.Property(x => x.TemplateKey).HasMaxLength(30);
+            entity.Property(x => x.Color).HasMaxLength(7);
+            entity.Property(x => x.CoverScene).HasDefaultValue((byte)0);
+            entity.Property(x => x.CoverBlobName).HasMaxLength(300);
+            entity.Property(x => x.Priority).HasDefaultValue((byte)3);
+            entity.Property(x => x.IsFavorite).HasDefaultValue(false);
+            entity.Property(x => x.Currency).HasMaxLength(3);
+            entity.Property(x => x.DetailsJson)
+                .HasConversion(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.Converter("Assets.Assets.DetailsJson"));
+            entity.Property(x => x.RowVersion).IsRowVersion();
 
             entity.HasIndex(x => new { x.AccountId, x.Archived });
             entity.HasMany(x => x.Valuations)
@@ -55,6 +66,26 @@ public sealed class AssetsContext(DbContextOptions<AssetsContext> options) : Pri
                 .HasForeignKey(a => a.AssetId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.Navigation(x => x.Attachments).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+            entity.HasMany(x => x.AssetNotes)
+                .WithOne()
+                .HasForeignKey(n => n.AssetId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.Navigation(x => x.AssetNotes).HasField("_notes").UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<AssetNote>(entity =>
+        {
+            entity.ToTable("AssetNotes", "Assets");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.AssetId).IsRequired();
+            entity.Property(x => x.AccountId).IsRequired();
+            entity.Property(x => x.UserId).IsRequired();
+            entity.Property(x => x.Text)
+                .IsRequired()
+                .HasConversion(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.Converter("Assets.AssetNotes.Text"));
+            entity.HasIndex(x => new { x.AccountId, x.AssetId, x.Date });
         });
 
         modelBuilder.Entity<AssetValuation>(entity =>

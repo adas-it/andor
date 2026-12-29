@@ -31,9 +31,21 @@ public sealed class AssetsDataEraser(AssetsContext context, IAssetAttachmentStor
             context.AssetValuations.RemoveRange(valuations);
         }
 
+        var notes = await context.AssetNotes
+            .Where(x => x.AccountId == accountId)
+            .ToListAsync(cancellationToken);
+        context.AssetNotes.RemoveRange(notes);
+
         var assets = await context.Assets
             .Where(x => x.AccountId == accountId)
             .ToListAsync(cancellationToken);
+        foreach (var asset in assets)
+        {
+            if (!string.IsNullOrWhiteSpace(asset.CoverBlobName))
+            {
+                await storage.DeleteAsync(asset.CoverBlobName, cancellationToken);
+            }
+        }
         context.Assets.RemoveRange(assets);
 
         _ = await context.SaveChangesAsync(cancellationToken);

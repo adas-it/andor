@@ -1092,6 +1092,42 @@ public sealed class TasksService(
         await repository.SaveChangesAsync(ct);
     }
 
+    public async Task OnSubjectDeletedAsync(Guid accountId, PlanSubjectType subjectType, Guid subjectId, CancellationToken ct)
+    {
+        var tasks = subjectType == PlanSubjectType.Asset
+            ? await repository.GetByAccountAsync(accountId, status: null, assetId: subjectId, goalId: null, ct)
+            : await repository.GetByAccountAsync(accountId, status: null, assetId: null, goalId: subjectId, ct);
+
+        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+        foreach (var task in tasks)
+        {
+            if (task.DoneAt.HasValue)
+            {
+                // Paid/done tasks stay as loose records; clear the deleted subject reference.
+                task.ClearSubjectLink(subjectType, subjectId, utcNow);
+            }
+            else
+            {
+                if (task.ExpectedMovementId.HasValue)
+                {
+                    try
+                    {
+                        await accountsGateway.DeleteExpectedMovementAsync(accountId, task.ExpectedMovementId.Value, ct);
+                    }
+                    catch
+                    {
+                        // Best-effort cleanup of planned movement.
+                    }
+                }
+
+                repository.Remove(task);
+            }
+        }
+
+        await repository.RemoveReservationsBySubjectAsync(accountId, subjectType, subjectId, ct);
+        await repository.SaveChangesAsync(ct);
+    }
+
     private DateOnly ResolveToday(DateOnly? clientToday)
         => PlanSummaryCalculator.ResolveClientToday(clientToday, DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime));
 

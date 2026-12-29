@@ -33,8 +33,25 @@ namespace Andor.Assets.Infrastructure.Migrations
                     b.Property<bool>("Archived")
                         .HasColumnType("bit");
 
+                    b.Property<string>("Color")
+                        .HasMaxLength(7)
+                        .HasColumnType("nvarchar(7)");
+
+                    b.Property<string>("CoverBlobName")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<byte>("CoverScene")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint")
+                        .HasDefaultValue((byte)0);
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("Currency")
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
 
                     b.Property<decimal>("CurrentValue")
                         .HasPrecision(18, 2)
@@ -51,12 +68,20 @@ namespace Andor.Assets.Infrastructure.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<string>("DetailsJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<bool>("HasDebt")
                         .HasColumnType("bit");
 
                     b.Property<string>("Institution")
                         .HasMaxLength(120)
                         .HasColumnType("nvarchar(120)");
+
+                    b.Property<bool>("IsFavorite")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
 
                     b.Property<int>("Liquidity")
                         .HasColumnType("int");
@@ -74,6 +99,11 @@ namespace Andor.Assets.Infrastructure.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
 
+                    b.Property<byte>("Priority")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint")
+                        .HasDefaultValue((byte)3);
+
                     b.Property<DateOnly?>("PurchaseDate")
                         .HasColumnType("date");
 
@@ -81,9 +111,22 @@ namespace Andor.Assets.Infrastructure.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<Guid?>("ResponsibleUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<string>("Subtype")
                         .HasMaxLength(80)
                         .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("TemplateKey")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
 
                     b.Property<int>("Type")
                         .HasColumnType("int");
@@ -146,6 +189,39 @@ namespace Andor.Assets.Infrastructure.Migrations
                     b.HasIndex("AccountId", "AssetId");
 
                     b.ToTable("AssetAttachments", "Assets");
+                });
+
+            modelBuilder.Entity("Andor.Assets.Domain.AssetNote", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssetId");
+
+                    b.HasIndex("AccountId", "AssetId", "Date");
+
+                    b.ToTable("AssetNotes", "Assets");
                 });
 
             modelBuilder.Entity("Andor.Assets.Domain.AssetValuation", b =>
@@ -225,6 +301,15 @@ namespace Andor.Assets.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Andor.Assets.Domain.AssetNote", b =>
+                {
+                    b.HasOne("Andor.Assets.Domain.Asset", null)
+                        .WithMany("AssetNotes")
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Andor.Assets.Domain.AssetValuation", b =>
                 {
                     b.HasOne("Andor.Assets.Domain.Asset", null)
@@ -236,6 +321,8 @@ namespace Andor.Assets.Infrastructure.Migrations
 
             modelBuilder.Entity("Andor.Assets.Domain.Asset", b =>
                 {
+                    b.Navigation("AssetNotes");
+
                     b.Navigation("Attachments");
 
                     b.Navigation("Valuations");
