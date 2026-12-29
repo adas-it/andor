@@ -81,6 +81,12 @@ internal static class InfrastructureIoc
             client.BaseAddress = new Uri(raw.EndsWith('/') ? raw : $"{raw}/");
         });
         _ = services.AddHostedService<TaskMovementRoleBackfillJob>();
+        _ = services.AddHttpContextAccessor();
+        _ = services.AddScoped<Andor.Accounts.Application.Planning.IPlanningModules, PlanningModules>();
+        var planningClient = services.AddHttpClient(PlanningModules.ClientName, client => client.Timeout = TimeSpan.FromSeconds(30));
+#pragma warning disable EXTEXP0001 // the default handler repeats a POST that was slow to answer, and a task would be created twice
+        _ = planningClient.RemoveAllResilienceHandlers();
+#pragma warning restore EXTEXP0001
         _ = services.AddScoped<Andor.Accounts.Application.Budgets.IBudgetActualsQueries, BudgetActualsQueries>();
         _ = services.AddScoped<Andor.Accounts.Application.Budgets.IBudgetPaymentsQueries, BudgetPaymentsQueries>();
         _ = services.AddScoped<Andor.Accounts.Application.Dashboard.IDashboardQueries, DashboardQueries>();

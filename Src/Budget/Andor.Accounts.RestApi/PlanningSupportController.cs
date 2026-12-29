@@ -4,6 +4,7 @@ using Andor.Accounts.Application.Interfaces;
 using Andor.Accounts.Application.Planning;
 using Andor.Accounts.Contracts.Planning;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
+using Andor.Authentication.Jwt;
 using Andor.Authorizations.Application;
 using Andor.Authorizations.Domain;
 using Andor.Authorizations.Domain.Entitlements;
@@ -37,6 +38,7 @@ public sealed class PlanningSupportController(
     /// Called by Assets, Goals, and Tasks with the caller's token. Answers isMember=false (200) to non-members so the
     /// calling service can return 403 cleanly.
     /// </summary>
+    [AllowMcpToken]
     [HttpGet("~/v{version:apiVersion}/account/{accountId:guid}/planning-access")]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<PlanningAccessOutput>), StatusCodes.Status200OK)]
@@ -74,6 +76,7 @@ public sealed class PlanningSupportController(
         => limit?.Max is { } max ? (int)max : null;
 
     /// <summary>Batch movement totals for a list of AssetIds (since each asset's ValueDate and within the given year).</summary>
+    [AllowMcpToken]
     [HttpPost("asset-movements")]
     [Authorize(Policy = AccountOperations.BudgetsView)]
     [Consumes(MediaTypeNames.Application.Json)]
@@ -137,6 +140,7 @@ public sealed class PlanningSupportController(
         => Result(await planning.SearchMovementsForPlanningAsync(AccountId.Load(accountId), q, year, month, unlinkedOnly, cancellationToken));
 
     /// <summary>Total and list of movements linked to a GoalId.</summary>
+    [AllowMcpToken]
     [HttpGet("goal-movements/{goalId:guid}")]
     [Authorize(Policy = AccountOperations.BudgetsView)]
     [MapToApiVersion("1.0")]
@@ -148,6 +152,7 @@ public sealed class PlanningSupportController(
         => Result(await planning.GetGoalMovementsSummaryAsync(AccountId.Load(accountId), goalId, cancellationToken));
 
     /// <summary>Creates an Expected (or Accomplished when paid=true) financial movement on behalf of a Task.</summary>
+    [AllowMcpToken(Changes = true)]
     [HttpPost("expected-movement")]
     [Authorize(Policy = AccountOperations.BudgetsEdit)]
     [Consumes(MediaTypeNames.Application.Json)]
@@ -176,6 +181,7 @@ public sealed class PlanningSupportController(
             AccountId.Load(accountId), movementId, input, currentUser.GetCurrentUser(), cancellationToken));
 
     /// <summary>Realizes a task's planned movement or links an existing accomplished movement to the task.</summary>
+    [AllowMcpToken(Changes = true)]
     [HttpPost("expected-movement/{movementId:guid}/realize")]
     [Authorize(Policy = AccountOperations.BudgetsEdit)]
     [Consumes(MediaTypeNames.Application.Json)]

@@ -15,6 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\..\Src\Shared\Andor.Authentication.Jwt\Andor.Authentication.Jwt.csproj" />
     <ProjectReference Include="..\..\..\Src\Shared\Andor.Foundation.Application\Andor.Foundation.Application.csproj" />
   </ItemGroup>
 

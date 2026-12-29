@@ -6,6 +6,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../Common/Andor.ComponentTests.Common/Andor.ComponentTests.Common.csproj" />
     <ProjectReference Include="../../../Src/Goals/Andor.Goals.Service/Andor.Goals.Service.csproj" />
   </ItemGroup>
 

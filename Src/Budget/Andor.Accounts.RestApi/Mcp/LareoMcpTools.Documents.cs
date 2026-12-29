@@ -57,10 +57,10 @@ public sealed partial class LareoMcpTools
         [Description("Only what the person said or what a previous answer said is missing.")] McpMovementChoices? choices = null,
         CancellationToken cancellationToken = default)
     {
-        var access = await WritableAsync(account_id, cancellationToken, AccountPermissions.Transactions.Create);
-        if (access.Id is not { } id)
+        var allowed = await WritableAsync(account_id, cancellationToken, AccountPermissions.Transactions.Create);
+        if (allowed.Id is not { } id)
         {
-            return access.Error!;
+            return allowed.Error!;
         }
 
         DateOnly? day = null;
@@ -126,10 +126,10 @@ public sealed partial class LareoMcpTools
         [Description("proposal_id of the answer of submit_document_reading.")] string proposal_id,
         CancellationToken cancellationToken)
     {
-        var access = await WritableAsync(account_id, cancellationToken, AccountPermissions.Transactions.Create);
-        if (access.Id is not { } id)
+        var allowed = await WritableAsync(account_id, cancellationToken, AccountPermissions.Transactions.Create);
+        if (allowed.Id is not { } id)
         {
-            return access.Error!;
+            return allowed.Error!;
         }
 
         if (!Guid.TryParse(reading_id, out var readingId) || !Guid.TryParse(proposal_id, out var proposalId))
@@ -173,10 +173,10 @@ public sealed partial class LareoMcpTools
         [Description("The rule in the person's words, up to 300 characters.")] string? text = null,
         CancellationToken cancellationToken = default)
     {
-        var access = await WritableAsync(account_id, cancellationToken);
-        if (access.Id is not { } id)
+        var allowed = await WritableAsync(account_id, cancellationToken);
+        if (allowed.Id is not { } id)
         {
-            return access.Error!;
+            return allowed.Error!;
         }
 
         var saved = await rules.SaveAsync(id, currentUser.GetCurrentUser().UserId, new DocumentRuleInput
@@ -205,10 +205,10 @@ public sealed partial class LareoMcpTools
         [Description("Rule id from list_document_rules.")] string rule_id,
         CancellationToken cancellationToken)
     {
-        var access = await WritableAsync(account_id, cancellationToken);
-        if (access.Id is not { } id)
+        var allowed = await WritableAsync(account_id, cancellationToken);
+        if (allowed.Id is not { } id)
         {
-            return access.Error!;
+            return allowed.Error!;
         }
 
         return Guid.TryParse(rule_id, out var ruleId) && await rules.DeleteAsync(id, ruleId, cancellationToken)
@@ -219,7 +219,7 @@ public sealed partial class LareoMcpTools
     /// <summary>An id written wrong is one that does not exist, so what checks it refuses it.</summary>
     private static Guid? IdOf(string? id) => string.IsNullOrWhiteSpace(id) ? null : Guid.TryParse(id, out var parsed) ? parsed : Guid.Empty;
 
-    private static string Refused(IEnumerable<string> errors) => JsonSerializer.Serialize(new { ok = false, errors = errors.ToArray() }, Json);
+    private static string Refused(IEnumerable<string> errors) => McpAccess.Refused(errors);
 
     private async Task<IEnumerable<object>> PaymentMethodsAsync(Domain.Accounts.ValueObjects.AccountId accountId, CancellationToken cancellationToken)
         => ((await paymentMethods.GetByAccountIdAndPaymentMethodAsync(

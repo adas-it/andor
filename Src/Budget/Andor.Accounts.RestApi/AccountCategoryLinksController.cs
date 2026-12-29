@@ -2,6 +2,7 @@ using System.Net.Mime;
 using Andor.Accounts.Application.Planning;
 using Andor.Accounts.Contracts.Budgets;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
+using Andor.Authentication.Jwt;
 using Andor.Authorizations.Domain.Permissions;
 using Andor.Foundation.Api;
 using Andor.Foundation.Contracts.Results;
@@ -21,6 +22,7 @@ namespace Andor.Accounts.RestApi;
 [Consumes(MediaTypeNames.Application.Json)]
 public sealed class AccountCategoryLinksController(ICategoryLinksService service) : BaseController
 {
+    [AllowMcpToken]
     [HttpGet]
     [Authorize(Policy = AccountOperations.BudgetsView)]
     [MapToApiVersion("1.0")]

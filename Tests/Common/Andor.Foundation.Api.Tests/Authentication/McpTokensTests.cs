@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Andor.Authentication.Jwt;
+using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenIddict.Abstractions;
@@ -57,6 +58,24 @@ public class McpTokensTests
         context.IsRejected.Should().Be(refused);
         if (refused)
             context.Error.Should().Be(OpenIddictConstants.Errors.InvalidToken);
+    }
+
+    [Theory]
+    [InlineData(false, McpTokens.PlanningScope, false)]
+    [InlineData(false, McpTokens.WriteScope, true)]
+    [InlineData(true, McpTokens.PlanningScope, true)]
+    [InlineData(true, McpTokens.PlanningScope + " " + McpTokens.WriteScope, false)]
+    public async Task A_marked_endpoint_accepts_an_MCP_token_with_the_scopes_it_asks_for(bool changes, string scopes, bool refused)
+    {
+        var context = Authentication("/v1/account/x/tasks", McpTokens.Audience);
+        context.AccessTokenPrincipal!.SetScopes(scopes.Split(' '));
+        var http = context.Transaction.GetHttpRequest()!.HttpContext;
+        http.SetEndpoint(new Endpoint(null, new EndpointMetadataCollection(new AllowMcpTokenAttribute { Changes = changes }), "tasks"));
+
+        await new McpTokens.RejectOutsideMcp().HandleAsync(context);
+
+        context.IsRejected.Should().Be(refused);
+        GC.KeepAlive(http);
     }
 
     [Fact]

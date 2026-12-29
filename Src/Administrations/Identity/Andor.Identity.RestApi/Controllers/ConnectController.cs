@@ -111,13 +111,17 @@ public class ConnectController(
     }
 
     /// <summary>
-    /// Reading, changing movements when the client asks for it, and a refresh token so the connection lasts until the
-    /// person ends it.
+    /// Reading, what is planned and changing things when the client asks for them, and a refresh token so the connection
+    /// lasts until the person ends it.
     /// </summary>
     private static System.Collections.Immutable.ImmutableArray<string> McpScopes(OpenIddictRequest request)
-        => request.HasScope(McpTokens.WriteScope)
-            ? [McpTokens.Scope, McpTokens.WriteScope, Scopes.OfflineAccess]
-            : [McpTokens.Scope, Scopes.OfflineAccess];
+        =>
+        [
+            McpTokens.Scope,
+            .. request.HasScope(McpTokens.WriteScope) ? [McpTokens.WriteScope] : Array.Empty<string>(),
+            .. request.HasScope(McpTokens.PlanningScope) ? [McpTokens.PlanningScope] : Array.Empty<string>(),
+            Scopes.OfflineAccess,
+        ];
 
     private async Task<(object Application, string Subject)> McpPartiesAsync(OpenIddictRequest request, ClaimsPrincipal user)
     {
@@ -139,7 +143,8 @@ public class ConnectController(
     private async Task<McpConsentViewModel> ConsentAsync(OpenIddictRequest request, object application)
         => new(
             await applications.GetDisplayNameAsync(application) ?? "MCP client",
-            McpConsentViewModel.TextsFor(Request.Headers.AcceptLanguage.ToString(), request.HasScope(McpTokens.WriteScope)),
+            McpConsentViewModel.TextsFor(Request.Headers.AcceptLanguage.ToString(), request.HasScope(McpTokens.WriteScope),
+                request.HasScope(McpTokens.PlanningScope)),
             [.. request.GetParameters().Select(p => new KeyValuePair<string, string>(p.Key, p.Value.ToString() ?? string.Empty))]);
 
     /// <summary>
