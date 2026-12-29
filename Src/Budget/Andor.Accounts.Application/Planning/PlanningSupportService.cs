@@ -39,6 +39,21 @@ public interface IPlanningSupportService
     Task<ApplicationResult<CreateExpectedMovementFromTaskOutput?>> CreateExpectedMovementFromTaskAsync(
         AccountId accountId, CreateExpectedMovementFromTaskInput input, ApplicationUser user, CancellationToken cancellationToken);
 
+    Task<ApplicationResult<object?>> UpdateExpectedMovementFromTaskAsync(
+        AccountId accountId, Guid movementId, UpdateExpectedMovementFromTaskInput input, ApplicationUser user, CancellationToken cancellationToken);
+
+    Task<ApplicationResult<object?>> RealizeExpectedMovementAsync(
+        AccountId accountId, Guid movementId, RealizeExpectedMovementInput input, ApplicationUser user, CancellationToken cancellationToken);
+
+    Task<ApplicationResult<object?>> RevertExpectedMovementAsync(
+        AccountId accountId, Guid movementId, RevertExpectedMovementInput input, ApplicationUser user, CancellationToken cancellationToken);
+
+    Task<ApplicationResult<object?>> DeleteExpectedMovementAsync(
+        AccountId accountId, Guid movementId, ApplicationUser user, CancellationToken cancellationToken);
+
+    Task<ApplicationResult<MovementMatchOutput?>> FindMatchingMovementAsync(
+        AccountId accountId, decimal amount, DateOnly dueDate, Guid subCategoryId, CancellationToken cancellationToken);
+
     Task ClearAssetLinksAsync(AccountId accountId, Guid assetId, CancellationToken cancellationToken);
 
     Task ClearGoalLinksAsync(AccountId accountId, Guid goalId, CancellationToken cancellationToken);
@@ -156,7 +171,7 @@ public sealed class PlanningSupportService(
             Name: input.Title,
             Description: null,
             Value: input.Amount,
-            Status: MovementStatus.Expected,
+            Status: input.Paid ? MovementStatus.Accomplished : MovementStatus.Expected,
             SubCategoryId: SubCategoryId.Load(input.SubCategoryId),
             Lines: null,
             PaymentMethodId: PaymentMethodId.Load(pmId.Value))
@@ -164,6 +179,7 @@ public sealed class PlanningSupportService(
             AssetId = input.AssetId,
             AssetRole = resolvedRole,
             GoalId = input.GoalId,
+            PlanningTaskId = input.PlanningTaskId,
         };
 
         var cmd = new AddFinancialMovementCommand(accountId, data, user, cancellationToken)
@@ -181,6 +197,205 @@ public sealed class PlanningSupportService(
 
         return ApplicationResult<CreateExpectedMovementFromTaskOutput?>.Success(
             Data: new CreateExpectedMovementFromTaskOutput(result.Data.Id));
+    }
+
+    public async Task<ApplicationResult<object?>> UpdateExpectedMovementFromTaskAsync(
+        AccountId accountId, Guid movementId, UpdateExpectedMovementFromTaskInput input, ApplicationUser user, CancellationToken cancellationToken)
+    {
+        var movement = await queries.GetMovementForPlanningAsync(accountId, movementId, cancellationToken);
+        if (movement is null || (movement.PlanningTaskId is null && movement.OriginDetail != "Task"))
+        {
+            return ApplicationResult<object?>.Failure([new ErrorModel((int)AccountErrorCode.CategoryLinkInvalid, "Task movement not found.", "movementId")]);
+        }
+
+        var pmId = input.PaymentMethodId is { } p && p != Guid.Empty ? PaymentMethodId.Load(p) : movement.PaymentMethodId;
+        var resolvedRole = input.AssetId is null
+            ? (AssetMovementRole?)null
+            : input.AssetRole is { } r && Enum.IsDefined(typeof(AssetMovementRole), r)
+                ? (AssetMovementRole)r
+                : movement.AssetRole ?? AssetMovementRole.Expense;
+
+        var data = new MovementData(
+            Date: input.DueDate,
+            Name: input.Title,
+            Description: movement.Description,
+            Value: input.Amount,
+            Status: movement.Status,
+            SubCategoryId: SubCategoryId.Load(input.SubCategoryId),
+            Lines: null,
+            PaymentMethodId: pmId)
+        {
+            AssetId = input.AssetId,
+            AssetRole = resolvedRole,
+            GoalId = input.GoalId,
+            PlanningTaskId = movement.PlanningTaskId,
+        };
+
+        var cmd = new EditFinancialMovementCommand(accountId, FinancialMovementId.Load(movementId), data, user, cancellationToken)
+        {
+            OriginDetail = "Task",
+        };
+
+        var result = await movementCommands.EditAsync(cmd);
+        return result.IsFailure
+            ? ApplicationResult<object?>.Failure([.. result.Errors])
+            : ApplicationResult<object?>.Success(Data: null);
+    }
+
+    public async Task<ApplicationResult<object?>> RealizeExpectedMovementAsync(
+        AccountId accountId, Guid movementId, RealizeExpectedMovementInput input, ApplicationUser user, CancellationToken cancellationToken)
+    {
+        var movement = await queries.GetMovementForPlanningAsync(accountId, movementId, cancellationToken);
+        if (movement is null)
+        {
+            return ApplicationResult<object?>.Failure([new ErrorModel((int)AccountErrorCode.CategoryLinkInvalid, "Movement not found.", "movementId")]);
+        }
+
+        // If linking an existing already-accomplished movement (not originally from a task)
+        if (movement.Status == MovementStatus.Accomplished && movement.PlanningTaskId is null && input.PlanningTaskId.HasValue)
+        {
+            var existingRole = input.AssetId is null
+                ? (AssetMovementRole?)null
+                : input.AssetRole is { } er && Enum.IsDefined(typeof(AssetMovementRole), er)
+                    ? (AssetMovementRole)er
+                    : AssetMovementRole.Expense;
+
+            var linkData = new MovementData(
+                Date: movement.Date,
+                Name: movement.Name,
+                Description: movement.Description,
+                Value: movement.Value,
+                Status: MovementStatus.Accomplished,
+                SubCategoryId: movement.SubCategoryId,
+                Lines: null,
+                PaymentMethodId: movement.PaymentMethodId)
+            {
+                AssetId = input.AssetId ?? movement.AssetId,
+                AssetRole = existingRole ?? movement.AssetRole,
+                GoalId = input.GoalId ?? movement.GoalId,
+                PlanningTaskId = input.PlanningTaskId,
+            };
+
+            var linkCmd = new EditFinancialMovementCommand(accountId, FinancialMovementId.Load(movementId), linkData, user, cancellationToken)
+            {
+                OriginDetail = "Task",
+            };
+            var linkResult = await movementCommands.EditAsync(linkCmd);
+            return linkResult.IsFailure
+                ? ApplicationResult<object?>.Failure([.. linkResult.Errors])
+                : ApplicationResult<object?>.Success(Data: null);
+        }
+
+        if (movement.PlanningTaskId is null && movement.OriginDetail != "Task")
+        {
+            return ApplicationResult<object?>.Failure([new ErrorModel((int)AccountErrorCode.CategoryLinkInvalid, "Movement is not linked to a task.", "movementId")]);
+        }
+
+        var role = (input.AssetId ?? movement.AssetId) is null
+            ? (AssetMovementRole?)null
+            : input.AssetRole is { } r && Enum.IsDefined(typeof(AssetMovementRole), r)
+                ? (AssetMovementRole)r
+                : movement.AssetRole ?? AssetMovementRole.Expense;
+
+        var data = new MovementData(
+            Date: input.Date,
+            Name: movement.Name,
+            Description: movement.Description,
+            Value: input.Amount,
+            Status: MovementStatus.Accomplished,
+            SubCategoryId: movement.SubCategoryId,
+            Lines: null,
+            PaymentMethodId: movement.PaymentMethodId)
+        {
+            AssetId = input.AssetId ?? movement.AssetId,
+            AssetRole = role,
+            GoalId = input.GoalId ?? movement.GoalId,
+            PlanningTaskId = input.PlanningTaskId ?? movement.PlanningTaskId,
+        };
+
+        var cmd = new EditFinancialMovementCommand(accountId, FinancialMovementId.Load(movementId), data, user, cancellationToken)
+        {
+            OriginDetail = "Task",
+        };
+        var result = await movementCommands.EditAsync(cmd);
+        return result.IsFailure
+            ? ApplicationResult<object?>.Failure([.. result.Errors])
+            : ApplicationResult<object?>.Success(Data: null);
+    }
+
+    public async Task<ApplicationResult<object?>> RevertExpectedMovementAsync(
+        AccountId accountId, Guid movementId, RevertExpectedMovementInput input, ApplicationUser user, CancellationToken cancellationToken)
+    {
+        var movement = await queries.GetMovementForPlanningAsync(accountId, movementId, cancellationToken);
+        if (movement is null || (movement.PlanningTaskId is null && movement.OriginDetail != "Task"))
+        {
+            return ApplicationResult<object?>.Failure([new ErrorModel((int)AccountErrorCode.CategoryLinkInvalid, "Task movement not found.", "movementId")]);
+        }
+
+        if (input.UnlinkOnly)
+        {
+            await queries.UnlinkMovementFromTaskAsync(accountId, movementId, cancellationToken);
+            return ApplicationResult<object?>.Success(Data: null);
+        }
+
+        var data = new MovementData(
+            Date: input.ExpectedDate ?? movement.Date,
+            Name: movement.Name,
+            Description: movement.Description,
+            Value: input.ExpectedAmount ?? movement.Value,
+            Status: MovementStatus.Expected,
+            SubCategoryId: movement.SubCategoryId,
+            Lines: null,
+            PaymentMethodId: movement.PaymentMethodId)
+        {
+            AssetId = movement.AssetId,
+            AssetRole = movement.AssetRole,
+            GoalId = movement.GoalId,
+            PlanningTaskId = movement.PlanningTaskId,
+        };
+
+        var cmd = new EditFinancialMovementCommand(accountId, FinancialMovementId.Load(movementId), data, user, cancellationToken)
+        {
+            OriginDetail = "Task",
+        };
+        var result = await movementCommands.EditAsync(cmd);
+        return result.IsFailure
+            ? ApplicationResult<object?>.Failure([.. result.Errors])
+            : ApplicationResult<object?>.Success(Data: null);
+    }
+
+    public async Task<ApplicationResult<object?>> DeleteExpectedMovementAsync(
+        AccountId accountId, Guid movementId, ApplicationUser user, CancellationToken cancellationToken)
+    {
+        var movement = await queries.GetMovementForPlanningAsync(accountId, movementId, cancellationToken);
+        if (movement is null || (movement.PlanningTaskId is null && movement.OriginDetail != "Task"))
+        {
+            return ApplicationResult<object?>.Failure([new ErrorModel((int)AccountErrorCode.CategoryLinkInvalid, "Task movement not found.", "movementId")]);
+        }
+
+        var cmd = new DeleteFinancialMovementCommand(accountId, FinancialMovementId.Load(movementId), user, cancellationToken);
+        var result = await movementCommands.DeleteAsync(cmd);
+        return result.IsFailure
+            ? ApplicationResult<object?>.Failure([.. result.Errors])
+            : ApplicationResult<object?>.Success(Data: null);
+    }
+
+    public async Task<ApplicationResult<MovementMatchOutput?>> FindMatchingMovementAsync(
+        AccountId accountId, decimal amount, DateOnly dueDate, Guid subCategoryId, CancellationToken cancellationToken)
+    {
+        var match = await queries.FindMatchingExpenseMovementAsync(accountId, amount, dueDate, subCategoryId, cancellationToken);
+        if (match is null)
+        {
+            return ApplicationResult<MovementMatchOutput?>.Success(Data: null);
+        }
+
+        return ApplicationResult<MovementMatchOutput?>.Success(
+            Data: new MovementMatchOutput(
+                match.Id.Value,
+                match.Name,
+                match.Value,
+                DateOnly.FromDateTime(match.Date),
+                match.CreatedByUserId == Guid.Empty ? null : match.CreatedByUserId));
     }
 
     public async Task ClearAssetLinksAsync(AccountId accountId, Guid assetId, CancellationToken cancellationToken)

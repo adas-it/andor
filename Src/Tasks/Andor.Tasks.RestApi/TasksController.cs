@@ -1,4 +1,5 @@
 using System.Net.Mime;
+using System.Security.Claims;
 using Andor.Foundation.Api;
 using Andor.Foundation.Application;
 using Andor.Foundation.Contracts.Results;
@@ -27,16 +28,18 @@ public sealed class TasksController(ITasksService service) : BaseController
         [FromQuery] string? status = null,
         [FromQuery] Guid? assetId = null,
         [FromQuery] Guid? goalId = null,
+        [FromQuery] DateOnly? today = null,
         CancellationToken ct = default)
-        => Answer(await service.ListAsync(accountId, status, assetId, goalId, ct));
+        => Answer(await service.ListAsync(accountId, status, assetId, goalId, today, ct));
 
     [HttpGet("{taskId:guid}")]
     [ProducesResponseType(typeof(PlanningTaskOutput), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetByIdAsync(
         [FromRoute] Guid accountId,
         [FromRoute] Guid taskId,
+        [FromQuery] DateOnly? today = null,
         CancellationToken ct = default)
-        => Answer(await service.GetByIdAsync(accountId, taskId, ct));
+        => Answer(await service.GetByIdAsync(accountId, taskId, today, ct));
 
     [HttpPost]
     [ProducesResponseType(typeof(PlanningTaskOutput), StatusCodes.Status200OK)]
@@ -44,7 +47,15 @@ public sealed class TasksController(ITasksService service) : BaseController
         [FromRoute] Guid accountId,
         [FromBody] CreateTaskRequest request,
         CancellationToken ct = default)
-        => Answer(await service.CreateAsync(request with { AccountId = accountId }, ct));
+        => Answer(await service.CreateAsync(request with { AccountId = accountId }, ResolveUserId(), ct));
+
+    [HttpPost("batch")]
+    [ProducesResponseType(typeof(CreateTasksBatchOutput), StatusCodes.Status200OK)]
+    public async Task<IActionResult> CreateBatchAsync(
+        [FromRoute] Guid accountId,
+        [FromBody] CreateTasksBatchRequest request,
+        CancellationToken ct = default)
+        => Answer(await service.CreateBatchAsync(accountId, request, ct));
 
     [HttpPut("{taskId:guid}")]
     [ProducesResponseType(typeof(PlanningTaskOutput), StatusCodes.Status200OK)]
@@ -65,13 +76,46 @@ public sealed class TasksController(ITasksService service) : BaseController
         CancellationToken ct = default)
         => Answer(await service.LinkMovementAsync(accountId, taskId, request.MovementId, ct));
 
+    [HttpGet("{taskId:guid}/match")]
+    [ProducesResponseType(typeof(TaskMovementMatchOutput), StatusCodes.Status200OK)]
+    public async Task<IActionResult> MatchMovementAsync(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid taskId,
+        CancellationToken ct = default)
+        => Answer(await service.MatchMovementAsync(accountId, taskId, ct));
+
+    [HttpPost("{taskId:guid}/pay")]
+    [ProducesResponseType(typeof(PayTaskOutput), StatusCodes.Status200OK)]
+    public async Task<IActionResult> PayAsync(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid taskId,
+        [FromBody] PayTaskRequest request,
+        CancellationToken ct = default)
+        => Answer(await service.PayAsync(accountId, taskId, request, ResolveUserId(), ct));
+
+    [HttpPost("{taskId:guid}/undo-payment")]
+    [ProducesResponseType(typeof(UndoPaymentOutput), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UndoPaymentAsync(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid taskId,
+        CancellationToken ct = default)
+        => Answer(await service.UndoPaymentAsync(accountId, taskId, ResolveUserId(), ct));
+
+    [HttpPost("{taskId:guid}/movement/recreate")]
+    [ProducesResponseType(typeof(PlanningTaskOutput), StatusCodes.Status200OK)]
+    public async Task<IActionResult> RecreateMovementAsync(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid taskId,
+        CancellationToken ct = default)
+        => Answer(await service.RecreateMovementAsync(accountId, taskId, ct));
+
     [HttpPost("{taskId:guid}/complete")]
     [ProducesResponseType(typeof(PlanningTaskOutput), StatusCodes.Status200OK)]
     public async Task<IActionResult> CompleteAsync(
         [FromRoute] Guid accountId,
         [FromRoute] Guid taskId,
         CancellationToken ct = default)
-        => Answer(await service.CompleteAsync(accountId, taskId, ct));
+        => Answer(await service.CompleteAsync(accountId, taskId, ResolveUserId(), ct));
 
     [HttpPost("{taskId:guid}/reopen")]
     [ProducesResponseType(typeof(PlanningTaskOutput), StatusCodes.Status200OK)]
@@ -79,7 +123,7 @@ public sealed class TasksController(ITasksService service) : BaseController
         [FromRoute] Guid accountId,
         [FromRoute] Guid taskId,
         CancellationToken ct = default)
-        => Answer(await service.ReopenAsync(accountId, taskId, ct));
+        => Answer(await service.ReopenAsync(accountId, taskId, ResolveUserId(), ct));
 
     [HttpDelete("{taskId:guid}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -95,6 +139,17 @@ public sealed class TasksController(ITasksService service) : BaseController
         [FromRoute] Guid accountId,
         CancellationToken ct = default)
         => Answer(await service.GetUsageAsync(accountId, ct));
+
+    private Guid ResolveUserId()
+    {
+        if (User is null)
+        {
+            return Guid.Empty;
+        }
+
+        var raw = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+        return Guid.TryParse(raw, out var id) ? id : Guid.Empty;
+    }
 
     private IActionResult Answer<T>(ApplicationResult<T> result) where T : class?
     {

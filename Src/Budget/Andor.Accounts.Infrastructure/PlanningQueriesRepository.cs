@@ -6,6 +6,7 @@ using Andor.Accounts.Domain.FinancialMovements;
 using Andor.Accounts.Domain.FinancialMovements.ValueObjects;
 using Andor.Accounts.Domain.MovementStatuses;
 using Andor.Accounts.Domain.MovementTypes;
+using Andor.Accounts.Domain.SubCategories.ValueObjects;
 using Andor.Accounts.Infrastructure.Context;
 using Microsoft.EntityFrameworkCore;
 
@@ -270,5 +271,78 @@ public sealed class PlanningQueriesRepository(AccountsContext context) : IPlanni
         }
 
         return movements.Count;
+    }
+
+    public Task<FinancialMovement?> GetMovementForPlanningAsync(AccountId accountId, Guid movementId, CancellationToken cancellationToken)
+        => context.Set<FinancialMovement>()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(m => m.AccountId == accountId && m.Id == FinancialMovementId.Load(movementId) && !m.IsDeleted, cancellationToken);
+
+    public async Task<FinancialMovement?> FindMatchingExpenseMovementAsync(
+        AccountId accountId, decimal amount, DateOnly dueDate, Guid subCategoryId, CancellationToken cancellationToken)
+    {
+        var minDate = dueDate.AddDays(-15).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var maxDate = dueDate.AddDays(15).ToDateTime(TimeOnly.MaxValue, DateTimeKind.Utc);
+        var tolerance = Math.Max(amount * 0.10m, 1.00m);
+        var minAmount = amount - tolerance;
+        var maxAmount = amount + tolerance;
+        var subId = SubCategoryId.Load(subCategoryId);
+
+        var candidates = await context.Set<FinancialMovement>()
+            .AsNoTracking()
+            .Where(m => m.AccountId == accountId
+                && !m.IsDeleted
+                && m.Status == MovementStatus.Accomplished
+                && m.Type == MovementType.MoneySpending
+                && m.SubCategoryId == subId
+                && m.AssetId == null
+                && m.GoalId == null
+                && m.PlanningTaskId == null
+                && m.Date >= minDate && m.Date <= maxDate
+                && m.Value >= minAmount && m.Value <= maxAmount)
+            .ToListAsync(cancellationToken);
+
+        return candidates
+            .OrderBy(m => Math.Abs((DateOnly.FromDateTime(m.Date).DayNumber) - dueDate.DayNumber))
+            .ThenBy(m => Math.Abs(m.Value - amount))
+            .FirstOrDefault();
+    }
+
+    public async Task LinkExistingMovementToTaskAsync(
+        AccountId accountId, Guid movementId, Guid planningTaskId, Guid? assetId, AssetMovementRole? assetRole, Guid? goalId, CancellationToken cancellationToken)
+    {
+        var movement = await context.Set<FinancialMovement>()
+            .FirstOrDefaultAsync(m => m.AccountId == accountId && m.Id == FinancialMovementId.Load(movementId) && !m.IsDeleted, cancellationToken);
+        if (movement is null)
+        {
+            return;
+        }
+
+        movement.SetPlanningTaskId(planningTaskId);
+        if (assetId.HasValue)
+        {
+            movement.LinkToAsset(assetId.Value, assetRole ?? AssetMovementRole.Expense);
+        }
+        else if (goalId.HasValue)
+        {
+            movement.ClearAssetId();
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task UnlinkMovementFromTaskAsync(AccountId accountId, Guid movementId, CancellationToken cancellationToken)
+    {
+        var movement = await context.Set<FinancialMovement>()
+            .FirstOrDefaultAsync(m => m.AccountId == accountId && m.Id == FinancialMovementId.Load(movementId) && !m.IsDeleted, cancellationToken);
+        if (movement is null)
+        {
+            return;
+        }
+
+        movement.SetPlanningTaskId(null);
+        movement.ClearAssetId();
+        movement.ClearGoalId();
+        await context.SaveChangesAsync(cancellationToken);
     }
 }

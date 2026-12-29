@@ -89,6 +89,7 @@ public record FinancialMovementOutput
     public Guid? AssetId { get; set; }
     public int? AssetRole { get; set; }
     public Guid? GoalId { get; set; }
+    public Guid? PlanningTaskId { get; set; }
 }
 
 public record MovementCategoryOutput(string Id, string Name, string? Icon, string? Color);

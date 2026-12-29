@@ -53,6 +53,40 @@ public sealed record CreateExpectedMovementFromTaskInput(
     Guid? PaymentMethodId,
     Guid? AssetId,
     Guid? GoalId,
-    int? AssetRole = null);
+    int? AssetRole = null,
+    Guid? PlanningTaskId = null,
+    bool Paid = false,
+    Guid? PaidByUserId = null);
 
 public sealed record CreateExpectedMovementFromTaskOutput(Guid MovementId);
+
+public sealed record UpdateExpectedMovementFromTaskInput(
+    string Title,
+    DateTime DueDate,
+    decimal Amount,
+    Guid SubCategoryId,
+    Guid? PaymentMethodId = null,
+    Guid? AssetId = null,
+    int? AssetRole = null,
+    Guid? GoalId = null);
+
+public sealed record RealizeExpectedMovementInput(
+    decimal Amount,
+    DateTime Date,
+    Guid? PaidByUserId = null,
+    Guid? PlanningTaskId = null,
+    Guid? AssetId = null,
+    int? AssetRole = null,
+    Guid? GoalId = null);
+
+public sealed record RevertExpectedMovementInput(
+    bool UnlinkOnly = false,
+    decimal? ExpectedAmount = null,
+    DateTime? ExpectedDate = null);
+
+public sealed record MovementMatchOutput(
+    Guid MovementId,
+    string Name,
+    decimal Amount,
+    DateOnly Date,
+    Guid? UserId);

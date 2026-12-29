@@ -64,6 +64,9 @@ public sealed record MovementData(
 
     /// <summary>ID-only reference to a Goal in the Goals module.</summary>
     public Guid? GoalId { get; init; }
+
+    /// <summary>ID-only reference to a PlanningTask in the Tasks module.</summary>
+    public Guid? PlanningTaskId { get; init; }
 }
 
 public record AddFinancialMovementCommand(

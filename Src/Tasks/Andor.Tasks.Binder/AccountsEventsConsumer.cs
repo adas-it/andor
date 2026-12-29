@@ -64,7 +64,55 @@ internal sealed class TasksAccountDeletedConsumer(
                 await scope.ServiceProvider.GetRequiredService<ITasksDataEraser>().EraseAsync(deleted.Id, args.CancellationToken);
             }
         }
+        else if (args.Message.Subject == MovementEditedMessage.Subject)
+        {
+            var edited = args.Message.Body.ToObjectFromJson<MovementEditedMessage>();
+            if (edited is not null && edited.FinancialMovementId != Guid.Empty)
+            {
+                using var scope = scopeFactory.CreateScope();
+                await scope.ServiceProvider.GetRequiredService<ITasksService>().SyncMovementChangedAsync(
+                    edited.Id,
+                    edited.FinancialMovementId,
+                    edited.Status == 1,
+                    edited.Value,
+                    DateOnly.FromDateTime(edited.Date),
+                    edited.UserId,
+                    args.CancellationToken);
+            }
+        }
+        else if (args.Message.Subject == MovementRemovedMessage.Subject)
+        {
+            var removed = args.Message.Body.ToObjectFromJson<MovementRemovedMessage>();
+            if (removed is not null && removed.FinancialMovementId != Guid.Empty)
+            {
+                using var scope = scopeFactory.CreateScope();
+                await scope.ServiceProvider.GetRequiredService<ITasksService>().SyncMovementRemovedAsync(
+                    removed.Id,
+                    removed.FinancialMovementId,
+                    args.CancellationToken);
+            }
+        }
 
         await args.CompleteMessageAsync(args.Message, args.CancellationToken);
     }
+}
+
+internal sealed record MovementEditedMessage
+{
+    public const string Subject = "AccountFinancialMovementEditedDomainEvent";
+
+    public Guid Id { get; init; }
+    public Guid FinancialMovementId { get; init; }
+    public Guid UserId { get; init; }
+    public DateTime Date { get; init; }
+    public decimal Value { get; init; }
+    public int Status { get; init; }
+}
+
+internal sealed record MovementRemovedMessage
+{
+    public const string Subject = "AccountFinancialMovementRemovedDomainEvent";
+
+    public Guid Id { get; init; }
+    public Guid FinancialMovementId { get; init; }
 }

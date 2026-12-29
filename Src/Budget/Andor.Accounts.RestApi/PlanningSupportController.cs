@@ -147,7 +147,7 @@ public sealed class PlanningSupportController(
         CancellationToken cancellationToken)
         => Result(await planning.GetGoalMovementsSummaryAsync(AccountId.Load(accountId), goalId, cancellationToken));
 
-    /// <summary>Creates an Expected financial movement on behalf of a Task.</summary>
+    /// <summary>Creates an Expected (or Accomplished when paid=true) financial movement on behalf of a Task.</summary>
     [HttpPost("expected-movement")]
     [Authorize(Policy = AccountOperations.BudgetsEdit)]
     [Consumes(MediaTypeNames.Application.Json)]
@@ -160,4 +160,72 @@ public sealed class PlanningSupportController(
         CancellationToken cancellationToken)
         => Result(await planning.CreateExpectedMovementFromTaskAsync(
             AccountId.Load(accountId), input, currentUser.GetCurrentUser(), cancellationToken));
+
+    /// <summary>Updates a task-owned financial movement.</summary>
+    [HttpPut("expected-movement/{movementId:guid}")]
+    [Authorize(Policy = AccountOperations.BudgetsEdit)]
+    [Consumes(MediaTypeNames.Application.Json)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateExpectedMovement(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid movementId,
+        [FromBody] UpdateExpectedMovementFromTaskInput input,
+        CancellationToken cancellationToken)
+        => Result(await planning.UpdateExpectedMovementFromTaskAsync(
+            AccountId.Load(accountId), movementId, input, currentUser.GetCurrentUser(), cancellationToken));
+
+    /// <summary>Realizes a task's planned movement or links an existing accomplished movement to the task.</summary>
+    [HttpPost("expected-movement/{movementId:guid}/realize")]
+    [Authorize(Policy = AccountOperations.BudgetsEdit)]
+    [Consumes(MediaTypeNames.Application.Json)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> RealizeExpectedMovement(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid movementId,
+        [FromBody] RealizeExpectedMovementInput input,
+        CancellationToken cancellationToken)
+        => Result(await planning.RealizeExpectedMovementAsync(
+            AccountId.Load(accountId), movementId, input, currentUser.GetCurrentUser(), cancellationToken));
+
+    /// <summary>Reverts a task payment back to Expected (or unlinks an existing movement).</summary>
+    [HttpPost("expected-movement/{movementId:guid}/revert")]
+    [Authorize(Policy = AccountOperations.BudgetsEdit)]
+    [Consumes(MediaTypeNames.Application.Json)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> RevertExpectedMovement(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid movementId,
+        [FromBody] RevertExpectedMovementInput input,
+        CancellationToken cancellationToken)
+        => Result(await planning.RevertExpectedMovementAsync(
+            AccountId.Load(accountId), movementId, input, currentUser.GetCurrentUser(), cancellationToken));
+
+    /// <summary>Deletes a task-owned financial movement.</summary>
+    [HttpDelete("expected-movement/{movementId:guid}")]
+    [Authorize(Policy = AccountOperations.BudgetsEdit)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> DeleteExpectedMovement(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid movementId,
+        CancellationToken cancellationToken)
+        => Result(await planning.DeleteExpectedMovementAsync(
+            AccountId.Load(accountId), movementId, currentUser.GetCurrentUser(), cancellationToken));
+
+    /// <summary>Finds the closest unlinked accomplished expense matching a task's subcategory, amount, and due date.</summary>
+    [HttpGet("movement-match")]
+    [Authorize(Policy = AccountOperations.TransactionsView)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<MovementMatchOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> MatchMovement(
+        [FromRoute] Guid accountId,
+        [FromQuery] decimal amount,
+        [FromQuery] DateOnly date,
+        [FromQuery] Guid subCategoryId,
+        CancellationToken cancellationToken)
+        => Result(await planning.FindMatchingMovementAsync(
+            AccountId.Load(accountId), amount, date, subCategoryId, cancellationToken));
 }

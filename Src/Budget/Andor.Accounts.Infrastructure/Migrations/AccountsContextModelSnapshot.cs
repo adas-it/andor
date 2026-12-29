@@ -1227,6 +1227,9 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.Property<Guid?>("PayslipId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("PlanningTaskId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<decimal?>("PrincipalValue")
                         .HasColumnType("decimal(18,2)");
 
@@ -1280,6 +1283,9 @@ namespace Andor.Accounts.Infrastructure.Migrations
 
                     b.HasIndex("AccountId", "PayslipId")
                         .HasFilter("[PayslipId] IS NOT NULL");
+
+                    b.HasIndex("AccountId", "PlanningTaskId")
+                        .HasFilter("[PlanningTaskId] IS NOT NULL");
 
                     b.HasIndex("AutoRealize", "Date");
 

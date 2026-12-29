@@ -80,7 +80,9 @@ public sealed record MovementDetails(
     /// <summary>How the movement relates to the linked Asset.</summary>
     AssetMovementRole? AssetRole = null,
     /// <summary>ID-only link to a Goal in the Goals service.</summary>
-    Guid? GoalId = null);
+    Guid? GoalId = null,
+    /// <summary>ID-only link to a PlanningTask in the Tasks service.</summary>
+    Guid? PlanningTaskId = null);
 
 /// <summary>
 /// An income or expense of an account. Simple (one subcategory) or split in lines; a credit card purchase lands in an
@@ -155,6 +157,9 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
     /// <summary>ID-only reference to a Goal in the Goals module.</summary>
     public Guid? GoalId { get; private set; }
 
+    /// <summary>ID-only reference to a PlanningTask in the Tasks module.</summary>
+    public Guid? PlanningTaskId { get; private set; }
+
     public void LinkToAsset(Guid assetId, AssetMovementRole role)
     {
         AssetId = assetId;
@@ -168,6 +173,8 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
     }
 
     public void ClearGoalId() => GoalId = null;
+
+    public void SetPlanningTaskId(Guid? planningTaskId) => PlanningTaskId = planningTaskId;
 
     /// <summary>The payslip this movement is a line of (gross income or deduction).</summary>
     public Guid? PayslipId { get; private set; }
@@ -635,6 +642,10 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
         AssetId = details.AssetId;
         AssetRole = details.AssetId is not null ? details.AssetRole : null;
         GoalId = details.GoalId;
+        if (details.PlanningTaskId is not null)
+        {
+            PlanningTaskId = details.PlanningTaskId;
+        }
         Discount = details.Discount;
         if (details.AutoRealize is { } autoRealize)
         {
@@ -733,16 +744,16 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
     private object Snapshot()
         => (Date, Name, Description, Value, PaymentMethod, PaymentMethodId, SubCategory, SubCategoryId, Type, Status,
             InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, RecurrenceId, _lines.ToList(), Discount, AutoRealize, PrincipalValue,
-            InvoiceIsManual, (CardCreditKind, OriginalPurchaseId, OffsetsExpense), (AssetId, AssetRole, GoalId));
+            InvoiceIsManual, (CardCreditKind, OriginalPurchaseId, OffsetsExpense), (AssetId, AssetRole, GoalId, PlanningTaskId));
 
     private void Restore(object snapshot)
     {
         var s = ((DateTime, string, string?, decimal, PaymentMethod, PaymentMethodId, SubCategory?, SubCategoryId?, MovementType,
             MovementStatus, PaymentMethodId?, int?, int?, MovementInstallment?, Guid?, List<FinancialMovementLine>,
-            MovementDiscount?, bool, decimal?, bool, (CardCreditKind?, Guid?, bool), (Guid?, AssetMovementRole?, Guid?)))snapshot;
+            MovementDiscount?, bool, decimal?, bool, (CardCreditKind?, Guid?, bool), (Guid?, AssetMovementRole?, Guid?, Guid?)))snapshot;
         (Date, Name, Description, Value, PaymentMethod, PaymentMethodId, SubCategory, SubCategoryId, Type, Status,
             InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, RecurrenceId, _, Discount, AutoRealize, PrincipalValue,
-            InvoiceIsManual, (CardCreditKind, OriginalPurchaseId, OffsetsExpense), (AssetId, AssetRole, GoalId)) = s;
+            InvoiceIsManual, (CardCreditKind, OriginalPurchaseId, OffsetsExpense), (AssetId, AssetRole, GoalId, PlanningTaskId)) = s;
         _lines.Clear();
         _lines.AddRange(s.Item16);
     }

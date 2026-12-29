@@ -111,6 +111,7 @@ public class MovementOutputBuilder(IMemberProfileRepository members,
             output.AssetId = m.AssetId;
             output.AssetRole = m.AssetRole is { } role ? (int)role : null;
             output.GoalId = m.GoalId;
+            output.PlanningTaskId = m.PlanningTaskId;
             return output;
         }).ToList();
     }
