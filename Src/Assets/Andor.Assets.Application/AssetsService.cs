@@ -17,7 +17,7 @@ public interface IAssetsService
     Task<ApplicationResult<List<AssetBatchItemOutput>?>> GetBatchAsync(Guid accountId, AssetsBatchInput input, CancellationToken cancellationToken);
     Task<ApplicationResult<AssetsUsageOutput?>> GetUsageAsync(Guid accountId, CancellationToken cancellationToken);
     Task<ApplicationResult<AssetAttachmentOutput?>> UploadAttachmentAsync(
-        Guid accountId, Guid assetId, Stream content, string fileName, string contentType, long sizeBytes, int kind, Guid userId, CancellationToken cancellationToken);
+        Guid accountId, Guid assetId, Stream content, string fileName, string contentType, long sizeBytes, int kind, Guid userId, CancellationToken cancellationToken, int? kindVersion = null);
     Task<AssetAttachmentDownload?> DownloadAttachmentAsync(
         Guid accountId, Guid assetId, Guid attachmentId, CancellationToken cancellationToken);
     Task<ApplicationResult<object?>> DeleteAttachmentAsync(
@@ -257,7 +257,7 @@ public sealed class AssetsService(
     }
 
     public async Task<ApplicationResult<AssetAttachmentOutput?>> UploadAttachmentAsync(
-        Guid accountId, Guid assetId, Stream content, string fileName, string contentType, long sizeBytes, int kind, Guid userId, CancellationToken cancellationToken)
+        Guid accountId, Guid assetId, Stream content, string fileName, string contentType, long sizeBytes, int kind, Guid userId, CancellationToken cancellationToken, int? kindVersion = null)
     {
         var access = await accounts.GetAccessAsync(accountId, cancellationToken);
         if (!access.IsMember || !access.CanEdit)
@@ -284,8 +284,17 @@ public sealed class AssetsService(
                 [new ErrorModel((int)AssetErrorCode.InvalidAttachment, "Only PDF, PNG, JPEG, and HEIC files are allowed.", "file")]);
         }
 
-        var attachmentKind = Enum.IsDefined(typeof(AssetAttachmentKind), kind)
-            ? (AssetAttachmentKind)kind
+        var normalizedKind = kindVersion == 2
+            ? kind
+            : kind switch
+            {
+                (int)AssetAttachmentKind.Insurance => (int)AssetAttachmentKind.Invoice,
+                (int)AssetAttachmentKind.Invoice => (int)AssetAttachmentKind.Insurance,
+                _ => kind,
+            };
+
+        var attachmentKind = Enum.IsDefined(typeof(AssetAttachmentKind), normalizedKind)
+            ? (AssetAttachmentKind)normalizedKind
             : AssetAttachmentKind.Other;
         var id = Guid.NewGuid();
         var ext = Path.GetExtension(fileName);

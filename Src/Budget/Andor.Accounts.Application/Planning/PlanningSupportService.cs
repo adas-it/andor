@@ -145,6 +145,12 @@ public sealed class PlanningSupportService(
                 [new ErrorModel((int)AccountErrorCode.NoActivePaymentMethod, "Account has no active payment method.", "paymentMethodId")]);
         }
 
+        var resolvedRole = input.AssetId is null
+            ? (AssetMovementRole?)null
+            : input.AssetRole is { } r && Enum.IsDefined(typeof(AssetMovementRole), r)
+                ? (AssetMovementRole)r
+                : AssetMovementRole.Expense;
+
         var data = new MovementData(
             Date: input.DueDate,
             Name: input.Title,
@@ -156,6 +162,7 @@ public sealed class PlanningSupportService(
             PaymentMethodId: PaymentMethodId.Load(pmId.Value))
         {
             AssetId = input.AssetId,
+            AssetRole = resolvedRole,
             GoalId = input.GoalId,
         };
 

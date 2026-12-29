@@ -1,3 +1,4 @@
+using Andor.Foundation.Infrastructure.Messaging;
 using Andor.Goals.Application;
 using Andor.Goals.Infrastructure;
 using Andor.Goals.RestApi;
@@ -22,6 +23,17 @@ public static class GoalsExtensions
         services.AddHttpContextAccessor();
         services.AddScoped<IGoalRepository, GoalRepository>();
         services.AddScoped<IGoalsService, GoalsService>();
+        services.AddScoped<IGoalsDataEraser, GoalsDataEraser>();
+
+        services.Configure<GoalsAccountDeletedSubscriptionOptions>(
+            configuration.GetSection(GoalsAccountDeletedSubscriptionOptions.SectionName));
+        if (!string.IsNullOrWhiteSpace(configuration[$"{ServiceBusOptions.SectionName}:TopicName"])
+            && (!string.IsNullOrWhiteSpace(configuration[$"{ServiceBusOptions.SectionName}:FullyQualifiedNamespace"])
+                || !string.IsNullOrWhiteSpace(configuration[$"{ServiceBusOptions.SectionName}:ConnectionString"])))
+        {
+            services.WithAzureServiceBusMessaging(configuration);
+        }
+        services.AddHostedService<GoalsAccountDeletedConsumer>();
 
         services.AddHttpClient<IAccountsGateway, AccountsGateway>(client =>
             client.BaseAddress = NormalizeBaseAddress(configuration["Accounts:BaseUrl"], "https+http://accounts-api"));

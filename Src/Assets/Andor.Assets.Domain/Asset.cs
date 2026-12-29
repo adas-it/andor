@@ -216,10 +216,14 @@ public sealed class Asset
             return validation;
         }
 
-        var valueChanged = decimal.Round(details.CurrentValue, 2) != CurrentValue || details.ValueDate != ValueDate;
-        Apply(details);
+        var amountChanged = decimal.Round(details.CurrentValue, 2) != CurrentValue;
+        var dateChanged = details.ValueDate != ValueDate;
+        var effectiveDetails = amountChanged && !dateChanged
+            ? details with { ValueDate = DateOnly.FromDateTime(utcNow) }
+            : details;
+        Apply(effectiveDetails);
         UpdatedAt = utcNow;
-        if (valueChanged)
+        if (amountChanged || dateChanged)
         {
             _valuations.Add(new AssetValuation(Guid.NewGuid(), Id, ValueDate, CurrentValue, utcNow));
         }

@@ -71,7 +71,13 @@ public sealed class CategoryLinksService(
         }
 
         await linksRepository.ReplaceAsync(accountId, built, cancellationToken);
-        return ApplicationResult<CategoryLinksOutput?>.Success(Data: BuildOutput(account, year, clampedMonth, built, planned));
+        var saved = ApplicationResult<CategoryLinksOutput?>.Success(Data: BuildOutput(account, year, clampedMonth, built, planned));
+        if (validation.Warnings.Count > 0)
+        {
+            await HandleAccountResult.HandleResultAccount(validation, saved);
+        }
+
+        return saved;
     }
 
     private async Task<Dictionary<SubCategoryId, decimal>> PlannedMonthlyBySubCategoryAsync(

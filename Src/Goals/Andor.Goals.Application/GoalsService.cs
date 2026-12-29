@@ -25,20 +25,40 @@ public sealed class GoalsService(
             .Distinct()
             .ToArray();
 
-        var assetsMap = assetIds.Length > 0
+        var assetsMapResult = assetIds.Length > 0
             ? await assetsGateway.GetAssetsBatchAsync(accountId, assetIds, ct)
             : new Dictionary<Guid, AssetSnapshotDto>();
+        var linksResult = await accountsGateway.GetCategoryLinksAsync(accountId, ct);
 
-        var links = await accountsGateway.GetCategoryLinksAsync(accountId, ct);
+        var assetsUnavailable = assetIds.Length > 0 && assetsMapResult is null;
+        var linksUnavailable = linksResult is null;
+        var assetsMap = assetsMapResult ?? new Dictionary<Guid, AssetSnapshotDto>();
+        var links = linksResult ?? [];
         var today = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
+
+        var warnings = new List<ErrorModel>();
+        var anyProgressUnavailable = assetsUnavailable || linksUnavailable;
 
         var items = new List<GoalOutput>(goals.Count);
         foreach (var goal in goals)
         {
-            var currentAmount = await ComputeCurrentAmountAsync(goal, assetsMap, ct);
+            var (currentAmount, movementsUnavailable) = await ComputeCurrentAmountAsync(goal, assetsMap, ct);
+            var goalProgressAvailable = !assetsUnavailable && !linksUnavailable && !movementsUnavailable;
+            if (movementsUnavailable)
+            {
+                anyProgressUnavailable = true;
+            }
+
             var plannedMonthly = ComputePlannedMonthly(goal, assetsMap, links);
-            items.Add(MapOutput(goal, currentAmount, plannedMonthly, today, assetsMap));
+            items.Add(MapOutput(goal, currentAmount, plannedMonthly, today, assetsMap, goalProgressAvailable));
         }
+
+        if (anyProgressUnavailable)
+        {
+            warnings.Add(new ErrorModel((int)GoalErrorCode.ProgressUnavailable, "Progress is not available right now.", "progress"));
+        }
+
+        CollectSharedFundingWarnings(goals, assetsMap, warnings);
 
         var active = items.Where(x => x.CompletedAt is null).ToList();
         var summary = new GoalsSummaryOutput(
@@ -52,7 +72,7 @@ public sealed class GoalsService(
             PlanLimit: access.GoalsMax,
             Items: items);
 
-        return ApplicationResult<GoalsSummaryOutput>.Success(Data: summary);
+        return ApplicationResult<GoalsSummaryOutput>.Success(Warnings: warnings, Data: summary);
     }
 
     public async Task<ApplicationResult<GoalDetailOutput>> GetByIdAsync(Guid accountId, Guid goalId, CancellationToken ct)
@@ -74,20 +94,41 @@ public sealed class GoalsService(
             .Distinct()
             .ToArray();
 
-        var assetsMap = assetIds.Length > 0
+        var assetsMapResult = assetIds.Length > 0
             ? await assetsGateway.GetAssetsBatchAsync(accountId, assetIds, ct)
             : new Dictionary<Guid, AssetSnapshotDto>();
+        var linksResult = await accountsGateway.GetCategoryLinksAsync(accountId, ct);
+        var movementsResult = await accountsGateway.GetGoalMovementsAsync(accountId, goalId, ct);
 
-        var links = await accountsGateway.GetCategoryLinksAsync(accountId, ct);
-        var movements = await accountsGateway.GetGoalMovementsAsync(accountId, goalId, ct);
+        var progressAvailable = (assetIds.Length == 0 || assetsMapResult is not null)
+            && linksResult is not null
+            && movementsResult is not null;
+
+        var assetsMap = assetsMapResult ?? new Dictionary<Guid, AssetSnapshotDto>();
+        var links = linksResult ?? [];
+        var movements = movementsResult ?? [];
         var today = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
 
         var currentAmount = ComputeCurrentAmount(goal, assetsMap, movements);
         var plannedMonthly = ComputePlannedMonthly(goal, assetsMap, links);
 
-        return ApplicationResult<GoalDetailOutput>.Success(Data: new GoalDetailOutput(
-            MapOutput(goal, currentAmount, plannedMonthly, today, assetsMap),
-            movements));
+        var warnings = new List<ErrorModel>();
+        if (!progressAvailable)
+        {
+            warnings.Add(new ErrorModel((int)GoalErrorCode.ProgressUnavailable, "Progress is not available right now.", "progress"));
+        }
+
+        if (goal.CompletedAt is null && FundingAssetIds(goal, assetsMap).Length > 0)
+        {
+            var activeGoals = await repository.GetByAccountAsync(accountId, includeCompleted: false, ct);
+            CollectSharedFundingWarningsForGoal(goal, activeGoals, assetsMap, warnings);
+        }
+
+        return ApplicationResult<GoalDetailOutput>.Success(
+            Warnings: warnings,
+            Data: new GoalDetailOutput(
+                MapOutput(goal, currentAmount, plannedMonthly, today, assetsMap, progressAvailable),
+                movements));
     }
 
     public async Task<ApplicationResult<GoalOutput>> CreateAsync(CreateGoalRequest request, CancellationToken ct)
@@ -254,15 +295,83 @@ public sealed class GoalsService(
         return ApplicationResult<GoalsUsageOutput>.Success(Data: new GoalsUsageOutput(accountId, activeCount, access.GoalsMax));
     }
 
-    private async Task<decimal> ComputeCurrentAmountAsync(
+    private async Task<(decimal Amount, bool Unavailable)> ComputeCurrentAmountAsync(
         Goal goal,
         IReadOnlyDictionary<Guid, AssetSnapshotDto> assetsMap,
         CancellationToken ct)
     {
-        var movements = goal.Kind == GoalKind.PayOffDebt || FundingAssetIds(goal, assetsMap).Length > 0
-            ? []
-            : await accountsGateway.GetGoalMovementsAsync(goal.AccountId, goal.Id, ct);
-        return ComputeCurrentAmount(goal, assetsMap, movements);
+        if (goal.Kind == GoalKind.PayOffDebt || FundingAssetIds(goal, assetsMap).Length > 0)
+        {
+            return (ComputeCurrentAmount(goal, assetsMap, []), false);
+        }
+
+        var movements = await accountsGateway.GetGoalMovementsAsync(goal.AccountId, goal.Id, ct);
+        return movements is null
+            ? (0m, true)
+            : (ComputeCurrentAmount(goal, assetsMap, movements), false);
+    }
+
+    private static void CollectSharedFundingWarnings(
+        IReadOnlyCollection<Goal> goals,
+        IReadOnlyDictionary<Guid, AssetSnapshotDto> assetsMap,
+        List<ErrorModel> warnings)
+    {
+        var activeGoals = goals.Where(g => g.CompletedAt is null).ToList();
+        var byAsset = new Dictionary<Guid, List<Goal>>();
+        foreach (var goal in activeGoals)
+        {
+            foreach (var assetId in FundingAssetIds(goal, assetsMap))
+            {
+                if (!byAsset.TryGetValue(assetId, out var list))
+                {
+                    list = [];
+                    byAsset[assetId] = list;
+                }
+
+                list.Add(goal);
+            }
+        }
+
+        foreach (var (_, sharedGoals) in byAsset)
+        {
+            if (sharedGoals.Count < 2)
+            {
+                continue;
+            }
+
+            var names = string.Join(", ", sharedGoals.Select(g => g.Name));
+            warnings.Add(new ErrorModel(
+                (int)GoalErrorCode.SharedFundingAsset,
+                $"The same money counts for multiple goals: {names}.",
+                "fundingAssetIds"));
+        }
+    }
+
+    private static void CollectSharedFundingWarningsForGoal(
+        Goal target,
+        IReadOnlyCollection<Goal> activeGoals,
+        IReadOnlyDictionary<Guid, AssetSnapshotDto> assetsMap,
+        List<ErrorModel> warnings)
+    {
+        var targetFunding = FundingAssetIds(target, assetsMap).ToHashSet();
+        if (targetFunding.Count == 0)
+        {
+            return;
+        }
+
+        var otherNames = activeGoals
+            .Where(g => g.Id != target.Id && g.CompletedAt is null && FundingAssetIds(g, assetsMap).Any(targetFunding.Contains))
+            .Select(g => g.Name)
+            .Distinct()
+            .ToList();
+
+        foreach (var other in otherNames)
+        {
+            warnings.Add(new ErrorModel(
+                (int)GoalErrorCode.SharedFundingAsset,
+                $"This money also counts for {other}.",
+                "fundingAssetIds"));
+        }
     }
 
     private static decimal ComputeCurrentAmount(
@@ -316,7 +425,7 @@ public sealed class GoalsService(
     }
 
     private static GoalOutput MapOutput(Goal goal, decimal currentAmount, decimal plannedMonthly, DateOnly today,
-        IReadOnlyDictionary<Guid, AssetSnapshotDto>? assetsMap = null)
+        IReadOnlyDictionary<Guid, AssetSnapshotDto>? assetsMap = null, bool progressAvailable = true)
     {
         assetsMap ??= new Dictionary<Guid, AssetSnapshotDto>();
         var (progress, monthlyNeeded, pace, projected) = goal.ComputeProgress(currentAmount, plannedMonthly, today);
@@ -338,7 +447,8 @@ public sealed class GoalsService(
             goal.Notes,
             goal.CompletedAt,
             goal.CreatedAt,
-            goal.UpdatedAt);
+            goal.UpdatedAt,
+            progressAvailable);
     }
 
     private static ApplicationResult<T> Forbidden<T>() where T : class?

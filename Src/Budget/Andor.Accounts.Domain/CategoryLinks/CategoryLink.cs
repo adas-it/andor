@@ -49,6 +49,7 @@ public class CategoryLink
         }
 
         var errors = new List<Notification>();
+        var warnings = new List<Notification>();
         var result = new List<CategoryLink>();
         var seenPairs = new HashSet<(Guid SubCategoryId, Guid? AssetId, Guid? GoalId)>();
 
@@ -84,8 +85,7 @@ public class CategoryLink
                 item.PlannedMonthlyAmount is { } amount ? decimal.Round(amount, 2) : null));
         }
 
-        // Spec bens-metas-tarefas rule 5: when a subcategory distributes money across multiple assets,
-        // the sum of PlannedMonthlyAmount must equal the subcategory's planned monthly amount in the Budget.
+        // Planning v2 (B-08): warn instead of blocking when a subcategory's split does not match the planned monthly amount.
         foreach (var group in result.Where(x => x.AssetId is not null).GroupBy(x => x.SubCategoryId))
         {
             var linksWithAssets = group.ToList();
@@ -98,7 +98,7 @@ public class CategoryLink
             var actual = decimal.Round(linksWithAssets.Sum(x => x.PlannedMonthlyAmount ?? 0m), 2);
             if (actual != expected)
             {
-                errors.Add(new Notification(
+                warnings.Add(new Notification(
                     "plannedMonthlyAmount",
                     $"Distribution for subcategory {group.Key.Value} sums to {actual:0.00}, expected {expected:0.00}.",
                     AccountErrorCode.CategoryLinkDistributionMismatch));
@@ -106,8 +106,8 @@ public class CategoryLink
         }
 
         return errors.Count > 0
-            ? (DomainResult.Failure(errors: errors), [])
-            : (DomainResult.Success(), result);
+            ? (DomainResult.Failure(errors: errors, warnings: warnings), [])
+            : (DomainResult.Success(warnings: warnings), result);
     }
 }
 

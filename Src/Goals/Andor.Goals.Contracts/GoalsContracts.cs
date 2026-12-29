@@ -38,7 +38,8 @@ public record GoalOutput(
     string? Notes,
     DateTime? CompletedAt,
     DateTime CreatedAt,
-    DateTime UpdatedAt);
+    DateTime UpdatedAt,
+    bool ProgressAvailable = true);
 
 public record GoalsSummaryOutput(
     int ActiveCount,

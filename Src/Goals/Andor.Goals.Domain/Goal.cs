@@ -25,6 +25,8 @@ public static class GoalErrorCode
     public static readonly DomainErrorCode PlanLimitReached = DomainErrorCode.New(6_103);
     public static readonly DomainErrorCode NotFound = DomainErrorCode.New(6_104);
     public static readonly DomainErrorCode Forbidden = DomainErrorCode.New(6_105);
+    public static readonly DomainErrorCode SharedFundingAsset = DomainErrorCode.New(6_106);
+    public static readonly DomainErrorCode ProgressUnavailable = DomainErrorCode.New(6_107);
 }
 
 public record GoalDetails(

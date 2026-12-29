@@ -53,13 +53,13 @@ public interface IGoalRepository
 public interface IAccountsGateway
 {
     Task<PlanningAccessDto?> GetPlanningAccessAsync(Guid accountId, CancellationToken ct);
-    Task<IReadOnlyCollection<CategoryLinkSummaryDto>> GetCategoryLinksAsync(Guid accountId, CancellationToken ct);
-    Task<IReadOnlyCollection<GoalMovementOutput>> GetGoalMovementsAsync(Guid accountId, Guid goalId, CancellationToken ct);
+    Task<IReadOnlyCollection<CategoryLinkSummaryDto>?> GetCategoryLinksAsync(Guid accountId, CancellationToken ct);
+    Task<IReadOnlyCollection<GoalMovementOutput>?> GetGoalMovementsAsync(Guid accountId, Guid goalId, CancellationToken ct);
 }
 
 public interface IAssetsGateway
 {
-    Task<IReadOnlyDictionary<Guid, AssetSnapshotDto>> GetAssetsBatchAsync(Guid accountId, IReadOnlyCollection<Guid> assetIds, CancellationToken ct);
+    Task<IReadOnlyDictionary<Guid, AssetSnapshotDto>?> GetAssetsBatchAsync(Guid accountId, IReadOnlyCollection<Guid> assetIds, CancellationToken ct);
 }
 
 public interface IGoalsService

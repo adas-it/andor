@@ -52,6 +52,7 @@ public sealed record CreateExpectedMovementFromTaskInput(
     Guid SubCategoryId,
     Guid? PaymentMethodId,
     Guid? AssetId,
-    Guid? GoalId);
+    Guid? GoalId,
+    int? AssetRole = null);
 
 public sealed record CreateExpectedMovementFromTaskOutput(Guid MovementId);

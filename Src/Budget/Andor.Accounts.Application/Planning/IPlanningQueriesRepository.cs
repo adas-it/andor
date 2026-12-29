@@ -29,4 +29,10 @@ public interface IPlanningQueriesRepository
     Task ClearAssetReferencesAsync(AccountId accountId, Guid assetId, CancellationToken cancellationToken);
 
     Task ClearGoalReferencesAsync(AccountId accountId, Guid goalId, CancellationToken cancellationToken);
+
+    Task<List<UnassignedTaskAssetMovement>> GetUnassignedTaskAssetMovementsAsync(CancellationToken cancellationToken);
+
+    Task<int> AssignRoleToTaskMovementsAsync(IReadOnlyCollection<Guid> movementIds, AssetMovementRole role, CancellationToken cancellationToken);
 }
+
+public sealed record UnassignedTaskAssetMovement(Guid MovementId, AccountId AccountId, Guid AssetId);

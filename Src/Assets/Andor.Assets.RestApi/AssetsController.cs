@@ -123,13 +123,14 @@ public sealed class AssetsController(IAssetsService service) : BaseController
         [FromRoute] Guid assetId,
         IFormFile file,
         [FromForm] int kind = (int)AssetAttachmentKind.Other,
+        [FromForm] int? kindVersion = null,
         CancellationToken cancellationToken = default)
     {
         await using var stream = file.OpenReadStream();
         var sub = User.FindFirst("sub")?.Value ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
         var userId = Guid.TryParse(sub, out var parsed) ? parsed : Guid.Empty;
         return Answer(await service.UploadAttachmentAsync(
-            accountId, assetId, stream, file.FileName, file.ContentType, file.Length, kind, userId, cancellationToken));
+            accountId, assetId, stream, file.FileName, file.ContentType, file.Length, kind, userId, cancellationToken, kindVersion));
     }
 
     [HttpGet("{assetId:guid}/attachments/{attachmentId:guid}")]
