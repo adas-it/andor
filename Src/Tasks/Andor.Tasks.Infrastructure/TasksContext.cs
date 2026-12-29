@@ -28,6 +28,8 @@ public sealed class TasksContext(DbContextOptions<TasksContext> options) : DbCon
             entity.Property(x => x.PaidAmount).HasPrecision(18, 2);
             entity.Property(x => x.PaidFromReserve).HasPrecision(18, 2).HasDefaultValue(0m);
             entity.Property(x => x.LinkedExistingMovement).HasDefaultValue(false);
+            entity.Property(x => x.ReminderTimeZone).HasMaxLength(TaskReminder.TimeZoneMaxLength);
+            entity.Property(x => x.ReminderText).HasMaxLength(TaskReminder.TextMaxLength);
             entity.Property(x => x.RowVersion).IsRowVersion();
             entity.Property(x => x.CreatedAt).IsRequired();
             entity.Property(x => x.UpdatedAt).IsRequired();
@@ -37,6 +39,7 @@ public sealed class TasksContext(DbContextOptions<TasksContext> options) : DbCon
             entity.HasIndex(x => new { x.AccountId, x.GoalId });
             entity.HasIndex(x => new { x.AccountId, x.ExpectedMovementId });
             entity.HasIndex(x => new { x.AccountId, x.PreviousTaskId });
+            entity.HasIndex(x => x.RemindAtUtc).HasFilter("[RemindAtUtc] IS NOT NULL AND [DoneAt] IS NULL");
         });
 
         modelBuilder.Entity<PlanReservation>(entity =>

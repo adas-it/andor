@@ -2,6 +2,7 @@
 using Andor.Communications.Domain.Notifications;
 using Andor.Communications.Domain.NotificationTypes;
 using Andor.Communications.Domain.Messages;
+using Andor.Communications.Domain.PushDevices;
 using Andor.Communications.Domain.Users;
 using Andor.Foundation.Infrastructure;
 using Microsoft.EntityFrameworkCore;
@@ -46,6 +47,8 @@ public class CommunicationContext : PrincipalContext
     public DbSet<NotificationDelivery> NotificationDelivery => Set<NotificationDelivery>();
 
     public DbSet<Recipient> Recipient => Set<Recipient>();
+
+    public DbSet<PushDevice> PushDevice => Set<PushDevice>();
 
     public DbSet<Message> Message => Set<Message>();
 }

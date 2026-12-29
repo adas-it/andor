@@ -164,6 +164,26 @@ public sealed class AccountsGateway(HttpClient httpClient, IHttpContextAccessor 
         }
     }
 
+    public async Task<bool> IsMemberAsync(Guid accountId, Guid userId, CancellationToken ct)
+    {
+        try
+        {
+            using var request = CreateRequest(HttpMethod.Get, $"v1/account/{Uri.EscapeDataString(accountId.ToString())}/planning/members/{Uri.EscapeDataString(userId.ToString())}");
+            using var response = await httpClient.SendAsync(request, ct);
+            if (!response.IsSuccessStatusCode)
+            {
+                return false;
+            }
+
+            var envelope = await response.Content.ReadFromJsonAsync<DataEnvelope<MemberResponse>>(ct);
+            return envelope?.Data?.IsMember ?? false;
+        }
+        catch (HttpRequestException)
+        {
+            return false;
+        }
+    }
+
     public async Task<bool> MovementExistsAsync(Guid accountId, Guid movementId, CancellationToken ct)
     {
         try
@@ -192,5 +212,6 @@ public sealed class AccountsGateway(HttpClient httpClient, IHttpContextAccessor 
     }
 
     private sealed record DataEnvelope<T>(T? Data);
+    private sealed record MemberResponse(bool IsMember);
     private sealed record ExpectedMovementResponse(Guid MovementId);
 }

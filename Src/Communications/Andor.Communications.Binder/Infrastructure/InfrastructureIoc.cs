@@ -1,4 +1,5 @@
 ﻿using Andor.Communications.Binder.Outbox;
+using Andor.Communications.Application.Channels;
 using Andor.Communications.Domain.Repositories;
 using Andor.Communications.Infrastructure;
 using Andor.Foundation.Infrastructure.Messaging;
@@ -24,6 +25,10 @@ internal static class InfrastructureIoc
         services.AddScoped<ICommandsNotificationRepository, CommandsNotificationRepository>();
 
         services.AddScoped<ICommandsRecipientRepository, CommandsRecipientRepository>();
+
+        services.AddScoped<ICommandsPushDeviceRepository, CommandsPushDeviceRepository>();
+
+        services.AddOptions<WebPushOptions>().Bind(configuration.GetSection(WebPushOptions.Section));
 
         services.AddScoped<ICommandsMessageRepository, CommandsMessageRepository>();
 

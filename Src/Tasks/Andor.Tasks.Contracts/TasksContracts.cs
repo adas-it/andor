@@ -5,6 +5,13 @@ public record AlreadyPaidTaskInput(
     DateOnly Date,
     Guid? PaidByUserId = null);
 
+/// <summary>"Remind me": days before the due date, local time and IANA time zone; without a text the task's title is sent.</summary>
+public record TaskReminderDto(
+    int DaysBefore,
+    TimeOnly Time,
+    string TimeZone,
+    string? Text = null);
+
 public record CreateTaskRequest(
     Guid AccountId,
     string Title,
@@ -20,7 +27,8 @@ public record CreateTaskRequest(
     int Repeat = 0,
     DateOnly? RepeatUntil = null,
     Guid? ResponsibleUserId = null,
-    AlreadyPaidTaskInput? Paid = null);
+    AlreadyPaidTaskInput? Paid = null,
+    TaskReminderDto? Reminder = null);
 
 public record UpdateTaskRequest(
     Guid AccountId,
@@ -39,7 +47,8 @@ public record UpdateTaskRequest(
     Guid? ResponsibleUserId = null,
     decimal? PaidAmount = null,
     DateOnly? PaidOn = null,
-    string? RowVersion = null);
+    string? RowVersion = null,
+    TaskReminderDto? Reminder = null);
 
 public record BatchTaskItemRequest(
     string Title,
@@ -117,7 +126,10 @@ public record PlanningTaskOutput(
     decimal PaidFromReserve = 0m,
     bool LinkedExistingMovement = false,
     string MovementState = "none",
-    string? RowVersion = null);
+    string? RowVersion = null,
+    TaskReminderDto? Reminder = null,
+    Guid? ReminderUserId = null,
+    DateTime? RemindAtUtc = null);
 
 public record TasksSummaryOutput(
     int OverdueCount,

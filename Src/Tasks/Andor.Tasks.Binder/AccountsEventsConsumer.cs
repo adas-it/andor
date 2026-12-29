@@ -92,6 +92,18 @@ internal sealed class TasksAccountDeletedConsumer(
                     args.CancellationToken);
             }
         }
+        else if (args.Message.Subject == MemberRemovedMessage.Subject)
+        {
+            var removed = args.Message.Body.ToObjectFromJson<MemberRemovedMessage>();
+            if (removed?.AccountHistory?.RefId is { } memberId && memberId != Guid.Empty)
+            {
+                using var scope = scopeFactory.CreateScope();
+                await scope.ServiceProvider.GetRequiredService<ITasksService>().OnMemberRemovedAsync(
+                    removed.Id,
+                    memberId,
+                    args.CancellationToken);
+            }
+        }
         else if (args.Message.Subject == AssetDeletedMessage.Subject)
         {
             var deleted = args.Message.Body.ToObjectFromJson<AssetDeletedMessage>();
@@ -142,6 +154,18 @@ internal sealed record MovementRemovedMessage
     public Guid Id { get; init; }
     public Guid FinancialMovementId { get; init; }
 }
+
+internal sealed record MemberRemovedMessage
+{
+    public const string Subject = "AccountMemberRemovedDomainEvent";
+
+    public Guid Id { get; init; }
+
+    /// <summary>The event's UserId is who did it; the person who left is the subject of the history entry.</summary>
+    public MemberRemovedHistory? AccountHistory { get; init; }
+}
+
+internal sealed record MemberRemovedHistory(Guid? RefId);
 
 internal sealed record AssetDeletedMessage
 {

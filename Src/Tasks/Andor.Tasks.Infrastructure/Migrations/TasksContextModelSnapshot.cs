@@ -178,6 +178,26 @@ namespace Andor.Tasks.Infrastructure.Migrations
                         .HasColumnType("decimal(9,2)")
                         .HasDefaultValue(1m);
 
+                    b.Property<DateTime?>("RemindAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("ReminderDaysBefore")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ReminderText")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<TimeOnly?>("ReminderTime")
+                        .HasColumnType("time");
+
+                    b.Property<string>("ReminderTimeZone")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid?>("ReminderUserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<int>("Repeat")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
@@ -208,6 +228,9 @@ namespace Andor.Tasks.Infrastructure.Migrations
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("RemindAtUtc")
+                        .HasFilter("[RemindAtUtc] IS NOT NULL AND [DoneAt] IS NULL");
 
                     b.HasIndex("AccountId", "AssetId");
 

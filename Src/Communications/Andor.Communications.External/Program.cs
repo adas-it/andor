@@ -32,6 +32,7 @@ builder.Services.AddScoped<ICommandsNotificationTypeRepository, CommandsNotifica
 builder.Services.AddScoped<ICommandsNotificationRepository, CommandsNotificationRepository>();
 builder.Services.AddScoped<ICommandsRecipientRepository, CommandsRecipientRepository>();
 builder.Services.AddScoped<ICommandsMessageRepository, CommandsMessageRepository>();
+builder.Services.AddScoped<ICommandsPushDeviceRepository, CommandsPushDeviceRepository>();
 
 builder.Services.AddNotificationDelivery();
 

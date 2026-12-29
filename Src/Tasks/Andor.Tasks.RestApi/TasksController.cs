@@ -67,7 +67,7 @@ public sealed class TasksController(ITasksService service) : BaseController
         [FromRoute] Guid taskId,
         [FromBody] UpdateTaskRequest request,
         CancellationToken ct = default)
-        => Answer(await service.UpdateAsync(taskId, request with { AccountId = accountId }, ct));
+        => Answer(await service.UpdateAsync(taskId, request with { AccountId = accountId }, ResolveUserId(), ct));
 
     /// <summary>Links the task to an existing movement (null removes the link); the task is not completed.</summary>
     [HttpPut("{taskId:guid}/movement")]

@@ -32,6 +32,9 @@ public static class TasksExtensions
                 || !string.IsNullOrWhiteSpace(configuration[$"{ServiceBusOptions.SectionName}:ConnectionString"])))
         {
             services.WithAzureServiceBusMessaging(configuration);
+            services.AddScoped<ITaskReminderSender, ServiceBusTaskReminderSender>();
+            services.AddScoped<ITaskRemindersRunner, TaskRemindersRunner>();
+            services.AddHostedService<TaskRemindersJob>();
         }
         services.AddHostedService<TasksAccountDeletedConsumer>();
 

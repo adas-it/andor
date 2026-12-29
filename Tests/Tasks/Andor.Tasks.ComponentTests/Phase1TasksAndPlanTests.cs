@@ -136,7 +136,7 @@ public sealed class Phase1TasksAndPlanTests
 
         // User edits next occurrence
         _ = await service.UpdateAsync(next.Id, new UpdateTaskRequest(
-            accountId, "Filter (custom)", null, next.DueDate, assetId, null, null, null, null), Token);
+            accountId, "Filter (custom)", null, next.DueDate, assetId, null, null, null, null), Guid.Empty, Token);
 
         var undone = await service.UndoPaymentAsync(accountId, created.Data.Id, userId, Token);
         undone.IsSuccess.Should().BeTrue();

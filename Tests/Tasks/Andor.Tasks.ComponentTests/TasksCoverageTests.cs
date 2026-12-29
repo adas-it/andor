@@ -301,7 +301,7 @@ public sealed class TasksCoverageTests
         // 6. UpdateAsync on done task updates payment details & movement
         var updPaid = await svc.UpdateAsync(t1Id, new UpdateTaskRequest(
             accountId, "T1 updated", null, new DateOnly(2026, 6, 15), assetId, null, 100m, subCatId, null,
-            PaidAmount: 105m, PaidOn: new DateOnly(2026, 6, 16)), Token);
+            PaidAmount: 105m, PaidOn: new DateOnly(2026, 6, 16)), Guid.Empty, Token);
         updPaid.IsSuccess.Should().BeTrue();
 
         // 7. UndoPaymentAsync: refunds reserve & keeps modified next occurrence (warning 6207)

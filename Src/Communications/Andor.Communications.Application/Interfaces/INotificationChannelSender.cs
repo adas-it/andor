@@ -11,8 +11,12 @@ public sealed record ChannelMessage(
     string? RecipientEmail,
     string Subject,
     string Body,
-    IReadOnlyDictionary<string, string>? Values = null)
+    IReadOnlyDictionary<string, string>? Values = null,
+    bool AlsoInApp = false)
 {
+    /// <summary>The value with the page of the app the notice opens, e.g. <c>/tasks?task=…</c>.</summary>
+    public const string PathKey = "<path>";
+
     /// <summary>
     /// The values as a JSON object for the in-app message, with the placeholder brackets removed
     /// (<c>&lt;invite_id&gt;</c> → <c>invite_id</c>). Null when there are none.
@@ -48,12 +52,19 @@ public interface INotificationChannelSender
 }
 
 /// <summary>
-/// Gateway to a browser/device push provider (Web Push, FCM, APNs). None is configured yet, so the
-/// default implementation reports the push delivery as skipped.
+/// Gateway to the browsers and phones a person turned notices on for.
 /// </summary>
 public interface IPushProvider
 {
     bool IsConfigured { get; }
 
-    Task SendAsync(RecipientId recipientId, string title, string body, CancellationToken cancellationToken);
+    /// <summary>
+    /// Sends to every device of the person and returns how many accepted it; 0 when they have none. Throws when no
+    /// device accepted it for a reason that may pass.
+    /// </summary>
+    Task<int> SendAsync(RecipientId recipientId, PushContent content, CancellationToken cancellationToken);
 }
+
+/// <param name="Path">Page of the app to open on click; null opens the app.</param>
+/// <param name="Tag">Two notices with the same tag on one device replace each other, so a repeated delivery is seen once.</param>
+public sealed record PushContent(string Title, string Body, string? Path, string Tag);

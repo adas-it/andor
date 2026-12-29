@@ -67,6 +67,11 @@ public sealed class TasksService(
             return Forbidden<PlanningTaskOutput>();
         }
 
+        if (!await CanBeResponsibleAsync(request.AccountId, request.ResponsibleUserId, actorUserId, ct))
+        {
+            return ResponsibleNotMember<PlanningTaskOutput>();
+        }
+
         var openCount = await repository.CountOpenAsync(request.AccountId, ct);
         var utcNow = timeProvider.GetUtcNow().UtcDateTime;
         var today = DateOnly.FromDateTime(utcNow);
@@ -83,7 +88,9 @@ public sealed class TasksService(
             request.Quantity ?? 1m,
             ParseRepeat(request.Repeat),
             request.RepeatUntil,
-            request.ResponsibleUserId);
+            request.ResponsibleUserId,
+            MapReminder(request.Reminder),
+            actorUserId);
 
         var (validation, task) = PlanningTask.Create(
             request.AccountId,
@@ -175,6 +182,14 @@ public sealed class TasksService(
                 [new ErrorModel((int)TaskErrorCode.InvalidExpectedMovement, "Valid subjectType (1=asset, 2=project) and subjectId are required.", "subjectId")]);
         }
 
+        foreach (var responsible in request.Tasks.Select(t => t.ResponsibleUserId).Distinct())
+        {
+            if (!await CanBeResponsibleAsync(accountId, responsible, Guid.Empty, ct))
+            {
+                return ResponsibleNotMember<CreateTasksBatchOutput>();
+            }
+        }
+
         var openCount = await repository.CountOpenAsync(accountId, ct);
         if (access.TasksMax.HasValue && openCount + request.Tasks.Count > access.TasksMax.Value)
         {
@@ -260,7 +275,7 @@ public sealed class TasksService(
             Warnings: warnings);
     }
 
-    public async Task<ApplicationResult<PlanningTaskOutput>> UpdateAsync(Guid taskId, UpdateTaskRequest request, CancellationToken ct)
+    public async Task<ApplicationResult<PlanningTaskOutput>> UpdateAsync(Guid taskId, UpdateTaskRequest request, Guid actorUserId, CancellationToken ct)
     {
         var access = await accountsGateway.GetPlanningAccessAsync(request.AccountId, ct);
         if (access is null || !access.CanEdit)
@@ -279,6 +294,12 @@ public sealed class TasksService(
             return ConcurrencyConflict<PlanningTaskOutput>();
         }
 
+        if (request.ResponsibleUserId != task.ResponsibleUserId
+            && !await CanBeResponsibleAsync(request.AccountId, request.ResponsibleUserId, actorUserId, ct))
+        {
+            return ResponsibleNotMember<PlanningTaskOutput>();
+        }
+
         var utcNow = timeProvider.GetUtcNow().UtcDateTime;
         var today = DateOnly.FromDateTime(utcNow);
         var details = new PlanningTaskDetails(
@@ -294,7 +315,9 @@ public sealed class TasksService(
             request.Quantity ?? task.Quantity,
             ParseRepeat(request.Repeat),
             request.RepeatUntil,
-            request.ResponsibleUserId);
+            request.ResponsibleUserId,
+            MapReminder(request.Reminder),
+            actorUserId);
 
         var validation = task.Update(details, utcNow);
         if (validation.IsFailure)
@@ -526,45 +549,7 @@ public sealed class TasksService(
 
         task.MarkPaid(request.Amount, request.Date, paidBy, paidFromReserve, linkedExisting, finalMovementId, utcNow);
 
-        // Create next occurrence if repeating and none already exists
-        PlanningTask? nextTask = null;
-        var existingNext = await repository.GetNextOccurrenceAsync(accountId, task.Id, ct);
-        if (existingNext is null)
-        {
-            nextTask = task.TryCreateNextOccurrence(projectEnd: null, utcNow);
-            if (nextTask is not null)
-            {
-                if (nextTask.HasCost && nextTask.ExpectedSubCategoryId.HasValue)
-                {
-                    var nextMovementId = await accountsGateway.CreateExpectedMovementAsync(
-                        accountId,
-                        new CreateExpectedMovementCommand(
-                            nextTask.ExpectedSubCategoryId.Value,
-                            nextTask.ExpectedAmount!.Value,
-                            nextTask.DueDate ?? today,
-                            nextTask.Title,
-                            nextTask.ExpectedPaymentMethodId,
-                            nextTask.AssetId,
-                            nextTask.GoalId,
-                            PlanningTaskId: nextTask.Id),
-                        ct);
-
-                    if (nextMovementId.HasValue)
-                    {
-                        nextTask.AttachExpectedMovement(nextMovementId.Value, utcNow);
-                    }
-                    else
-                    {
-                        warnings.Add(new ErrorModel(
-                            (int)TaskErrorCode.MovementNotCreated,
-                            "Next occurrence created, but its planned movement could not be created.",
-                            "expectedMovementId"));
-                    }
-                }
-
-                await repository.AddAsync(nextTask, ct);
-            }
-        }
+        var nextTask = await CreateNextOccurrenceAsync(task, today, utcNow, warnings, ct);
 
         if (!await repository.TrySaveChangesAsync(ct))
         {
@@ -617,29 +602,7 @@ public sealed class TasksService(
                 ct);
         }
 
-        // Remove next occurrence only if untouched; otherwise keep it and warn (6207)
-        Guid? removedNextTaskId = null;
-        var nextOccurrence = await repository.GetNextOccurrenceAsync(accountId, task.Id, ct);
-        if (nextOccurrence is not null)
-        {
-            if (nextOccurrence.IsUntouchedOccurrenceOf(task))
-            {
-                if (nextOccurrence.ExpectedMovementId.HasValue)
-                {
-                    await accountsGateway.DeleteExpectedMovementAsync(accountId, nextOccurrence.ExpectedMovementId.Value, ct);
-                }
-
-                repository.Remove(nextOccurrence);
-                removedNextTaskId = nextOccurrence.Id;
-            }
-            else
-            {
-                warnings.Add(new ErrorModel(
-                    (int)TaskErrorCode.NextOccurrenceKept,
-                    "The next occurrence was already modified or paid and was kept.",
-                    "nextTaskId"));
-            }
-        }
+        var removedNextTaskId = await RemoveUntouchedNextOccurrenceAsync(task, warnings, ct);
 
         await repository.SaveChangesAsync(ct);
         return ApplicationResult<UndoPaymentOutput>.Success(
@@ -729,8 +692,10 @@ public sealed class TasksService(
         }
 
         task.Complete(utcNow);
+        var warnings = new List<ErrorModel>();
+        await CreateNextOccurrenceAsync(task, today, utcNow, warnings, ct);
         await repository.SaveChangesAsync(ct);
-        return ApplicationResult<PlanningTaskOutput>.Success(Data: MapOutput(task, today));
+        return ApplicationResult<PlanningTaskOutput>.Success(Data: MapOutput(task, today), Warnings: warnings);
     }
 
     public async Task<ApplicationResult<PlanningTaskOutput>> ReopenAsync(Guid accountId, Guid taskId, Guid actorUserId, CancellationToken ct)
@@ -770,9 +735,11 @@ public sealed class TasksService(
             return MapValidationFailure<PlanningTaskOutput>(validation);
         }
 
+        var warnings = new List<ErrorModel>();
+        await RemoveUntouchedNextOccurrenceAsync(task, warnings, ct);
         await repository.SaveChangesAsync(ct);
         var today = DateOnly.FromDateTime(utcNow);
-        return ApplicationResult<PlanningTaskOutput>.Success(Data: MapOutput(task, today));
+        return ApplicationResult<PlanningTaskOutput>.Success(Data: MapOutput(task, today), Warnings: warnings);
     }
 
     public async Task<ApplicationResult<object?>> DeleteAsync(Guid accountId, Guid taskId, CancellationToken ct)
@@ -1102,6 +1069,17 @@ public sealed class TasksService(
         await repository.SaveChangesAsync(ct);
     }
 
+    public async Task OnMemberRemovedAsync(Guid accountId, Guid userId, CancellationToken ct)
+    {
+        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+        foreach (var task in await repository.GetByMemberAsync(accountId, userId, ct))
+        {
+            task.RemoveMember(userId, utcNow);
+        }
+
+        await repository.SaveChangesAsync(ct);
+    }
+
     public async Task OnSubjectDeletedAsync(Guid accountId, PlanSubjectType subjectType, Guid subjectId, CancellationToken ct)
     {
         var tasks = subjectType == PlanSubjectType.Asset
@@ -1137,6 +1115,85 @@ public sealed class TasksService(
         await repository.RemoveReservationsBySubjectAsync(accountId, subjectType, subjectId, ct);
         await repository.SaveChangesAsync(ct);
     }
+
+    /// <summary>The next task of a repeating one, with its planned movement when it costs money; null when there is none to create.</summary>
+    private async Task<PlanningTask?> CreateNextOccurrenceAsync(
+        PlanningTask task, DateOnly today, DateTime utcNow, List<ErrorModel> warnings, CancellationToken ct)
+    {
+        if (await repository.GetNextOccurrenceAsync(task.AccountId, task.Id, ct) is not null
+            || task.TryCreateNextOccurrence(projectEnd: null, utcNow) is not { } next)
+        {
+            return null;
+        }
+
+        if (next.HasCost && next.ExpectedSubCategoryId.HasValue)
+        {
+            var movementId = await accountsGateway.CreateExpectedMovementAsync(
+                next.AccountId,
+                new CreateExpectedMovementCommand(
+                    next.ExpectedSubCategoryId.Value,
+                    next.ExpectedAmount!.Value,
+                    next.DueDate ?? today,
+                    next.Title,
+                    next.ExpectedPaymentMethodId,
+                    next.AssetId,
+                    next.GoalId,
+                    PlanningTaskId: next.Id),
+                ct);
+
+            if (movementId.HasValue)
+            {
+                next.AttachExpectedMovement(movementId.Value, utcNow);
+            }
+            else
+            {
+                warnings.Add(new ErrorModel(
+                    (int)TaskErrorCode.MovementNotCreated,
+                    "Next occurrence created, but its planned movement could not be created.",
+                    "expectedMovementId"));
+            }
+        }
+
+        await repository.AddAsync(next, ct);
+        return next;
+    }
+
+    /// <summary>Reopening a repeating task removes its next occurrence only when nobody touched it; otherwise warns (6207).</summary>
+    private async Task<Guid?> RemoveUntouchedNextOccurrenceAsync(PlanningTask task, List<ErrorModel> warnings, CancellationToken ct)
+    {
+        if (await repository.GetNextOccurrenceAsync(task.AccountId, task.Id, ct) is not { } next)
+        {
+            return null;
+        }
+
+        if (!next.IsUntouchedOccurrenceOf(task))
+        {
+            warnings.Add(new ErrorModel(
+                (int)TaskErrorCode.NextOccurrenceKept,
+                "The next occurrence was already modified or paid and was kept.",
+                "nextTaskId"));
+            return null;
+        }
+
+        if (next.ExpectedMovementId.HasValue)
+        {
+            await accountsGateway.DeleteExpectedMovementAsync(task.AccountId, next.ExpectedMovementId.Value, ct);
+        }
+
+        repository.Remove(next);
+        return next.Id;
+    }
+
+    /// <summary>A responsible person receives the reminders, whose text anyone can write: they must belong to the account.</summary>
+    private async Task<bool> CanBeResponsibleAsync(Guid accountId, Guid? responsibleUserId, Guid actorUserId, CancellationToken ct)
+        => responsibleUserId is not { } userId || userId == actorUserId || await accountsGateway.IsMemberAsync(accountId, userId, ct);
+
+    private static TaskReminder? MapReminder(TaskReminderDto? reminder)
+        => reminder is null ? null : new TaskReminder(reminder.DaysBefore, reminder.Time, reminder.TimeZone, reminder.Text);
+
+    private static ApplicationResult<T> ResponsibleNotMember<T>() where T : class?
+        => ApplicationResult<T>.Failure(
+            [new ErrorModel((int)TaskErrorCode.ResponsibleNotMember, "The responsible person must be a member of the account.", "responsibleUserId")]);
 
     private DateOnly ResolveToday(DateOnly? clientToday)
         => PlanSummaryCalculator.ResolveClientToday(clientToday, DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime));
@@ -1217,7 +1274,10 @@ public sealed class TasksService(
             task.PaidFromReserve,
             task.LinkedExistingMovement,
             task.MovementState,
-            task.RowVersion.Length > 0 ? Convert.ToBase64String(task.RowVersion) : null);
+            task.RowVersion.Length > 0 ? Convert.ToBase64String(task.RowVersion) : null,
+            task.Reminder is { } reminder ? new TaskReminderDto(reminder.DaysBefore, reminder.Time, reminder.TimeZone, reminder.Text) : null,
+            task.ReminderUserId,
+            task.RemindAtUtc is { } remindAt ? DateTime.SpecifyKind(remindAt, DateTimeKind.Utc) : null);
 
     private static PlanSummaryOutput MapPlanSummary(PlanSummaryCalculation calc)
         => new(

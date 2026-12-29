@@ -36,8 +36,21 @@ spawning the next occurrence when recurring).
 | `MovementState` | Computed: `"none"` (no cost), `"missing"` (has cost but no linked movement), `"planned"` (linked, unpaid), `"paid"` (paid/settled). |
 | `Repeat`, `RepeatUntil`, `AnchorDay`, `PreviousTaskId` | Recurrence schedule (`None`, `Monthly`, `Yearly`), anchoring the day of month across occurrences. |
 | `ResponsibleUserId` | Optional account member assigned to the task. |
+| `ReminderDaysBefore`, `ReminderTime`, `ReminderTimeZone`, `ReminderText`, `ReminderUserId`, `RemindAtUtc` | Optional reminder: when (local time and IANA zone), the text (empty = the title), who turned it on, and the next instant to send. |
 | `PaidAmount`, `PaidOn`, `PaidByUserId`, `PaidFromReserve`, `LinkedExistingMovement` | Settlement audit details when paid or matched to an existing movement. |
 | `RowVersion` | Optimistic concurrency token. |
+
+### Reminders
+
+`TaskRemindersJob` runs every minute and asks Communications (queue `request-notification`, type `task-reminder`) to send
+what is due, by push and in the bell. It goes to the responsible person or, without one, to who turned the reminder on.
+A repeating task is reminded in every period, completed or not; completing it creates the next occurrence with the same
+reminder. A moment that has passed is never sent late when a task is saved. The idempotency key is the task and the
+instant, so a repeated run sends nothing twice. When a member leaves the account
+(`AccountMemberRemovedDomainEvent`), their tasks lose the responsible person and they receive no more reminders.
+
+Configuration: `ServiceBus` (with the queue `request-notification`; the credential needs Send on it). The subscription
+`tasks-account-deleted` must let `AccountMemberRemovedDomainEvent` through if it has a filter.
 
 ### Supporting planning entities (`PlanController`)
 
@@ -89,6 +102,8 @@ All endpoints require Bearer JWT (`[Authorize]`) and verify account membership/p
 | `6206` | `MovementNotCreated` | Task was saved, but creating the planned movement in `accounts-api` failed. |
 | `6207` | `NextOccurrenceKept` | Payment was undone, but the auto-generated next recurring task was already modified and kept. |
 | `6208` | `ReservationCapped` | Reservation amount was capped at the remaining planned balance. |
+| `6209` | `InvalidReminder` | Reminder without due date, with an unknown time zone, out of range or with a text over 200 characters. |
+| `6210` | `ResponsibleNotMember` | The responsible person is not a member of the account. |
 | `6299` | `ConcurrencyConflict` | Optimistic concurrency mismatch (`RowVersion`). |
 
 ## Integration with other services

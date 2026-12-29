@@ -56,6 +56,12 @@ public interface ITaskRepository
     Task<PlanningTask?> GetByIdAsync(Guid accountId, Guid taskId, CancellationToken ct);
     Task<PlanningTask?> GetByExpectedMovementIdAsync(Guid accountId, Guid movementId, CancellationToken ct);
     Task<PlanningTask?> GetNextOccurrenceAsync(Guid accountId, Guid previousTaskId, CancellationToken ct);
+
+    /// <summary>Open tasks of any account whose reminder is due, oldest first.</summary>
+    Task<IReadOnlyCollection<PlanningTask>> GetDueRemindersAsync(DateTime utcNow, int take, CancellationToken ct);
+
+    /// <summary>Tasks of the account that the person is responsible for or is reminded of.</summary>
+    Task<IReadOnlyCollection<PlanningTask>> GetByMemberAsync(Guid accountId, Guid userId, CancellationToken ct);
     Task<int> CountOpenAsync(Guid accountId, CancellationToken ct);
     Task AddAsync(PlanningTask task, CancellationToken ct);
     Task AddRangeAsync(IEnumerable<PlanningTask> tasks, CancellationToken ct);
@@ -86,6 +92,8 @@ public interface IAccountsGateway
     Task<bool> RevertExpectedMovementAsync(Guid accountId, Guid movementId, RevertExpectedMovementCommand command, CancellationToken ct);
     Task<bool> DeleteExpectedMovementAsync(Guid accountId, Guid movementId, CancellationToken ct);
     Task<TaskMovementMatchOutput?> FindMatchingMovementAsync(Guid accountId, decimal amount, DateOnly dueDate, Guid subCategoryId, CancellationToken ct);
+    /// <summary>True when the user is a member of the account, asked with the caller's token.</summary>
+    Task<bool> IsMemberAsync(Guid accountId, Guid userId, CancellationToken ct);
     Task<bool> MovementExistsAsync(Guid accountId, Guid movementId, CancellationToken ct);
 }
 
@@ -101,7 +109,7 @@ public interface ITasksService
     Task<ApplicationResult<PlanningTaskOutput>> GetByIdAsync(Guid accountId, Guid taskId, DateOnly? clientToday, CancellationToken ct);
     Task<ApplicationResult<PlanningTaskOutput>> CreateAsync(CreateTaskRequest request, Guid actorUserId, CancellationToken ct);
     Task<ApplicationResult<CreateTasksBatchOutput>> CreateBatchAsync(Guid accountId, CreateTasksBatchRequest request, CancellationToken ct);
-    Task<ApplicationResult<PlanningTaskOutput>> UpdateAsync(Guid taskId, UpdateTaskRequest request, CancellationToken ct);
+    Task<ApplicationResult<PlanningTaskOutput>> UpdateAsync(Guid taskId, UpdateTaskRequest request, Guid actorUserId, CancellationToken ct);
     Task<ApplicationResult<PlanningTaskOutput>> LinkMovementAsync(Guid accountId, Guid taskId, Guid? movementId, CancellationToken ct);
     Task<ApplicationResult<TaskMovementMatchOutput?>> MatchMovementAsync(Guid accountId, Guid taskId, CancellationToken ct);
     Task<ApplicationResult<PayTaskOutput>> PayAsync(Guid accountId, Guid taskId, PayTaskRequest request, Guid actorUserId, CancellationToken ct);
@@ -126,6 +134,9 @@ public interface ITasksService
     // Event-driven movement sync (idempotent, never calls Accounts back)
     Task SyncMovementChangedAsync(Guid accountId, Guid movementId, bool accomplished, decimal amount, DateOnly date, Guid actorUserId, CancellationToken ct);
     Task SyncMovementRemovedAsync(Guid accountId, Guid movementId, CancellationToken ct);
+
+    // Event-driven: someone left the account (idempotent)
+    Task OnMemberRemovedAsync(Guid accountId, Guid userId, CancellationToken ct);
 
     // Event-driven subject deletion cleanup (B-07)
     Task OnSubjectDeletedAsync(Guid accountId, PlanSubjectType subjectType, Guid subjectId, CancellationToken ct);

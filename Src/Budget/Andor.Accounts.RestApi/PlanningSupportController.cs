@@ -72,6 +72,15 @@ public sealed class PlanningSupportController(
             Data: new PlanningAccessOutput(true, canView, canEdit, billingOwner, currency, assetsMax, goalsMax, tasksMax)));
     }
 
+    /// <summary>Called by Tasks before a task is assigned to someone: they must be a member of the account.</summary>
+    [HttpGet("members/{memberId:guid}")]
+    [Authorize(Policy = AccountOperations.BudgetsView)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<PlanningMemberOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> IsMember([FromRoute] Guid accountId, [FromRoute] Guid memberId, CancellationToken cancellationToken)
+        => Result(ApplicationResult<PlanningMemberOutput?>.Success(
+            Data: new PlanningMemberOutput(await permissions.AccessAsync(accountId, memberId, cancellationToken) is not null)));
+
     private static int? ToNullableInt(LimitValue? limit)
         => limit?.Max is { } max ? (int)max : null;
 

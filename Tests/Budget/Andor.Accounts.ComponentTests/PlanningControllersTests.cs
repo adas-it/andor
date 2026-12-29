@@ -22,6 +22,9 @@ public class PlanningControllersTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    private static bool MemberOf(IActionResult result)
+        => ((DefaultResponse<PlanningMemberOutput>)((OkObjectResult)result).Value!).Data!.IsMember;
+
     [Fact]
     public async Task AccountCategoryLinksController_GetAndSave_DelegateToService()
     {
@@ -89,6 +92,12 @@ public class PlanningControllersTests
 
         var memberResult = await controller.PlanningAccess(accountId, Token);
         memberResult.Should().BeOfType<OkObjectResult>();
+
+        // Is someone a member?
+        var stranger = Guid.NewGuid();
+        _ = permissions.Setup(x => x.AccessAsync(accountId, stranger, Token)).ReturnsAsync((AccountAccess?)null);
+        MemberOf(await controller.IsMember(accountId, userId, Token)).Should().BeTrue();
+        MemberOf(await controller.IsMember(accountId, stranger, Token)).Should().BeFalse();
 
         // AssetMovements
         _ = planning.Setup(x => x.GetAssetMovementSummariesAsync(AccountId.Load(accountId), It.IsAny<AssetMovementsQueryInput>(), Token))
