@@ -24,6 +24,9 @@ public class AnnualBudgetLine
     public decimal M11 { get; private set; }
     public decimal M12 { get; private set; }
 
+    /// <summary>Amount already set aside on January 1st of the year for this subcategory's reserve.</summary>
+    public decimal OpeningReserve { get; private set; }
+
     /// <summary>January to December.</summary>
     public IReadOnlyList<decimal> Amounts => [M01, M02, M03, M04, M05, M06, M07, M08, M09, M10, M11, M12];
 
@@ -31,7 +34,11 @@ public class AnnualBudgetLine
     {
     }
 
-    internal static AnnualBudgetLine New(AnnualBudgetId budgetId, SubCategoryId subCategoryId, IReadOnlyList<decimal> amounts)
+    internal static AnnualBudgetLine New(
+        AnnualBudgetId budgetId,
+        SubCategoryId subCategoryId,
+        IReadOnlyList<decimal> amounts,
+        decimal openingReserve = 0m)
         => new()
         {
             Id = Guid.NewGuid(),
@@ -40,5 +47,6 @@ public class AnnualBudgetLine
             M01 = amounts[0], M02 = amounts[1], M03 = amounts[2], M04 = amounts[3],
             M05 = amounts[4], M06 = amounts[5], M07 = amounts[6], M08 = amounts[7],
             M09 = amounts[8], M10 = amounts[9], M11 = amounts[10], M12 = amounts[11],
+            OpeningReserve = openingReserve,
         };
 }

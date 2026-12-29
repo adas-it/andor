@@ -120,6 +120,8 @@ public sealed class AccountExporter(AccountsContext context) : IAccountExporter
             plan.Cell(1, 2 + month).Value = month;
         }
 
+        plan.Cell(1, 15).Value = "Já guardado";
+
         var r = 2;
         foreach (var budget in budgets)
         {
@@ -133,6 +135,7 @@ public sealed class AccountExporter(AccountsContext context) : IAccountExporter
                     plan.Cell(r, 3 + month).Value = amounts[month];
                 }
 
+                plan.Cell(r, 15).Value = line.OpeningReserve;
                 r++;
             }
         }

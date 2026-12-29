@@ -7,5 +7,5 @@ public record SaveAnnualBudgetInput
     public List<AnnualBudgetLineInput> Lines { get; init; } = [];
 }
 
-/// <summary>12 amounts, January to December; zero or positive, at most 2 decimal places.</summary>
-public record AnnualBudgetLineInput(Guid SubCategoryId, decimal[] Amounts);
+/// <summary>12 amounts, January to December; zero or positive, at most 2 decimal places. <see cref="OpeningReserve"/> is optional; null preserves the stored value.</summary>
+public record AnnualBudgetLineInput(Guid SubCategoryId, decimal[] Amounts, decimal? OpeningReserve = null);

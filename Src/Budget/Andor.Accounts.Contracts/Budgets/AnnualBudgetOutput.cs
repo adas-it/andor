@@ -27,4 +27,5 @@ public record AnnualBudgetLineOutput(
     decimal[] Amounts,
     string? Name = null,
     string? CategoryId = null,
-    bool Deleted = false);
+    bool Deleted = false,
+    decimal OpeningReserve = 0);

@@ -67,6 +67,8 @@ public class AnnualBudgetLineConfig : IEntityTypeConfiguration<AnnualBudgetLine>
             _ = entity.Property<decimal>(month).HasPrecision(18, 2);
         }
 
+        _ = entity.Property(x => x.OpeningReserve).HasPrecision(18, 2).HasDefaultValue(0m).IsRequired();
+
         _ = entity.Ignore(x => x.Amounts);
     }
 }

@@ -20,9 +20,25 @@ namespace Andor.Accounts.RestApi;
 [Route("v{version:apiVersion}/account/{accountId:guid}/budget")]
 [Produces(MediaTypeNames.Application.Json)]
 [Consumes(MediaTypeNames.Application.Json)]
-public class AccountBudgetController(IAnnualBudgetService service, IBudgetVsActualService vsActual, ICurrentUserService currentUserService)
+public class AccountBudgetController(
+    IAnnualBudgetService service,
+    IBudgetVsActualService vsActual,
+    IBudgetPaymentsService payments,
+    ICurrentUserService currentUserService)
     : BaseController
 {
+    /// <summary>
+    /// Yearly recurring payments and monthly expense totals per subcategory (spec repeticao-e-reserva §6).
+    /// Needs both <c>Budgets.View</c> and <c>Transactions.View</c>.
+    /// </summary>
+    [HttpGet("{year:int}/payments")]
+    [Authorize(Policy = AccountOperations.BudgetsView)]
+    [Authorize(Policy = AccountOperations.TransactionsView)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<BudgetPaymentsOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Payments([FromRoute] Guid accountId, [FromRoute] int year, CancellationToken cancellationToken)
+        => Result(await payments.GetAsync(AccountId.Load(accountId), year, cancellationToken));
     /// <summary>
     /// Planned vs realized per subcategory and month (spec Orçado x Realizado). Needs both <c>Budgets.View</c> (planned)
     /// and <c>Transactions.View</c> (realized). Months out of the plan's history come in <c>lockedMonths</c>, without values.
