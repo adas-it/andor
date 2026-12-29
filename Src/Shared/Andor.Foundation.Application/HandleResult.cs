@@ -54,7 +54,7 @@ public static class HandleResult
             }
             else
             {
-                notifier.AddWarnings(new ErrorModel((int)warning.Error, warning.Message ?? string.Empty));
+                notifier.AddWarnings(Errors.Generic());
             }
         }
 

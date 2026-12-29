@@ -30,6 +30,7 @@ public sealed class GoalRepository(GoalsContext context) : IGoalRepository
 
     public Task<Goal?> GetByIdAsync(Guid accountId, Guid goalId, CancellationToken ct)
         => context.Goals
+            .AsSplitQuery()
             .Include(g => g.FundingAssets)
             .Include(g => g.NotesList)
             .FirstOrDefaultAsync(g => g.AccountId == accountId && g.Id == goalId, ct);

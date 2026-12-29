@@ -192,7 +192,7 @@ public sealed class TasksService(
         var assetId = request.SubjectType == (int)PlanSubjectType.Asset ? request.SubjectId : (Guid?)null;
         var goalId = request.SubjectType == (int)PlanSubjectType.Project ? request.SubjectId : (Guid?)null;
 
-        var created = new List<PlanningTask>(request.Tasks.Count);
+        var created = new List<PlanningTask>();
         foreach (var item in request.Tasks)
         {
             var details = new PlanningTaskDetails(

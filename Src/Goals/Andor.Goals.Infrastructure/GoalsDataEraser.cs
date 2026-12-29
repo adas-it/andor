@@ -8,6 +8,7 @@ public sealed class GoalsDataEraser(GoalsContext context, IGoalCoverStorage? cov
     public async Task EraseAsync(Guid accountId, CancellationToken cancellationToken)
     {
         var goals = await context.Goals
+            .AsSplitQuery()
             .Include(x => x.FundingAssets)
             .Include(x => x.NotesList)
             .Where(x => x.AccountId == accountId)
