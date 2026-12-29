@@ -1,0 +1,1486 @@
+{
+  "dates": [
+    {
+      "name": "every 2 months from the 29th: February uses its last day, then back to 29",
+      "start": "2026-12-29",
+      "rule": {
+        "unit": "month",
+        "every": 2,
+        "weekdays": [],
+        "monthBy": "day",
+        "end": {
+          "kind": "never"
+        }
+      },
+      "to": "2027-07-01",
+      "expected": [
+        "2026-12-29",
+        "2027-02-28",
+        "2027-04-29",
+        "2027-06-29"
+      ],
+      "longInterval": true
+    },
+    {
+      "name": "every month from the 31st",
+      "start": "2027-01-31",
+      "rule": {
+        "unit": "month",
+        "every": 1,
+        "weekdays": [],
+        "monthBy": "day",
+        "end": {
+          "kind": "never"
+        }
+      },
+      "to": "2027-05-31",
+      "expected": [
+        "2027-01-31",
+        "2027-02-28",
+        "2027-03-31",
+        "2027-04-30",
+        "2027-05-31"
+      ],
+      "longInterval": false
+    },
+    {
+      "name": "anchor 31 kept when the series starts on 28 February",
+      "start": "2027-02-28",
+      "rule": {
+        "unit": "month",
+        "every": 1,
+        "weekdays": [],
+        "monthBy": "day",
+        "end": {
+          "kind": "never"
+        },
+        "dayOfMonth": 31
+      },
+      "to": "2027-05-31",
+      "expected": [
+        "2027-02-28",
+        "2027-03-31",
+        "2027-04-30",
+        "2027-05-31"
+      ],
+      "longInterval": false
+    },
+    {
+      "name": "every 3 months, day 15",
+      "start": "2026-12-15",
+      "rule": {
+        "unit": "month",
+        "every": 3,
+        "weekdays": [],
+        "monthBy": "day",
+        "end": {
+          "kind": "never"
+        }
+      },
+      "to": "2027-12-31",
+      "expected": [
+        "2026-12-15",
+        "2027-03-15",
+        "2027-06-15",
+        "2027-09-15",
+        "2027-12-15"
+      ],
+      "longInterval": true
+    },
+    {
+      "name": "every 6 months from 31 May",
+      "start": "2027-05-31",
+      "rule": {
+        "unit": "month",
+        "every": 6,
+        "weekdays": [],
+        "monthBy": "day",
+        "end": {
+          "kind": "never"
+        }
+      },
+      "to": "2028-06-30",
+      "expected": [
+        "2027-05-31",
+        "2027-11-30",
+        "2028-05-31"
+      ],
+      "longInterval": true
+    },
+    {
+      "name": "last Tuesday of the month",
+      "start": "2026-12-29",
+      "rule": {
+        "unit": "month",
+        "every": 1,
+        "weekdays": [],
+        "monthBy": "weekday",
+        "end": {
+          "kind": "never"
+        }
+      },
+      "to": "2027-03-31",
+      "expected": [
+        "2026-12-29",
+        "2027-01-26",
+        "2027-02-23",
+        "2027-03-30"
+      ],
+      "longInterval": false
+    },
+    {
+      "name": "second Monday of the month",
+      "start": "2027-01-11",
+      "rule": {
+        "unit": "month",
+        "every": 1,
+        "weekdays": [],
+        "monthBy": "weekday",
+        "end": {
+          "kind": "never"
+        }
+      },
+      "to": "2027-04-30",
+      "expected": [
+        "2027-01-11",
+        "2027-02-08",
+        "2027-03-08",
+        "2027-04-12"
+      ],
+      "longInterval": false
+    },
+    {
+      "name": "fourth Friday kept as fourth, not last",
+      "start": "2027-02-26",
+      "rule": {
+        "unit": "month",
+        "every": 1,
+        "weekdays": [],
+        "monthBy": "weekday",
+        "end": {
+          "kind": "never"
+        },
+        "weekOrdinal": 4
+      },
+      "to": "2027-04-30",
+      "expected": [
+        "2027-02-26",
+        "2027-03-26",
+        "2027-04-23"
+      ],
+      "longInterval": false
+    },
+    {
+      "name": "every Monday, start already on a Monday",
+      "start": "2027-01-04",
+      "rule": {
+        "unit": "week",
+        "every": 1,
+        "weekdays": [
+          1
+        ],
+        "monthBy": "day",
+        "end": {
+          "kind": "never"
+        }
+      },
+      "to": "2027-01-31",
+      "expected": [
+        "2027-01-04",
+        "2027-01-11",
+        "2027-01-18",
+        "2027-01-25"
+      ],
+      "longInterval": false
+    },
+    {
+      "name": "every Monday from a Tuesday: the start is not a date of the rule",
+      "start": "2026-12-29",
+      "rule": {
+        "unit": "week",
+        "every": 1,
+        "weekdays": [
+          1
+        ],
+        "monthBy": "day",
+        "end": {
+          "kind": "never"
+        }
+      },
+      "to": "2027-01-12",
+      "expected": [
+        "2027-01-04",
+        "2027-01-11"
+      ],
+      "longInterval": false
+    },
+    {
+      "name": "Tuesday and Friday every 2 weeks, 3 times",
+      "start": "2026-12-29",
+      "rule": {
+        "unit": "week",
+        "every": 2,
+        "weekdays": [
+          5,
+          2
+        ],
+        "monthBy": "day",
+        "end": {
+          "kind": "count",
+          "count": 3
+        }
+      },
+      "to": "2028-01-01",
+      "expected": [
+        "2026-12-29",
+        "2027-01-01",
+        "2027-01-12"
+      ],
+      "longInterval": false
+    },
+    {
+      "name": "Sunday is the last day of the week",
+      "start": "2027-01-06",
+      "rule": {
+        "unit": "week",
+        "every": 2,
+        "weekdays": [
+          0,
+          3
+        ],
+        "monthBy": "day",
+        "end": {
+          "kind": "never"
+        }
+      },
+      "to": "2027-01-31",
+      "expected": [
+        "2027-01-06",
+        "2027-01-10",
+        "2027-01-20",
+        "2027-01-24"
+      ],
+      "longInterval": false
+    },
+    {
+      "name": "every year on 29 February",
+      "start": "2028-02-29",
+      "rule": {
+        "unit": "year",
+        "every": 1,
+        "weekdays": [],
+        "monthBy": "day",
+        "end": {
+          "kind": "never"
+        }
+      },
+      "to": "2032-12-31",
+      "expected": [
+        "2028-02-29",
+        "2029-02-28",
+        "2030-02-28",
+        "2031-02-28",
+        "2032-02-29"
+      ],
+      "longInterval": true
+    },
+    {
+      "name": "end date is included",
+      "start": "2026-12-29",
+      "rule": {
+        "unit": "month",
+        "every": 1,
+        "weekdays": [],
+        "monthBy": "day",
+        "end": {
+          "kind": "date",
+          "date": "2027-01-29"
+        }
+      },
+      "to": "2028-01-01",
+      "expected": [
+        "2026-12-29",
+        "2027-01-29"
+      ],
+      "longInterval": false
+    },
+    {
+      "name": "one time only",
+      "start": "2027-03-10",
+      "rule": {
+        "unit": "month",
+        "every": 1,
+        "weekdays": [],
+        "monthBy": "day",
+        "end": {
+          "kind": "count",
+          "count": 1
+        }
+      },
+      "to": "2028-01-01",
+      "expected": [
+        "2027-03-10"
+      ],
+      "longInterval": false
+    }
+  ],
+  "monthlyAmount": [
+    {
+      "name": "120 every 3 months",
+      "value": 120,
+      "start": "2026-12-15",
+      "rule": {
+        "unit": "month",
+        "every": 3,
+        "weekdays": [],
+        "monthBy": "day",
+        "end": {
+          "kind": "never"
+        }
+      },
+      "year": 2027,
+      "expected": 40
+    },
+    {
+      "name": "118.50 every 2 months",
+      "value": 118.5,
+      "start": "2026-12-29",
+      "rule": {
+        "unit": "month",
+        "every": 2,
+        "weekdays": [],
+        "monthBy": "day",
+        "end": {
+          "kind": "never"
+        }
+      },
+      "year": 2027,
+      "expected": 59.25
+    },
+    {
+      "name": "100 a year is rounded up",
+      "value": 100,
+      "start": "2026-12-29",
+      "rule": {
+        "unit": "year",
+        "every": 1,
+        "weekdays": [],
+        "monthBy": "day",
+        "end": {
+          "kind": "never"
+        }
+      },
+      "year": 2027,
+      "expected": 8.34
+    },
+    {
+      "name": "204 a year",
+      "value": 204,
+      "start": "2027-02-10",
+      "rule": {
+        "unit": "year",
+        "every": 1,
+        "weekdays": [],
+        "monthBy": "day",
+        "end": {
+          "kind": "never"
+        }
+      },
+      "year": 2027,
+      "expected": 17
+    },
+    {
+      "name": "180 every 6 months",
+      "value": 180,
+      "start": "2027-05-31",
+      "rule": {
+        "unit": "month",
+        "every": 6,
+        "weekdays": [],
+        "monthBy": "day",
+        "end": {
+          "kind": "never"
+        }
+      },
+      "year": 2027,
+      "expected": 30
+    },
+    {
+      "name": "15 every Monday",
+      "value": 15,
+      "start": "2027-01-04",
+      "rule": {
+        "unit": "week",
+        "every": 1,
+        "weekdays": [
+          1
+        ],
+        "monthBy": "day",
+        "end": {
+          "kind": "never"
+        }
+      },
+      "year": 2027,
+      "expected": 65
+    },
+    {
+      "name": "10 on two days every 2 weeks",
+      "value": 10,
+      "start": "2027-01-04",
+      "rule": {
+        "unit": "week",
+        "every": 2,
+        "weekdays": [
+          1,
+          4
+        ],
+        "monthBy": "day",
+        "end": {
+          "kind": "never"
+        }
+      },
+      "year": 2027,
+      "expected": 43.34
+    },
+    {
+      "name": "240 every 2 years, year without a payment",
+      "value": 240,
+      "start": "2026-06-01",
+      "rule": {
+        "unit": "year",
+        "every": 2,
+        "weekdays": [],
+        "monthBy": "day",
+        "end": {
+          "kind": "never"
+        }
+      },
+      "year": 2027,
+      "expected": 10
+    },
+    {
+      "name": "5 times 60, all in the year",
+      "value": 60,
+      "start": "2027-02-10",
+      "rule": {
+        "unit": "month",
+        "every": 1,
+        "weekdays": [],
+        "monthBy": "day",
+        "end": {
+          "kind": "count",
+          "count": 5
+        }
+      },
+      "year": 2027,
+      "expected": 25
+    },
+    {
+      "name": "ended before the year",
+      "value": 60,
+      "start": "2026-02-10",
+      "rule": {
+        "unit": "month",
+        "every": 1,
+        "weekdays": [],
+        "monthBy": "day",
+        "end": {
+          "kind": "count",
+          "count": 5
+        }
+      },
+      "year": 2027,
+      "expected": 0
+    },
+    {
+      "name": "starts after the year",
+      "value": 60,
+      "start": "2028-02-10",
+      "rule": {
+        "unit": "month",
+        "every": 1,
+        "weekdays": [],
+        "monthBy": "day",
+        "end": {
+          "kind": "never"
+        }
+      },
+      "year": 2027,
+      "expected": 0
+    }
+  ],
+  "reserve": [
+    {
+      "name": "condominium: 40 a month, 120 in Mar, Jun, Sep, Dec",
+      "input": {
+        "amounts": [
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40
+        ],
+        "payments": [
+          0,
+          0,
+          120,
+          0,
+          0,
+          120,
+          0,
+          0,
+          120,
+          0,
+          0,
+          120
+        ],
+        "opening": 0,
+        "firstOpenMonth": 1
+      },
+      "expected": {
+        "saved": [
+          40,
+          80,
+          0,
+          40,
+          80,
+          0,
+          40,
+          80,
+          0,
+          40,
+          80,
+          0
+        ],
+        "short": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "fromSaved": [
+          0,
+          0,
+          80,
+          0,
+          0,
+          80,
+          0,
+          0,
+          80,
+          0,
+          0,
+          80
+        ],
+        "firstShort": null,
+        "neededOpening": 0
+      }
+    },
+    {
+      "name": "water: 60 a month, 118.50 every 2 months from Feb",
+      "input": {
+        "amounts": [
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60
+        ],
+        "payments": [
+          0,
+          118.5,
+          0,
+          118.5,
+          0,
+          118.5,
+          0,
+          118.5,
+          0,
+          118.5,
+          0,
+          118.5
+        ],
+        "opening": 0,
+        "firstOpenMonth": 1
+      },
+      "expected": {
+        "saved": [
+          60,
+          1.5,
+          61.5,
+          3,
+          63,
+          4.5,
+          64.5,
+          6,
+          66,
+          7.5,
+          67.5,
+          9
+        ],
+        "short": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "fromSaved": [
+          0,
+          58.5,
+          0,
+          58.5,
+          0,
+          58.5,
+          0,
+          58.5,
+          0,
+          58.5,
+          0,
+          58.5
+        ],
+        "firstShort": null,
+        "neededOpening": 0
+      }
+    },
+    {
+      "name": "the bill comes in January: 80 missing",
+      "input": {
+        "amounts": [
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40
+        ],
+        "payments": [
+          120,
+          0,
+          0,
+          120,
+          0,
+          0,
+          120,
+          0,
+          0,
+          120,
+          0,
+          0
+        ],
+        "opening": 0,
+        "firstOpenMonth": 1
+      },
+      "expected": {
+        "saved": [
+          0,
+          40,
+          80,
+          0,
+          40,
+          80,
+          0,
+          40,
+          80,
+          0,
+          40,
+          80
+        ],
+        "short": [
+          80,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "fromSaved": [
+          0,
+          0,
+          0,
+          80,
+          0,
+          0,
+          80,
+          0,
+          0,
+          80,
+          0,
+          0
+        ],
+        "firstShort": 1,
+        "neededOpening": 80
+      }
+    },
+    {
+      "name": "the same with 80 already saved",
+      "input": {
+        "amounts": [
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40
+        ],
+        "payments": [
+          120,
+          0,
+          0,
+          120,
+          0,
+          0,
+          120,
+          0,
+          0,
+          120,
+          0,
+          0
+        ],
+        "opening": 80,
+        "firstOpenMonth": 1
+      },
+      "expected": {
+        "saved": [
+          0,
+          40,
+          80,
+          0,
+          40,
+          80,
+          0,
+          40,
+          80,
+          0,
+          40,
+          80
+        ],
+        "short": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "fromSaved": [
+          80,
+          0,
+          0,
+          80,
+          0,
+          0,
+          80,
+          0,
+          0,
+          80,
+          0,
+          0
+        ],
+        "firstShort": null,
+        "neededOpening": 80
+      }
+    },
+    {
+      "name": "life insurance: 17 a month, 170 saved, 204 in Feb",
+      "input": {
+        "amounts": [
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17
+        ],
+        "payments": [
+          0,
+          204,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "opening": 170,
+        "firstOpenMonth": 1
+      },
+      "expected": {
+        "saved": [
+          187,
+          0,
+          17,
+          34,
+          51,
+          68,
+          85,
+          102,
+          119,
+          136,
+          153,
+          170
+        ],
+        "short": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "fromSaved": [
+          0,
+          187,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "firstShort": null,
+        "neededOpening": 170
+      }
+    },
+    {
+      "name": "property tax without reserve",
+      "input": {
+        "amounts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "payments": [
+          0,
+          0,
+          0,
+          0,
+          180,
+          0,
+          0,
+          0,
+          0,
+          0,
+          180,
+          0
+        ],
+        "opening": 0,
+        "firstOpenMonth": 1
+      },
+      "expected": {
+        "saved": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "short": [
+          0,
+          0,
+          0,
+          0,
+          180,
+          0,
+          0,
+          0,
+          0,
+          0,
+          180,
+          0
+        ],
+        "fromSaved": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "firstShort": 5,
+        "neededOpening": 360
+      }
+    },
+    {
+      "name": "property tax with 30 a month: 30 missing in May",
+      "input": {
+        "amounts": [
+          30,
+          30,
+          30,
+          30,
+          30,
+          30,
+          30,
+          30,
+          30,
+          30,
+          30,
+          30
+        ],
+        "payments": [
+          0,
+          0,
+          0,
+          0,
+          180,
+          0,
+          0,
+          0,
+          0,
+          0,
+          180,
+          0
+        ],
+        "opening": 0,
+        "firstOpenMonth": 1
+      },
+      "expected": {
+        "saved": [
+          30,
+          60,
+          90,
+          120,
+          0,
+          30,
+          60,
+          90,
+          120,
+          150,
+          0,
+          30
+        ],
+        "short": [
+          0,
+          0,
+          0,
+          0,
+          30,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "fromSaved": [
+          0,
+          0,
+          0,
+          0,
+          120,
+          0,
+          0,
+          0,
+          0,
+          0,
+          150,
+          0
+        ],
+        "firstShort": 5,
+        "neededOpening": 30
+      }
+    },
+    {
+      "name": "property tax solved with 30 saved",
+      "input": {
+        "amounts": [
+          30,
+          30,
+          30,
+          30,
+          30,
+          30,
+          30,
+          30,
+          30,
+          30,
+          30,
+          30
+        ],
+        "payments": [
+          0,
+          0,
+          0,
+          0,
+          180,
+          0,
+          0,
+          0,
+          0,
+          0,
+          180,
+          0
+        ],
+        "opening": 30,
+        "firstOpenMonth": 1
+      },
+      "expected": {
+        "saved": [
+          60,
+          90,
+          120,
+          150,
+          0,
+          30,
+          60,
+          90,
+          120,
+          150,
+          0,
+          30
+        ],
+        "short": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "fromSaved": [
+          0,
+          0,
+          0,
+          0,
+          150,
+          0,
+          0,
+          0,
+          0,
+          0,
+          150,
+          0
+        ],
+        "firstShort": null,
+        "neededOpening": 30
+      }
+    },
+    {
+      "name": "running year: the shortage of a closed month is not asked again",
+      "input": {
+        "amounts": [
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40
+        ],
+        "payments": [
+          120,
+          0,
+          0,
+          120,
+          0,
+          0,
+          120,
+          0,
+          0,
+          120,
+          0,
+          0
+        ],
+        "opening": 0,
+        "firstOpenMonth": 3
+      },
+      "expected": {
+        "saved": [
+          0,
+          40,
+          80,
+          0,
+          40,
+          80,
+          0,
+          40,
+          80,
+          0,
+          40,
+          80
+        ],
+        "short": [
+          80,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "fromSaved": [
+          0,
+          0,
+          0,
+          80,
+          0,
+          0,
+          80,
+          0,
+          0,
+          80,
+          0,
+          0
+        ],
+        "firstShort": null,
+        "neededOpening": 0
+      }
+    },
+    {
+      "name": "running year: the open months need more than the closed ones left",
+      "input": {
+        "amounts": [
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20
+        ],
+        "payments": [
+          0,
+          0,
+          30,
+          0,
+          0,
+          200,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "opening": 0,
+        "firstOpenMonth": 5
+      },
+      "expected": {
+        "saved": [
+          20,
+          40,
+          30,
+          50,
+          70,
+          0,
+          20,
+          40,
+          60,
+          80,
+          100,
+          120
+        ],
+        "short": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          110,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "fromSaved": [
+          0,
+          0,
+          10,
+          0,
+          0,
+          70,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "firstShort": 6,
+        "neededOpening": 110
+      }
+    },
+    {
+      "name": "past year: nothing to ask",
+      "input": {
+        "amounts": [
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40
+        ],
+        "payments": [
+          120,
+          0,
+          0,
+          120,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "opening": 0,
+        "firstOpenMonth": 13
+      },
+      "expected": {
+        "saved": [
+          0,
+          40,
+          80,
+          0,
+          40,
+          80,
+          120,
+          160,
+          200,
+          240,
+          280,
+          320
+        ],
+        "short": [
+          80,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "fromSaved": [
+          0,
+          0,
+          0,
+          80,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "firstShort": null,
+        "neededOpening": 0
+      }
+    },
+    {
+      "name": "cents",
+      "input": {
+        "amounts": [
+          33.33,
+          33.33,
+          33.33,
+          33.33,
+          33.33,
+          33.33,
+          33.33,
+          33.33,
+          33.33,
+          33.33,
+          33.33,
+          33.33
+        ],
+        "payments": [
+          0,
+          0,
+          100,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "opening": 0.01,
+        "firstOpenMonth": 1
+      },
+      "expected": {
+        "saved": [
+          33.34,
+          66.67,
+          0,
+          33.33,
+          66.66,
+          99.99,
+          133.32,
+          166.65,
+          199.98,
+          233.31,
+          266.64,
+          299.97
+        ],
+        "short": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "fromSaved": [
+          0,
+          0,
+          66.67,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "firstShort": null,
+        "neededOpening": 0.01
+      }
+    }
+  ]
+}

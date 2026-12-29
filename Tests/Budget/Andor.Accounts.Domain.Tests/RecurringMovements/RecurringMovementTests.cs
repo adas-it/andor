@@ -75,4 +75,76 @@ public class RecurringMovementTests
         Assert.Equal(f.OwnerId, recurrence.UpdatedByUserId);
         _ = FinancialMovementId.New();
     }
+
+    [Fact]
+    public async Task FromMovement_WithWeeklyRule_PersistsFlatScalarColumnsAndProducesDueDates()
+    {
+        var f = await MovementFixture.CreateAsync();
+        var start = new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc); // Monday
+        var (_, movement) = f.Create(f.Simple(date: start));
+        var weekdays = RecurrenceRule.ToMask([1, 5]);
+        Assert.True(RecurrenceRule.TryCreate("week", 2, [1, 5], null, new DateOnly(2026, 6, 30), null, out var rule));
+
+        var rec = RecurringMovement.FromMovement(Guid.NewGuid(), movement!, f.OwnerId, MovementFixture.Now, rule);
+
+        Assert.Equal(RecurrenceUnit.Week, rec.RepeatUnit);
+        Assert.Equal(2, rec.RepeatEvery);
+        Assert.Equal(weekdays, rec.RepeatWeekdays);
+        Assert.Equal(new DateOnly(2026, 6, 1), rec.StartDate);
+        Assert.Equal(new DateOnly(2026, 6, 30), rec.EndDate);
+        Assert.Equal(
+            [
+                new DateOnly(2026, 6, 5),
+                new DateOnly(2026, 6, 15),
+                new DateOnly(2026, 6, 19),
+                new DateOnly(2026, 6, 29),
+            ],
+            rec.DatesDue(new DateOnly(2026, 6, 30)));
+    }
+
+    [Fact]
+    public async Task StopBefore_CapsEndDateAndStopsGeneratingAfterCutoff()
+    {
+        var recurrence = await FromAsync(new DateTime(2026, 1, 15, 12, 0, 0, DateTimeKind.Utc));
+
+        recurrence.StopBefore(new DateOnly(2026, 3, 15), Guid.NewGuid(), MovementFixture.Now);
+
+        Assert.False(recurrence.IsActive);
+        Assert.Equal(new DateOnly(2026, 3, 14), recurrence.EndDate);
+        Assert.Empty(recurrence.DatesDue(new DateOnly(2026, 6, 30)));
+        Assert.Equal(
+            [new DateOnly(2026, 1, 15), new DateOnly(2026, 2, 15)],
+            recurrence.Rule.DatesUntil(recurrence.EffectiveStartDate, new DateOnly(2026, 6, 30)));
+    }
+
+    [Fact]
+    public async Task EffectiveRecurrenceDate_PreservesOriginalOccurrenceOnDateShift_AndRollsBackOnFailedUpdate()
+    {
+        var f = await MovementFixture.CreateAsync();
+        var originalDate = new DateTime(2026, 4, 10, 12, 0, 0, DateTimeKind.Utc);
+        var recId = Guid.NewGuid();
+        var (_, movement) = f.Create(f.Simple(date: originalDate) with { RecurrenceId = recId });
+        Assert.Equal(new DateOnly(2026, 4, 10), movement!.EffectiveRecurrenceDate);
+
+        var shifted = new DateTime(2026, 4, 12, 12, 0, 0, DateTimeKind.Utc);
+        var ok = movement.Update(f.Simple(date: shifted) with { RecurrenceId = recId }, f.OwnerId, MovementFixture.Now);
+        Assert.True(ok.IsSuccess);
+
+        Assert.Equal(new DateOnly(2026, 4, 10), movement.RecurrenceDate);
+        Assert.Equal(new DateOnly(2026, 4, 10), movement.EffectiveRecurrenceDate);
+
+        // Failed update (negative value) rolls back RecurrenceDate via Snapshot/Restore
+        var failed = movement.Update(
+            f.Simple(-10, date: new DateTime(2026, 4, 20, 12, 0, 0, DateTimeKind.Utc)) with
+            {
+                RecurrenceId = recId,
+                RecurrenceDate = new DateOnly(2026, 4, 20),
+            }, f.OwnerId, MovementFixture.Now);
+        Assert.True(failed.IsFailure);
+        Assert.Equal(new DateOnly(2026, 4, 10), movement.RecurrenceDate);
+
+        var state = Andor.Accounts.Domain.FinancialMovements.MovementState.Of(movement);
+        Assert.Equal(recId, state.RecurrenceId);
+        Assert.Equal(new DateOnly(2026, 4, 10), state.RecurrenceDate);
+    }
 }

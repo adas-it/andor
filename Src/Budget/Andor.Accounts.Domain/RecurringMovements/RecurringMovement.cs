@@ -41,6 +41,15 @@ public class RecurringMovement
     /// <summary>Last month that still repeats (inclusive), once stopped.</summary>
     public DateOnly? EndMonth { get; private set; }
 
+    public RecurrenceUnit RepeatUnit { get; private set; } = RecurrenceUnit.Month;
+    public int RepeatEvery { get; private set; } = 1;
+    public byte RepeatWeekdays { get; private set; }
+    public RecurrenceMonthBy RepeatMonthBy { get; private set; } = RecurrenceMonthBy.Day;
+    public byte? RepeatWeekOrdinal { get; private set; }
+    public DateOnly? StartDate { get; private set; }
+    public DateOnly? EndDate { get; private set; }
+    public int? MaxCount { get; private set; }
+
     public bool IsActive { get; private set; }
     public Guid CreatedByUserId { get; private set; }
     public DateTime CreatedAt { get; private set; }
@@ -53,25 +62,63 @@ public class RecurringMovement
 
     public IReadOnlyList<RecurringLine> Lines => JsonSerializer.Deserialize<List<RecurringLine>>(LinesJson) ?? [];
 
+    /// <summary>Start date of the series; old rows without <see cref="StartDate"/> use <see cref="StartMonth"/> + <see cref="DayOfMonth"/>.</summary>
+    public DateOnly EffectiveStartDate
+        => StartDate ?? new DateOnly(StartMonth.Year, StartMonth.Month,
+            Math.Min(DayOfMonth, DateTime.DaysInMonth(StartMonth.Year, StartMonth.Month)));
+
+    public RecurrenceRule Rule
+        => new(
+            RepeatUnit,
+            RepeatEvery > 0 ? RepeatEvery : 1,
+            RepeatUnit == RecurrenceUnit.Week ? RepeatWeekdays : (byte)0,
+            RepeatUnit == RecurrenceUnit.Month ? RepeatMonthBy : RecurrenceMonthBy.Day,
+            RepeatUnit == RecurrenceUnit.Week || (RepeatUnit == RecurrenceUnit.Month && RepeatMonthBy == RecurrenceMonthBy.Weekday)
+                ? null
+                : DayOfMonth,
+            RepeatUnit == RecurrenceUnit.Month && RepeatMonthBy == RecurrenceMonthBy.Weekday
+                ? RepeatWeekOrdinal ?? RecurrenceRule.OrdinalOf(EffectiveStartDate)
+                : null,
+            EndDate,
+            MaxCount);
+
     private static DateOnly MonthOf(DateTime date) => new(date.Year, date.Month, 1);
 
-    public static RecurringMovement FromMovement(Guid id, FinancialMovement movement, Guid userId, DateTime utcNow)
+    public static RecurringMovement FromMovement(Guid id, FinancialMovement movement, Guid userId, DateTime utcNow, RecurrenceRule? rule = null)
     {
+        var startDate = DateOnly.FromDateTime(movement.Date);
+        var effectiveRule = rule ?? RecurrenceRule.Monthly(startDate.Day);
         var recurrence = new RecurringMovement
         {
             Id = id,
             AccountId = movement.AccountId.Value,
             StartMonth = MonthOf(movement.Date),
+            StartDate = startDate,
             PayslipId = movement.PayslipId,
             IsActive = true,
             CreatedByUserId = userId,
             CreatedAt = utcNow,
+            RepeatUnit = effectiveRule.Unit,
+            RepeatEvery = effectiveRule.Every,
+            RepeatWeekdays = effectiveRule.Unit == RecurrenceUnit.Week ? effectiveRule.WeekdaysMask : (byte)0,
+            RepeatMonthBy = effectiveRule.Unit == RecurrenceUnit.Month ? effectiveRule.MonthBy : RecurrenceMonthBy.Day,
+            RepeatWeekOrdinal = effectiveRule.Unit == RecurrenceUnit.Month && effectiveRule.MonthBy == RecurrenceMonthBy.Weekday
+                ? effectiveRule.WeekOrdinal ?? RecurrenceRule.OrdinalOf(startDate)
+                : null,
+            EndDate = effectiveRule.EndDate,
+            EndMonth = effectiveRule.EndDate is { } ed ? new DateOnly(ed.Year, ed.Month, 1) : null,
+            MaxCount = effectiveRule.Count,
         };
-        recurrence.CopyTemplate(movement);
+        recurrence.CopyTemplate(movement, keepDayAnchor: false);
+        if (effectiveRule.DayOfMonth is { } anchorDay)
+        {
+            recurrence.DayOfMonth = anchorDay;
+        }
+
         return recurrence;
     }
 
-    private void CopyTemplate(FinancialMovement movement)
+    private void CopyTemplate(FinancialMovement movement, bool keepDayAnchor)
     {
         Name = movement.Name;
         Description = movement.Description;
@@ -84,7 +131,10 @@ public class RecurringMovement
         PaymentMethodId = movement.PaymentMethodId.Value;
         InvoiceCardId = movement.InvoiceCardId?.Value;
         AutoRealize = movement.AutoRealize;
-        DayOfMonth = movement.Date.Day;
+        if (!keepDayAnchor)
+        {
+            DayOfMonth = movement.Date.Day;
+        }
     }
 
     /// <summary>
@@ -96,9 +146,9 @@ public class RecurringMovement
             : null;
 
     /// <summary>"Este e os próximos": the template follows the edited movement.</summary>
-    public void UpdateFrom(FinancialMovement movement, Guid userId, DateTime utcNow)
+    public void UpdateFrom(FinancialMovement movement, Guid userId, DateTime utcNow, bool keepDayAnchor = false)
     {
-        CopyTemplate(movement);
+        CopyTemplate(movement, keepDayAnchor);
         UpdatedByUserId = userId;
         UpdatedAt = utcNow;
     }
@@ -113,6 +163,18 @@ public class RecurringMovement
     {
         IsActive = false;
         EndMonth = MonthOf(lastMonth);
+        EndDate = DateOnly.FromDateTime(lastMonth);
+        UpdatedByUserId = userId;
+        UpdatedAt = utcNow;
+    }
+
+    /// <summary>Stops repeating strictly before <paramref name="occurrenceDate"/> (used for new series and delete-following).</summary>
+    public void StopBefore(DateOnly occurrenceDate, Guid userId, DateTime utcNow)
+    {
+        IsActive = false;
+        var lastAllowed = occurrenceDate.AddDays(-1);
+        EndDate = lastAllowed;
+        EndMonth = new DateOnly(lastAllowed.Year, lastAllowed.Month, 1);
         UpdatedByUserId = userId;
         UpdatedAt = utcNow;
     }
@@ -122,6 +184,40 @@ public class RecurringMovement
     {
         var day = Math.Min(DayOfMonth, DateTime.DaysInMonth(month.Year, month.Month));
         return new DateTime(month.Year, month.Month, day, 12, 0, 0, DateTimeKind.Utc);
+    }
+
+    /// <summary>
+    /// Occurrence dates that must exist on <paramref name="today"/>: from after the first occurrence (the person's
+    /// original movement) and never before the first day of the current month, up to the end of month <c>today + MonthsAhead</c>.
+    /// </summary>
+    public IReadOnlyList<DateOnly> DatesDue(DateOnly today)
+    {
+        if (!IsActive)
+        {
+            return [];
+        }
+
+        var currentMonthStart = new DateOnly(today.Year, today.Month, 1);
+        var horizonMonth = currentMonthStart.AddMonths(MonthsAhead);
+        var horizonEnd = new DateOnly(horizonMonth.Year, horizonMonth.Month, DateTime.DaysInMonth(horizonMonth.Year, horizonMonth.Month));
+        var start = EffectiveStartDate;
+        var all = Rule.DatesUntil(start, horizonEnd);
+        if (all.Count <= 1)
+        {
+            return [];
+        }
+
+        // Leave out the first occurrence (index 0, the person's movement) and those before the first day of the current month.
+        var result = new List<DateOnly>(all.Count - 1);
+        for (var i = 1; i < all.Count; i++)
+        {
+            if (all[i] >= currentMonthStart)
+            {
+                result.Add(all[i]);
+            }
+        }
+
+        return result;
     }
 
     /// <summary>
