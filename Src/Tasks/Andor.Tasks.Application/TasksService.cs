@@ -9,7 +9,8 @@ namespace Andor.Tasks.Application;
 public sealed class TasksService(
     ITaskRepository repository,
     IAccountsGateway accountsGateway,
-    TimeProvider timeProvider) : ITasksService
+    TimeProvider timeProvider,
+    IAssetsGateway? assetsGateway = null) : ITasksService
 {
     public async Task<ApplicationResult<TasksSummaryOutput>> ListAsync(
         Guid accountId,
@@ -863,12 +864,17 @@ public sealed class TasksService(
             }
         }
 
+        var linkedParts = assetsGateway is not null
+            ? await assetsGateway.GetLinkedPartTotalsBySubjectAsync(accountId, ct)
+            : new Dictionary<(PlanSubjectType SubjectType, Guid SubjectId), decimal>();
+
         var results = new List<PlanSummaryOutput>(subjects.Count);
         foreach (var (type, id) in subjects)
         {
             var subjectTasks = allTasks.Where(t => BelongsToSubject(t, type, id)).ToList();
             var reserve = reserves.GetValueOrDefault((type, id), 0m);
-            var calc = PlanSummaryCalculator.ComputeSummary(type, id, subjectTasks, reserve, linkedPartsValue: 0m, today, projectEnd: null);
+            var linkedValue = linkedParts.GetValueOrDefault((type, id), 0m);
+            var calc = PlanSummaryCalculator.ComputeSummary(type, id, subjectTasks, reserve, linkedPartsValue: linkedValue, today, projectEnd: null);
             results.Add(MapPlanSummary(calc));
         }
 
@@ -983,7 +989,11 @@ public sealed class TasksService(
         var allTasks = await repository.GetAllByAccountAsync(accountId, ct);
         var subjectTasks = allTasks.Where(t => BelongsToSubject(t, st, subjectId)).ToList();
         var updatedBalance = Math.Max(0m, current + effectiveAmount);
-        var calc = PlanSummaryCalculator.ComputeSummary(st, subjectId, subjectTasks, updatedBalance, linkedPartsValue: 0m, today, projectEnd: null);
+        var linkedParts = assetsGateway is not null
+            ? await assetsGateway.GetLinkedPartTotalsBySubjectAsync(accountId, ct)
+            : new Dictionary<(PlanSubjectType SubjectType, Guid SubjectId), decimal>();
+        var linkedValue = linkedParts.GetValueOrDefault((st, subjectId), 0m);
+        var calc = PlanSummaryCalculator.ComputeSummary(st, subjectId, subjectTasks, updatedBalance, linkedPartsValue: linkedValue, today, projectEnd: null);
 
         return ApplicationResult<PlanSummaryOutput>.Success(Data: MapPlanSummary(calc), Warnings: warnings);
     }

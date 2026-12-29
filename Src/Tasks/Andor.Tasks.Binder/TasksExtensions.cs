@@ -37,6 +37,8 @@ public static class TasksExtensions
 
         services.AddHttpClient<IAccountsGateway, AccountsGateway>(client =>
             client.BaseAddress = NormalizeBaseAddress(configuration["Accounts:BaseUrl"], "https+http://accounts-api"));
+        services.AddHttpClient<IAssetsGateway, AssetsGateway>(client =>
+            client.BaseAddress = NormalizeBaseAddress(configuration["Assets:BaseUrl"], "https+http://assets-api"));
 
         services.AddDbContext<TasksContext>(options =>
         {

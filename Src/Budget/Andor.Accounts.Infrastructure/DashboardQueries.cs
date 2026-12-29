@@ -47,7 +47,8 @@ public sealed class DashboardQueries(AccountsContext context) : IDashboardQuerie
         int? InvoiceMonth,
         bool IsCashbackCredit,
         bool OffsetsExpense,
-        decimal? PrincipalValue);
+        decimal? PrincipalValue,
+        TransferKind? TransferKind);
 
     private sealed record PaymentMethodRow(PaymentMethodId Id, PaymentMethodKind Kind, Name? Name);
 
@@ -63,7 +64,7 @@ public sealed class DashboardQueries(AccountsContext context) : IDashboardQuerie
     /// <summary>Only the movement columns the dashboard computes with.</summary>
     private static readonly Expression<Func<FinancialMovement, MovementRow>> Projection = x => new MovementRow(
         x.Id, x.Date, x.Name, x.Value, x.Type, x.Status, x.PaymentMethodId, x.SubCategoryId, x.InvoiceYear, x.InvoiceMonth,
-        x.IsCashbackCredit, x.OffsetsExpense, x.PrincipalValue);
+        x.IsCashbackCredit, x.OffsetsExpense, x.PrincipalValue, x.TransferKind);
 
     private IQueryable<FinancialMovement> Movements(Guid accountId)
     {
@@ -119,10 +120,10 @@ public sealed class DashboardQueries(AccountsContext context) : IDashboardQuerie
         var rows = await Movements(accountId)
             .Where(x => x.Date < before && x.Status == realized)
             .Where(x => x.PaymentMethod != null && (x.PaymentMethod.Kind != PaymentMethodKind.Credit || x.Type == transfer))
-            .GroupBy(x => x.Type)
-            .Select(g => new { g.Key, Total = g.Sum(x => x.Value) })
+            .GroupBy(x => new { x.Type, x.TransferKind })
+            .Select(g => new { g.Key.Type, g.Key.TransferKind, Total = g.Sum(x => x.Value) })
             .ToListAsync(cancellationToken);
-        return rows.Sum(r => r.Key == MovementType.MoneyDeposit || r.Key == MovementType.Transfer ? r.Total : -r.Total);
+        return rows.Sum(r => TransferKindExtensions.SignedBalanceDelta(r.Type, r.TransferKind, r.Total));
     }
 
     public async Task<List<DashboardInvoicePayment>> InvoicePaymentsAsync(Guid accountId, IReadOnlyCollection<Guid> cardIds, int fromIndex, int toIndex,
@@ -221,6 +222,7 @@ public sealed class DashboardQueries(AccountsContext context) : IDashboardQuerie
                 IsCashbackCredit = r.IsCashbackCredit,
                 OffsetsExpense = r.OffsetsExpense,
                 PrincipalValue = r.PrincipalValue,
+                TransferKind = r.TransferKind,
             };
         }).ToList();
     }
@@ -260,6 +262,27 @@ public sealed class DashboardQueries(AccountsContext context) : IDashboardQuerie
     public Task<CardInvoiceStatement?> StatementAsync(Guid accountId, Guid cardId, int year, int month, CancellationToken cancellationToken)
         => context.Set<CardInvoiceStatement>()
             .FirstOrDefaultAsync(x => x.AccountId == accountId && x.CardId == cardId && x.Year == year && x.Month == month, cancellationToken);
+
+    public async Task<decimal> NetInvestmentTransfersAsync(Guid accountId, int year, IReadOnlyCollection<int> lockedMonths, CancellationToken cancellationToken)
+    {
+        var start = new DateTime(year, 1, 1);
+        var end = start.AddYears(1);
+        var realized = MovementStatus.Accomplished;
+        var transfer = MovementType.Transfer;
+        var rows = await Movements(accountId)
+            .Where(x => x.Date >= start && x.Date < end && x.Status == realized && x.Type == transfer
+                && (x.TransferKind == TransferKind.InvestmentDeposit || x.TransferKind == TransferKind.InvestmentWithdrawal))
+            .Select(x => new { x.Date.Month, x.TransferKind, x.Value })
+            .ToListAsync(cancellationToken);
+
+        decimal net = 0m;
+        foreach (var r in rows)
+        {
+            if (lockedMonths.Contains(r.Month)) continue;
+            net += r.TransferKind == TransferKind.InvestmentDeposit ? r.Value : -r.Value;
+        }
+        return net;
+    }
 
     public void AddStatement(CardInvoiceStatement statement) => context.Set<CardInvoiceStatement>().Add(statement);
 

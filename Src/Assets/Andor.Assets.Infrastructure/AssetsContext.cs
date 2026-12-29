@@ -23,6 +23,9 @@ public sealed class AssetsContext(DbContextOptions<AssetsContext> options) : Pri
     public DbSet<AssetValuation> AssetValuations => Set<AssetValuation>();
     public DbSet<AssetAttachment> AssetAttachments => Set<AssetAttachment>();
     public DbSet<AssetNote> AssetNotes => Set<AssetNote>();
+    public DbSet<BrokerEntry> BrokerEntries => Set<BrokerEntry>();
+    public DbSet<BrokerPart> BrokerParts => Set<BrokerPart>();
+    public DbSet<BrokerPartTarget> BrokerPartTargets => Set<BrokerPartTarget>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -109,6 +112,62 @@ public sealed class AssetsContext(DbContextOptions<AssetsContext> options) : Pri
             entity.Property(x => x.ContentType).HasMaxLength(100).IsRequired();
             entity.Property(x => x.BlobName).HasMaxLength(300).IsRequired();
             entity.HasIndex(x => new { x.AccountId, x.AssetId });
+        });
+
+        modelBuilder.Entity<BrokerEntry>(entity =>
+        {
+            entity.ToTable("BrokerEntries", "Assets");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.BrokerId).IsRequired();
+            entity.Property(x => x.AccountId).IsRequired();
+            entity.Property(x => x.Amount).HasPrecision(18, 2);
+            entity.Property(x => x.Note).HasMaxLength(300);
+            entity.HasIndex(x => new { x.AccountId, x.BrokerId, x.Date });
+            entity.HasIndex(x => x.MovementId);
+            entity.HasOne<Asset>()
+                .WithMany()
+                .HasForeignKey(x => x.BrokerId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<BrokerPart>(entity =>
+        {
+            entity.ToTable("BrokerParts", "Assets");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.BrokerId).IsRequired();
+            entity.Property(x => x.AccountId).IsRequired();
+            entity.Property(x => x.Name).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.Color).HasMaxLength(7);
+            entity.Property(x => x.Value).HasPrecision(18, 2);
+            entity.HasIndex(x => new { x.AccountId, x.BrokerId });
+            entity.HasIndex(x => new { x.AccountId, x.SubjectType, x.SubjectId });
+            entity.HasOne<Asset>()
+                .WithMany()
+                .HasForeignKey(x => x.BrokerId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(x => x.Targets)
+                .WithOne()
+                .HasForeignKey(t => t.PartId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.Navigation(x => x.Targets).HasField("_targets").UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<BrokerPartTarget>(entity =>
+        {
+            entity.ToTable("BrokerPartTargets", "Assets");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.PartId).IsRequired();
+            entity.Property(x => x.BrokerId).IsRequired();
+            entity.Property(x => x.AccountId).IsRequired();
+            entity.Property(x => x.BucketKey).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.Label).HasMaxLength(60).IsRequired();
+            entity.Property(x => x.TargetPercent).HasPrecision(6, 2);
+            entity.Property(x => x.CurrentPercent).HasPrecision(6, 2);
+            entity.Property(x => x.Color).HasMaxLength(7);
+            entity.HasIndex(x => x.PartId);
         });
     }
 }

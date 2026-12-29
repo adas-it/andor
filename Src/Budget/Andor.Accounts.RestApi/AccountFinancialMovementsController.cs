@@ -118,6 +118,8 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
     internal static TransferKind? TransferKindOf(string? kind) => kind?.Trim().ToLowerInvariant() switch
     {
         "card_cash_advance" => Andor.Accounts.Domain.FinancialMovements.TransferKind.CardCashAdvance,
+        "investment_deposit" => Andor.Accounts.Domain.FinancialMovements.TransferKind.InvestmentDeposit,
+        "investment_withdrawal" => Andor.Accounts.Domain.FinancialMovements.TransferKind.InvestmentWithdrawal,
         _ => null,
     };
 

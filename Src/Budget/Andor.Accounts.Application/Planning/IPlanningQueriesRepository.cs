@@ -26,6 +26,10 @@ public interface IPlanningQueriesRepository
 
     Task<Guid?> GetFirstActivePaymentMethodIdAsync(AccountId accountId, CancellationToken cancellationToken);
 
+    Task<Guid?> GetFirstActiveNonCreditPaymentMethodIdAsync(AccountId accountId, CancellationToken cancellationToken);
+
+    Task<bool> IsActiveNonCreditPaymentMethodAsync(AccountId accountId, Guid paymentMethodId, CancellationToken cancellationToken);
+
     Task ClearAssetReferencesAsync(AccountId accountId, Guid assetId, CancellationToken cancellationToken);
 
     Task ClearGoalReferencesAsync(AccountId accountId, Guid goalId, CancellationToken cancellationToken);

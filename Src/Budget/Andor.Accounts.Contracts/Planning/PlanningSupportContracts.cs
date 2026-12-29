@@ -90,3 +90,16 @@ public sealed record MovementMatchOutput(
     decimal Amount,
     DateOnly Date,
     Guid? UserId);
+
+public sealed record PlanningTransferInput(
+    Guid BrokerId,
+    string Direction,
+    decimal Amount,
+    DateTime Date,
+    Guid? PaymentMethodId = null,
+    string? Name = null,
+    Guid? TransferId = null);
+
+public sealed record PlanningTransferOutput(
+    Guid MovementId,
+    Guid PaymentMethodId);

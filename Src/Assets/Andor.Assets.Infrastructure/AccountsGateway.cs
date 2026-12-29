@@ -49,6 +49,63 @@ public sealed class AccountsGateway(HttpClient http, IHttpContextAccessor access
         return items.ToDictionary(x => x.AssetId);
     }
 
+    public async Task<AccountsTransferResult?> CreateInvestmentTransferAsync(
+        Guid accountId, Guid brokerId, string direction, decimal amount, DateOnly date, Guid? paymentMethodId, string? name, Guid transferId, CancellationToken cancellationToken)
+    {
+        using var request = Request(HttpMethod.Post, $"v1/account/{accountId}/planning/transfers");
+        request.Content = JsonContent.Create(new
+        {
+            brokerId,
+            direction,
+            amount,
+            date = date.ToDateTime(TimeOnly.MinValue),
+            paymentMethodId,
+            name,
+            transferId,
+        }, options: Json);
+
+        return await SendAsync<AccountsTransferResult>(request, cancellationToken);
+    }
+
+    public async Task<AccountsTransferResult?> UpdateInvestmentTransferAsync(
+        Guid accountId, Guid transferId, Guid brokerId, string direction, decimal amount, DateOnly date, Guid? paymentMethodId, string? name, CancellationToken cancellationToken)
+    {
+        using var request = Request(HttpMethod.Put, $"v1/account/{accountId}/planning/transfers/{transferId}");
+        request.Content = JsonContent.Create(new
+        {
+            brokerId,
+            direction,
+            amount,
+            date = date.ToDateTime(TimeOnly.MinValue),
+            paymentMethodId,
+            name,
+            transferId,
+        }, options: Json);
+
+        return await SendAsync<AccountsTransferResult>(request, cancellationToken);
+    }
+
+    public async Task<bool> DeleteInvestmentTransferAsync(
+        Guid accountId, Guid transferId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var request = Request(HttpMethod.Delete, $"v1/account/{accountId}/planning/transfers/{transferId}");
+            using var response = await http.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogWarning("Accounts gateway DELETE {Path} returned {Status}", request.RequestUri, (int)response.StatusCode);
+                return false;
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Accounts gateway DELETE transfer {TransferId} failed", transferId);
+            return false;
+        }
+    }
+
     private HttpRequestMessage Request(HttpMethod method, string path)
     {
         var request = new HttpRequestMessage(method, path);

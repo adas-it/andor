@@ -44,6 +44,13 @@ public static class AssetErrorCode
     public static readonly DomainErrorCode NoteNotFound = DomainErrorCode.New(6_009);
     public static readonly DomainErrorCode InvalidCover = DomainErrorCode.New(6_010);
     public static readonly DomainErrorCode ConcurrencyConflict = DomainErrorCode.New(6_011);
+    public static readonly DomainErrorCode InvalidBroker = DomainErrorCode.New(6_012);
+    public static readonly DomainErrorCode EntryNotFound = DomainErrorCode.New(6_013);
+    public static readonly DomainErrorCode PartNotFound = DomainErrorCode.New(6_014);
+    public static readonly DomainErrorCode InvalidTransfer = DomainErrorCode.New(6_015);
+    public static readonly DomainErrorCode InvalidParts = DomainErrorCode.New(6_016);
+    public static readonly DomainErrorCode AccountsUnavailable = DomainErrorCode.New(6_017);
+    public static readonly DomainErrorCode MergeSameBroker = DomainErrorCode.New(6_018);
 }
 
 public static class AssetCoverRules
@@ -413,6 +420,16 @@ public sealed class Asset
     public void Archive(DateTime utcNow)
     {
         Archived = true;
+        UpdatedAt = utcNow;
+    }
+
+    public void SyncBrokerBalance(decimal balance, DateOnly date, DateTime utcNow)
+    {
+        CurrentValue = Math.Max(0m, decimal.Round(balance, 2));
+        if (date > ValueDate)
+        {
+            ValueDate = date;
+        }
         UpdatedAt = utcNow;
     }
 

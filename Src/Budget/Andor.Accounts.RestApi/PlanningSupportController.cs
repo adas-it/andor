@@ -228,4 +228,43 @@ public sealed class PlanningSupportController(
         CancellationToken cancellationToken)
         => Result(await planning.FindMatchingMovementAsync(
             AccountId.Load(accountId), amount, date, subCategoryId, cancellationToken));
+
+    /// <summary>Creates an idempotent investment transfer (deposit or withdrawal) movement for a broker.</summary>
+    [HttpPost("transfers")]
+    [Authorize(Policy = AccountOperations.TransactionsCreate)]
+    [Consumes(MediaTypeNames.Application.Json)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<PlanningTransferOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> CreateTransfer(
+        [FromRoute] Guid accountId,
+        [FromBody] PlanningTransferInput input,
+        CancellationToken cancellationToken)
+        => Result(await planning.CreateInvestmentTransferAsync(
+            AccountId.Load(accountId), input, currentUser.GetCurrentUser(), cancellationToken));
+
+    /// <summary>Updates an investment transfer movement (amount, date, payment method, name).</summary>
+    [HttpPut("transfers/{transferId:guid}")]
+    [Authorize(Policy = AccountOperations.TransactionsEdit)]
+    [Consumes(MediaTypeNames.Application.Json)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<PlanningTransferOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateTransfer(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid transferId,
+        [FromBody] PlanningTransferInput input,
+        CancellationToken cancellationToken)
+        => Result(await planning.UpdateInvestmentTransferAsync(
+            AccountId.Load(accountId), transferId, input, currentUser.GetCurrentUser(), cancellationToken));
+
+    /// <summary>Idempotently deletes an investment transfer movement.</summary>
+    [HttpDelete("transfers/{transferId:guid}")]
+    [Authorize(Policy = AccountOperations.TransactionsDelete)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> DeleteTransfer(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid transferId,
+        CancellationToken cancellationToken)
+        => Result(await planning.DeleteInvestmentTransferAsync(
+            AccountId.Load(accountId), transferId, currentUser.GetCurrentUser(), cancellationToken));
 }

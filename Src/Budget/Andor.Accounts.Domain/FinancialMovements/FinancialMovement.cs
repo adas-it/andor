@@ -283,6 +283,10 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
 
     public bool IsCardCashAdvance => IsTransfer && TransferKind == FinancialMovements.TransferKind.CardCashAdvance;
 
+    public bool IsInvestmentTransfer => IsTransfer && TransferKind.IsInvestment();
+
+    public decimal SignedBalanceValue => TransferKindExtensions.SignedBalanceDelta(Type, TransferKind, Value);
+
     /// <summary>The fee of a card cash advance: an expense whose parent is the advance.</summary>
     public bool IsAdvanceFee => ParentMovementId is not null && !IsCashbackCredit && !IsAdvanceRepayment && SplitPayments is null;
 
@@ -904,12 +908,25 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
         }
     }
 
-    /// <summary>A card cash advance: with a credit card, its kind, and no category, lines, installments or recurrence.</summary>
+    /// <summary>
+    /// A transfer: card cash advance needs a credit card; investment transfers need a non-credit, non-invoice payment method;
+    /// no category, lines, installments or recurrence.
+    /// </summary>
     private void ValidateTransfer()
     {
-        if (PaymentMethod is { Kind: not PaymentMethodKind.Credit })
+        if (TransferKind == FinancialMovements.TransferKind.CardCashAdvance)
         {
-            AddNotification(nameof(PaymentMethod), FinancialMovementErrorMessages.TransferCardRequired, FinancialMovementErrorCode.TransferCardRequired);
+            if (PaymentMethod is { Kind: not PaymentMethodKind.Credit })
+            {
+                AddNotification(nameof(PaymentMethod), FinancialMovementErrorMessages.TransferCardRequired, FinancialMovementErrorCode.TransferCardRequired);
+            }
+        }
+        else if (TransferKind.IsInvestment())
+        {
+            if (PaymentMethod is { Kind: PaymentMethodKind.Credit or PaymentMethodKind.InvoicePayment })
+            {
+                AddNotification(nameof(PaymentMethod), FinancialMovementErrorMessages.TransferShape, FinancialMovementErrorCode.TransferShape);
+            }
         }
 
         if (TransferKind is null || SubCategory != null || _lines.Count > 0 || Installment != null || RecurrenceId != null)

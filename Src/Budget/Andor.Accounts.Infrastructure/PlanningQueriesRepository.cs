@@ -6,6 +6,8 @@ using Andor.Accounts.Domain.FinancialMovements;
 using Andor.Accounts.Domain.FinancialMovements.ValueObjects;
 using Andor.Accounts.Domain.MovementStatuses;
 using Andor.Accounts.Domain.MovementTypes;
+using Andor.Accounts.Domain.PaymentMethods;
+using Andor.Accounts.Domain.PaymentMethods.ValueObjects;
 using Andor.Accounts.Domain.SubCategories.ValueObjects;
 using Andor.Accounts.Infrastructure.Context;
 using Microsoft.EntityFrameworkCore;
@@ -203,6 +205,36 @@ public sealed class PlanningQueriesRepository(AccountsContext context) : IPlanni
             .FirstOrDefaultAsync(cancellationToken);
 
         return link?.PaymentMethodId.Value;
+    }
+
+    public async Task<Guid?> GetFirstActiveNonCreditPaymentMethodIdAsync(AccountId accountId, CancellationToken cancellationToken)
+    {
+        var link = await context.Set<AccountPaymentMethod>()
+            .AsNoTracking()
+            .Include(x => x.PaymentMethod)
+            .Where(x => x.AccountId == accountId
+                && x.PaymentMethod != null
+                && !x.PaymentMethod.IsDeleted
+                && x.PaymentMethod.Kind != PaymentMethodKind.Credit
+                && x.PaymentMethod.Kind != PaymentMethodKind.InvoicePayment)
+            .OrderBy(x => x.PaymentMethod!.Name)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return link?.PaymentMethodId.Value;
+    }
+
+    public async Task<bool> IsActiveNonCreditPaymentMethodAsync(AccountId accountId, Guid paymentMethodId, CancellationToken cancellationToken)
+    {
+        var pmId = PaymentMethodId.Load(paymentMethodId);
+        return await context.Set<AccountPaymentMethod>()
+            .AsNoTracking()
+            .Include(x => x.PaymentMethod)
+            .AnyAsync(x => x.AccountId == accountId
+                && x.PaymentMethodId == pmId
+                && x.PaymentMethod != null
+                && !x.PaymentMethod.IsDeleted
+                && x.PaymentMethod.Kind != PaymentMethodKind.Credit
+                && x.PaymentMethod.Kind != PaymentMethodKind.InvoicePayment, cancellationToken);
     }
 
     public async Task ClearAssetReferencesAsync(AccountId accountId, Guid assetId, CancellationToken cancellationToken)

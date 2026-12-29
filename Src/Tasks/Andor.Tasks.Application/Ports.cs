@@ -89,6 +89,12 @@ public interface IAccountsGateway
     Task<bool> MovementExistsAsync(Guid accountId, Guid movementId, CancellationToken ct);
 }
 
+public interface IAssetsGateway
+{
+    Task<Dictionary<(PlanSubjectType SubjectType, Guid SubjectId), decimal>> GetLinkedPartTotalsBySubjectAsync(
+        Guid accountId, CancellationToken ct);
+}
+
 public interface ITasksService
 {
     Task<ApplicationResult<TasksSummaryOutput>> ListAsync(Guid accountId, string? status, Guid? assetId, Guid? goalId, DateOnly? clientToday, CancellationToken ct);

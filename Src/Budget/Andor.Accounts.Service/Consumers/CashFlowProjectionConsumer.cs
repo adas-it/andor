@@ -2,6 +2,7 @@ using Andor.Accounts.Domain.Accounts.DomainEvents;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
 using Andor.Accounts.Domain.CashFlows;
 using Andor.Accounts.Domain.CashFlows.Repositories;
+using Andor.Accounts.Domain.FinancialMovements;
 using Andor.Accounts.Domain.MovementStatuses;
 using Andor.Accounts.Domain.MovementTypes;
 using Andor.Foundation.Domain;
@@ -18,7 +19,8 @@ internal sealed record CashFlowMovementMessage(
     decimal Value,
     int Status,
     int Type,
-    bool AffectsBalance = true);
+    bool AffectsBalance = true,
+    int? TransferKind = null);
 
 internal sealed record CashFlowMovementEditedMessage(
     Guid Id,
@@ -32,7 +34,8 @@ internal sealed record CashFlowMovementEditedMessage(
     bool AffectsBalance = true,
     DateTime? PreviousDate = null,
     int? PreviousType = null,
-    bool? PreviousAffectsBalance = null);
+    bool? PreviousAffectsBalance = null,
+    int? TransferKind = null);
 
 public sealed class CashFlowProjectionSubscriptionOptions
 {
@@ -128,20 +131,27 @@ public sealed class CashFlowProjectionConsumer : BackgroundService
             }
 
             var accountId = AccountId.Load(edited.Id);
+            var transferSign = edited.TransferKind.HasValue
+                ? ((TransferKind?)edited.TransferKind.Value).BalanceSign()
+                : 1m;
 
             // Reverse the movement's contribution as it was, then apply it as it is now.
             if (affectedBalance)
             {
+                var prevType = Enumeration<int>.GetByKey<MovementType>(edited.PreviousType ?? edited.Type);
+                var prevValue = prevType == MovementType.Transfer ? -edited.PreviousValue * transferSign : -edited.PreviousValue;
                 await ApplyDeltaAsync(cashFlowRepo, accountId, edited.PreviousDate ?? edited.Date,
-                    Enumeration<int>.GetByKey<MovementType>(edited.PreviousType ?? edited.Type),
-                    Enumeration<int>.GetByKey<MovementStatus>(edited.PreviousStatus), -edited.PreviousValue,
+                    prevType,
+                    Enumeration<int>.GetByKey<MovementStatus>(edited.PreviousStatus), prevValue,
                     args.CancellationToken);
             }
 
             if (edited.AffectsBalance)
             {
-                await ApplyDeltaAsync(cashFlowRepo, accountId, edited.Date, Enumeration<int>.GetByKey<MovementType>(edited.Type),
-                    Enumeration<int>.GetByKey<MovementStatus>(edited.Status), edited.Value, args.CancellationToken);
+                var nextType = Enumeration<int>.GetByKey<MovementType>(edited.Type);
+                var nextValue = nextType == MovementType.Transfer ? edited.Value * transferSign : edited.Value;
+                await ApplyDeltaAsync(cashFlowRepo, accountId, edited.Date, nextType,
+                    Enumeration<int>.GetByKey<MovementStatus>(edited.Status), nextValue, args.CancellationToken);
             }
         }
         else
@@ -155,12 +165,16 @@ public sealed class CashFlowProjectionConsumer : BackgroundService
             }
 
             var accountId = AccountId.Load(message.Id);
+            var type = Enumeration<int>.GetByKey<MovementType>(message.Type);
+            var baseSign = type == MovementType.Transfer && message.TransferKind.HasValue
+                ? ((TransferKind?)message.TransferKind.Value).BalanceSign()
+                : 1m;
             var signedValue = subject == nameof(AccountFinancialMovementRemovedDomainEvent)
-                ? -message.Value
-                : message.Value;
+                ? -message.Value * baseSign
+                : message.Value * baseSign;
 
             await ApplyDeltaAsync(cashFlowRepo, accountId, message.Date,
-                Enumeration<int>.GetByKey<MovementType>(message.Type),
+                type,
                 Enumeration<int>.GetByKey<MovementStatus>(message.Status), signedValue,
                 args.CancellationToken);
         }
