@@ -212,8 +212,9 @@ All under `v1/account`. JWT required (global fallback policy — no `[AllowAnony
 
 | Method | Route | Policy | Description |
 |---|---|---|---|
-| `GET` | `/v1/account/{accountId}/budget/{year}` | `Budgets.View` | `AnnualBudgetOutput`. Never saved: `version: 0`, `lines: []` (200, not 404). |
-| `PUT` | `/v1/account/{accountId}/budget/{year}` | `Budgets.Edit` | `SaveAnnualBudgetInput` (`version`, `lines`); replaces the whole year and answers like the GET, with the new version. |
+| `GET` | `/v1/account/{accountId}/budget/{year}` | `Budgets.View` | `AnnualBudgetOutput` (`lines[].openingReserve` included). Never saved: `version: 0`, `lines: []` (200, not 404). |
+| `PUT` | `/v1/account/{accountId}/budget/{year}` | `Budgets.Edit` | `SaveAnnualBudgetInput` (`version`, `lines` with optional `openingReserve`); replaces the whole year and answers like the GET, with the new version. |
+| `GET` | `/v1/account/{accountId}/budget/{year}/payments` | `Budgets.View` + `Transactions.View` | `BudgetPaymentsOutput`: yearly expense recurring payments (realized, planned, projected), active series (`monthlyAmount`, `longInterval`, `nextMovementId`, `rule`), and monthly totals per subcategory. |
 
 ## Contracts
 
@@ -568,15 +569,24 @@ Spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`. All under `v1/account/{acco
 ## Annual budget (Orçamento)
 
 `AnnualBudget` (`AnnualBudgetId`) is the yearly plan of an account: one per (`AccountId`, `Year`), unique index on both.
-It stores a planned amount **per subcategory and month** (`AnnualBudgetLine`: `SubCategoryId` + `M01`…`M12`,
-`decimal(18,2)`); category and section (income/expense) totals are sums computed by the client.
+It stores a planned amount **per subcategory and month** (`AnnualBudgetLine`: `SubCategoryId` + `M01`…`M12` +
+`OpeningReserve`, `decimal(18,2)`); category and section (income/expense) totals are sums computed by the client.
 
 - **`Version`** (concurrency token): 0 while never saved, +1 on each save. `PUT` sends the version it loaded; another one
   fails with `AnnualBudgetVersionConflict` (16021). Two instances saving the same year are caught by the token too.
 - **`Replace(expectedVersion, lines, usableSubCategories, userId)`** replaces the whole year: each line needs exactly 12
   amounts, `0 ≤ amount ≤ 9 999 999 999.99`, at most 2 decimals; no repeated subcategory; every subcategory must be usable
-  by the account now (custom or linked template, not deleted). Lines that are all zeros are not stored. Raises
+  by the account now (custom or linked template, not deleted). `OpeningReserve` is optional on input: `null` preserves
+  the stored value, `0` clears it, and negative or >2-decimal values fail with `AnnualBudgetInvalidAmounts` (16024).
+  Lines with 12 zeros are dropped unless `OpeningReserve > 0`, and an active subcategory omitted from the PUT that has
+  `OpeningReserve > 0` is preserved with 12 zeros and its opening reserve (CA-28). Raises
   `AnnualBudgetSavedDomainEvent` (`AccountId`, `Year`, `Version`, `LineCount`).
+- **Reserve & payments (`GET /budget/{year}/payments`)**: loads the year's movements and active recurrences in 2 SQL
+  queries, reuses `BudgetActualsQueries` counting rules (realized + planned + projected, splits by line, cashback
+  subtracts, transfers and invoice payments excluded), omits locked months, and returns `series` (`monthlyAmount`,
+  `longInterval`, `nextMovementId`) and `payments` for expense subcategories. `ReserveCalculator` computes monthly
+  `Saved`, `Short`, `FromSaved`, `FirstShort`, and `NeededOpening`.
+- **Account export (`AccountExporter`)**: includes the `"Já guardado"` column on the `"Orçamentos"` sheet.
 - **Year range:** from `Account.StartYear − 1` (current year − 1 without a start) to current year + 5
   (`AnnualBudgetYearOutOfRange`, 16025), for both GET and PUT.
 - **Deleted subcategories:** a subcategory soft-deleted after it was planned keeps its line. The GET returns it with
