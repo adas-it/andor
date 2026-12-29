@@ -17,7 +17,7 @@ namespace Andor.Assets.RestApi;
 [Authorize]
 [Route("v{version:apiVersion}/account/{accountId:guid}/brokers")]
 [Produces(MediaTypeNames.Application.Json)]
-public sealed class BrokersController(IBrokersService service) : BaseController
+public sealed class BrokersController(IBrokersService service, IHoldingsService holdingsService) : BaseController
 {
     [HttpGet]
     [MapToApiVersion("1.0")]
@@ -151,6 +151,102 @@ public sealed class BrokersController(IBrokersService service) : BaseController
         [FromQuery] Guid? subjectId = null,
         CancellationToken cancellationToken = default)
         => Result(await service.ListPartsBySubjectAsync(accountId, subjectType, subjectId, cancellationToken));
+
+    [HttpGet("{brokerId:guid}/holdings")]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<IReadOnlyList<HoldingOutput>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListHoldings(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid brokerId,
+        CancellationToken cancellationToken)
+        => Result(await holdingsService.ListByBrokerAsync(accountId, brokerId, cancellationToken));
+
+    [HttpPost("{brokerId:guid}/holdings")]
+    [Consumes(MediaTypeNames.Application.Json)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<HoldingOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> CreateHolding(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid brokerId,
+        [FromBody] CreateHoldingInput input,
+        CancellationToken cancellationToken)
+        => Result(await holdingsService.CreateHoldingAsync(accountId, brokerId, input, ResolveUserId(), cancellationToken));
+
+    [HttpPut("{brokerId:guid}/holdings/{holdingId:guid}")]
+    [Consumes(MediaTypeNames.Application.Json)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<HoldingOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateHolding(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid brokerId,
+        [FromRoute] Guid holdingId,
+        [FromBody] UpdateHoldingInput input,
+        CancellationToken cancellationToken)
+        => Result(await holdingsService.UpdateHoldingAsync(accountId, brokerId, holdingId, input, ResolveUserId(), cancellationToken));
+
+    [HttpDelete("{brokerId:guid}/holdings/{holdingId:guid}")]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> DeleteHolding(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid brokerId,
+        [FromRoute] Guid holdingId,
+        CancellationToken cancellationToken)
+        => Result(await holdingsService.DeleteHoldingAsync(accountId, brokerId, holdingId, ResolveUserId(), cancellationToken));
+
+    [HttpPost("{brokerId:guid}/holdings/{holdingId:guid}/trades")]
+    [Consumes(MediaTypeNames.Application.Json)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<HoldingOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> AddTrade(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid brokerId,
+        [FromRoute] Guid holdingId,
+        [FromBody] HoldingTradeInput input,
+        CancellationToken cancellationToken)
+        => Result(await holdingsService.AddTradeAsync(accountId, brokerId, holdingId, input, ResolveUserId(), cancellationToken));
+
+    [HttpPut("{brokerId:guid}/holdings/{holdingId:guid}/trades/{tradeId:guid}")]
+    [Consumes(MediaTypeNames.Application.Json)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<HoldingOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateTrade(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid brokerId,
+        [FromRoute] Guid holdingId,
+        [FromRoute] Guid tradeId,
+        [FromBody] HoldingTradeInput input,
+        CancellationToken cancellationToken)
+        => Result(await holdingsService.UpdateTradeAsync(accountId, brokerId, holdingId, tradeId, input, ResolveUserId(), cancellationToken));
+
+    [HttpDelete("{brokerId:guid}/holdings/{holdingId:guid}/trades/{tradeId:guid}")]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<HoldingOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> DeleteTrade(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid brokerId,
+        [FromRoute] Guid holdingId,
+        [FromRoute] Guid tradeId,
+        CancellationToken cancellationToken)
+        => Result(await holdingsService.DeleteTradeAsync(accountId, brokerId, holdingId, tradeId, ResolveUserId(), cancellationToken));
+
+    [HttpGet("~/v{version:apiVersion}/account/{accountId:guid}/exchange-rates")]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<IReadOnlyList<ExchangeRateOutput>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListExchangeRates(
+        [FromRoute] Guid accountId,
+        CancellationToken cancellationToken)
+        => Result(await holdingsService.ListExchangeRatesAsync(accountId, cancellationToken));
+
+    [HttpPut("~/v{version:apiVersion}/account/{accountId:guid}/exchange-rates")]
+    [Consumes(MediaTypeNames.Application.Json)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<ExchangeRateOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpsertExchangeRate(
+        [FromRoute] Guid accountId,
+        [FromBody] UpsertExchangeRateInput input,
+        CancellationToken cancellationToken)
+        => Result(await holdingsService.UpsertExchangeRateAsync(accountId, input, ResolveUserId(), cancellationToken));
 
     private Guid ResolveUserId()
     {

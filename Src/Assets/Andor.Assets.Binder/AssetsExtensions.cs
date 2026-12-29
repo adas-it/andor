@@ -27,6 +27,8 @@ public static class AssetsExtensions
         services.AddScoped<IAssetsService, AssetsService>();
         services.AddScoped<IBrokerRepository, BrokerRepository>();
         services.AddScoped<IBrokersService, BrokersService>();
+        services.AddScoped<IHoldingRepository, HoldingRepository>();
+        services.AddScoped<IHoldingsService, HoldingsService>();
         services.AddScoped<IAssetsDataEraser, AssetsDataEraser>();
 
         services.Configure<AssetsAccountDeletedSubscriptionOptions>(

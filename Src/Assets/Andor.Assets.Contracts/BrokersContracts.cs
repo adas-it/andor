@@ -59,7 +59,8 @@ public sealed record BrokerDetailOutput(
     decimal YieldPercent,
     DateOnly LastUpdatedDate,
     IReadOnlyList<BrokerEntryOutput> Entries,
-    IReadOnlyList<BrokerPartOutput> Parts);
+    IReadOnlyList<BrokerPartOutput> Parts,
+    IReadOnlyList<HoldingOutput>? Holdings = null);
 
 public sealed record BrokerPartBySubjectOutput(
     Guid PartId,

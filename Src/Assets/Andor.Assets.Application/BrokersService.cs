@@ -25,7 +25,8 @@ public interface IBrokersService
 public sealed class BrokersService(
     IBrokerRepository repository,
     IAccountsGateway accounts,
-    TimeProvider clock) : IBrokersService
+    TimeProvider clock,
+    IHoldingRepository? holdingRepository = null) : IBrokersService
 {
     public async Task<ApplicationResult<List<BrokerSummaryOutput>?>> ListAsync(Guid accountId, CancellationToken cancellationToken)
     {
@@ -82,7 +83,10 @@ public sealed class BrokersService(
         }
 
         var (entries, parts) = await EnsureInitializedAsync(broker, actorUserId, cancellationToken);
-        return ApplicationResult<BrokerDetailOutput?>.Success(Data: MapDetail(broker, entries, parts, access.Currency));
+        var holdings = holdingRepository is null
+            ? null
+            : (await holdingRepository.ListByBrokerAsync(accountId, brokerId, cancellationToken)).Select(HoldingsService.ToOutput).ToList();
+        return ApplicationResult<BrokerDetailOutput?>.Success(Data: MapDetail(broker, entries, parts, access.Currency, holdings));
     }
 
     public async Task<ApplicationResult<BrokerDetailOutput?>> UpdateBalanceAsync(
@@ -451,11 +455,19 @@ public sealed class BrokersService(
             receiver.SetValue(receiver.Value + target.Value, now);
         }
 
+        if (holdingRepository is not null)
+        {
+            await holdingRepository.DetachPartAsync(accountId, target.Id, now, cancellationToken);
+        }
+
         await repository.DeletePartAsync(target, cancellationToken);
         await repository.SaveChangesAsync(cancellationToken);
 
         var entries = await repository.ListEntriesAsync(accountId, brokerId, cancellationToken);
-        return ApplicationResult<BrokerDetailOutput?>.Success(Data: MapDetail(broker, entries, remaining, access.Currency));
+        var holdings = holdingRepository is null
+            ? null
+            : (await holdingRepository.ListByBrokerAsync(accountId, brokerId, cancellationToken)).Select(HoldingsService.ToOutput).ToList();
+        return ApplicationResult<BrokerDetailOutput?>.Success(Data: MapDetail(broker, entries, remaining, access.Currency, holdings));
     }
 
     public async Task<ApplicationResult<BrokerDetailOutput?>> UpdatePartValuesAsync(
@@ -622,13 +634,21 @@ public sealed class BrokersService(
             }
         }
 
+        if (holdingRepository is not null)
+        {
+            await holdingRepository.MoveBrokerHoldingsAsync(accountId, source.Id, target.Id, null, now, cancellationToken);
+        }
+
         var newTargetBalance = decimal.Round(targetBalance + sourceBalance, 2);
         target.SyncBrokerBalance(newTargetBalance, today, now);
         source.SyncBrokerBalance(0m, today, now);
         source.Archive(now);
 
         await repository.SaveChangesAsync(cancellationToken);
-        return ApplicationResult<BrokerDetailOutput?>.Success(Data: MapDetail(target, targetEntries, targetParts, access.Currency));
+        var holdings = holdingRepository is null
+            ? null
+            : (await holdingRepository.ListByBrokerAsync(accountId, target.Id, cancellationToken)).Select(HoldingsService.ToOutput).ToList();
+        return ApplicationResult<BrokerDetailOutput?>.Success(Data: MapDetail(target, targetEntries, targetParts, access.Currency, holdings));
     }
 
     public async Task<ApplicationResult<List<BrokerPartBySubjectOutput>?>> ListPartsBySubjectAsync(
@@ -737,7 +757,11 @@ public sealed class BrokersService(
     }
 
     private static BrokerDetailOutput MapDetail(
-        Asset broker, IReadOnlyList<BrokerEntry> entries, IReadOnlyList<BrokerPart> parts, string defaultCurrency)
+        Asset broker,
+        IReadOnlyList<BrokerEntry> entries,
+        IReadOnlyList<BrokerPart> parts,
+        string defaultCurrency,
+        IReadOnlyList<HoldingOutput>? holdings = null)
     {
         var (balance, invested, yieldTotal, yieldPct, lastDate) = ComputeStats(broker, entries);
         return new BrokerDetailOutput(
@@ -757,7 +781,8 @@ public sealed class BrokersService(
                     e.Id, e.BrokerId, (int)e.Kind, e.Date, e.Amount, e.SignedAmount,
                     e.Note, e.MovementId, e.PaymentMethodId, e.CreatedAt))
                 .ToList(),
-            MapParts(parts, balance));
+            MapParts(parts, balance),
+            holdings);
     }
 
     private static List<BrokerPartOutput> MapParts(IReadOnlyList<BrokerPart> parts, decimal balance)

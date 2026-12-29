@@ -72,6 +72,23 @@ public interface IBrokerRepository
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }
 
+public interface IHoldingRepository
+{
+    Task<List<Holding>> ListByBrokerAsync(Guid accountId, Guid brokerId, CancellationToken cancellationToken);
+    Task<Holding?> GetByIdAsync(Guid accountId, Guid brokerId, Guid holdingId, CancellationToken cancellationToken);
+    Task AddAsync(Holding holding, CancellationToken cancellationToken);
+    Task DeleteAsync(Holding holding, CancellationToken cancellationToken);
+    Task AddTradeAsync(HoldingTrade trade, CancellationToken cancellationToken);
+    Task<HoldingTrade?> GetTradeAsync(Guid accountId, Guid holdingId, Guid tradeId, CancellationToken cancellationToken);
+    Task DeleteTradeAsync(HoldingTrade trade, CancellationToken cancellationToken);
+    Task DetachPartAsync(Guid accountId, Guid partId, DateTime utcNow, CancellationToken cancellationToken);
+    Task MoveBrokerHoldingsAsync(Guid accountId, Guid sourceBrokerId, Guid targetBrokerId, Guid? targetPartId, DateTime utcNow, CancellationToken cancellationToken);
+    Task<List<ExchangeRate>> ListExchangeRatesAsync(Guid accountId, CancellationToken cancellationToken);
+    Task<ExchangeRate?> GetExchangeRateAsync(Guid accountId, string currency, CancellationToken cancellationToken);
+    Task AddExchangeRateAsync(ExchangeRate rate, CancellationToken cancellationToken);
+    Task SaveChangesAsync(CancellationToken cancellationToken);
+}
+
 public interface IAssetAttachmentStorage
 {
     Task UploadAsync(string blobName, Stream content, string contentType, CancellationToken cancellationToken);
