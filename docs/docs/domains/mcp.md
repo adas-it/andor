@@ -23,7 +23,7 @@ The server lives in the Accounts service at `/mcp` (Streamable HTTP, stateless).
 | `create_movements` | Saves the movements of that proposal, once. |
 | `list_document_rules` | The account's [rules about documents](assistant.md#rules-about-documents-laritos-memory). |
 | `save_document_rule` / `delete_document_rule` | Keeps or forgets one of those rules, for every member. |
-| `list_tasks` | Tasks with due date, expected cost, repetition, subject and the state of their movement; up to 200. |
+| `list_tasks` | Tasks with due date, expected cost, repetition, reminder, subject and the state of their movement; up to 200. |
 | `list_investments` / `get_investment` | The broker accounts (balance, yield, parts by purpose); one of them with its holdings and yearly results. |
 | `get_tax_summary` | The year's sales and dividends arranged for Portugal's IRS, with totals and warnings, up to 200 rows of each per broker. It says it is not official. |
 | `list_assets` | Houses, vehicles, people, pets, investments: value, debt and the year's spending. |
@@ -59,7 +59,9 @@ it existed gets `connection_without_planning`: the person removes the connector 
 - `set_movement_repeat` refuses transfers, installments, bill payments and the others that are edited only in the app.
 - `set_budget_line` sends the whole year back with one line changed. The version refuses a save made in between.
 - A change that got no answer is reported as `no_answer` (it may have been saved) and is never sent twice.
-- Out for now: reminders, deleting, attachments, transfers to an investment, and importing broker files.
+- `create_task` can set a reminder (time, days before, IANA zone, text). It goes to the person who allowed the connection.
+  Changing the reminder of an existing task is done in the app.
+- Out for now: deleting, attachments, transfers to an investment, and importing broker files.
 
 Tasks, assets and goals live in other services. Accounts calls them with the person's token (`PlanningModules`), and they
 check the access to the account themselves. For that, the endpoints that the tools use are marked `[AllowMcpToken]`; see

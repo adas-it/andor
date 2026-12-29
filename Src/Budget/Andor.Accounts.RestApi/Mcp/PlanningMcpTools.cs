@@ -18,7 +18,7 @@ public sealed class PlanningMcpTools(McpAccess access, IPlanningModules modules)
     private const int MaxRows = 200;
 
     [McpServerTool(Name = "list_tasks", ReadOnly = true, Idempotent = true, OpenWorld = false, Title = "List tasks")]
-    [Description("The tasks of an account: due date, expected cost, repetition, the asset or project each one is about, and whether its " +
+    [Description("The tasks of an account: due date, expected cost, repetition, reminder, the asset or project each one is about, and whether its " +
                  "movement is planned, paid or missing. Up to 200, with the counts of all of them.")]
     public async Task<string> ListTasksAsync(
         [Description(AccountIdText)] string account_id,
@@ -194,7 +194,8 @@ public sealed class PlanningMcpTools(McpAccess access, IPlanningModules modules)
 
     [McpServerTool(Name = "create_task", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false, Title = "Create a task")]
     [Description("Creates a task. Confirm it with the person first. With expected_amount and subcategory_id it also creates the planned " +
-                 "movement of that cost, with the account's first payment method. Not idempotent: never repeat a call that did not " +
+                 "movement of that cost, with the account's first payment method. With remind_at it reminds the person who allowed this " +
+                 "connection, in the app's bell and by push where they turned it on. Not idempotent: never repeat a call that did not " +
                  "answer without checking list_tasks.")]
     public async Task<string> CreateTaskAsync(
         [Description(AccountIdText)] string account_id,
@@ -207,6 +208,10 @@ public sealed class PlanningMcpTools(McpAccess access, IPlanningModules modules)
         [Description("Last date of the repetition, yyyy-MM-dd.")] string? repeat_until = null,
         [Description("The asset it is about, from list_assets.")] string? asset_id = null,
         [Description("The project it is about, from list_projects. Not together with asset_id.")] string? project_id = null,
+        [Description("Time of the reminder in the person's time zone, HH:mm. It needs due_date and time_zone.")] string? remind_at = null,
+        [Description("How many days before due_date to remind, 0 (the same day, the default) to 60.")] int remind_days_before = 0,
+        [Description("The person's time zone (IANA), e.g. Europe/Lisbon. Ask when you do not know it.")] string? time_zone = null,
+        [Description("Text of the reminder, up to 200 characters; without it, the title.")] string? remind_text = null,
         CancellationToken cancellationToken = default)
     {
         if (!TryDay(due_date, out var due) || !TryDay(repeat_until, out var until))
@@ -226,6 +231,11 @@ public sealed class PlanningMcpTools(McpAccess access, IPlanningModules modules)
             return McpAccess.Error("amount_and_subcategory_go_together");
         }
 
+        if (!TryReminder(remind_at, remind_days_before, time_zone, remind_text, due, out var reminder))
+        {
+            return McpAccess.Error("invalid_reminder");
+        }
+
         return await ChangeAsync<TaskItem>(account_id, PlanningModule.Tasks, "tasks", new
         {
             title,
@@ -237,7 +247,13 @@ public sealed class PlanningMcpTools(McpAccess access, IPlanningModules modules)
             expectedSubCategoryId = subCategory,
             repeat = every,
             repeatUntil = until,
-        }, task => new { task = TaskView(task) }, cancellationToken);
+            reminder,
+        }, task => new
+        {
+            task = TaskView(task),
+            // a moment that has passed is not sent late
+            reminderWarning = reminder is not null && task.RemindAtUtc is null ? "That moment has passed: no reminder will be sent." : null,
+        }, cancellationToken);
     }
 
     [McpServerTool(Name = "complete_task", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false, Title = "Complete a task")]
@@ -446,6 +462,7 @@ public sealed class PlanningMcpTools(McpAccess access, IPlanningModules modules)
         repeat = PlanningWords.Of(PlanningWords.TaskRepeats, t.Repeat),
         t.RepeatUntil, t.ExpectedAmount, subcategoryId = t.ExpectedSubCategoryId, movementId = t.ExpectedMovementId, movement = t.MovementState,
         t.PaidAmount, t.PaidOn, t.AssetId, projectId = t.GoalId,
+        reminder = t.Reminder is { } r ? new { r.DaysBefore, r.Time, r.TimeZone, r.Text, nextAtUtc = t.RemindAtUtc } : null,
     };
 
     private static object AssetView(AssetItem a) => new
@@ -481,6 +498,25 @@ public sealed class PlanningMcpTools(McpAccess access, IPlanningModules modules)
     {
         p.Total, p.Paid, p.ToPay, saved = p.Saved.OnAccount + p.Saved.LinkedParts, p.Missing, p.TasksDone, p.TasksTotal, p.Status,
     };
+
+    /// <summary>No time means no reminder; the other fields alone are a mistake, not something to ignore.</summary>
+    private static bool TryReminder(string? time, int daysBefore, string? timeZone, string? text, DateOnly? due, out TaskReminderItem? reminder)
+    {
+        reminder = null;
+        if (string.IsNullOrWhiteSpace(time))
+        {
+            return daysBefore == 0 && string.IsNullOrWhiteSpace(text);
+        }
+
+        if (due is null || string.IsNullOrWhiteSpace(timeZone)
+                        || !TimeOnly.TryParseExact(time.Trim(), "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var at))
+        {
+            return false;
+        }
+
+        reminder = new TaskReminderItem(daysBefore, at, timeZone.Trim(), text);
+        return true;
+    }
 
     private static bool TryDay(string? text, out DateOnly? day)
     {
