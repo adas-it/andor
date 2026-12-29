@@ -65,14 +65,14 @@ public sealed class HoldingRepository(AssetsContext context) : IHoldingRepositor
         // the imported history follows; a row that both brokers have stays once
         var kept = (await context.BrokerActivities
             .Where(a => a.AccountId == accountId && a.BrokerId == targetBrokerId)
-            .Select(a => a.ImportKey)
-            .ToListAsync(cancellationToken)).ToHashSet(StringComparer.Ordinal);
+            .ToListAsync(cancellationToken)).ToDictionary(a => a.ImportKey, StringComparer.Ordinal);
         foreach (var activity in await context.BrokerActivities
                      .Where(a => a.AccountId == accountId && a.BrokerId == sourceBrokerId)
                      .ToListAsync(cancellationToken))
         {
-            if (kept.Contains(activity.ImportKey))
+            if (kept.TryGetValue(activity.ImportKey, out var same))
             {
+                _ = same.FillTax(activity.GrossAmount, activity.ForeignTax, activity.TaxNote, activity.Isin);
                 _ = context.BrokerActivities.Remove(activity);
             }
             else

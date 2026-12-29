@@ -49,6 +49,43 @@ public sealed class ReserveCalculatorTests
         actPayments.Should().Throw<ArgumentException>();
     }
 
+    [Fact]
+    public void Calculate_CA41_QuarterlyBillInMarch_MatchesExpectedFromSavedAndShortage()
+    {
+        var plan40 = Enumerable.Repeat(40m, 12).ToArray();
+
+        // 40/mo, 0 in Jan & Feb, 120 in Mar -> fromSaved[2] = 80, within budget (short = 0)
+        var exact = ReserveCalculator.Calculate(plan40, [0, 0, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0], 0m, 1);
+        exact.FromSaved[2].Should().Be(80m);
+        exact.Short[2].Should().Be(0m);
+
+        // 40/mo, 0 in Jan & Feb, 126.40 in Mar -> fromSaved[2] = 80, over by 6.40
+        var slight = ReserveCalculator.Calculate(plan40, [0, 0, 126.40m, 0, 0, 0, 0, 0, 0, 0, 0, 0], 0m, 1);
+        slight.FromSaved[2].Should().Be(80m);
+        slight.Short[2].Should().Be(6.40m);
+
+        // Nothing saved before (0 in Jan & Feb, 40 in Mar) + 120 in Mar -> fromSaved[2] = 0, over by 80
+        var nothingSaved = ReserveCalculator.Calculate(
+            [0, 0, 40, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            [0, 0, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            0m,
+            1);
+        nothingSaved.FromSaved[2].Should().Be(0m);
+        nothingSaved.Short[2].Should().Be(80m);
+    }
+
+    [Theory]
+    [InlineData(0, 120, 120, 0)]     // CA-42: year to March is 120 of 120, opening = 0 -> never adds monthly 80 again
+    [InlineData(80, 120, 120, 0)]    // No excess -> 0
+    [InlineData(80, 120, 180, 60)]   // Excess 60 < opening 80 -> 60
+    [InlineData(80, 120, 250, 80)]   // Excess 130 > opening 80 -> capped at 80
+    [InlineData(0, 120, 200, 0)]     // No opening -> 0 even with excess
+    [InlineData(-10, 100, 150, 0)]   // Negative opening guard -> 0
+    public void FromOpening_ComputesYearlyOpeningContribution(decimal opening, decimal totalPlanned, decimal totalActual, decimal expected)
+    {
+        ReserveCalculator.FromOpening(opening, totalPlanned, totalActual).Should().Be(expected);
+    }
+
     public sealed record VectorsFile(List<ReserveCase> Reserve);
 
     public sealed record ReserveCase(string Name, ReserveInputDto Input, ReserveExpectedDto Expected);

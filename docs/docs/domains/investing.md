@@ -38,13 +38,29 @@ All endpoints require Bearer JWT (`[Authorize]`) and verify account access with 
 | `PUT` / `DELETE` | `/brokers/{brokerId}/transfers/{entryId}` | Updates or removes a broker transfer entry. |
 | `POST` / `PUT` / `DELETE` | `/brokers/{brokerId}/parts` (`/{partId}`) | Creates, updates, or deletes allocation sub-parts inside a broker. |
 | `PUT` | `/brokers/{brokerId}/parts/values` | Bulk-updates current values across a broker's parts (`UpdateBrokerPartValuesInput`). |
+| `GET` | `/tax-summary?year=` | Sales and dividends of a year, arranged for Portugal's IRS (`TaxSummaryOutput`). Base route `v1/account/{accountId}`. |
+| `GET` | `/tax-summary/file?year=&lang=` | The same summary as a workbook. |
+| `PUT` | `/tax-summary/brokers/{brokerId}`, `/holdings/{holdingId}`, `/dividends/{activityId}` | Country of the broker, corrections of a security, and tax of a dividend. |
+| `GET` | `/securities?ticker=` | Securities of the shared list with this ticker. |
+
+## Summary for Portugal's IRS
+
+A help to organize the data, not an official document. Rules that are easy to break:
+
+- Sales are matched to the **oldest** purchases of the same broker (`SaleLots`, CIRS article 43). The rest of Lareo uses the
+  average cost, so the two results differ on purpose.
+- Only brokers in euros take part. There is no official exchange rate yet.
+- `Security` is the only table shared by all accounts. It holds public data (ISIN, ticker, country and code), never a name typed
+  by a person nor who holds it. A correction is saved in the holdings of the account, not in the list.
+- Importing a file again **completes** a saved dividend that lacks the gross amount or the tax, and keeps what a person typed.
+  The new columns are not part of the row's content key, so files imported before them still match.
 
 ## Domain error codes
 
 Broker and holding error codes live in `AssetErrorCode` (`6012?6018`):
 `InvalidBroker` (`6012`), `EntryNotFound` (`6013`), `PartNotFound` (`6014`),
 `InvalidTransfer` (`6015`), `InvalidParts` (`6016`), `AccountsUnavailable` (`6017`),
-`MergeSameBroker` (`6018`).
+`MergeSameBroker` (`6018`). Country, ISIN or tax data that is not valid is `InvalidTaxData` (`6026`).
 
 ## Integration
 

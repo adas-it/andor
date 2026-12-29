@@ -56,6 +56,9 @@ public interface IAccountsGateway
 public interface IBrokerRepository
 {
     Task<List<Asset>> ListBrokersAsync(Guid accountId, CancellationToken cancellationToken);
+
+    /// <summary>Archived ones too: what they sold in the year still counts for the tax.</summary>
+    Task<List<Asset>> ListAllBrokersAsync(Guid accountId, CancellationToken cancellationToken);
     Task<Asset?> GetBrokerAsync(Guid accountId, Guid brokerId, CancellationToken cancellationToken);
     Task<List<BrokerEntry>> ListEntriesAsync(Guid accountId, Guid brokerId, CancellationToken cancellationToken);
     Task<List<BrokerEntry>> ListEntriesForBrokersAsync(Guid accountId, IReadOnlyCollection<Guid> brokerIds, CancellationToken cancellationToken);
@@ -87,6 +90,15 @@ public interface IHoldingRepository
     Task<ExchangeRate?> GetExchangeRateAsync(Guid accountId, string currency, CancellationToken cancellationToken);
     Task AddExchangeRateAsync(ExchangeRate rate, CancellationToken cancellationToken);
     Task SaveChangesAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>The list of securities that all accounts share.</summary>
+public interface ISecurityRepository
+{
+    Task<List<Security>> ListByTickerAsync(string ticker, CancellationToken cancellationToken);
+
+    /// <summary>Adds the ones not known yet. The list is only a help: a failure here never undoes what the person saved.</summary>
+    Task AddMissingAsync(IReadOnlyList<Security> securities, CancellationToken cancellationToken);
 }
 
 public interface IAssetAttachmentStorage

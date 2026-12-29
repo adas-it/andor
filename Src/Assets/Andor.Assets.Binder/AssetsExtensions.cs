@@ -1,5 +1,6 @@
 using Andor.Assets.Application;
 using Andor.Assets.Application.Import;
+using Andor.Assets.Application.Tax;
 using Andor.Assets.Infrastructure;
 using Andor.Assets.RestApi;
 using Andor.Foundation.Binder;
@@ -32,6 +33,10 @@ public static class AssetsExtensions
         services.AddScoped<IHoldingsService, HoldingsService>();
         services.AddScoped<IBrokerImportRepository, BrokerImportRepository>();
         services.AddScoped<IBrokerImportService, BrokerImportService>();
+        services.AddScoped<ISecurityRepository, SecurityRepository>();
+        services.AddScoped<ITaxSummaryRepository, TaxSummaryRepository>();
+        services.AddScoped<ITaxSummaryService, TaxSummaryService>();
+        services.AddSingleton<ITaxWorkbookWriter, TaxWorkbookWriter>();
         services.AddSingleton<IBrokerTableReader, BrokerTableReader>();
         services.AddSingleton<IBrokerTemplateWriter, BrokerTemplateWriter>();
         services.AddScoped<IAssetsDataEraser, AssetsDataEraser>();

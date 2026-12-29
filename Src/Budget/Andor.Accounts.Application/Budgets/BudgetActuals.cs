@@ -24,20 +24,21 @@ public enum BudgetStatus
 
 public static class BudgetRules
 {
-    /// <summary>Expense: ≤ 100% within, ≤ 110% slightly above, more = over; planned 0 with spending = over.</summary>
-    public static BudgetStatus Expense(decimal planned, decimal? actual)
+    /// <summary>Expense: ≤ 100% within, ≤ 110% slightly above, more = over; planned + fromSaved ≤ 0 with spending = over.</summary>
+    public static BudgetStatus Expense(decimal planned, decimal? actual, decimal fromSaved = 0m)
     {
         if (actual is not { } real || real == 0)
         {
             return BudgetStatus.Neutral;
         }
 
-        if (planned <= 0)
+        var available = planned + fromSaved;
+        if (available <= 0)
         {
             return BudgetStatus.Over;
         }
 
-        var ratio = real / planned;
+        var ratio = real / available;
         if (ratio <= 1m)
         {
             return BudgetStatus.Within;
@@ -46,17 +47,19 @@ public static class BudgetRules
         return ratio <= 1.1m ? BudgetStatus.Slightly : BudgetStatus.Over;
     }
 
-    /// <summary>"Acima do orçado" for the dashboard count: any status but within/neutral.</summary>
-    public static bool IsOver(decimal planned, decimal actual) => Expense(planned, actual) is BudgetStatus.Slightly or BudgetStatus.Over;
+    /// <summary>"Acima do orçado" for the dashboard count: any status but within/neutral (compares against planned + fromSaved).</summary>
+    public static bool IsOver(decimal planned, decimal actual, decimal fromSaved = 0m)
+        => Expense(planned, actual, fromSaved) is BudgetStatus.Slightly or BudgetStatus.Over;
 
-    /// <summary>Order of the dashboard top list: real/planned, planned 0 with spending first.</summary>
-    public static decimal UsageRatio(decimal planned, decimal actual)
+    /// <summary>Order of the dashboard top list: real/(planned + fromSaved), available ≤ 0 with spending first.</summary>
+    public static decimal UsageRatio(decimal planned, decimal actual, decimal fromSaved = 0m)
     {
-        if (planned <= 0)
+        var available = planned + fromSaved;
+        if (available <= 0)
         {
             return actual > 0 ? decimal.MaxValue : 0;
         }
 
-        return actual / planned;
+        return actual / available;
     }
 }

@@ -71,7 +71,8 @@ public sealed partial class LareoMcpTools(
 
     [McpServerTool(Name = "get_month_overview", ReadOnly = true, Idempotent = true, OpenWorld = false, Title = "Month overview")]
     [Description("The month of an account: balance, spending (all, on cards, planned), key figures, spending by category " +
-                 "(with category ids), the month's budget when the person may see budgets, and the open card bills.")]
+                 "(with category ids), the month's budget when the person may see budgets (including fromSaved: compare " +
+                 "actual against planned + fromSaved before saying a category went over budget), and the open card bills.")]
     public Task<string> MonthOverviewAsync(
         [Description("Account id from list_accounts.")] string account_id,
         [Description("Year, e.g. 2026.")] int year,
@@ -96,8 +97,11 @@ public sealed partial class LareoMcpTools(
             new { year, month, type, category_id, status, search, page }, cancellationToken);
 
     [McpServerTool(Name = "get_budget_vs_actual", ReadOnly = true, Idempotent = true, OpenWorld = false, Title = "Budget vs actual")]
-    [Description("The budget of a year of an account against what was realized, by category and month. Needs the " +
-                 "permission to see budgets.")]
+    [Description("The budget of a year of an account against what was realized, by category and month (planned, actual, " +
+                 "openingReserve, fromSaved, carry over). For expense subcategories with a long-interval bill or " +
+                 "openingReserve, fromSaved is the part of the month's actual covered by what was set aside earlier: " +
+                 "compare actual against planned + fromSaved before saying a month went over budget; in the year total " +
+                 "only openingReserve adds (never sum monthly fromSaved). Needs the permission to see budgets.")]
     public Task<string> BudgetVsActualAsync(
         [Description("Account id from list_accounts.")] string account_id,
         [Description("Year, e.g. 2026.")] int year,

@@ -15,6 +15,12 @@ public sealed class BrokerRepository(AssetsContext context) : IBrokerRepository
             .ThenBy(a => a.Name)
             .ToListAsync(cancellationToken);
 
+    public Task<List<Asset>> ListAllBrokersAsync(Guid accountId, CancellationToken cancellationToken)
+        => context.Assets.AsNoTracking()
+            .Where(a => a.AccountId == accountId && a.Type == AssetType.Investment)
+            .OrderBy(a => a.Name)
+            .ToListAsync(cancellationToken);
+
     public Task<Asset?> GetBrokerAsync(Guid accountId, Guid brokerId, CancellationToken cancellationToken)
         => context.Assets
             .Include(a => a.Valuations)

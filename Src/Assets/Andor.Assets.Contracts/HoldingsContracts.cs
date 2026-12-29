@@ -43,7 +43,8 @@ public sealed record CreateHoldingInput(
     Guid? PartId = null,
     decimal Price = 0m,
     DateOnly? PriceDate = null,
-    HoldingTradeInput? InitialTrade = null);
+    HoldingTradeInput? InitialTrade = null,
+    string? Isin = null);
 
 public sealed record UpdateHoldingInput(
     string Ticker,
@@ -51,7 +52,8 @@ public sealed record UpdateHoldingInput(
     string ClassKey,
     Guid? PartId = null,
     decimal Price = 0m,
-    DateOnly? PriceDate = null);
+    DateOnly? PriceDate = null,
+    string? Isin = null);
 
 public sealed record ExchangeRateOutput(
     Guid Id,

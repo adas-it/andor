@@ -12,9 +12,9 @@ The server lives in the Accounts service at `/mcp` (Streamable HTTP, stateless).
 | Tool | What it returns |
 |---|---|
 | `list_accounts` | The accounts the person is a member of: id, name, currency, member count and the person's role. |
-| `get_month_overview` | Balance, spending, key figures, spending by category, the month's budget (when the person may see budgets) and the open card bills. |
+| `get_month_overview` | Balance, spending, key figures, spending by category, the month's budget (when the person may see budgets, including `fromSaved` so actual is compared against `planned + fromSaved`) and the open card bills. |
 | `list_movements` | A month's movements, newest first, 50 per page, filtered by type, category, status or name. |
-| `get_budget_vs_actual` | A year's budget against what was realized. Needs the permission to see budgets. |
+| `get_budget_vs_actual` | A year's budget against what was realized, including `openingReserve` and `fromSaved` (for long-interval / opening-reserve expense lines, compare actual against `planned + fromSaved`; in the year total only `openingReserve` adds). Needs the permission to see budgets. |
 | `list_categories` | The subcategories in use, with their category, type and id. |
 | `set_movement_category` | Moves up to 50 movements to another subcategory of the same type. |
 | `update_movement` | Changes the date, value, name or description of one movement. |

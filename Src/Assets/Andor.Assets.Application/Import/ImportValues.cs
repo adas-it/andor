@@ -208,6 +208,7 @@ public static class BrokerRowValidator
     public const string FieldTotal = "total";
     public const string FieldFees = "fees";
     public const string FieldCurrency = "currency";
+    public const string FieldTax = "tax";
 
     private const decimal MaxAmount = 1_000_000_000_000m;
 
@@ -248,6 +249,11 @@ public static class BrokerRowValidator
         if (row.Fees < 0m || (row.Kind == BrokerRowKinds.Buy && row.Total is { } paid && row.Fees > paid))
         {
             errors.Add(FieldFees);
+        }
+
+        if (row.Tax is < 0m or > MaxAmount || Math.Abs(row.Gross ?? 0m) > MaxAmount)
+        {
+            errors.Add(FieldTax);
         }
 
         if (errors.Count == 0 && BrokerRowKinds.IsTrade(row.Kind) && PriceOf(row) > MaxAmount)

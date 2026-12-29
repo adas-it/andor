@@ -57,6 +57,7 @@ public static class AssetErrorCode
     public static readonly DomainErrorCode ImportFileInvalid = DomainErrorCode.New(6_023);
     public static readonly DomainErrorCode ImportAiQuota = DomainErrorCode.New(6_024);
     public static readonly DomainErrorCode ImportTooManyRows = DomainErrorCode.New(6_025);
+    public static readonly DomainErrorCode InvalidTaxData = DomainErrorCode.New(6_026);
 }
 
 public static class AssetCoverRules
@@ -244,6 +245,9 @@ public sealed class Asset
     public bool IsFavorite { get; private set; }
     public Guid? ResponsibleUserId { get; private set; }
     public string? Currency { get; private set; }
+
+    /// <summary>Of a broker: the country where it is, asked by the tax summary.</summary>
+    public string? BrokerCountry { get; private set; }
     public string? DetailsJson { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
     public bool Archived { get; private set; }
@@ -257,6 +261,18 @@ public sealed class Asset
 
     private Asset()
     {
+    }
+
+    public DomainResult SetBrokerCountry(string? country, DateTime utcNow)
+    {
+        if (Type != AssetType.Investment || TaxCountries.Normalize(country) is not { } code)
+        {
+            return DomainResult.Failure(errors: [new Notification("country", "Unknown country.", AssetErrorCode.InvalidTaxData)]);
+        }
+
+        BrokerCountry = code;
+        UpdatedAt = utcNow;
+        return DomainResult.Success();
     }
 
     public decimal ComputeEstimatedValue(decimal contributionsSinceValueDate)

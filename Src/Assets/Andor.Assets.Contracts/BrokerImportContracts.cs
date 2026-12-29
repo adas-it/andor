@@ -2,7 +2,9 @@ namespace Andor.Assets.Contracts;
 
 /// <summary>
 /// One row of the Lareo template, whatever file it came from. <paramref name="Total"/> is what left or entered the broker
-/// account, fees included; <paramref name="Quantity"/> of a split is the number of shares held after it.
+/// account, fees included; <paramref name="Quantity"/> of a split is the number of shares held after it. Of a dividend:
+/// <paramref name="Gross"/> before the tax withheld abroad, <paramref name="Tax"/> that tax, and <paramref name="TaxNote"/> the
+/// tax as written when it is in a currency that the file does not convert.
 /// </summary>
 public sealed record BrokerImportRow(
     string Key,
@@ -15,11 +17,15 @@ public sealed record BrokerImportRow(
     decimal? Quantity = null,
     decimal? Total = null,
     decimal Fees = 0m,
-    decimal? Result = null);
+    decimal? Result = null,
+    decimal? Gross = null,
+    decimal? Tax = null,
+    string? TaxNote = null);
 
 /// <summary>
 /// <paramref name="Errors"/>: field names to correct. <paramref name="Status"/>: new, imported (the same row of the same
-/// file is already saved) or similar (another record has the same date, kind, asset and value).
+/// file is already saved), similar (another record has the same date, kind, asset and value) or completes (the dividend is
+/// saved, and this row brings the gross amount or the tax that it lacks).
 /// </summary>
 public sealed record BrokerImportPreviewRow(
     int FileIndex,
@@ -58,7 +64,8 @@ public sealed record BrokerImportOutput(
     string FileNames,
     int TradesCount,
     int ActivitiesCount,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    int CompletedCount = 0);
 
 public sealed record BrokerYearResult(
     int Year,

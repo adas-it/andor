@@ -61,4 +61,9 @@ public class RecurringMovementQueries(AccountsContext context) : IRecurringMovem
     public async Task<IReadOnlyList<Guid>> AccountsWithActiveAsync(CancellationToken cancellationToken)
         => await context.Set<RecurringMovement>().Where(x => x.IsActive).Select(x => x.AccountId).Distinct()
             .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<RecurringMovement>> ActiveByAccountAsync(AccountId accountId, CancellationToken cancellationToken)
+        => await context.Set<RecurringMovement>().AsNoTracking()
+            .Where(x => x.AccountId == accountId.Value && x.IsActive)
+            .ToListAsync(cancellationToken);
 }

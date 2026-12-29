@@ -84,6 +84,11 @@ public sealed class HoldingsService(
             return FromDomainFailure<HoldingOutput>(result);
         }
 
+        if (!TrySetIsin(holding, input.Isin, utcNow))
+        {
+            return InvalidIsin();
+        }
+
         await repository.AddAsync(holding, cancellationToken);
 
         if (input.InitialTrade is not null)
@@ -141,9 +146,34 @@ public sealed class HoldingsService(
             return FromDomainFailure<HoldingOutput>(res);
         }
 
+        if (!TrySetIsin(holding, input.Isin, clock.GetUtcNow().UtcDateTime))
+        {
+            return InvalidIsin();
+        }
+
         await repository.SaveChangesAsync(cancellationToken);
         return ApplicationResult<HoldingOutput>.Success(Data: ToOutput(holding));
     }
+
+    /// <summary>Without an ISIN the holding keeps what it has. False when what was typed is not one.</summary>
+    private static bool TrySetIsin(Holding holding, string? isin, DateTime utcNow)
+    {
+        if (string.IsNullOrWhiteSpace(isin))
+        {
+            return true;
+        }
+
+        if (!SecurityFacts.IsIsin(isin.Trim().ToUpperInvariant()))
+        {
+            return false;
+        }
+
+        holding.SetIsin(isin, utcNow);
+        return true;
+    }
+
+    private static ApplicationResult<HoldingOutput> InvalidIsin()
+        => ApplicationResult<HoldingOutput>.Failure([new ErrorModel((int)AssetErrorCode.InvalidTaxData, "Invalid ISIN.", "isin")]);
 
     public async Task<ApplicationResult<object?>> DeleteHoldingAsync(
         Guid accountId, Guid brokerId, Guid holdingId, Guid actorUserId, CancellationToken cancellationToken)

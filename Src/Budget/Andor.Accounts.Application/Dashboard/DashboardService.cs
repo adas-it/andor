@@ -465,16 +465,25 @@ public sealed class DashboardService(
         var categories = (computed?.Lines ?? [])
             .Where(l => !l.IsIncome)
             .GroupBy(l => l.CategoryId)
-            .Select(g => new DashboardBudgetCategoryOutput(g.Key.ToString(), g.First().CategoryName, g.First().Icon, g.First().Color,
-                g.Sum(l => l.Planned[index]), g.Sum(l => l.Actual[index] ?? 0)))
+            .Select(g => new DashboardBudgetCategoryOutput(
+                g.Key.ToString(),
+                g.First().CategoryName,
+                g.First().Icon,
+                g.First().Color,
+                g.Sum(l => l.Planned[index]),
+                g.Sum(l => l.Actual[index] ?? 0),
+                g.Sum(l => l.FromSaved[index] ?? 0)))
             .ToList();
 
-        return new DashboardBudgetOutput(categories.Sum(c => c.Planned), categories.Sum(c => c.Actual),
-            categories.Count(c => BudgetRules.IsOver(c.Planned, c.Actual)),
+        return new DashboardBudgetOutput(
+            categories.Sum(c => c.Planned),
+            categories.Sum(c => c.Actual),
+            categories.Count(c => BudgetRules.IsOver(c.Planned, c.Actual, c.FromSaved)),
             categories.Where(c => c.Planned > 0 || c.Actual > 0)
-                .OrderByDescending(c => BudgetRules.UsageRatio(c.Planned, c.Actual))
+                .OrderByDescending(c => BudgetRules.UsageRatio(c.Planned, c.Actual, c.FromSaved))
                 .Take(5)
-                .ToList())
+                .ToList(),
+            categories.Sum(c => c.FromSaved))
         {
             HasBudget = computed?.HasBudget ?? false,
         };

@@ -30,6 +30,7 @@ public sealed class AssetsContext(DbContextOptions<AssetsContext> options) : Pri
     public DbSet<HoldingTrade> HoldingTrades => Set<HoldingTrade>();
     public DbSet<BrokerActivity> BrokerActivities => Set<BrokerActivity>();
     public DbSet<BrokerImport> BrokerImports => Set<BrokerImport>();
+    public DbSet<Security> Securities => Set<Security>();
     public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -58,6 +59,7 @@ public sealed class AssetsContext(DbContextOptions<AssetsContext> options) : Pri
             entity.Property(x => x.Priority).HasDefaultValue((byte)3);
             entity.Property(x => x.IsFavorite).HasDefaultValue(false);
             entity.Property(x => x.Currency).HasMaxLength(3);
+            entity.Property(x => x.BrokerCountry).HasMaxLength(2);
             entity.Property(x => x.DetailsJson)
                 .HasConversion(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.Converter("Assets.Assets.DetailsJson"));
             entity.Property(x => x.RowVersion).IsRowVersion();
@@ -186,6 +188,8 @@ public sealed class AssetsContext(DbContextOptions<AssetsContext> options) : Pri
             entity.Property(x => x.Name).HasMaxLength(120).IsRequired();
             entity.Property(x => x.ClassKey).HasMaxLength(30).IsRequired();
             entity.Property(x => x.Isin).HasMaxLength(Holding.MaxIsinLength);
+            entity.Property(x => x.TaxCountry).HasMaxLength(2);
+            entity.Property(x => x.TaxCode).HasMaxLength(3);
             entity.Property(x => x.Price).HasPrecision(18, 6);
             entity.HasIndex(x => new { x.AccountId, x.BrokerId });
             entity.HasIndex(x => new { x.AccountId, x.PartId });
@@ -226,6 +230,14 @@ public sealed class AssetsContext(DbContextOptions<AssetsContext> options) : Pri
             entity.Property(x => x.Ticker).HasMaxLength(Holding.MaxTickerLength);
             entity.Property(x => x.Name).HasMaxLength(Holding.MaxNameLength);
             entity.Property(x => x.ImportKey).HasMaxLength(HoldingTrade.MaxImportKeyLength).IsRequired();
+            entity.Property(x => x.Isin).HasMaxLength(Holding.MaxIsinLength);
+            entity.Property(x => x.GrossAmount).HasPrecision(18, 2);
+            entity.Property(x => x.ForeignTax).HasPrecision(18, 2);
+            entity.Property(x => x.PortugueseTax).HasPrecision(18, 2);
+            entity.Property(x => x.TaxNote).HasMaxLength(BrokerActivity.MaxTaxNoteLength);
+            entity.Property(x => x.PayerTaxId).HasMaxLength(BrokerActivity.PayerTaxIdLength);
+            entity.Property(x => x.TaxCountry).HasMaxLength(2);
+            entity.Property(x => x.TaxCode).HasMaxLength(3);
             entity.HasIndex(x => new { x.BrokerId, x.ImportKey }).IsUnique();
             entity.HasIndex(x => new { x.AccountId, x.BrokerId, x.Date });
             entity.HasOne<Asset>()
@@ -245,6 +257,17 @@ public sealed class AssetsContext(DbContextOptions<AssetsContext> options) : Pri
                 .WithMany()
                 .HasForeignKey(x => x.BrokerId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Security>(entity =>
+        {
+            entity.ToTable("Securities", "Assets");
+            entity.HasKey(x => x.Isin);
+            entity.Property(x => x.Isin).HasMaxLength(Holding.MaxIsinLength);
+            entity.Property(x => x.Ticker).HasMaxLength(Security.MaxTickerLength).IsRequired();
+            entity.Property(x => x.Country).HasMaxLength(2);
+            entity.Property(x => x.TaxCode).HasMaxLength(3).IsRequired();
+            entity.HasIndex(x => x.Ticker);
         });
 
         modelBuilder.Entity<ExchangeRate>(entity =>

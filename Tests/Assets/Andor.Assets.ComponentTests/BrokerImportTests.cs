@@ -106,7 +106,7 @@ public sealed class BrokerImportTests
             Broker = AddBroker("Example Broker");
             Service = new BrokerImportService(new BrokerImportRepository(Context), new HoldingRepository(Context), new BrokerRepository(Context),
                 new FakeAccounts(access ?? new PlanningAccess(true, true, true, Guid.NewGuid(), "EUR", null)), Allowance,
-                new BrokerTableReader(), new BrokerTemplateWriter(), Ai, new FixedClock());
+                new BrokerTableReader(), new BrokerTemplateWriter(), Ai, new SecurityRepository(Context), new FixedClock());
         }
 
         public Asset AddBroker(string name)
@@ -363,6 +363,92 @@ public sealed class BrokerImportTests
         lost.Ai.Columns = new BrokerColumnMapping();
         (await Code(lost)).Should().Be((int)AssetErrorCode.ImportFileNotRecognized);
         lost.Allowance.Charged.Should().Equal(false);
+    }
+
+    private const string DividendCsv = """
+        Action,Time,ISIN,Ticker,Name,Notes,ID,No. of shares,Price / share,Currency (Price / share),Exchange rate,Result,Total,Currency (Total),Conversion fee,Currency (Conversion fee),Tax,Tax currency,Gross
+        Dividend (Ordinary),2026-02-05 10:00:00,XX0000000019,AAAA,Example One,,,2.5000000000,0.50,USD,0.80,,1.00,EUR,,,0.15,EUR,
+        Dividend (Ordinary),2026-05-05 10:00:00,XX0000000019,AAAA,Example One,,,2.5000000000,0.50,USD,,,1.00,EUR,,,0.30,USD,
+        Dividend (Ordinary),2026-08-05 10:00:00,XX0000000019,AAAA,Example One,,,2.5000000000,0.50,USD,2.00,,1.00,EUR,,,0.30,USD,1.40
+        """;
+
+    private static readonly BrokerColumnMapping DividendMapping = Mapping with { Taxes = [new(16, 17)], Gross = [new(18, null)] };
+
+    [Fact]
+    public async Task Dividend_brings_gross_and_tax_and_a_tax_without_a_rate_is_only_a_note()
+    {
+        await using var world = new World();
+        world.Ai.Columns = DividendMapping;
+
+        var rows = (await world.PreviewAsync(DividendCsv)).Rows.Select(r => r.Row).ToList();
+
+        rows.Select(r => (r.Gross, r.Tax, r.TaxNote)).Should().Equal((null, 0.15m, null), (null, null, "0.30 USD"), (1.40m, 0.15m, null));
+        _ = await world.ConfirmAsync(rows);
+        world.Context.BrokerActivities.OrderBy(a => a.Date).ToList().Select(a => (a.GrossAmount, a.ForeignTax, a.TaxNote, a.Isin)).Should().Equal(
+            (1.15m, 0.15m, null, "XX0000000019"), (null, null, "0.30 USD", "XX0000000019"), (1.40m, 0.15m, null, "XX0000000019"));
+    }
+
+    [Fact]
+    public async Task Importing_again_completes_the_saved_dividend_once_and_keeps_what_was_typed()
+    {
+        await using var world = new World();
+        _ = await world.ConfirmAsync((await world.PreviewAsync()).Rows.Select(r => r.Row));
+        world.Ai.Columns = DividendMapping;
+        var csv = string.Join("\n", DividendCsv.Split('\n').Take(2));
+
+        var again = (await world.PreviewAsync(csv)).Rows.Single();
+        again.Status.Should().Be("completes");
+        var saved = await world.ConfirmAsync([again.Row]);
+
+        saved.Should().BeEquivalentTo(new { TradesCount = 0, ActivitiesCount = 0, CompletedCount = 1 });
+        world.Context.BrokerImports.Should().ContainSingle("completing a dividend is not a new import");
+        world.Context.BrokerActivities.Single(a => a.Kind == BrokerActivityKind.Dividend).Should()
+            .BeEquivalentTo(new { Amount = 1m, GrossAmount = 1.15m, ForeignTax = 0.15m });
+        (await world.PreviewAsync(csv)).Rows.Single().Status.Should().Be("imported");
+    }
+
+    [Fact]
+    public async Task Dividend_from_another_file_completes_the_saved_one_and_not_a_copy()
+    {
+        await using var world = new World();
+        _ = await world.ConfirmAsync((await world.PreviewAsync()).Rows.Select(r => r.Row));
+        world.Ai.Columns = DividendMapping;
+        var line = DividendCsv.Split('\n').Take(2).Last();
+        // the time is not the same, so the row has another identity; the second equal one is a different dividend
+        var csv = DividendCsv.Split('\n')[0] + "\n" + line.Replace("10:00:00", "11:00:00") + "\n" + line.Replace("10:00:00", "12:00:00");
+
+        var preview = await world.PreviewAsync(csv);
+
+        preview.Rows.Select(r => r.Status).Should().Equal("completes", "new");
+        var saved = await world.ConfirmAsync(preview.Rows.Select(r => r.Row));
+        saved.Should().BeEquivalentTo(new { ActivitiesCount = 1, CompletedCount = 1 });
+        world.Context.BrokerActivities.Count(a => a.Kind == BrokerActivityKind.Dividend).Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Template_downloaded_before_the_dividend_columns_is_still_read()
+    {
+        await using var world = new World();
+        world.Ai.IsConfigured = false;
+        var texts = BrokerTemplateTexts.English;
+        var old = string.Join(",", BrokerTemplateTexts.ColumnOrder.Take(9).Select(c => texts.Columns[c]));
+        var current = string.Join(",", BrokerTemplateTexts.ColumnOrder.Select(c => texts.Columns[c]));
+
+        (await world.PreviewAsync($"{old}\n05/01/2026,{texts.Kinds["dividend"]},AAAA,,,,10,,")).Rows.Single().Row.Gross.Should().BeNull();
+        (await world.PreviewAsync($"{current}\n05/01/2026,{texts.Kinds["dividend"]},AAAA,,,,10,,,12,2")).Rows.Single().Row
+            .Should().BeEquivalentTo(new { Total = 10m, Gross = 12m, Tax = 2m });
+    }
+
+    [Fact]
+    public async Task Import_adds_only_securities_with_a_real_isin_to_the_shared_list()
+    {
+        await using var world = new World();
+        var row = new BrokerImportRow("k1", "buy", new DateOnly(2026, 1, 5), null, "aapl", "A name", "US0378331005", 1m, 10m, 0m);
+
+        _ = await world.ConfirmAsync([row, row with { Key = "k2", Ticker = "NOPE", Isin = "XX0000000019" }, row with { Key = "k3" }]);
+
+        world.Context.Securities.Should().ContainSingle().Which.Should()
+            .BeEquivalentTo(new { Isin = "US0378331005", Ticker = "AAPL", Country = "US", TaxCode = "G01" });
     }
 
     [Fact]

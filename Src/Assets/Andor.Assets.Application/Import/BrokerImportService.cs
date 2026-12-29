@@ -31,6 +31,7 @@ public sealed partial class BrokerImportService(
     IBrokerTableReader tables,
     IBrokerTemplateWriter templates,
     IBrokerFileAi ai,
+    ISecurityRepository securities,
     TimeProvider clock) : IBrokerImportService
 {
     private static readonly HashSet<string> DocumentTypes =
@@ -105,6 +106,7 @@ public sealed partial class BrokerImportService(
     public const string StatusNew = "new";
     public const string StatusImported = "imported";
     public const string StatusSimilar = "similar";
+    public const string StatusCompletes = "completes";
 
     private async Task<(FileReading? Reading, AiAllowance? Used, ErrorModel? Error)> ReadAsync(
         Guid accountId, BrokerFile file, string currency, CancellationToken cancellationToken)
@@ -202,6 +204,9 @@ public sealed partial class BrokerImportService(
             contents[content] = contents.GetValueOrDefault(content) + 1;
         }
 
+        var byKey = activities.ToDictionary(a => a.ImportKey, StringComparer.Ordinal);
+        var byContent = activities.Where(a => !incoming.Contains(a.ImportKey)).ToLookup(Content, StringComparer.Ordinal);
+        var completed = new HashSet<string>(StringComparer.Ordinal);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var rows = new List<BrokerImportPreviewRow>();
         for (var i = 0; i < readings.Count; i++)
@@ -213,24 +218,35 @@ public sealed partial class BrokerImportService(
                     continue; // two files that cover the same days
                 }
 
+                var row = read.Row;
                 var status = StatusNew;
-                if (keys.Contains(read.Row.Key))
+                if (keys.Contains(row.Key))
                 {
-                    status = StatusImported;
+                    status = byKey.TryGetValue(row.Key, out var same) && CanComplete(same, row) ? StatusCompletes : StatusImported;
                 }
-                else if (Content(read.Row) is { } content && contents.GetValueOrDefault(content) > 0)
+                else if (Content(row) is { } content && contents.GetValueOrDefault(content) > 0)
                 {
                     contents[content]--;
                     status = StatusSimilar;
+                    if (byContent[content].FirstOrDefault(a => CanComplete(a, row) && !completed.Contains(a.ImportKey)) is { } known)
+                    {
+                        // the same dividend, read from another file: the row takes the identity of the saved one
+                        _ = completed.Add(known.ImportKey);
+                        row = row with { Key = known.ImportKey };
+                        status = StatusCompletes;
+                    }
                 }
 
-                rows.Add(new BrokerImportPreviewRow(i, read.Line, read.Row, status,
-                    [.. read.Errors, .. BrokerRowValidator.Check(read.Row, today)]));
+                rows.Add(new BrokerImportPreviewRow(i, read.Line, row, status,
+                    [.. read.Errors, .. BrokerRowValidator.Check(row, today)]));
             }
         }
 
         return rows;
     }
+
+    private static bool CanComplete(BrokerActivity saved, BrokerImportRow row)
+        => row.Kind == BrokerRowKinds.Dividend && saved.CanFill(row.Gross, row.Tax, row.TaxNote);
 
     private static string Content(string ticker, HoldingTrade trade)
         => FormattableString.Invariant($"{(int)trade.Kind}|{trade.Date:yyyy-MM-dd}|{ticker}|{trade.Quantity:0.0000}");
@@ -377,10 +393,23 @@ public sealed partial class BrokerImportService(
         }
 
         var saved = await holdings.ListByBrokerAsync(accountId, brokerId, cancellationToken);
+        var existingActivities = await imports.ListActivitiesToEditAsync(accountId, brokerId, cancellationToken);
         var known = saved.SelectMany(h => h.Trades).Select(t => t.ImportKey).OfType<string>()
-            .Concat((await imports.ListActivitiesAsync(accountId, brokerId, cancellationToken)).Select(a => a.ImportKey))
+            .Concat(existingActivities.Select(a => a.ImportKey))
             .ToHashSet(StringComparer.Ordinal);
         var fresh = rows.Where(r => known.Add(r.Key)).ToList();
+        var existingByKey = existingActivities.ToDictionary(a => a.ImportKey, StringComparer.Ordinal);
+        var completed = rows.Count(r => r.Kind == BrokerRowKinds.Dividend && existingByKey.TryGetValue(r.Key, out var dividend) &&
+                                        dividend.FillTax(r.Gross, r.Tax, r.TaxNote, r.Isin));
+        if (fresh.Count == 0 && completed > 0)
+        {
+            // nothing to undo later, so there is no import to keep
+            var names = string.Join(", ", input.FileNames ?? []);
+            return await imports.TrySaveAsync(cancellationToken)
+                ? ApplicationResult<BrokerImportOutput?>.Success(Data: new BrokerImportOutput(input.ImportId, names, 0, 0, now, completed))
+                : Fail<BrokerImportOutput>(SavedByAnother());
+        }
+
         if (fresh.Count == 0)
         {
             return Fail<BrokerImportOutput>(new ErrorModel((int)AssetErrorCode.ImportNothingNew, "Everything in this file is already saved.", "rows"));
@@ -402,6 +431,8 @@ public sealed partial class BrokerImportService(
                     return FromDomain(result);
                 }
 
+                activity.SetIsin(row.Isin);
+                _ = activity.FillTax(row.Gross, row.Tax, row.TaxNote, row.Isin);
                 activities.Add(activity);
                 continue;
             }
@@ -444,10 +475,18 @@ public sealed partial class BrokerImportService(
         }
 
         await imports.AddAsync(import, created.Values.ToList(), trades, activities, cancellationToken);
-        return await imports.TrySaveAsync(cancellationToken)
-            ? ApplicationResult<BrokerImportOutput?>.Success(Data: ToOutput(import))
-            : Fail<BrokerImportOutput>(new ErrorModel((int)AssetErrorCode.ConcurrencyConflict, "These rows were being saved by another request.", "rows"));
+        if (!await imports.TrySaveAsync(cancellationToken))
+        {
+            return Fail<BrokerImportOutput>(SavedByAnother());
+        }
+
+        await securities.AddMissingAsync(
+            fresh.Select(r => Security.From(r.Isin, r.Ticker, r.Name, now)).OfType<Security>().DistinctBy(s => s.Isin).ToList(), cancellationToken);
+        return ApplicationResult<BrokerImportOutput?>.Success(Data: ToOutput(import) with { CompletedCount = completed });
     }
+
+    private static ErrorModel SavedByAnother()
+        => new((int)AssetErrorCode.ConcurrencyConflict, "These rows were being saved by another request.", "rows");
 
     public async Task<ApplicationResult<object?>> UndoAsync(Guid accountId, Guid brokerId, Guid importId, CancellationToken cancellationToken)
     {

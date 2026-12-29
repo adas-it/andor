@@ -20,6 +20,11 @@ public sealed class BrokerImportRepository(AssetsContext context) : IBrokerImpor
             .Where(x => x.AccountId == accountId && x.BrokerId == brokerId)
             .ToListAsync(cancellationToken);
 
+    public Task<List<BrokerActivity>> ListActivitiesToEditAsync(Guid accountId, Guid brokerId, CancellationToken cancellationToken)
+        => context.BrokerActivities
+            .Where(x => x.AccountId == accountId && x.BrokerId == brokerId)
+            .ToListAsync(cancellationToken);
+
     public Task<BrokerActivity?> GetActivityAsync(Guid accountId, Guid brokerId, Guid activityId, CancellationToken cancellationToken)
         => context.BrokerActivities
             .FirstOrDefaultAsync(x => x.AccountId == accountId && x.BrokerId == brokerId && x.Id == activityId, cancellationToken);

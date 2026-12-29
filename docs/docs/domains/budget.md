@@ -215,6 +215,7 @@ All under `v1/account`. JWT required (global fallback policy — no `[AllowAnony
 | `GET` | `/v1/account/{accountId}/budget/{year}` | `Budgets.View` | `AnnualBudgetOutput` (`lines[].openingReserve` included). Never saved: `version: 0`, `lines: []` (200, not 404). |
 | `PUT` | `/v1/account/{accountId}/budget/{year}` | `Budgets.Edit` | `SaveAnnualBudgetInput` (`version`, `lines` with optional `openingReserve`); replaces the whole year and answers like the GET, with the new version. |
 | `GET` | `/v1/account/{accountId}/budget/{year}/payments` | `Budgets.View` + `Transactions.View` | `BudgetPaymentsOutput`: yearly expense recurring payments (realized, planned, projected), active series (`monthlyAmount`, `longInterval`, `nextMovementId`, `rule`), and monthly totals per subcategory. |
+| `GET` | `/v1/account/{accountId}/budget/{year}/vs-actual` | `Budgets.View` + `Transactions.View` | `BudgetVsActualOutput`: planned vs realized per subcategory and month, including `openingReserve` and `fromSaved` (reserve used from earlier months on long-interval / opening-reserve expense lines). |
 
 ## Contracts
 
@@ -586,6 +587,14 @@ It stores a planned amount **per subcategory and month** (`AnnualBudgetLine`: `S
   subtracts, transfers and invoice payments excluded), omits locked months, and returns `series` (`monthlyAmount`,
   `longInterval`, `nextMovementId`) and `payments` for expense subcategories. `ReserveCalculator` computes monthly
   `Saved`, `Short`, `FromSaved`, `FirstShort`, and `NeededOpening`.
+- **Budget x Actual & Dashboard (`GET /budget/{year}/vs-actual`, `GET /dashboard`)**: for expense subcategories with a
+  long-interval active recurrence in the year or `OpeningReserve > 0`, `fromSaved[m]` is computed over realized amounts
+  via `ReserveCalculator` (`min(setAsideBefore, max(0, actual − planned))`). Other subcategories return `0`; future and
+  locked months return `null` (locked months count as `0` in the reserve calculation). "Over budget" compares actual
+  against `planned + fromSaved` (without changing `planned` or `actual`). In year/accumulated totals, months already
+  compensate each other, so only `ReserveCalculator.FromOpening(opening, Σ planned, Σ actual)` adds per line (never sum
+  monthly `fromSaved`). Dashboard exposes `budget.fromSaved` and `budget.top[].fromSaved`, and `BudgetRules.IsOver` /
+  `UsageRatio` compare against `planned + fromSaved`.
 - **Account export (`AccountExporter`)**: includes the `"Já guardado"` column on the `"Orçamentos"` sheet.
 - **Year range:** from `Account.StartYear − 1` (current year − 1 without a start) to current year + 5
   (`AnnualBudgetYearOutOfRange`, 16025), for both GET and PUT.

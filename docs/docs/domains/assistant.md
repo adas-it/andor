@@ -73,9 +73,9 @@ every fact still comes from tools that are bound to the account.
 
 | Tool | Data |
 |---|---|
-| `get_month_overview(year, month)` | Balance, spending, KPIs, spending by category (with ids), the month's budget (if allowed), card bills |
+| `get_month_overview(year, month)` | Balance, spending, KPIs, spending by category (with ids), the month's budget (if allowed, including `fromSaved`: compare actual against `planned + fromSaved`), card bills |
 | `list_movements(year, month, type?, category_id?, status?, search?, page?)` | Movements of the month, 50 per page, with the month's totals and the files each one already has (kind, name, size) |
-| `get_budget_vs_actual(year)` | Yearly budget against realized amounts, by category and month (needs `Budgets.View`) |
+| `get_budget_vs_actual(year)` | Yearly budget against realized amounts, by category and month, including `openingReserve` and `fromSaved` (compare actual against `planned + fromSaved`; in year totals only `openingReserve` adds; needs `Budgets.View`) |
 | `list_categories()` | Subcategories in use, with ids (needs `Transactions.Edit`) |
 | `propose_movement_change(movement_id, ...)` | Records a proposal: category, date, value, name, description, `apply_to` for installments (needs `Transactions.Edit`) |
 | `list_rules()` | The rules of the account about documents |

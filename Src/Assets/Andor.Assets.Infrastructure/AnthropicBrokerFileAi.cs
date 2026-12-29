@@ -79,6 +79,8 @@ public sealed class AnthropicBrokerFileAi : IBrokerFileAi
           account currency, false when it is multiplied. Check it with quantity, price and total of a row.
         - fees: columns with fees and taxes charged on the trades, each with its currency column or null. Do not list tax already
           taken from a dividend.
+        - gross: columns with the amount of a dividend before the tax withheld, only when the file has one apart from the total.
+        - taxes: columns with the tax withheld from a dividend. Each with its currency column or null.
         - totalIncludesFees: true when the total of a buy already has the fees in it. Check it the same way.
         - id: the column with the broker's own id of each row.
         - result: profit or loss of a sale.
@@ -101,6 +103,8 @@ public sealed class AnthropicBrokerFileAi : IBrokerFileAi
         - total: money that left or entered the broker account, with the fees in it. When only quantity, price and fees are
           printed: quantity x price, plus the fees on a buy, minus the fees on a sell.
         - fees: fees and taxes of the trade, or null. result: profit or loss of a sale when printed, or null.
+        - gross: of a dividend, the amount before the tax withheld; tax: that tax; taxCurrency: ISO code of both. Null when not
+          printed; 0 only when the document prints zero.
         - currency: ISO code of the total.
         - Use null for what is not printed. Never invent a value.
 
@@ -126,6 +130,8 @@ public sealed class AnthropicBrokerFileAi : IBrokerFileAi
         ["rateDivides"] = new { type = "boolean" },
         ["totals"] = AmountColumns(),
         ["fees"] = AmountColumns(),
+        ["gross"] = AmountColumns(),
+        ["taxes"] = AmountColumns(),
         ["id"] = Nullable(IntegerType),
         ["result"] = Nullable(IntegerType),
         ["totalIncludesFees"] = new { type = "boolean" },
@@ -160,6 +166,9 @@ public sealed class AnthropicBrokerFileAi : IBrokerFileAi
                 ["fees"] = Nullable(NumberType),
                 ["result"] = Nullable(NumberType),
                 ["currency"] = Nullable(StringType),
+                ["gross"] = Nullable(NumberType),
+                ["tax"] = Nullable(NumberType),
+                ["taxCurrency"] = Nullable(StringType),
             }),
         },
     });

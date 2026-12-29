@@ -33,6 +33,10 @@ namespace Andor.Assets.Infrastructure.Migrations
                     b.Property<bool>("Archived")
                         .HasColumnType("bit");
 
+                    b.Property<string>("BrokerCountry")
+                        .HasMaxLength(2)
+                        .HasColumnType("nvarchar(2)");
+
                     b.Property<string>("Color")
                         .HasMaxLength(7)
                         .HasColumnType("nvarchar(7)");
@@ -270,6 +274,14 @@ namespace Andor.Assets.Infrastructure.Migrations
                     b.Property<DateOnly>("Date")
                         .HasColumnType("date");
 
+                    b.Property<decimal?>("ForeignTax")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("GrossAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<Guid>("ImportId")
                         .HasColumnType("uniqueidentifier");
 
@@ -278,12 +290,36 @@ namespace Andor.Assets.Infrastructure.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("nvarchar(80)");
 
+                    b.Property<string>("Isin")
+                        .HasMaxLength(12)
+                        .HasColumnType("nvarchar(12)");
+
                     b.Property<int>("Kind")
                         .HasColumnType("int");
 
                     b.Property<string>("Name")
                         .HasMaxLength(120)
                         .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("PayerTaxId")
+                        .HasMaxLength(9)
+                        .HasColumnType("nvarchar(9)");
+
+                    b.Property<decimal?>("PortugueseTax")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("TaxCode")
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<string>("TaxCountry")
+                        .HasMaxLength(2)
+                        .HasColumnType("nvarchar(2)");
+
+                    b.Property<string>("TaxNote")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
 
                     b.Property<string>("Ticker")
                         .HasMaxLength(20)
@@ -552,6 +588,17 @@ namespace Andor.Assets.Infrastructure.Migrations
                     b.Property<DateOnly?>("PriceDate")
                         .HasColumnType("date");
 
+                    b.Property<string>("TaxCode")
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<string>("TaxCountry")
+                        .HasMaxLength(2)
+                        .HasColumnType("nvarchar(2)");
+
+                    b.Property<bool?>("TaxListed")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Ticker")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -628,6 +675,36 @@ namespace Andor.Assets.Infrastructure.Migrations
                         .HasFilter("[ImportKey] IS NOT NULL");
 
                     b.ToTable("HoldingTrades", "Assets");
+                });
+
+            modelBuilder.Entity("Andor.Assets.Domain.Security", b =>
+                {
+                    b.Property<string>("Isin")
+                        .HasMaxLength(12)
+                        .HasColumnType("nvarchar(12)");
+
+                    b.Property<string>("Country")
+                        .HasMaxLength(2)
+                        .HasColumnType("nvarchar(2)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("TaxCode")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<string>("Ticker")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("nvarchar(12)");
+
+                    b.HasKey("Isin");
+
+                    b.HasIndex("Ticker");
+
+                    b.ToTable("Securities", "Assets");
                 });
 
             modelBuilder.Entity("Andor.Foundation.Infrastructure.Outbox.OutboxMessage", b =>
