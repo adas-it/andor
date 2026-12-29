@@ -61,6 +61,32 @@ public sealed class HoldingRepository(AssetsContext context) : IHoldingRepositor
         {
             h.MoveToBroker(targetBrokerId, targetPartId, utcNow);
         }
+
+        // the imported history follows; a row that both brokers have stays once
+        var kept = (await context.BrokerActivities
+            .Where(a => a.AccountId == accountId && a.BrokerId == targetBrokerId)
+            .Select(a => a.ImportKey)
+            .ToListAsync(cancellationToken)).ToHashSet(StringComparer.Ordinal);
+        foreach (var activity in await context.BrokerActivities
+                     .Where(a => a.AccountId == accountId && a.BrokerId == sourceBrokerId)
+                     .ToListAsync(cancellationToken))
+        {
+            if (kept.Contains(activity.ImportKey))
+            {
+                _ = context.BrokerActivities.Remove(activity);
+            }
+            else
+            {
+                activity.MoveToBroker(targetBrokerId);
+            }
+        }
+
+        foreach (var import in await context.BrokerImports
+                     .Where(i => i.AccountId == accountId && i.BrokerId == sourceBrokerId)
+                     .ToListAsync(cancellationToken))
+        {
+            import.MoveToBroker(targetBrokerId);
+        }
     }
 
     public Task<List<ExchangeRate>> ListExchangeRatesAsync(Guid accountId, CancellationToken cancellationToken)

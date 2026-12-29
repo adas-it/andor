@@ -7,7 +7,11 @@ public sealed record HoldingTradeOutput(
     DateOnly Date,
     decimal Quantity,
     decimal Price,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    decimal Fees = 0m,
+    decimal? Result = null,
+    DateTime? ExecutedAt = null,
+    bool Imported = false);
 
 public sealed record HoldingOutput(
     Guid Id,
@@ -22,7 +26,9 @@ public sealed record HoldingOutput(
     decimal AveragePrice,
     decimal CurrentValue,
     bool Oversold,
-    IReadOnlyList<HoldingTradeOutput> Trades);
+    IReadOnlyList<HoldingTradeOutput> Trades,
+    string? Isin = null,
+    decimal RealizedResult = 0m);
 
 public sealed record HoldingTradeInput(
     int Kind,

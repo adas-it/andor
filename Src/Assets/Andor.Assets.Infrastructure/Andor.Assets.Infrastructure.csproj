@@ -9,6 +9,8 @@
     <PackageReference Include="Microsoft.Extensions.Http" />
     <PackageReference Include="Azure.Storage.Blobs" />
     <PackageReference Include="Anthropic" />
+    <PackageReference Include="ClosedXML" />
+    <PackageReference Include="CsvHelper" />
   </ItemGroup>
 
   <ItemGroup>

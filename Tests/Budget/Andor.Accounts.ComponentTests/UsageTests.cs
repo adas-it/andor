@@ -4,6 +4,7 @@ using Andor.Accounts.Contracts.Entitlements;
 using Andor.Accounts.Contracts.FinancialMovements.Response;
 using Andor.Accounts.Contracts.FinancialMovements.Resquests;
 using Andor.Accounts.Contracts.PaymentMethods;
+using Andor.Accounts.Contracts.Planning;
 using Andor.Accounts.Domain.Ai;
 using Andor.Accounts.Domain.PermissionTypes;
 using Andor.Accounts.Infrastructure.Context;
@@ -93,6 +94,32 @@ public sealed class UsageTests : IAsyncLifetime
         usage.Limits[Limits.BudgetsMax].Names.Should().HaveCount(2);
         usage.Limits[Limits.MembersMax].Used.Should().Be(2);
     }
+
+    /// <summary>Assets reads broker files on its own and charges them here.</summary>
+    [Fact]
+    public async Task Ai_ReadingsOfAPlanningService_CountAsImports_OnlyWhenUsable()
+    {
+        var (accountId, owner, ownerUser) = await Api.CreateBudgetAsync();
+        var (viewer, _) = await Api.AddMemberAsync(owner, accountId, PermissionType.Viewer);
+        await SeedAiAsync(accountId, ownerUser.Id, ownerUser.Id, AiUsageKinds.DocumentRead, 13);
+        var url = $"v1/account/{accountId}/planning/ai-usage";
+        var token = TestContext.Current.CancellationToken;
+        Task<PlanningAiBalanceOutput> Balance() => GetBalanceAsync(owner, url);
+
+        (await owner.PostAsJsonAsync(url, new PlanningAiUsageInput("claude-haiku-5-5", 3000, 800, true), ComponentTestJson.Options, token)).EnsureSuccessStatusCode();
+        (await owner.PostAsJsonAsync(url, new PlanningAiUsageInput("claude-haiku-5-5", -5, 800, false), ComponentTestJson.Options, token)).EnsureSuccessStatusCode();
+        (await Balance()).Should().Be(new PlanningAiBalanceOutput(true, 14, 15));
+
+        (await owner.PostAsJsonAsync(url, new PlanningAiUsageInput("claude-haiku-5-5", 3000, 800, true), ComponentTestJson.Options, token)).EnsureSuccessStatusCode();
+        (await Balance()).Should().Be(new PlanningAiBalanceOutput(false, 15, 15));
+
+        (await viewer.GetAsync(url, token)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await viewer.PostAsJsonAsync(url, new PlanningAiUsageInput("claude-haiku-5-5", 1, 1, true), ComponentTestJson.Options, token))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    private static async Task<PlanningAiBalanceOutput> GetBalanceAsync(HttpClient client, string url)
+        => await ReadAsync<PlanningAiBalanceOutput>(await client.GetAsync(url, TestContext.Current.CancellationToken));
 
     [Fact]
     public async Task Ai_OnceThePlanHasCredits_TheImportsAreNotLimitedApart()

@@ -51,6 +51,22 @@ public sealed class AssetsDataEraser(AssetsContext context, IAssetAttachmentStor
             .ToListAsync(cancellationToken);
         context.BrokerEntries.RemoveRange(entries);
 
+        context.BrokerActivities.RemoveRange(await context.BrokerActivities
+            .Where(x => x.AccountId == accountId)
+            .ToListAsync(cancellationToken));
+        context.BrokerImports.RemoveRange(await context.BrokerImports
+            .Where(x => x.AccountId == accountId)
+            .ToListAsync(cancellationToken));
+        context.HoldingTrades.RemoveRange(await context.HoldingTrades
+            .Where(x => x.AccountId == accountId)
+            .ToListAsync(cancellationToken));
+        context.Holdings.RemoveRange(await context.Holdings
+            .Where(x => x.AccountId == accountId)
+            .ToListAsync(cancellationToken));
+        context.ExchangeRates.RemoveRange(await context.ExchangeRates
+            .Where(x => x.AccountId == accountId)
+            .ToListAsync(cancellationToken));
+
         var assets = await context.Assets
             .Where(x => x.AccountId == accountId)
             .ToListAsync(cancellationToken);

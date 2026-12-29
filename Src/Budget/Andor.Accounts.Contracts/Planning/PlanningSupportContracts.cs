@@ -100,6 +100,12 @@ public sealed record PlanningTransferInput(
     string? Name = null,
     Guid? TransferId = null);
 
+/// <summary>AI imports of the account's plan this month. <paramref name="Limit"/> null: no quota of imports.</summary>
+public sealed record PlanningAiBalanceOutput(bool CanImport, int Used, long? Limit);
+
+/// <summary>Tokens of one reading made by a planning service. <paramref name="Charged"/> false: it gave nothing usable.</summary>
+public sealed record PlanningAiUsageInput(string Model, long InputTokens, long OutputTokens, bool Charged);
+
 public sealed record PlanningTransferOutput(
     Guid MovementId,
     Guid PaymentMethodId);
