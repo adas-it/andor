@@ -191,7 +191,8 @@ public sealed class TaxSummaryTests
 
         var summary = await world.GetAsync();
         summary.Brokers.SelectMany(b => b.Sales).Should().HaveCount(2).And.OnlyContain(s => s.Domestic && s.CountryNumber == 620 && s.Code == "G20" && !s.Listed);
-        summary.Brokers.SelectMany(b => b.Dividends).Single().Country.Should().Be("PT");
+        summary.Brokers[0].Sales[0].Edited.Should().Equal("country", "code", "listed");
+        summary.Brokers.SelectMany(b => b.Dividends).Single().Should().BeEquivalentTo(new { Country = "PT", Edited = Array.Empty<string>() });
         ErrorOf(await world.Service.SetSecurityAsync(world.AccountId, holding.Id, new SetSecurityTaxInput("QQ"), None)).Should().Be((int)AssetErrorCode.InvalidTaxData);
         ErrorOf(await world.Service.SetSecurityAsync(world.AccountId, holding.Id, new SetSecurityTaxInput(null, "E11"), None)).Should().Be((int)AssetErrorCode.InvalidTaxData);
         ErrorOf(await world.Service.SetSecurityAsync(Guid.NewGuid(), holding.Id, new SetSecurityTaxInput("US"), None)).Should().Be((int)AssetErrorCode.EntryNotFound);

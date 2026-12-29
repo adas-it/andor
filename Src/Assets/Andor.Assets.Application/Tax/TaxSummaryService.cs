@@ -198,7 +198,7 @@ public sealed class TaxSummaryService(
         return new TaxSaleOutput(lot.Sale.Id, holding.Id, holding.Ticker, holding.Name, isin, country, TaxCountries.NumberOf(country),
             holding.TaxCode ?? SecurityFacts.TaxCodeOf(isin, holding.Ticker, holding.Name, holding.ClassKey), holding.TaxListed ?? true,
             country == TaxCountries.Portugal, lot.Quantity, lot.Sale.Date, lot.SaleValue, lot.PurchaseDate, lot.PurchaseValue, lot.Expenses, lot.Gain,
-            warnings);
+            warnings, Edited(holding.TaxCountry, holding.TaxCode, holding.TaxListed));
     }
 
     private static TaxDividendOutput Dividend(BrokerActivity dividend, Asset broker, List<Holding> holdings)
@@ -216,7 +216,17 @@ public sealed class TaxSummaryService(
         return new TaxDividendOutput(dividend.Id, dividend.Date, dividend.Ticker ?? holding?.Ticker ?? string.Empty,
             dividend.Name ?? holding?.Name ?? string.Empty, isin, country, TaxCountries.NumberOf(country),
             dividend.TaxCode ?? (withheldHere ? TaxCodes.DividendWithheldInPortugal : TaxCodes.Dividend), domestic, dividend.Amount,
-            dividend.GrossAmount, dividend.ForeignTax, dividend.TaxNote, dividend.PortugueseTax, dividend.PayerTaxId, warnings);
+            dividend.GrossAmount, dividend.ForeignTax, dividend.TaxNote, dividend.PortugueseTax, dividend.PayerTaxId, warnings,
+            Edited(dividend.TaxCountry, dividend.TaxCode, null));
+    }
+
+    private static List<string> Edited(string? country, string? code, bool? listed)
+    {
+        var edited = new List<string>();
+        AddIf(edited, country is not null, "country");
+        AddIf(edited, code is not null, "code");
+        AddIf(edited, listed is not null, "listed");
+        return edited;
     }
 
     private static void AddIf(List<string> warnings, bool condition, string warning)

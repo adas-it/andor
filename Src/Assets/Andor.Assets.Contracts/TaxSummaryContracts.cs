@@ -26,6 +26,7 @@ public sealed record TaxBrokerOutput(
 /// <param name="PurchaseDate">Null when the purchase is missing; then there is no value nor gain.</param>
 /// <param name="Expenses">Fee of the sale and the matching part of the purchase fee.</param>
 /// <param name="Warnings">missing-purchase, free-shares, no-country or under-year.</param>
+/// <param name="Edited">What the person chose instead of the suggestion: country, code or listed.</param>
 public sealed record TaxSaleOutput(
     Guid TradeId,
     Guid HoldingId,
@@ -44,12 +45,14 @@ public sealed record TaxSaleOutput(
     decimal? PurchaseValue,
     decimal Expenses,
     decimal? Gain,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings,
+    IReadOnlyList<string> Edited);
 
 /// <param name="Net">What entered the account.</param>
 /// <param name="Gross">Before any tax. Null when neither the file nor the person said it.</param>
 /// <param name="TaxNote">The tax as the file states it, in a currency that it does not convert.</param>
 /// <param name="Warnings">no-country, no-gross or no-tax.</param>
+/// <param name="Edited">What the person chose instead of the suggestion: country or code.</param>
 public sealed record TaxDividendOutput(
     Guid ActivityId,
     DateOnly Date,
@@ -66,7 +69,8 @@ public sealed record TaxDividendOutput(
     string? TaxNote,
     decimal? PortugueseTax,
     string? PayerTaxId,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings,
+    IReadOnlyList<string> Edited);
 
 public sealed record SetBrokerCountryInput(string Country);
 
