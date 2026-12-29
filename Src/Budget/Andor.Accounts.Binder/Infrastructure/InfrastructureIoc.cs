@@ -72,6 +72,15 @@ internal static class InfrastructureIoc
         _ = services.AddScoped<Andor.Accounts.Domain.BudgetAreas.Repositories.ICommandsBudgetAreaRepository, CommandsBudgetAreaRepository>();
         _ = services.AddScoped<Andor.Accounts.Domain.CategoryLinks.Repositories.ICategoryLinkRepository, CategoryLinkRepository>();
         _ = services.AddScoped<Andor.Accounts.Application.Planning.IPlanningQueriesRepository, PlanningQueriesRepository>();
+        _ = services.AddScoped<Andor.Accounts.Application.Planning.TaskMovementRoleBackfillRunner>();
+        _ = services.AddHttpClient<Andor.Accounts.Application.Planning.IAssetTypeLookup, AssetsServiceTypeLookup>(client =>
+        {
+            var raw = string.IsNullOrWhiteSpace(configuration["Assets:BaseUrl"])
+                ? "https+http://assets-service"
+                : configuration["Assets:BaseUrl"]!.Trim();
+            client.BaseAddress = new Uri(raw.EndsWith('/') ? raw : $"{raw}/");
+        });
+        _ = services.AddHostedService<TaskMovementRoleBackfillJob>();
         _ = services.AddScoped<Andor.Accounts.Application.Budgets.IBudgetActualsQueries, BudgetActualsQueries>();
         _ = services.AddScoped<Andor.Accounts.Application.Dashboard.IDashboardQueries, DashboardQueries>();
         _ = services.AddScoped<Andor.Accounts.Application.Queries.IAccountHistoryQueries, AccountHistoryQueries>();

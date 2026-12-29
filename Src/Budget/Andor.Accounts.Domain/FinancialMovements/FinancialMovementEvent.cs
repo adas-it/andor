@@ -72,6 +72,8 @@ public sealed record MovementState(
     public static string TransferKindCode(TransferKind kind) => kind switch
     {
         FinancialMovements.TransferKind.CardCashAdvance => "card_cash_advance",
+        FinancialMovements.TransferKind.InvestmentDeposit => "investment_deposit",
+        FinancialMovements.TransferKind.InvestmentWithdrawal => "investment_withdrawal",
         _ => kind.ToString(),
     };
 

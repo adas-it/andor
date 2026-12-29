@@ -49,11 +49,12 @@ public static class HandleResult
 
             if (value != null)
             {
-                notifier.AddError(value);
+                notifier.AddWarnings(value
+                    .ChangeInnerMessage(warning.Message ?? string.Empty));
             }
             else
             {
-                notifier.AddError(Errors.Generic());
+                notifier.AddWarnings(Errors.Generic());
             }
         }
 

@@ -1,5 +1,7 @@
+using System.Text.Json;
 using Andor.Assets.Application;
 using Andor.Assets.Domain;
+using Andor.Foundation.Infrastructure.Outbox;
 using Microsoft.EntityFrameworkCore;
 
 namespace Andor.Assets.Infrastructure;
@@ -12,8 +14,10 @@ public sealed class AssetRepository(AssetsContext context) : IAssetRepository
             .AsSplitQuery()
             .Include(x => x.Valuations)
             .Include(x => x.Attachments)
+            .Include(x => x.AssetNotes)
             .Where(x => x.AccountId == accountId && (includeArchived || !x.Archived))
             .OrderBy(x => x.Archived)
+            .ThenByDescending(x => x.IsFavorite)
             .ThenBy(x => x.Type)
             .ThenBy(x => x.Name)
             .ToListAsync(cancellationToken);
@@ -23,6 +27,7 @@ public sealed class AssetRepository(AssetsContext context) : IAssetRepository
             .AsSplitQuery()
             .Include(x => x.Valuations)
             .Include(x => x.Attachments)
+            .Include(x => x.AssetNotes)
             .FirstOrDefaultAsync(x => x.AccountId == accountId && x.Id == assetId, cancellationToken);
 
     public async Task<List<Asset>> GetByIdsAsync(Guid accountId, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
@@ -55,6 +60,36 @@ public sealed class AssetRepository(AssetsContext context) : IAssetRepository
     {
         context.AssetAttachments.Remove(attachment);
         return Task.CompletedTask;
+    }
+
+    public async Task AddNoteAsync(AssetNote note, CancellationToken cancellationToken)
+        => await context.AssetNotes.AddAsync(note, cancellationToken);
+
+    public Task<AssetNote?> GetNoteAsync(Guid accountId, Guid assetId, Guid noteId, CancellationToken cancellationToken)
+        => context.AssetNotes
+            .FirstOrDefaultAsync(x => x.AccountId == accountId && x.AssetId == assetId && x.Id == noteId, cancellationToken);
+
+    public Task DeleteNoteAsync(AssetNote note, CancellationToken cancellationToken)
+    {
+        context.AssetNotes.Remove(note);
+        return Task.CompletedTask;
+    }
+
+    public async Task EnqueueAssetDeletedEventAsync(Guid accountId, Guid assetId, Guid userId, DateTime utcNow, CancellationToken cancellationToken)
+    {
+        var payload = JsonSerializer.Serialize(new
+        {
+            AccountId = accountId,
+            AssetId = assetId,
+            UserId = userId,
+            OccurredOn = utcNow,
+        });
+        await context.OutboxMessages.AddAsync(new OutboxMessage
+        {
+            Type = "AssetDeletedEvent",
+            Content = payload,
+            OccurredOn = new DateTimeOffset(utcNow, TimeSpan.Zero),
+        }, cancellationToken);
     }
 
     public Task SaveChangesAsync(CancellationToken cancellationToken)

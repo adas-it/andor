@@ -173,6 +173,7 @@ public sealed record AccountFinancialMovementAddedDomainEvent : MovementDomainEv
     public decimal Value { get; init; }
     public int Status { get; init; }
     public int Type { get; init; }
+    public int? TransferKind { get; init; }
 
     /// <summary>False for a credit card purchase: the cash flow ignores it (its invoice payment counts).</summary>
     public bool AffectsBalance { get; init; } = true;
@@ -194,6 +195,7 @@ public sealed record AccountFinancialMovementAddedDomainEvent : MovementDomainEv
             Value = movement.Value,
             Status = movement.Status.Key,
             Type = movement.Type.Key,
+            TransferKind = movement.TransferKind.HasValue ? (int)movement.TransferKind.Value : null,
         };
 }
 public sealed record AccountFinancialMovementRemovedDomainEvent : MovementDomainEvent
@@ -202,6 +204,7 @@ public sealed record AccountFinancialMovementRemovedDomainEvent : MovementDomain
     public decimal Value { get; init; }
     public int Status { get; init; }
     public int Type { get; init; }
+    public int? TransferKind { get; init; }
     public bool AffectsBalance { get; init; } = true;
 
     public static AccountFinancialMovementRemovedDomainEvent FromAggregator(Account entity, FinancialMovement movement, Guid userId)
@@ -218,6 +221,7 @@ public sealed record AccountFinancialMovementRemovedDomainEvent : MovementDomain
             Value = movement.Value,
             Status = movement.Status.Key,
             Type = movement.Type.Key,
+            TransferKind = movement.TransferKind.HasValue ? (int)movement.TransferKind.Value : null,
         };
 }
 public sealed record AccountFinancialMovementEditedDomainEvent : MovementDomainEvent
@@ -232,6 +236,7 @@ public sealed record AccountFinancialMovementEditedDomainEvent : MovementDomainE
 
     public DateTime Date { get; init; }
     public int Type { get; init; }
+    public int? TransferKind { get; init; }
     public decimal PreviousValue { get; init; }
     public int PreviousStatus { get; init; }
     public decimal Value { get; init; }
@@ -251,6 +256,7 @@ public sealed record AccountFinancialMovementEditedDomainEvent : MovementDomainE
             CreatorUserId = movement.CreatedByUserId,
             Date = movement.Date,
             Type = movement.Type.Key,
+            TransferKind = movement.TransferKind.HasValue ? (int)movement.TransferKind.Value : null,
             PreviousValue = previousValue,
             PreviousStatus = previousStatus.Key,
             Value = movement.Value,

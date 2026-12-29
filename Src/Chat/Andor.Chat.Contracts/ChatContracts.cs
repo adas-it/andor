@@ -49,6 +49,15 @@ public record ChatMessageOutput(
 
 public record ChatMessagesOutput(IReadOnlyList<ChatMessageOutput> Items, bool HasMore);
 
+public record ChatSubjectOutput(
+    string Type,
+    string Id,
+    string Name,
+    string? Color,
+    int? CoverScene,
+    string? TemplateKey,
+    bool Deleted);
+
 /// <summary>Left column: <c>Preview</c> "Ana: Foi o jantar…", <c>Unread</c> for the caller.</summary>
 public record ChatTopicListItemOutput(
     string Id,
@@ -57,16 +66,20 @@ public record ChatTopicListItemOutput(
     string? Preview,
     DateTime LastMessageAt,
     int Unread,
-    int ReplyCount);
+    int ReplyCount,
+    ChatSubjectOutput? Subject = null,
+    DateTime? ArchiveOfferDismissedAt = null);
 
 public record ChatTopicOutput(
     string Id,
     string Status,
-    string MovementId,
+    string? MovementId,
     ChatAuthorOutput? CreatedBy,
     ChatAuthorOutput? ResolvedBy,
     DateTime? ResolvedAt,
     ChatMovementOutput? Movement,
-    IReadOnlyList<ChatMessageOutput> Messages);
+    IReadOnlyList<ChatMessageOutput> Messages,
+    ChatSubjectOutput? Subject = null,
+    DateTime? ArchiveOfferDismissedAt = null);
 
 public record ChatUnreadOutput(int General, int Topics, int Total);

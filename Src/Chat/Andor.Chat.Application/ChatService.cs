@@ -19,6 +19,13 @@ public interface IChatService
 
     Task<ApplicationResult<ChatTopicOutput?>> TopicAsync(Guid accountId, Guid topicId, CancellationToken cancellationToken);
 
+    Task<ApplicationResult<ChatTopicOutput?>> SubjectTopicAsync(Guid accountId, string subjectType, Guid subjectId, CancellationToken cancellationToken);
+
+    Task<ApplicationResult<ChatMessageOutput?>> PostSubjectMessageAsync(Guid accountId, string subjectType, Guid subjectId, PostMessageInput input,
+        CancellationToken cancellationToken);
+
+    Task<ApplicationResult<ChatTopicRefOutput?>> DismissArchiveOfferAsync(Guid accountId, Guid topicId, CancellationToken cancellationToken);
+
     Task<ApplicationResult<ChatMessageOutput?>> ReplyAsync(Guid accountId, Guid topicId, PostMessageInput input, CancellationToken cancellationToken);
 
     Task<ApplicationResult<ChatTopicRefOutput?>> ResolveAsync(Guid accountId, Guid topicId, bool resolve, CancellationToken cancellationToken);
@@ -80,6 +87,7 @@ public static class ChatNotificationTypes
 public sealed class ChatService(
     IChatRepository repository,
     IAccountsGateway accounts,
+    ISubjectsGateway subjects,
     ICurrentUserService currentUser,
     ChatRateLimiter rateLimiter,
     TimeProvider clock,
@@ -201,17 +209,40 @@ public sealed class ChatService(
         var marks = await repository.ReadStatesAsync(user.UserId, accountId, cancellationToken);
         var unread = await repository.UnreadAsync(user.UserId, accountId, marks, cancellationToken);
         var members = await accounts.MembersAsync(accountId, cancellationToken);
-        var movements = await accounts.MovementsAsync(accountId, topics.Select(t => t.MovementId).Distinct().ToList(), cancellationToken);
+
+        var movementIds = topics.Where(t => t.SubjectType == ChatSubjectType.Movement && t.MovementId is not null)
+            .Select(t => t.MovementId!.Value).Distinct().ToList();
+        var assetIds = topics.Where(t => t.SubjectType == ChatSubjectType.Asset)
+            .Select(t => t.SubjectId).Distinct().ToList();
+        var projectIds = topics.Where(t => t.SubjectType == ChatSubjectType.Project)
+            .Select(t => t.SubjectId).Distinct().ToList();
+
+        var movements = movementIds.Count == 0
+            ? new Dictionary<Guid, ChatMovementOutput>()
+            : await accounts.MovementsAsync(accountId, movementIds, cancellationToken);
+        var assets = assetIds.Count == 0
+            ? new Dictionary<Guid, ChatSubjectOutput>()
+            : await subjects.AssetsAsync(accountId, assetIds, cancellationToken);
+        var projects = projectIds.Count == 0
+            ? new Dictionary<Guid, ChatSubjectOutput>()
+            : await subjects.ProjectsAsync(accountId, projectIds, cancellationToken);
 
         var items = topics
-            .Select(t => new ChatTopicListItemOutput(
-                t.Id.ToString(),
-                StatusOf(t.Status),
-                movements.GetValueOrDefault(t.MovementId),
-                last.TryGetValue(t.Id, out var message) ? Preview(message, members) : null,
-                t.LastMessageAt,
-                unread.GetValueOrDefault(t.Id),
-                t.ReplyCount))
+            .Select(t =>
+            {
+                var movement = t.MovementId is { } mid ? movements.GetValueOrDefault(mid) : null;
+                var subject = ResolveSubject(t, movement, assets, projects);
+                return new ChatTopicListItemOutput(
+                    t.Id.ToString(),
+                    StatusOf(t.Status),
+                    movement,
+                    last.TryGetValue(t.Id, out var message) ? Preview(message, members) : null,
+                    t.LastMessageAt,
+                    unread.GetValueOrDefault(t.Id),
+                    t.ReplyCount,
+                    subject,
+                    t.ArchiveOfferDismissedAt);
+            })
             .OrderBy(t => t.Status == "open" ? 0 : 1)
             .ThenByDescending(t => t.LastMessageAt)
             .ToList();
@@ -231,25 +262,133 @@ public sealed class ChatService(
             return ApplicationResult<ChatTopicOutput?>.Failure([ChatErrors.Of(ChatError.TopicNotFound)]);
         }
 
-        // The opening message lives in the "Geral"; the topic shows it first.
-        var replies = await repository.MessagesAsync(accountId, topicId, null, 500, cancellationToken);
-        var opening = await repository.OpeningMessageAsync(accountId, topicId, cancellationToken);
-        var all = (opening is null ? replies : replies.Append(opening)).OrderBy(m => m.CreatedAt).ToList();
+        return ApplicationResult<ChatTopicOutput?>.Success(Data: await BuildTopicOutputAsync(accountId, topic, cancellationToken));
+    }
 
+    public async Task<ApplicationResult<ChatTopicOutput?>> SubjectTopicAsync(Guid accountId, string subjectType, Guid subjectId,
+        CancellationToken cancellationToken)
+    {
+        if (await DeniedAsync<ChatTopicOutput>(accountId, false, cancellationToken) is { } denied)
+        {
+            return denied;
+        }
+
+        if (!TryParseSubjectType(subjectType, out var parsedType))
+        {
+            return ApplicationResult<ChatTopicOutput?>.Failure([ChatErrors.Of(ChatError.InvalidSubject)]);
+        }
+
+        var topic = await repository.TopicBySubjectAsync(accountId, parsedType, subjectId, cancellationToken);
+        if (topic is null)
+        {
+            return ApplicationResult<ChatTopicOutput?>.Success(Data: null);
+        }
+
+        return ApplicationResult<ChatTopicOutput?>.Success(Data: await BuildTopicOutputAsync(accountId, topic, cancellationToken));
+    }
+
+    public async Task<ApplicationResult<ChatMessageOutput?>> PostSubjectMessageAsync(Guid accountId, string subjectType, Guid subjectId,
+        PostMessageInput input, CancellationToken cancellationToken)
+    {
+        if (await WriteCheckAsync<ChatMessageOutput>(accountId, input.Text, cancellationToken) is { } denied)
+        {
+            return denied;
+        }
+
+        if (!TryParseSubjectType(subjectType, out var parsedType) || parsedType == ChatSubjectType.Movement)
+        {
+            return ApplicationResult<ChatMessageOutput?>.Failure([ChatErrors.Of(ChatError.InvalidSubject)]);
+        }
+
+        var subject = await LookupSubjectAsync(accountId, parsedType, subjectId, cancellationToken);
+        if (subject is null || subject.Deleted)
+        {
+            return ApplicationResult<ChatMessageOutput?>.Failure([ChatErrors.SubjectDeletedError()]);
+        }
+
+        var user = currentUser.GetCurrentUser();
         var members = await accounts.MembersAsync(accountId, cancellationToken);
-        var movements = await accounts.MovementsAsync(accountId, [topic.MovementId], cancellationToken);
-        var topics = new Dictionary<Guid, ChatTopic> { [topic.Id] = topic };
-        var messages = all.Select(m => Output(m, members, movements, topics)).ToList();
+        var authorName = members.FirstOrDefault(m => m.UserId == user.UserId)?.Name ?? string.Empty;
 
-        return ApplicationResult<ChatTopicOutput?>.Success(Data: new ChatTopicOutput(
-            topic.Id.ToString(),
-            StatusOf(topic.Status),
-            topic.MovementId.ToString(),
-            Author(topic.CreatedBy, members),
-            topic.ResolvedBy is { } by ? Author(by, members) : null,
-            topic.ResolvedAt,
-            movements.GetValueOrDefault(topic.MovementId),
-            messages));
+        var result = await WriteAsync(accountId, user, async repo =>
+        {
+            var now = Now;
+            var topic = await repo.TopicBySubjectAsync(accountId, parsedType, subjectId, cancellationToken);
+            if (topic is null)
+            {
+                topic = ChatTopic.OpenForSubject(accountId, parsedType, subjectId, user.UserId, now);
+                var opening = ChatMessage.FromUser(accountId, topic.Id, user.UserId, input.Text, null, null, now);
+                repo.Add(topic);
+                repo.Add(opening);
+                var output = Output(opening, members, new Dictionary<Guid, ChatMovementOutput>(), new Dictionary<Guid, ChatTopic> { [topic.Id] = topic });
+                repo.Publish(new ChatMessagePostedEvent(
+                    accountId, output, Ref(topic), true, user.UserId, authorName, subject.Name, null,
+                    [], MentionedUsers(opening.Text, members, user.UserId), NotifyUnread: true));
+                await repo.SaveChangesAsync(cancellationToken);
+                return ChatWriteResult.Ok(output);
+            }
+
+            if (topic.IsSubjectDeleted)
+            {
+                return ChatWriteResult.Fail(ChatError.SubjectDeleted);
+            }
+
+            var reopened = false;
+            if (topic.Status == ChatTopicStatus.Resolved)
+            {
+                topic.Reopen(now);
+                repo.Add(SystemLine(accountId, topic, "reopened", user.UserId, members, now));
+                reopened = true;
+            }
+
+            var reply = ChatMessage.FromUser(accountId, topic.Id, user.UserId, input.Text, null, null, now.AddTicks(reopened ? 1 : 0));
+            topic.Touch(now, reply: true);
+            repo.Add(reply);
+            var participants = await OtherParticipantsAsync(repo, topic, members, user.UserId, cancellationToken);
+            var replyOutput = Output(reply, members, new Dictionary<Guid, ChatMovementOutput>(), new Dictionary<Guid, ChatTopic>());
+            repo.Publish(new ChatMessagePostedEvent(
+                accountId, replyOutput, Ref(topic), false, user.UserId, authorName, subject.Name, null,
+                participants, MentionedUsers(reply.Text, members, user.UserId), NotifyUnread: true));
+            await repo.SaveChangesAsync(cancellationToken);
+            return ChatWriteResult.Ok(replyOutput);
+        }, cancellationToken);
+
+        if (result.Error != ChatError.None)
+        {
+            return ApplicationResult<ChatMessageOutput?>.Failure([ChatErrors.Of(result.Error)]);
+        }
+
+        return ApplicationResult<ChatMessageOutput?>.Success(Data: (ChatMessageOutput)result.Value!);
+    }
+
+    public async Task<ApplicationResult<ChatTopicRefOutput?>> DismissArchiveOfferAsync(Guid accountId, Guid topicId,
+        CancellationToken cancellationToken)
+    {
+        if (await DeniedAsync<ChatTopicRefOutput>(accountId, true, cancellationToken) is { } denied)
+        {
+            return denied;
+        }
+
+        var user = currentUser.GetCurrentUser();
+        var result = await WriteAsync(accountId, user, async repo =>
+        {
+            var topic = await repo.TopicAsync(accountId, topicId, cancellationToken);
+            if (topic is null)
+            {
+                return ChatWriteResult.Fail(ChatError.TopicNotFound);
+            }
+
+            topic.DismissArchiveOffer(Now);
+            await repo.SaveChangesAsync(cancellationToken);
+            return ChatWriteResult.Ok(Ref(topic));
+        }, cancellationToken);
+
+        if (result.Error != ChatError.None)
+        {
+            return ApplicationResult<ChatTopicRefOutput?>.Failure([ChatErrors.Of(result.Error)]);
+        }
+
+        return ApplicationResult<ChatTopicRefOutput?>.Success(Data: (ChatTopicRefOutput)result.Value!);
     }
 
     public async Task<ApplicationResult<ChatMessageOutput?>> ReplyAsync(Guid accountId, Guid topicId, PostMessageInput input,
@@ -263,12 +402,34 @@ public sealed class ChatService(
         var user = currentUser.GetCurrentUser();
         var members = await accounts.MembersAsync(accountId, cancellationToken);
         var authorName = members.FirstOrDefault(m => m.UserId == user.UserId)?.Name ?? string.Empty;
+
+        // Pre-check non-movement subject existence so deleted subjects return 17013.
+        var existingTopic = await repository.TopicAsync(accountId, topicId, cancellationToken);
+        if (existingTopic is not null && existingTopic.SubjectType != ChatSubjectType.Movement)
+        {
+            if (existingTopic.IsSubjectDeleted)
+            {
+                return ApplicationResult<ChatMessageOutput?>.Failure([ChatErrors.SubjectDeletedError()]);
+            }
+
+            var subjectCheck = await LookupSubjectAsync(accountId, existingTopic.SubjectType, existingTopic.SubjectId, cancellationToken);
+            if (subjectCheck is null || subjectCheck.Deleted)
+            {
+                return ApplicationResult<ChatMessageOutput?>.Failure([ChatErrors.SubjectDeletedError()]);
+            }
+        }
+
         var result = await WriteAsync(accountId, user, async repo =>
         {
             var topic = await repo.TopicAsync(accountId, topicId, cancellationToken);
             if (topic is null)
             {
                 return ChatWriteResult.Fail(ChatError.TopicNotFound);
+            }
+
+            if (topic.IsSubjectDeleted)
+            {
+                return ChatWriteResult.Fail(ChatError.SubjectDeleted);
             }
 
             var now = Now;
@@ -575,6 +736,100 @@ public sealed class ChatService(
     internal static ChatTopicRefOutput Ref(ChatTopic topic) => new(topic.Id.ToString(), StatusOf(topic.Status), topic.ReplyCount);
 
     internal static string StatusOf(ChatTopicStatus status) => status == ChatTopicStatus.Resolved ? "resolved" : "open";
+
+    private async Task<ChatTopicOutput> BuildTopicOutputAsync(Guid accountId, ChatTopic topic, CancellationToken cancellationToken)
+    {
+        var replies = await repository.MessagesAsync(accountId, topic.Id, null, 500, cancellationToken);
+        var opening = await repository.OpeningMessageAsync(accountId, topic.Id, cancellationToken);
+        var all = (opening is null ? replies : replies.Append(opening)).OrderBy(m => m.CreatedAt).ToList();
+
+        var members = await accounts.MembersAsync(accountId, cancellationToken);
+        var movements = topic.MovementId is { } mid
+            ? await accounts.MovementsAsync(accountId, [mid], cancellationToken)
+            : new Dictionary<Guid, ChatMovementOutput>();
+        var assets = topic.SubjectType == ChatSubjectType.Asset
+            ? await subjects.AssetsAsync(accountId, [topic.SubjectId], cancellationToken)
+            : new Dictionary<Guid, ChatSubjectOutput>();
+        var projects = topic.SubjectType == ChatSubjectType.Project
+            ? await subjects.ProjectsAsync(accountId, [topic.SubjectId], cancellationToken)
+            : new Dictionary<Guid, ChatSubjectOutput>();
+
+        var movement = topic.MovementId is { } movId ? movements.GetValueOrDefault(movId) : null;
+        var subject = ResolveSubject(topic, movement, assets, projects);
+        var topics = new Dictionary<Guid, ChatTopic> { [topic.Id] = topic };
+        var messages = all.Select(m => Output(m, members, movements, topics)).ToList();
+
+        return new ChatTopicOutput(
+            topic.Id.ToString(),
+            StatusOf(topic.Status),
+            topic.MovementId?.ToString(),
+            Author(topic.CreatedBy, members),
+            topic.ResolvedBy is { } by ? Author(by, members) : null,
+            topic.ResolvedAt,
+            movement,
+            messages,
+            subject,
+            topic.ArchiveOfferDismissedAt);
+    }
+
+    private async Task<ChatSubjectOutput?> LookupSubjectAsync(Guid accountId, ChatSubjectType type, Guid subjectId,
+        CancellationToken cancellationToken)
+    {
+        return type switch
+        {
+            ChatSubjectType.Asset => (await subjects.AssetsAsync(accountId, [subjectId], cancellationToken)).GetValueOrDefault(subjectId),
+            ChatSubjectType.Project => (await subjects.ProjectsAsync(accountId, [subjectId], cancellationToken)).GetValueOrDefault(subjectId),
+            _ => null,
+        };
+    }
+
+    private static ChatSubjectOutput ResolveSubject(
+        ChatTopic topic,
+        ChatMovementOutput? movement,
+        IReadOnlyDictionary<Guid, ChatSubjectOutput> assets,
+        IReadOnlyDictionary<Guid, ChatSubjectOutput> projects)
+    {
+        return topic.SubjectType switch
+        {
+            ChatSubjectType.Asset => !topic.IsSubjectDeleted && assets.TryGetValue(topic.SubjectId, out var asset)
+                ? asset
+                : new ChatSubjectOutput("asset", topic.SubjectId.ToString(), topic.SubjectName ?? string.Empty, null, null, null, true),
+            ChatSubjectType.Project => !topic.IsSubjectDeleted && projects.TryGetValue(topic.SubjectId, out var project)
+                ? project
+                : new ChatSubjectOutput("project", topic.SubjectId.ToString(), topic.SubjectName ?? string.Empty, null, null, null, true),
+            _ => new ChatSubjectOutput(
+                "movement",
+                (topic.MovementId ?? topic.SubjectId).ToString(),
+                movement?.Name ?? topic.SubjectName ?? string.Empty,
+                movement?.CategoryColor,
+                null,
+                null,
+                topic.IsSubjectDeleted || (movement?.Deleted ?? false)),
+        };
+    }
+
+    private static bool TryParseSubjectType(string? value, out ChatSubjectType type)
+    {
+        switch (value?.Trim().ToLowerInvariant())
+        {
+            case "movement":
+            case "1":
+                type = ChatSubjectType.Movement;
+                return true;
+            case "asset":
+            case "2":
+                type = ChatSubjectType.Asset;
+                return true;
+            case "project":
+            case "goal":
+            case "3":
+                type = ChatSubjectType.Project;
+                return true;
+            default:
+                type = default;
+                return false;
+        }
+    }
 
     private static string Preview(ChatMessage message, IReadOnlyList<ChatMember> members)
     {

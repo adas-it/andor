@@ -93,6 +93,7 @@ public static class HandleAccountResult
         { Andor.Accounts.Domain.PaymentMethods.Errors.PaymentMethodErrorCode.InvalidCardDays, AccountErrors.InvalidCardFields() },
         { Andor.Accounts.Domain.PaymentMethods.Errors.PaymentMethodErrorCode.InvalidLimit, AccountErrors.InvalidCardFields() },
         { Andor.Accounts.Domain.PaymentMethods.Errors.PaymentMethodErrorCode.InvalidColor, AccountErrors.InvalidVisuals() },
+        { AccountErrorCode.CategoryLinkDistributionMismatch, new ErrorModel((int)AccountErrorCode.CategoryLinkDistributionMismatch, "Distribution does not match planned monthly amount.", "plannedMonthlyAmount") },
     };
 
     public static async Task HandleResultAccount<T>(DomainResult result,

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Andor.Assets.Contracts;
 using Andor.Assets.Domain;
 using Andor.Foundation.Contracts.Results;
@@ -10,14 +11,20 @@ public interface IAssetsService
     Task<ApplicationResult<AssetOutput?>> GetByIdAsync(Guid accountId, Guid assetId, int? year, CancellationToken cancellationToken);
     Task<ApplicationResult<AssetOutput?>> CreateAsync(Guid accountId, AssetInput input, CancellationToken cancellationToken);
     Task<ApplicationResult<AssetOutput?>> UpdateAsync(Guid accountId, Guid assetId, AssetInput input, CancellationToken cancellationToken);
+    Task<ApplicationResult<AssetOutput?>> UpdateAppearanceAsync(Guid accountId, Guid assetId, AssetAppearanceInput input, CancellationToken cancellationToken);
+    Task<ApplicationResult<AssetOutput?>> UploadCoverAsync(Guid accountId, Guid assetId, Stream content, string contentType, long sizeBytes, CancellationToken cancellationToken);
+    Task<AssetAttachmentDownload?> DownloadCoverAsync(Guid accountId, Guid assetId, CancellationToken cancellationToken);
+    Task<ApplicationResult<AssetOutput?>> DeleteCoverAsync(Guid accountId, Guid assetId, CancellationToken cancellationToken);
+    Task<ApplicationResult<AssetNoteOutput?>> AddNoteAsync(Guid accountId, Guid assetId, Guid userId, AssetNoteInput input, CancellationToken cancellationToken);
+    Task<ApplicationResult<object?>> DeleteNoteAsync(Guid accountId, Guid assetId, Guid noteId, CancellationToken cancellationToken);
     Task<ApplicationResult<AssetOutput?>> RecordValuationAsync(Guid accountId, Guid assetId, AssetValuationInput input, CancellationToken cancellationToken);
     Task<ApplicationResult<AssetOutput?>> ArchiveAsync(Guid accountId, Guid assetId, CancellationToken cancellationToken);
     Task<ApplicationResult<AssetOutput?>> UnarchiveAsync(Guid accountId, Guid assetId, CancellationToken cancellationToken);
-    Task<ApplicationResult<object?>> DeleteAsync(Guid accountId, Guid assetId, CancellationToken cancellationToken);
+    Task<ApplicationResult<object?>> DeleteAsync(Guid accountId, Guid assetId, CancellationToken cancellationToken, Guid? userId = null);
     Task<ApplicationResult<List<AssetBatchItemOutput>?>> GetBatchAsync(Guid accountId, AssetsBatchInput input, CancellationToken cancellationToken);
     Task<ApplicationResult<AssetsUsageOutput?>> GetUsageAsync(Guid accountId, CancellationToken cancellationToken);
     Task<ApplicationResult<AssetAttachmentOutput?>> UploadAttachmentAsync(
-        Guid accountId, Guid assetId, Stream content, string fileName, string contentType, long sizeBytes, int kind, Guid userId, CancellationToken cancellationToken);
+        Guid accountId, Guid assetId, Stream content, string fileName, string contentType, long sizeBytes, int kind, Guid userId, CancellationToken cancellationToken, int? kindVersion = null);
     Task<AssetAttachmentDownload?> DownloadAttachmentAsync(
         Guid accountId, Guid assetId, Guid attachmentId, CancellationToken cancellationToken);
     Task<ApplicationResult<object?>> DeleteAttachmentAsync(
@@ -48,17 +55,18 @@ public sealed class AssetsService(
 
         var outputs = items.Select(a => ToOutput(a, summaries.GetValueOrDefault(a.Id))).ToList();
         var active = outputs.Where(x => !x.Archived).ToList();
+        var financial = active.Where(x => x.Type != (int)AssetType.Person && x.Type != (int)AssetType.Pet).ToList();
 
-        var totalGross = decimal.Round(active.Sum(x => x.EstimatedValue), 2);
-        var totalDebt = decimal.Round(active.Sum(x => x.HasDebt ? (x.EffectiveDebtBalance ?? x.DebtBalance ?? 0m) : 0m), 2);
-        var totalNet = decimal.Round(active.Sum(x => x.NetValue), 2);
-        var totalYearContrib = decimal.Round(active.Sum(x => x.YearContributions), 2);
+        var totalGross = decimal.Round(financial.Sum(x => x.EstimatedValue), 2);
+        var totalDebt = decimal.Round(financial.Sum(x => x.HasDebt ? (x.EffectiveDebtBalance ?? x.DebtBalance ?? 0m) : 0m), 2);
+        var totalNet = decimal.Round(financial.Sum(x => x.NetValue), 2);
+        var totalYearContrib = decimal.Round(financial.Sum(x => x.YearContributions), 2);
 
         var liquidity = new AssetsLiquiditySummary(
-            Daily: decimal.Round(active.Where(x => x.Liquidity == (int)AssetLiquidity.Daily).Sum(x => x.EstimatedValue), 2),
-            Days30: decimal.Round(active.Where(x => x.Liquidity == (int)AssetLiquidity.Days30).Sum(x => x.EstimatedValue), 2),
-            Locked: decimal.Round(active.Where(x => x.Liquidity == (int)AssetLiquidity.Locked).Sum(x => x.EstimatedValue), 2),
-            Illiquid: decimal.Round(active.Where(x => x.Liquidity == (int)AssetLiquidity.Illiquid).Sum(x => x.EstimatedValue), 2));
+            Daily: decimal.Round(financial.Where(x => x.Liquidity == (int)AssetLiquidity.Daily).Sum(x => x.EstimatedValue), 2),
+            Days30: decimal.Round(financial.Where(x => x.Liquidity == (int)AssetLiquidity.Days30).Sum(x => x.EstimatedValue), 2),
+            Locked: decimal.Round(financial.Where(x => x.Liquidity == (int)AssetLiquidity.Locked).Sum(x => x.EstimatedValue), 2),
+            Illiquid: decimal.Round(financial.Where(x => x.Liquidity == (int)AssetLiquidity.Illiquid).Sum(x => x.EstimatedValue), 2));
 
         var activeCount = includeArchived ? active.Count : outputs.Count;
         return ApplicationResult<AssetsListOutput?>.Success(Data: new AssetsListOutput(
@@ -92,8 +100,14 @@ public sealed class AssetsService(
             return Forbidden<AssetOutput?>();
         }
 
+        var (detailsErr, detailsJson) = SerializeDetails(input.Details);
+        if (detailsErr is not null)
+        {
+            return ApplicationResult<AssetOutput?>.Failure([detailsErr]);
+        }
+
         var activeCount = await repository.CountActiveAsync(accountId, cancellationToken);
-        var (result, asset) = Asset.Create(accountId, ToDetails(input), time.GetUtcNow().UtcDateTime, access.AssetsMax, activeCount);
+        var (result, asset) = Asset.Create(accountId, ToDetails(input, detailsJson, access.Currency), time.GetUtcNow().UtcDateTime, access.AssetsMax, activeCount);
         if (result.IsFailure || asset is null)
         {
             return FromDomainFailure<AssetOutput?>(result);
@@ -118,7 +132,13 @@ public sealed class AssetsService(
             return NotFound<AssetOutput?>();
         }
 
-        var result = asset.Update(ToDetails(input), time.GetUtcNow().UtcDateTime);
+        var (detailsErr, detailsJson) = SerializeDetails(input.Details);
+        if (detailsErr is not null)
+        {
+            return ApplicationResult<AssetOutput?>.Failure([detailsErr]);
+        }
+
+        var result = asset.Update(ToDetails(input, detailsJson, access.Currency), time.GetUtcNow().UtcDateTime);
         if (result.IsFailure)
         {
             return FromDomainFailure<AssetOutput?>(result);
@@ -198,7 +218,180 @@ public sealed class AssetsService(
         return ApplicationResult<AssetOutput?>.Success(Data: ToOutput(asset, null));
     }
 
-    public async Task<ApplicationResult<object?>> DeleteAsync(Guid accountId, Guid assetId, CancellationToken cancellationToken)
+    public async Task<ApplicationResult<AssetOutput?>> UpdateAppearanceAsync(Guid accountId, Guid assetId, AssetAppearanceInput input, CancellationToken cancellationToken)
+    {
+        var access = await accounts.GetAccessAsync(accountId, cancellationToken);
+        if (!access.IsMember || !access.CanEdit)
+        {
+            return Forbidden<AssetOutput?>();
+        }
+
+        var asset = await repository.GetByIdAsync(accountId, assetId, cancellationToken);
+        if (asset is null)
+        {
+            return NotFound<AssetOutput?>();
+        }
+
+        var result = asset.UpdateAppearance(
+            input.Color, input.CoverScene, input.Priority, input.IsFavorite, input.ResponsibleUserId, input.ClearResponsible, time.GetUtcNow().UtcDateTime);
+        if (result.IsFailure)
+        {
+            return FromDomainFailure<AssetOutput?>(result);
+        }
+
+        await repository.SaveChangesAsync(cancellationToken);
+        var summaries = await accounts.GetAssetMovementsAsync(accountId, time.GetUtcNow().Year, [(asset.Id, asset.ValueDate)], cancellationToken);
+        return ApplicationResult<AssetOutput?>.Success(Data: ToOutput(asset, summaries.GetValueOrDefault(asset.Id)));
+    }
+
+    public async Task<ApplicationResult<AssetOutput?>> UploadCoverAsync(
+        Guid accountId, Guid assetId, Stream content, string contentType, long sizeBytes, CancellationToken cancellationToken)
+    {
+        var access = await accounts.GetAccessAsync(accountId, cancellationToken);
+        if (!access.IsMember || !access.CanEdit)
+        {
+            return Forbidden<AssetOutput?>();
+        }
+
+        var asset = await repository.GetByIdAsync(accountId, assetId, cancellationToken);
+        if (asset is null)
+        {
+            return NotFound<AssetOutput?>();
+        }
+
+        if (sizeBytes <= 0 || sizeBytes > AssetCoverRules.MaxSizeBytes)
+        {
+            return ApplicationResult<AssetOutput?>.Failure(
+                [new ErrorModel((int)AssetErrorCode.InvalidCover, "Cover must be between 1 byte and 2 MB.", "file")]);
+        }
+
+        var normalizedType = string.IsNullOrWhiteSpace(contentType) ? "application/octet-stream" : contentType.Trim().ToLowerInvariant();
+        if (!AssetCoverRules.AllowedContentTypes.Contains(normalizedType))
+        {
+            return ApplicationResult<AssetOutput?>.Failure(
+                [new ErrorModel((int)AssetErrorCode.InvalidCover, "Cover must be JPEG, PNG, or WebP.", "file")]);
+        }
+
+        var ext = normalizedType switch
+        {
+            "image/png" => ".png",
+            "image/webp" => ".webp",
+            _ => ".jpg",
+        };
+        var blobName = $"{accountId}/{assetId}/cover-{Guid.NewGuid()}{ext}";
+        await attachmentStorage.UploadAsync(blobName, content, normalizedType, cancellationToken);
+
+        if (!string.IsNullOrWhiteSpace(asset.CoverBlobName))
+        {
+            await attachmentStorage.DeleteAsync(asset.CoverBlobName, cancellationToken);
+        }
+
+        asset.SetCover(blobName, time.GetUtcNow().UtcDateTime);
+        await repository.SaveChangesAsync(cancellationToken);
+        return ApplicationResult<AssetOutput?>.Success(Data: ToOutput(asset, null));
+    }
+
+    public async Task<AssetAttachmentDownload?> DownloadCoverAsync(Guid accountId, Guid assetId, CancellationToken cancellationToken)
+    {
+        var access = await accounts.GetAccessAsync(accountId, cancellationToken);
+        if (!access.IsMember || !access.CanView)
+        {
+            return null;
+        }
+
+        var asset = await repository.GetByIdAsync(accountId, assetId, cancellationToken);
+        if (asset is null || string.IsNullOrWhiteSpace(asset.CoverBlobName))
+        {
+            return null;
+        }
+
+        var stream = await attachmentStorage.OpenReadAsync(asset.CoverBlobName, cancellationToken);
+        if (stream is null)
+        {
+            return null;
+        }
+
+        var ext = Path.GetExtension(asset.CoverBlobName).ToLowerInvariant();
+        var contentType = ext switch
+        {
+            ".png" => "image/png",
+            ".webp" => "image/webp",
+            _ => "image/jpeg",
+        };
+        return new AssetAttachmentDownload(stream, contentType, $"cover{ext}");
+    }
+
+    public async Task<ApplicationResult<AssetOutput?>> DeleteCoverAsync(Guid accountId, Guid assetId, CancellationToken cancellationToken)
+    {
+        var access = await accounts.GetAccessAsync(accountId, cancellationToken);
+        if (!access.IsMember || !access.CanEdit)
+        {
+            return Forbidden<AssetOutput?>();
+        }
+
+        var asset = await repository.GetByIdAsync(accountId, assetId, cancellationToken);
+        if (asset is null)
+        {
+            return NotFound<AssetOutput?>();
+        }
+
+        if (!string.IsNullOrWhiteSpace(asset.CoverBlobName))
+        {
+            await attachmentStorage.DeleteAsync(asset.CoverBlobName, cancellationToken);
+            asset.SetCover(null, time.GetUtcNow().UtcDateTime);
+            await repository.SaveChangesAsync(cancellationToken);
+        }
+
+        return ApplicationResult<AssetOutput?>.Success(Data: ToOutput(asset, null));
+    }
+
+    public async Task<ApplicationResult<AssetNoteOutput?>> AddNoteAsync(
+        Guid accountId, Guid assetId, Guid userId, AssetNoteInput input, CancellationToken cancellationToken)
+    {
+        var access = await accounts.GetAccessAsync(accountId, cancellationToken);
+        if (!access.IsMember || !access.CanEdit)
+        {
+            return Forbidden<AssetNoteOutput?>();
+        }
+
+        var asset = await repository.GetByIdAsync(accountId, assetId, cancellationToken);
+        if (asset is null)
+        {
+            return NotFound<AssetNoteOutput?>();
+        }
+
+        var (result, note) = AssetNote.Create(assetId, accountId, userId, input.Date, input.Text, time.GetUtcNow().UtcDateTime);
+        if (result.IsFailure || note is null)
+        {
+            return FromDomainFailure<AssetNoteOutput?>(result);
+        }
+
+        await repository.AddNoteAsync(note, cancellationToken);
+        await repository.SaveChangesAsync(cancellationToken);
+        return ApplicationResult<AssetNoteOutput?>.Success(Data: new AssetNoteOutput(note.Id, note.UserId, note.Date, note.Text, note.CreatedAt));
+    }
+
+    public async Task<ApplicationResult<object?>> DeleteNoteAsync(Guid accountId, Guid assetId, Guid noteId, CancellationToken cancellationToken)
+    {
+        var access = await accounts.GetAccessAsync(accountId, cancellationToken);
+        if (!access.IsMember || !access.CanEdit)
+        {
+            return Forbidden<object?>();
+        }
+
+        var note = await repository.GetNoteAsync(accountId, assetId, noteId, cancellationToken);
+        if (note is null)
+        {
+            return ApplicationResult<object?>.Failure(
+                [new ErrorModel((int)AssetErrorCode.NoteNotFound, "Note not found.", "noteId")]);
+        }
+
+        await repository.DeleteNoteAsync(note, cancellationToken);
+        await repository.SaveChangesAsync(cancellationToken);
+        return ApplicationResult<object?>.Success(Data: new { deleted = true });
+    }
+
+    public async Task<ApplicationResult<object?>> DeleteAsync(Guid accountId, Guid assetId, CancellationToken cancellationToken, Guid? userId = null)
     {
         var access = await accounts.GetAccessAsync(accountId, cancellationToken);
         if (!access.IsMember || !access.CanEdit)
@@ -212,7 +405,13 @@ public sealed class AssetsService(
             return NotFound<object?>();
         }
 
+        if (!string.IsNullOrWhiteSpace(asset.CoverBlobName))
+        {
+            await attachmentStorage.DeleteAsync(asset.CoverBlobName, cancellationToken);
+        }
+
         await repository.DeleteAsync(asset, cancellationToken);
+        await repository.EnqueueAssetDeletedEventAsync(accountId, assetId, userId ?? Guid.Empty, time.GetUtcNow().UtcDateTime, cancellationToken);
         await repository.SaveChangesAsync(cancellationToken);
         return ApplicationResult<object?>.Success(Data: new { deleted = true });
     }
@@ -257,7 +456,7 @@ public sealed class AssetsService(
     }
 
     public async Task<ApplicationResult<AssetAttachmentOutput?>> UploadAttachmentAsync(
-        Guid accountId, Guid assetId, Stream content, string fileName, string contentType, long sizeBytes, int kind, Guid userId, CancellationToken cancellationToken)
+        Guid accountId, Guid assetId, Stream content, string fileName, string contentType, long sizeBytes, int kind, Guid userId, CancellationToken cancellationToken, int? kindVersion = null)
     {
         var access = await accounts.GetAccessAsync(accountId, cancellationToken);
         if (!access.IsMember || !access.CanEdit)
@@ -284,8 +483,17 @@ public sealed class AssetsService(
                 [new ErrorModel((int)AssetErrorCode.InvalidAttachment, "Only PDF, PNG, JPEG, and HEIC files are allowed.", "file")]);
         }
 
-        var attachmentKind = Enum.IsDefined(typeof(AssetAttachmentKind), kind)
-            ? (AssetAttachmentKind)kind
+        var normalizedKind = kindVersion == 2
+            ? kind
+            : kind switch
+            {
+                (int)AssetAttachmentKind.Insurance => (int)AssetAttachmentKind.Invoice,
+                (int)AssetAttachmentKind.Invoice => (int)AssetAttachmentKind.Insurance,
+                _ => kind,
+            };
+
+        var attachmentKind = Enum.IsDefined(typeof(AssetAttachmentKind), normalizedKind)
+            ? (AssetAttachmentKind)normalizedKind
             : AssetAttachmentKind.Other;
         var id = Guid.NewGuid();
         var ext = Path.GetExtension(fileName);
@@ -395,7 +603,57 @@ public sealed class AssetsService(
         };
     }
 
-    private static AssetDetails ToDetails(AssetInput input) => new(
+    private static (ErrorModel? Error, string? Json) SerializeDetails(List<AssetDetailField>? details)
+    {
+        if (details is null)
+        {
+            return (null, null);
+        }
+
+        if (details.Count > 20)
+        {
+            return (new ErrorModel((int)AssetErrorCode.InvalidAsset, "At most 20 detail fields are allowed.", "details"), null);
+        }
+
+        var cleaned = new List<AssetDetailField>(details.Count);
+        foreach (var item in details)
+        {
+            var label = item.Label?.Trim() ?? string.Empty;
+            var value = item.Value?.Trim() ?? string.Empty;
+            if (label.Length == 0 || label.Length > 60)
+            {
+                return (new ErrorModel((int)AssetErrorCode.InvalidAsset, "Detail label must be 1 to 60 characters.", "details"), null);
+            }
+
+            if (value.Length > 200)
+            {
+                return (new ErrorModel((int)AssetErrorCode.InvalidAsset, "Detail value must be at most 200 characters.", "details"), null);
+            }
+
+            cleaned.Add(new AssetDetailField(label, value));
+        }
+
+        return (null, cleaned.Count == 0 ? string.Empty : JsonSerializer.Serialize(cleaned));
+    }
+
+    private static List<AssetDetailField> DeserializeDetails(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return [];
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<AssetDetailField>>(json) ?? [];
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    private static AssetDetails ToDetails(AssetInput input, string? detailsJson, string accountCurrency) => new(
         input.Name ?? string.Empty,
         (AssetType)input.Type,
         input.Subtype,
@@ -410,7 +668,15 @@ public sealed class AssetsService(
         input.DebtBalance,
         input.DebtMonthlyPayment,
         input.DebtEndDate,
-        input.Notes);
+        input.Notes,
+        input.TemplateKey,
+        input.Color,
+        input.CoverScene,
+        input.Priority,
+        input.IsFavorite,
+        input.ResponsibleUserId,
+        string.IsNullOrWhiteSpace(input.Currency) ? accountCurrency : input.Currency,
+        detailsJson);
 
     private static AssetOutput ToOutput(Asset asset, AssetMovementSummary? summary)
     {
@@ -453,6 +719,20 @@ public sealed class AssetsService(
             Attachments: asset.Attachments
                 .OrderByDescending(a => a.UploadedAt)
                 .Select(ToAttachmentOutput)
+                .ToList(),
+            TemplateKey: asset.TemplateKey ?? Asset.DefaultTemplateKey(asset.Type),
+            Color: asset.Color ?? Asset.DefaultColor(asset.Type),
+            CoverScene: asset.CoverScene,
+            HasCover: !string.IsNullOrWhiteSpace(asset.CoverBlobName),
+            Priority: asset.Priority,
+            IsFavorite: asset.IsFavorite,
+            ResponsibleUserId: asset.ResponsibleUserId,
+            Currency: asset.Currency,
+            Details: DeserializeDetails(asset.DetailsJson),
+            AssetNotes: asset.AssetNotes
+                .OrderByDescending(n => n.Date)
+                .ThenByDescending(n => n.CreatedAt)
+                .Select(n => new AssetNoteOutput(n.Id, n.UserId, n.Date, n.Text, n.CreatedAt))
                 .ToList());
     }
 

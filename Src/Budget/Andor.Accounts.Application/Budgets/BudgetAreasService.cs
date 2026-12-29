@@ -2,6 +2,7 @@ using Akka.Actor;
 using Akka.Hosting;
 using Andor.Accounts.Application.Actors;
 using Andor.Accounts.Application.Commands.Contracts;
+using Andor.Accounts.Application.Dashboard;
 using Andor.Accounts.Application.Entitlements;
 using Andor.Accounts.Application.Interfaces;
 using Andor.Accounts.Contracts.Accounts.Responses;
@@ -40,7 +41,8 @@ public sealed class BudgetAreasService(
     IAccountQueriesRepository accounts,
     ICommandsBudgetAreaRepository areas,
     IBudgetVsActualService vsActual,
-    IHistoryWindowService history) : IBudgetAreasService
+    IHistoryWindowService history,
+    IDashboardQueries dashboardQueries) : IBudgetAreasService
 {
     private readonly IActorRef _manager = registry.Get<BudgetAreasManagerActor>();
 
@@ -122,13 +124,19 @@ public sealed class BudgetAreasService(
     {
         var computed = await vsActual.YearAsync(account, year, cancellationToken);
         var window = await history.ForBillingOwnerAsync(account.BillingOwnerUserId, cancellationToken);
-        var totals = BudgetAreaTotals.Of(plan, computed?.Lines ?? [], window.LockedMonths(year));
+        var lockedMonths = window.LockedMonths(year);
+        var totals = BudgetAreaTotals.Of(plan, computed?.Lines ?? [], lockedMonths);
+        var netInvestments = await dashboardQueries.NetInvestmentTransfersAsync(account.Id.Value, year, lockedMonths, cancellationToken);
         var spending = BudgetAreasActor.Spending(account).Select(x => x.Id).ToList();
 
         var output = plan.Areas
             .Select(area =>
             {
                 var (planned, actual) = totals.ByArea.GetValueOrDefault(area.Id);
+                if (area.IsSavings)
+                {
+                    actual += netInvestments;
+                }
                 return new BudgetAreaOutput(area.Id.ToString(), area.Name, area.Color, area.Percent, area.Order, area.IsDefault,
                     area.IsSavings, [.. plan.SubCategoriesOf(area, spending).Select(x => x.ToString())], planned, actual);
             })

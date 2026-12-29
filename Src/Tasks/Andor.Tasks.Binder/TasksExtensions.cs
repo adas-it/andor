@@ -1,3 +1,4 @@
+using Andor.Foundation.Infrastructure.Messaging;
 using Andor.Tasks.Application;
 using Andor.Tasks.Infrastructure;
 using Andor.Tasks.RestApi;
@@ -22,9 +23,22 @@ public static class TasksExtensions
         services.AddHttpContextAccessor();
         services.AddScoped<ITaskRepository, TaskRepository>();
         services.AddScoped<ITasksService, TasksService>();
+        services.AddScoped<ITasksDataEraser, TasksDataEraser>();
+
+        services.Configure<TasksAccountDeletedSubscriptionOptions>(
+            configuration.GetSection(TasksAccountDeletedSubscriptionOptions.SectionName));
+        if (!string.IsNullOrWhiteSpace(configuration[$"{ServiceBusOptions.SectionName}:TopicName"])
+            && (!string.IsNullOrWhiteSpace(configuration[$"{ServiceBusOptions.SectionName}:FullyQualifiedNamespace"])
+                || !string.IsNullOrWhiteSpace(configuration[$"{ServiceBusOptions.SectionName}:ConnectionString"])))
+        {
+            services.WithAzureServiceBusMessaging(configuration);
+        }
+        services.AddHostedService<TasksAccountDeletedConsumer>();
 
         services.AddHttpClient<IAccountsGateway, AccountsGateway>(client =>
             client.BaseAddress = NormalizeBaseAddress(configuration["Accounts:BaseUrl"], "https+http://accounts-api"));
+        services.AddHttpClient<IAssetsGateway, AssetsGateway>(client =>
+            client.BaseAddress = NormalizeBaseAddress(configuration["Assets:BaseUrl"], "https+http://assets-api"));
 
         services.AddDbContext<TasksContext>(options =>
         {

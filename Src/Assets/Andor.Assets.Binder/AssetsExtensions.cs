@@ -3,6 +3,7 @@ using Andor.Assets.Infrastructure;
 using Andor.Assets.RestApi;
 using Andor.Foundation.Binder;
 using Andor.Foundation.Infrastructure;
+using Andor.Foundation.Infrastructure.Messaging;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -24,6 +25,21 @@ public static class AssetsExtensions
         services.AddHttpContextAccessor();
         services.AddScoped<IAssetRepository, AssetRepository>();
         services.AddScoped<IAssetsService, AssetsService>();
+        services.AddScoped<IBrokerRepository, BrokerRepository>();
+        services.AddScoped<IBrokersService, BrokersService>();
+        services.AddScoped<IHoldingRepository, HoldingRepository>();
+        services.AddScoped<IHoldingsService, HoldingsService>();
+        services.AddScoped<IAssetsDataEraser, AssetsDataEraser>();
+
+        services.Configure<AssetsAccountDeletedSubscriptionOptions>(
+            configuration.GetSection(AssetsAccountDeletedSubscriptionOptions.SectionName));
+        if (!string.IsNullOrWhiteSpace(configuration[$"{ServiceBusOptions.SectionName}:TopicName"])
+            && (!string.IsNullOrWhiteSpace(configuration[$"{ServiceBusOptions.SectionName}:FullyQualifiedNamespace"])
+                || !string.IsNullOrWhiteSpace(configuration[$"{ServiceBusOptions.SectionName}:ConnectionString"])))
+        {
+            services.WithAzureServiceBusMessaging(configuration);
+        }
+        services.AddHostedService<AssetsAccountDeletedConsumer>();
 
         services.Configure<AssetAttachmentStorageOptions>(configuration.GetSection(AssetAttachmentStorageOptions.SectionName));
         if (!string.IsNullOrWhiteSpace(configuration[$"{AssetAttachmentStorageOptions.SectionName}:ConnectionString"]))

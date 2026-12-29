@@ -254,13 +254,14 @@ public class PlanningTests
         getResult.IsSuccess.Should().BeTrue();
         getResult.Data!.Links.Should().ContainSingle();
 
-        // Validation failure (distribution mismatch across multiple assets: 300 + 300 != 500)
+        // B-08: distribution mismatch across multiple assets (300 + 300 != 500) saves with warning 3921
         var overResult = await service.SaveAsync(account.Id, 2026, 3,
             new SaveCategoryLinksInput([
                 new CategoryLinkInput(null, subId.Value, assetId, null, 300m),
                 new CategoryLinkInput(null, subId.Value, Guid.NewGuid(), null, 300m),
             ]), Token);
-        overResult.IsFailure.Should().BeTrue();
+        overResult.IsSuccess.Should().BeTrue();
+        overResult.Warnings.Should().Contain(w => w.Code == 3921);
     }
 
     [Fact]

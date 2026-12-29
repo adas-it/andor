@@ -12,6 +12,13 @@ public enum ChatTopicStatus
     Resolved = 2,
 }
 
+public enum ChatSubjectType
+{
+    Movement = 1,
+    Asset = 2,
+    Project = 3,
+}
+
 /// <summary>Domain failures of the chat (turned into API errors by the application layer).</summary>
 public enum ChatError
 {
@@ -26,17 +33,23 @@ public enum ChatError
     MessageNotFound,
     AlreadyResolved,
     AlreadyOpen,
+    SubjectDeleted,
+    InvalidSubject,
 }
 
 /// <summary>
-/// A conversation about one movement (spec chat-conta §1). Opened by a message of the "Geral" with a linked movement;
-/// while it is open, new messages about the same movement go into it. Resolved and reopened by any member who writes.
+/// A conversation about one movement, asset, or project (spec chat-conta §1 and planejamento-v2 §8).
 /// </summary>
 public class ChatTopic
 {
     public Guid Id { get; private set; }
     public Guid AccountId { get; private set; }
-    public Guid MovementId { get; private set; }
+    public ChatSubjectType SubjectType { get; private set; } = ChatSubjectType.Movement;
+    public Guid SubjectId { get; private set; }
+    public Guid? MovementId { get; private set; }
+    public string? SubjectName { get; private set; }
+    public DateTime? SubjectDeletedAt { get; private set; }
+    public DateTime? ArchiveOfferDismissedAt { get; private set; }
     public Guid CreatedBy { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public ChatTopicStatus Status { get; private set; } = ChatTopicStatus.Open;
@@ -47,6 +60,8 @@ public class ChatTopic
     /// <summary>Replies after the opening message.</summary>
     public int ReplyCount { get; private set; }
 
+    public bool IsSubjectDeleted => SubjectDeletedAt is not null;
+
     protected ChatTopic()
     {
     }
@@ -56,11 +71,40 @@ public class ChatTopic
         {
             Id = Guid.NewGuid(),
             AccountId = accountId,
+            SubjectType = ChatSubjectType.Movement,
+            SubjectId = movementId,
             MovementId = movementId,
             CreatedBy = userId,
             CreatedAt = utcNow,
             LastMessageAt = utcNow,
         };
+
+    public static ChatTopic OpenForSubject(Guid accountId, ChatSubjectType subjectType, Guid subjectId, Guid userId, DateTime utcNow)
+        => new()
+        {
+            Id = Guid.NewGuid(),
+            AccountId = accountId,
+            SubjectType = subjectType,
+            SubjectId = subjectId,
+            MovementId = subjectType == ChatSubjectType.Movement ? subjectId : null,
+            CreatedBy = userId,
+            CreatedAt = utcNow,
+            LastMessageAt = utcNow,
+        };
+
+    public void MarkSubjectDeleted(string? lastKnownName, DateTime utcNow)
+    {
+        SubjectDeletedAt ??= utcNow;
+        if (!string.IsNullOrWhiteSpace(lastKnownName) && string.IsNullOrWhiteSpace(SubjectName))
+        {
+            SubjectName = lastKnownName.Trim();
+        }
+    }
+
+    public void DismissArchiveOffer(DateTime utcNow)
+    {
+        ArchiveOfferDismissedAt = utcNow;
+    }
 
     public void Touch(DateTime utcNow, bool reply)
     {

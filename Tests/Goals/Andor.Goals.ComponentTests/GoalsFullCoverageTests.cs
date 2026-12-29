@@ -155,9 +155,9 @@ public class GoalsFullCoverageTests
         var errAst = new AssetsGateway(errClient, accessor);
 
         (await errAcc.GetPlanningAccessAsync(accountId, Token)).Should().BeNull();
-        (await errAcc.GetCategoryLinksAsync(accountId, Token)).Should().BeEmpty();
-        (await errAcc.GetGoalMovementsAsync(accountId, goalId, Token)).Should().BeEmpty();
-        (await errAst.GetAssetsBatchAsync(accountId, [assetId], Token)).Should().BeEmpty();
+        (await errAcc.GetCategoryLinksAsync(accountId, Token)).Should().BeNull();
+        (await errAcc.GetGoalMovementsAsync(accountId, goalId, Token)).Should().BeNull();
+        (await errAst.GetAssetsBatchAsync(accountId, [assetId], Token)).Should().BeNull();
     }
 
     [Fact]

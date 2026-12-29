@@ -9,6 +9,7 @@ using Andor.Accounts.Contracts.Dashboard;
 using Andor.Accounts.Contracts.FinancialMovements.Response;
 using Andor.Accounts.Domain.Accounts;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
+using Andor.Accounts.Domain.FinancialMovements;
 using Andor.Accounts.Domain.MovementStatuses;
 using Andor.Accounts.Domain.MovementTypes;
 using Andor.Accounts.Domain.PaymentMethods;
@@ -310,7 +311,7 @@ public sealed class DashboardService(
                 .Where(m => IsRealized(m) && !m.IsCreditPurchase)
                 .GroupBy(m => DateOnly.FromDateTime(m.Date))
                 .ToDictionary(g => g.Key,
-                    g => g.Sum(m => m.Type == MovementType.MoneyDeposit || m.Type == MovementType.Transfer ? m.Value : -m.Value));
+                    g => g.Sum(m => TransferKindExtensions.SignedBalanceDelta(m.Type, m.TransferKind, m.Value)));
             for (var day = monthStart; day <= lastActual; day = day.AddDays(1))
             {
                 running += byDay.GetValueOrDefault(day);

@@ -37,17 +37,18 @@ public class TasksFullCoverageTests
         _ = accountsGw.Setup(x => x.CreateExpectedMovementAsync(accountId, It.IsAny<CreateExpectedMovementCommand>(), Token))
             .ReturnsAsync(movementId);
 
+        var userId = Guid.NewGuid();
         var service = new TasksService(new TaskRepository(CreateContext(db)), accountsGw.Object, TimeProvider.System);
 
         // Create with expected movement
         var t1 = await service.CreateAsync(new CreateTaskRequest(
-            accountId, "Renew insurance", "note", new DateOnly(2026, 12, 31), assetId, null, 1200m, subCatId, null), Token);
+            accountId, "Renew insurance", "note", new DateOnly(2026, 12, 31), assetId, null, 1200m, subCatId, null), userId, Token);
         t1.IsSuccess.Should().BeTrue();
         t1.Data!.ExpectedMovementId.Should().Be(movementId);
 
         // Create plain task, then update to attach expected movement
         var t2 = await service.CreateAsync(new CreateTaskRequest(
-            accountId, "Research broker", null, null, null, goalId, null, null, null), Token);
+            accountId, "Research broker", null, null, null, goalId, null, null, null), userId, Token);
         t2.IsSuccess.Should().BeTrue();
         var updatedT2 = await service.UpdateAsync(t2.Data!.Id, new UpdateTaskRequest(
             accountId, "Research broker 2", "updated", new DateOnly(2026, 12, 20), null, goalId, 300m, subCatId, null), Token);
@@ -55,25 +56,25 @@ public class TasksFullCoverageTests
         updatedT2.Data!.ExpectedMovementId.Should().Be(movementId);
 
         // Invalid create / update + not found
-        (await service.CreateAsync(new CreateTaskRequest(accountId, "  ", null, null, null, null, null, null, null), Token)).IsFailure.Should().BeTrue();
+        (await service.CreateAsync(new CreateTaskRequest(accountId, "  ", null, null, null, null, null, null, null), userId, Token)).IsFailure.Should().BeTrue();
         (await service.UpdateAsync(t1.Data.Id, new UpdateTaskRequest(accountId, "", null, null, null, null, null, null, null), Token)).IsFailure.Should().BeTrue();
         (await service.UpdateAsync(Guid.NewGuid(), new UpdateTaskRequest(accountId, "X", null, null, null, null, null, null, null), Token)).IsFailure.Should().BeTrue();
 
         // GetById + not found
-        (await service.GetByIdAsync(accountId, t1.Data.Id, Token)).IsSuccess.Should().BeTrue();
-        (await service.GetByIdAsync(accountId, Guid.NewGuid(), Token)).IsFailure.Should().BeTrue();
+        (await service.GetByIdAsync(accountId, t1.Data.Id, null, Token)).IsSuccess.Should().BeTrue();
+        (await service.GetByIdAsync(accountId, Guid.NewGuid(), null, Token)).IsFailure.Should().BeTrue();
 
         // List with filters (all, open, done, assetId, goalId)
-        (await service.ListAsync(accountId, null, null, null, Token)).Data!.Items.Should().HaveCount(2);
-        (await service.ListAsync(accountId, "open", assetId, null, Token)).Data!.Items.Should().ContainSingle();
-        (await service.ListAsync(accountId, "open", null, goalId, Token)).Data!.Items.Should().ContainSingle();
+        (await service.ListAsync(accountId, null, null, null, null, Token)).Data!.Items.Should().HaveCount(2);
+        (await service.ListAsync(accountId, "open", assetId, null, null, Token)).Data!.Items.Should().ContainSingle();
+        (await service.ListAsync(accountId, "open", null, goalId, null, Token)).Data!.Items.Should().ContainSingle();
 
         // Complete + filter done + Reopen + not found
-        (await service.CompleteAsync(accountId, t2.Data.Id, Token)).Data!.DoneAt.Should().NotBeNull();
-        (await service.CompleteAsync(accountId, Guid.NewGuid(), Token)).IsFailure.Should().BeTrue();
-        (await service.ListAsync(accountId, "done", null, null, Token)).Data!.Items.Should().ContainSingle();
-        (await service.ReopenAsync(accountId, t2.Data.Id, Token)).Data!.DoneAt.Should().BeNull();
-        (await service.ReopenAsync(accountId, Guid.NewGuid(), Token)).IsFailure.Should().BeTrue();
+        (await service.CompleteAsync(accountId, t2.Data.Id, userId, Token)).Data!.DoneAt.Should().NotBeNull();
+        (await service.CompleteAsync(accountId, Guid.NewGuid(), userId, Token)).IsFailure.Should().BeTrue();
+        (await service.ListAsync(accountId, "done", null, null, null, Token)).Data!.Items.Should().ContainSingle();
+        (await service.ReopenAsync(accountId, t2.Data.Id, userId, Token)).Data!.DoneAt.Should().BeNull();
+        (await service.ReopenAsync(accountId, Guid.NewGuid(), userId, Token)).IsFailure.Should().BeTrue();
 
         // Usage + Delete + not found
         (await service.GetUsageAsync(accountId, Token)).Data!.OpenCount.Should().Be(2);
@@ -82,15 +83,15 @@ public class TasksFullCoverageTests
 
         // Forbidden paths
         _ = accountsGw.Setup(x => x.GetPlanningAccessAsync(accountId, Token)).ReturnsAsync((PlanningAccessDto?)null);
-        (await service.ListAsync(accountId, null, null, null, Token)).IsFailure.Should().BeTrue();
-        (await service.GetByIdAsync(accountId, t1.Data.Id, Token)).IsFailure.Should().BeTrue();
+        (await service.ListAsync(accountId, null, null, null, null, Token)).IsFailure.Should().BeTrue();
+        (await service.GetByIdAsync(accountId, t1.Data.Id, null, Token)).IsFailure.Should().BeTrue();
         (await service.GetUsageAsync(accountId, Token)).IsFailure.Should().BeTrue();
 
         _ = accountsGw.Setup(x => x.GetPlanningAccessAsync(accountId, Token)).ReturnsAsync(viewOnly);
-        (await service.CreateAsync(new CreateTaskRequest(accountId, "A", null, null, null, null, null, null, null), Token)).IsFailure.Should().BeTrue();
+        (await service.CreateAsync(new CreateTaskRequest(accountId, "A", null, null, null, null, null, null, null), userId, Token)).IsFailure.Should().BeTrue();
         (await service.UpdateAsync(t1.Data.Id, new UpdateTaskRequest(accountId, "A", null, null, null, null, null, null, null), Token)).IsFailure.Should().BeTrue();
-        (await service.CompleteAsync(accountId, t1.Data.Id, Token)).IsFailure.Should().BeTrue();
-        (await service.ReopenAsync(accountId, t1.Data.Id, Token)).IsFailure.Should().BeTrue();
+        (await service.CompleteAsync(accountId, t1.Data.Id, userId, Token)).IsFailure.Should().BeTrue();
+        (await service.ReopenAsync(accountId, t1.Data.Id, userId, Token)).IsFailure.Should().BeTrue();
         (await service.DeleteAsync(accountId, t1.Data.Id, Token)).IsFailure.Should().BeTrue();
     }
 
@@ -98,20 +99,21 @@ public class TasksFullCoverageTests
     public async Task LinkMovement_KeepsTheTaskOpen_AndOnlyTakesMovementsOfTheAccount()
     {
         var accountId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
         var movementId = Guid.NewGuid();
         var accountsGw = new Mock<IAccountsGateway>();
         _ = accountsGw.Setup(x => x.GetPlanningAccessAsync(accountId, Token))
             .ReturnsAsync(new PlanningAccessDto(accountId, true, true, true, Guid.NewGuid(), "EUR", 10, 10, 20));
         _ = accountsGw.Setup(x => x.MovementExistsAsync(accountId, movementId, Token)).ReturnsAsync(true);
         var service = new TasksService(new TaskRepository(CreateContext(Guid.NewGuid().ToString())), accountsGw.Object, TimeProvider.System);
-        var task = (await service.CreateAsync(new CreateTaskRequest(accountId, "Pay the water", null, null, null, null, null, null, null), Token)).Data!;
+        var task = (await service.CreateAsync(new CreateTaskRequest(accountId, "Pay the water", null, null, null, null, null, null, null), userId, Token)).Data!;
 
         var linked = await service.LinkMovementAsync(accountId, task.Id, movementId, Token);
         linked.Data!.ExpectedMovementId.Should().Be(movementId);
         linked.Data.DoneAt.Should().BeNull();
 
         (await service.LinkMovementAsync(accountId, task.Id, Guid.NewGuid(), Token)).IsFailure.Should().BeTrue();
-        (await service.GetByIdAsync(accountId, task.Id, Token)).Data!.ExpectedMovementId.Should().Be(movementId);
+        (await service.GetByIdAsync(accountId, task.Id, null, Token)).Data!.ExpectedMovementId.Should().Be(movementId);
         (await service.LinkMovementAsync(accountId, Guid.NewGuid(), movementId, Token)).IsFailure.Should().BeTrue();
 
         (await service.LinkMovementAsync(accountId, task.Id, null, Token)).Data!.ExpectedMovementId.Should().BeNull();
@@ -167,23 +169,23 @@ public class TasksFullCoverageTests
         var taskId = Guid.NewGuid();
         var svc = new Mock<ITasksService>();
 
-        _ = svc.Setup(x => x.ListAsync(accountId, null, null, null, Token))
+        _ = svc.Setup(x => x.ListAsync(accountId, null, null, null, null, Token))
             .ReturnsAsync(ApplicationResult<TasksSummaryOutput>.Failure([new ErrorModel((int)TaskErrorCode.Forbidden, "no", "accountId")]));
-        _ = svc.Setup(x => x.GetByIdAsync(accountId, taskId, Token))
+        _ = svc.Setup(x => x.GetByIdAsync(accountId, taskId, null, Token))
             .ReturnsAsync(ApplicationResult<PlanningTaskOutput>.Failure([new ErrorModel((int)TaskErrorCode.NotFound, "missing", "taskId")]));
-        _ = svc.Setup(x => x.CreateAsync(It.IsAny<CreateTaskRequest>(), Token)).ReturnsAsync(ApplicationResult<PlanningTaskOutput>.Success(Data: null!));
+        _ = svc.Setup(x => x.CreateAsync(It.IsAny<CreateTaskRequest>(), It.IsAny<Guid>(), Token)).ReturnsAsync(ApplicationResult<PlanningTaskOutput>.Success(Data: null!));
         _ = svc.Setup(x => x.UpdateAsync(taskId, It.IsAny<UpdateTaskRequest>(), Token)).ReturnsAsync(ApplicationResult<PlanningTaskOutput>.Success(Data: null!));
-        _ = svc.Setup(x => x.CompleteAsync(accountId, taskId, Token)).ReturnsAsync(ApplicationResult<PlanningTaskOutput>.Success(Data: null!));
+        _ = svc.Setup(x => x.CompleteAsync(accountId, taskId, It.IsAny<Guid>(), Token)).ReturnsAsync(ApplicationResult<PlanningTaskOutput>.Success(Data: null!));
         _ = svc.Setup(x => x.LinkMovementAsync(accountId, taskId, null, Token)).ReturnsAsync(ApplicationResult<PlanningTaskOutput>.Success(Data: null!));
-        _ = svc.Setup(x => x.ReopenAsync(accountId, taskId, Token)).ReturnsAsync(ApplicationResult<PlanningTaskOutput>.Success(Data: null!));
+        _ = svc.Setup(x => x.ReopenAsync(accountId, taskId, It.IsAny<Guid>(), Token)).ReturnsAsync(ApplicationResult<PlanningTaskOutput>.Success(Data: null!));
         _ = svc.Setup(x => x.DeleteAsync(accountId, taskId, Token)).ReturnsAsync(ApplicationResult<object?>.Success(Data: null));
         _ = svc.Setup(x => x.GetUsageAsync(accountId, Token))
             .ReturnsAsync(ApplicationResult<TasksUsageOutput>.Success(Data: new TasksUsageOutput(accountId, 0, null)));
 
         var ctrl = new TasksController(svc.Object);
 
-        ((ObjectResult)await ctrl.ListAsync(accountId, null, null, null, Token)).StatusCode.Should().Be(StatusCodes.Status403Forbidden);
-        (await ctrl.GetByIdAsync(accountId, taskId, Token)).Should().BeOfType<NotFoundObjectResult>();
+        ((ObjectResult)await ctrl.ListAsync(accountId, null, null, null, null, Token)).StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+        (await ctrl.GetByIdAsync(accountId, taskId, null, Token)).Should().BeOfType<NotFoundObjectResult>();
         (await ctrl.CreateAsync(accountId, new CreateTaskRequest(accountId, "T", null, null, null, null, null, null, null), Token)).Should().BeOfType<NoContentResult>();
         (await ctrl.UpdateAsync(accountId, taskId, new UpdateTaskRequest(accountId, "T", null, null, null, null, null, null, null), Token)).Should().BeOfType<NoContentResult>();
         (await ctrl.CompleteAsync(accountId, taskId, Token)).Should().BeOfType<NoContentResult>();

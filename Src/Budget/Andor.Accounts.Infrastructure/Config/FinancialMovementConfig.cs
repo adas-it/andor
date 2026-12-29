@@ -69,6 +69,9 @@ public class FinancialMovementConfig : IEntityTypeConfiguration<FinancialMovemen
         _ = entity.Property(k => k.GoalId);
         _ = entity.HasIndex(x => new { x.AccountId, x.GoalId })
             .HasFilter("[GoalId] IS NOT NULL");
+        _ = entity.Property(k => k.PlanningTaskId);
+        _ = entity.HasIndex(x => new { x.AccountId, x.PlanningTaskId })
+            .HasFilter("[PlanningTaskId] IS NOT NULL");
         _ = entity.Ignore(k => k.Installment);
         _ = entity.Property(k => k.InstallmentNumber);
         _ = entity.Property(k => k.InstallmentTotal);

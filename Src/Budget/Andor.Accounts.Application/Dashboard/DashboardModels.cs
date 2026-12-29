@@ -46,6 +46,9 @@ public interface IDashboardQueries
 
     Task<CardInvoiceStatement?> StatementAsync(Guid accountId, Guid cardId, int year, int month, CancellationToken cancellationToken);
 
+    /// <summary>Net investment transfers (InvestmentDeposit - InvestmentWithdrawal) realized in <paramref name="year"/> excluding <paramref name="lockedMonths"/>.</summary>
+    Task<decimal> NetInvestmentTransfersAsync(Guid accountId, int year, IReadOnlyCollection<int> lockedMonths, CancellationToken cancellationToken);
+
     void AddStatement(CardInvoiceStatement statement);
 
     Task SaveChangesAsync(CancellationToken cancellationToken);
@@ -105,6 +108,8 @@ public sealed record DashboardMovement(
 
     /// <inheritdoc cref="FinancialMovement.OffsetsExpense"/>
     public bool OffsetsExpense { get; init; }
+
+    public TransferKind? TransferKind { get; init; }
 
     public MovementType ResultType => IsCashbackCredit || OffsetsExpense ? MovementType.MoneySpending : Type;
 

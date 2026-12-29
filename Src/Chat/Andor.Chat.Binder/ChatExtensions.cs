@@ -60,6 +60,11 @@ public static class ChatExtensions
         // Accounts through service discovery (Aspire: "https+http://accounts-api"); the caller's token goes along.
         services.AddHttpClient<IAccountsGateway, AccountsGateway>(client =>
             client.BaseAddress = new Uri(configuration["Accounts:BaseUrl"] ?? "https+http://accounts-api"));
+        services.AddHttpClient(SubjectsGateway.AssetsClientName, client =>
+            client.BaseAddress = new Uri(configuration["Assets:BaseUrl"] ?? "https+http://assets-api"));
+        services.AddHttpClient(SubjectsGateway.GoalsClientName, client =>
+            client.BaseAddress = new Uri(configuration["Goals:BaseUrl"] ?? "https+http://goals-api"));
+        services.AddScoped<ISubjectsGateway, SubjectsGateway>();
 
         var signalR = services.AddSignalR(options => options.MaximumReceiveMessageSize = 64 * 1024);
         var azureSignalR = configuration[AzureSignalRKey];

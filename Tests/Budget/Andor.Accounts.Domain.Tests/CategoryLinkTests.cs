@@ -53,7 +53,7 @@ public class CategoryLinkTests
         var assetA = Guid.NewGuid();
         var assetB = Guid.NewGuid();
 
-        var (mismatch, _) = CategoryLink.BuildSet(
+        var (mismatch, mismatchLinks) = CategoryLink.BuildSet(
             accountId,
             [
                 new CategoryLinkValues(null, subId, assetA, null, 300m),
@@ -62,8 +62,9 @@ public class CategoryLinkTests
             new HashSet<SubCategoryId> { subId },
             new Dictionary<SubCategoryId, decimal> { [subId] = 500m });
 
-        mismatch.IsFailure.Should().BeTrue();
-        mismatch.Errors.Should().Contain(e => e.Error.Equals(AccountErrorCode.CategoryLinkDistributionMismatch));
+        mismatch.IsSuccess.Should().BeTrue();
+        mismatchLinks.Should().HaveCount(2);
+        mismatch.Warnings.Should().Contain(w => w.Error.Equals(AccountErrorCode.CategoryLinkDistributionMismatch));
 
         var (match, links) = CategoryLink.BuildSet(
             accountId,
@@ -75,6 +76,7 @@ public class CategoryLinkTests
             new Dictionary<SubCategoryId, decimal> { [subId] = 500m });
 
         match.IsSuccess.Should().BeTrue();
+        match.Warnings.Should().BeEmpty();
         links.Should().HaveCount(2);
     }
 }

@@ -182,12 +182,12 @@ public class AssetsFullCoverageTests
         _ = svc.Setup(x => x.RecordValuationAsync(accountId, assetId, It.IsAny<AssetValuationInput>(), Token)).ReturnsAsync(ApplicationResult<AssetOutput?>.Success(Data: null));
         _ = svc.Setup(x => x.ArchiveAsync(accountId, assetId, Token)).ReturnsAsync(ApplicationResult<AssetOutput?>.Success(Data: null));
         _ = svc.Setup(x => x.UnarchiveAsync(accountId, assetId, Token)).ReturnsAsync(ApplicationResult<AssetOutput?>.Success(Data: null));
-        _ = svc.Setup(x => x.DeleteAsync(accountId, assetId, Token)).ReturnsAsync(ApplicationResult<object?>.Success(Data: null));
+        _ = svc.Setup(x => x.DeleteAsync(accountId, assetId, Token, It.IsAny<Guid?>())).ReturnsAsync(ApplicationResult<object?>.Success(Data: null));
         _ = svc.Setup(x => x.GetBatchAsync(accountId, It.IsAny<AssetsBatchInput>(), Token)).ReturnsAsync(ApplicationResult<List<AssetBatchItemOutput>?>.Success(Data: []));
         _ = svc.Setup(x => x.GetUsageAsync(accountId, Token)).ReturnsAsync(ApplicationResult<AssetsUsageOutput?>.Success(Data: new AssetsUsageOutput(0)));
 
         var attachmentId = Guid.NewGuid();
-        _ = svc.Setup(x => x.UploadAttachmentAsync(accountId, assetId, It.IsAny<Stream>(), "doc.pdf", "application/pdf", 3, 1, It.IsAny<Guid>(), Token))
+        _ = svc.Setup(x => x.UploadAttachmentAsync(accountId, assetId, It.IsAny<Stream>(), "doc.pdf", "application/pdf", 3, 1, It.IsAny<Guid>(), Token, 2))
             .ReturnsAsync(ApplicationResult<AssetAttachmentOutput?>.Success(Data: new AssetAttachmentOutput(attachmentId, 1, "doc.pdf", "application/pdf", 3, DateTime.UtcNow)));
         _ = svc.Setup(x => x.DownloadAttachmentAsync(accountId, assetId, attachmentId, Token))
             .ReturnsAsync(new AssetAttachmentDownload(new MemoryStream([1, 2, 3]), "application/pdf", "doc.pdf"));
@@ -219,7 +219,7 @@ public class AssetsFullCoverageTests
             Headers = new HeaderDictionary(),
             ContentType = "application/pdf",
         };
-        (await ctrl.UploadAttachment(accountId, assetId, formFile, 1, Token)).Should().BeOfType<OkObjectResult>();
+        (await ctrl.UploadAttachment(accountId, assetId, formFile, 1, kindVersion: 2, cancellationToken: Token)).Should().BeOfType<OkObjectResult>();
         (await ctrl.DownloadAttachment(accountId, assetId, attachmentId, Token)).Should().BeOfType<FileStreamResult>();
         (await ctrl.DownloadAttachment(accountId, assetId, Guid.Empty, Token)).Should().BeOfType<NotFoundResult>();
         (await ctrl.DeleteAttachment(accountId, assetId, attachmentId, Token)).Should().BeOfType<NotFoundObjectResult>();

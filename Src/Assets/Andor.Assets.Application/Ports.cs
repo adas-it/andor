@@ -12,6 +12,10 @@ public interface IAssetRepository
     Task AddAttachmentAsync(AssetAttachment attachment, CancellationToken cancellationToken);
     Task<AssetAttachment?> GetAttachmentAsync(Guid accountId, Guid assetId, Guid attachmentId, CancellationToken cancellationToken);
     Task DeleteAttachmentAsync(AssetAttachment attachment, CancellationToken cancellationToken);
+    Task AddNoteAsync(AssetNote note, CancellationToken cancellationToken);
+    Task<AssetNote?> GetNoteAsync(Guid accountId, Guid assetId, Guid noteId, CancellationToken cancellationToken);
+    Task DeleteNoteAsync(AssetNote note, CancellationToken cancellationToken);
+    Task EnqueueAssetDeletedEventAsync(Guid accountId, Guid assetId, Guid userId, DateTime utcNow, CancellationToken cancellationToken);
     Task SaveChangesAsync(CancellationToken cancellationToken);
     Task DeleteAsync(Asset asset, CancellationToken cancellationToken);
 }
@@ -34,11 +38,55 @@ public sealed record AssetMovementSummary(
     decimal AcquisitionTotal = 0m,
     decimal LoanDisbursementTotal = 0m);
 
+public sealed record AccountsTransferResult(Guid MovementId, Guid PaymentMethodId);
+
 public interface IAccountsGateway
 {
     Task<PlanningAccess> GetAccessAsync(Guid accountId, CancellationToken cancellationToken);
     Task<IReadOnlyDictionary<Guid, AssetMovementSummary>> GetAssetMovementsAsync(
         Guid accountId, int year, IReadOnlyList<(Guid AssetId, DateOnly ValueDate)> assets, CancellationToken cancellationToken);
+    Task<AccountsTransferResult?> CreateInvestmentTransferAsync(
+        Guid accountId, Guid brokerId, string direction, decimal amount, DateOnly date, Guid? paymentMethodId, string? name, Guid transferId, CancellationToken cancellationToken);
+    Task<AccountsTransferResult?> UpdateInvestmentTransferAsync(
+        Guid accountId, Guid transferId, Guid brokerId, string direction, decimal amount, DateOnly date, Guid? paymentMethodId, string? name, CancellationToken cancellationToken);
+    Task<bool> DeleteInvestmentTransferAsync(
+        Guid accountId, Guid transferId, CancellationToken cancellationToken);
+}
+
+public interface IBrokerRepository
+{
+    Task<List<Asset>> ListBrokersAsync(Guid accountId, CancellationToken cancellationToken);
+    Task<Asset?> GetBrokerAsync(Guid accountId, Guid brokerId, CancellationToken cancellationToken);
+    Task<List<BrokerEntry>> ListEntriesAsync(Guid accountId, Guid brokerId, CancellationToken cancellationToken);
+    Task<List<BrokerEntry>> ListEntriesForBrokersAsync(Guid accountId, IReadOnlyCollection<Guid> brokerIds, CancellationToken cancellationToken);
+    Task<BrokerEntry?> GetEntryAsync(Guid accountId, Guid brokerId, Guid entryId, CancellationToken cancellationToken);
+    Task AddEntryAsync(BrokerEntry entry, CancellationToken cancellationToken);
+    Task DeleteEntryAsync(BrokerEntry entry, CancellationToken cancellationToken);
+    Task<List<BrokerPart>> ListPartsAsync(Guid accountId, Guid brokerId, CancellationToken cancellationToken);
+    Task<List<BrokerPart>> ListPartsForBrokersAsync(Guid accountId, IReadOnlyCollection<Guid> brokerIds, CancellationToken cancellationToken);
+    Task<List<BrokerPart>> ListPartsBySubjectAsync(Guid accountId, BrokerPartSubjectType? subjectType, Guid? subjectId, CancellationToken cancellationToken);
+    Task<BrokerPart?> GetPartAsync(Guid accountId, Guid brokerId, Guid partId, CancellationToken cancellationToken);
+    Task AddPartAsync(BrokerPart part, CancellationToken cancellationToken);
+    Task DeletePartAsync(BrokerPart part, CancellationToken cancellationToken);
+    Task ReplacePartTargetsAsync(Guid partId, IReadOnlyList<BrokerPartTarget> targets, CancellationToken cancellationToken);
+    Task SaveChangesAsync(CancellationToken cancellationToken);
+}
+
+public interface IHoldingRepository
+{
+    Task<List<Holding>> ListByBrokerAsync(Guid accountId, Guid brokerId, CancellationToken cancellationToken);
+    Task<Holding?> GetByIdAsync(Guid accountId, Guid brokerId, Guid holdingId, CancellationToken cancellationToken);
+    Task AddAsync(Holding holding, CancellationToken cancellationToken);
+    Task DeleteAsync(Holding holding, CancellationToken cancellationToken);
+    Task AddTradeAsync(HoldingTrade trade, CancellationToken cancellationToken);
+    Task<HoldingTrade?> GetTradeAsync(Guid accountId, Guid holdingId, Guid tradeId, CancellationToken cancellationToken);
+    Task DeleteTradeAsync(HoldingTrade trade, CancellationToken cancellationToken);
+    Task DetachPartAsync(Guid accountId, Guid partId, DateTime utcNow, CancellationToken cancellationToken);
+    Task MoveBrokerHoldingsAsync(Guid accountId, Guid sourceBrokerId, Guid targetBrokerId, Guid? targetPartId, DateTime utcNow, CancellationToken cancellationToken);
+    Task<List<ExchangeRate>> ListExchangeRatesAsync(Guid accountId, CancellationToken cancellationToken);
+    Task<ExchangeRate?> GetExchangeRateAsync(Guid accountId, string currency, CancellationToken cancellationToken);
+    Task AddExchangeRateAsync(ExchangeRate rate, CancellationToken cancellationToken);
+    Task SaveChangesAsync(CancellationToken cancellationToken);
 }
 
 public interface IAssetAttachmentStorage

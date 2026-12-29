@@ -22,6 +22,13 @@ public sealed class AssetsContext(DbContextOptions<AssetsContext> options) : Pri
     public DbSet<Asset> Assets => Set<Asset>();
     public DbSet<AssetValuation> AssetValuations => Set<AssetValuation>();
     public DbSet<AssetAttachment> AssetAttachments => Set<AssetAttachment>();
+    public DbSet<AssetNote> AssetNotes => Set<AssetNote>();
+    public DbSet<BrokerEntry> BrokerEntries => Set<BrokerEntry>();
+    public DbSet<BrokerPart> BrokerParts => Set<BrokerPart>();
+    public DbSet<BrokerPartTarget> BrokerPartTargets => Set<BrokerPartTarget>();
+    public DbSet<Holding> Holdings => Set<Holding>();
+    public DbSet<HoldingTrade> HoldingTrades => Set<HoldingTrade>();
+    public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -42,6 +49,16 @@ public sealed class AssetsContext(DbContextOptions<AssetsContext> options) : Pri
             entity.Property(x => x.PurchaseValue).HasPrecision(18, 2);
             entity.Property(x => x.DebtBalance).HasPrecision(18, 2);
             entity.Property(x => x.DebtMonthlyPayment).HasPrecision(18, 2);
+            entity.Property(x => x.TemplateKey).HasMaxLength(30);
+            entity.Property(x => x.Color).HasMaxLength(7);
+            entity.Property(x => x.CoverScene).HasDefaultValue((byte)0);
+            entity.Property(x => x.CoverBlobName).HasMaxLength(300);
+            entity.Property(x => x.Priority).HasDefaultValue((byte)3);
+            entity.Property(x => x.IsFavorite).HasDefaultValue(false);
+            entity.Property(x => x.Currency).HasMaxLength(3);
+            entity.Property(x => x.DetailsJson)
+                .HasConversion(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.Converter("Assets.Assets.DetailsJson"));
+            entity.Property(x => x.RowVersion).IsRowVersion();
 
             entity.HasIndex(x => new { x.AccountId, x.Archived });
             entity.HasMany(x => x.Valuations)
@@ -55,6 +72,26 @@ public sealed class AssetsContext(DbContextOptions<AssetsContext> options) : Pri
                 .HasForeignKey(a => a.AssetId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.Navigation(x => x.Attachments).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+            entity.HasMany(x => x.AssetNotes)
+                .WithOne()
+                .HasForeignKey(n => n.AssetId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.Navigation(x => x.AssetNotes).HasField("_notes").UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<AssetNote>(entity =>
+        {
+            entity.ToTable("AssetNotes", "Assets");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.AssetId).IsRequired();
+            entity.Property(x => x.AccountId).IsRequired();
+            entity.Property(x => x.UserId).IsRequired();
+            entity.Property(x => x.Text)
+                .IsRequired()
+                .HasConversion(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.Converter("Assets.AssetNotes.Text"));
+            entity.HasIndex(x => new { x.AccountId, x.AssetId, x.Date });
         });
 
         modelBuilder.Entity<AssetValuation>(entity =>
@@ -78,6 +115,109 @@ public sealed class AssetsContext(DbContextOptions<AssetsContext> options) : Pri
             entity.Property(x => x.ContentType).HasMaxLength(100).IsRequired();
             entity.Property(x => x.BlobName).HasMaxLength(300).IsRequired();
             entity.HasIndex(x => new { x.AccountId, x.AssetId });
+        });
+
+        modelBuilder.Entity<BrokerEntry>(entity =>
+        {
+            entity.ToTable("BrokerEntries", "Assets");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.BrokerId).IsRequired();
+            entity.Property(x => x.AccountId).IsRequired();
+            entity.Property(x => x.Amount).HasPrecision(18, 2);
+            entity.Property(x => x.Note).HasMaxLength(300);
+            entity.HasIndex(x => new { x.AccountId, x.BrokerId, x.Date });
+            entity.HasIndex(x => x.MovementId);
+            entity.HasOne<Asset>()
+                .WithMany()
+                .HasForeignKey(x => x.BrokerId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<BrokerPart>(entity =>
+        {
+            entity.ToTable("BrokerParts", "Assets");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.BrokerId).IsRequired();
+            entity.Property(x => x.AccountId).IsRequired();
+            entity.Property(x => x.Name).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.Color).HasMaxLength(7);
+            entity.Property(x => x.Value).HasPrecision(18, 2);
+            entity.HasIndex(x => new { x.AccountId, x.BrokerId });
+            entity.HasIndex(x => new { x.AccountId, x.SubjectType, x.SubjectId });
+            entity.HasOne<Asset>()
+                .WithMany()
+                .HasForeignKey(x => x.BrokerId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(x => x.Targets)
+                .WithOne()
+                .HasForeignKey(t => t.PartId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.Navigation(x => x.Targets).HasField("_targets").UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<BrokerPartTarget>(entity =>
+        {
+            entity.ToTable("BrokerPartTargets", "Assets");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.PartId).IsRequired();
+            entity.Property(x => x.BrokerId).IsRequired();
+            entity.Property(x => x.AccountId).IsRequired();
+            entity.Property(x => x.BucketKey).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.Label).HasMaxLength(60).IsRequired();
+            entity.Property(x => x.TargetPercent).HasPrecision(6, 2);
+            entity.Property(x => x.CurrentPercent).HasPrecision(6, 2);
+            entity.Property(x => x.Color).HasMaxLength(7);
+            entity.HasIndex(x => x.PartId);
+        });
+
+        modelBuilder.Entity<Holding>(entity =>
+        {
+            entity.ToTable("Holdings", "Assets");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.BrokerId).IsRequired();
+            entity.Property(x => x.AccountId).IsRequired();
+            entity.Property(x => x.Ticker).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.Name).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.ClassKey).HasMaxLength(30).IsRequired();
+            entity.Property(x => x.Price).HasPrecision(18, 6);
+            entity.HasIndex(x => new { x.AccountId, x.BrokerId });
+            entity.HasIndex(x => new { x.AccountId, x.PartId });
+            entity.HasOne<Asset>()
+                .WithMany()
+                .HasForeignKey(x => x.BrokerId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(x => x.Trades)
+                .WithOne()
+                .HasForeignKey(t => t.HoldingId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.Navigation(x => x.Trades).HasField("_trades").UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<HoldingTrade>(entity =>
+        {
+            entity.ToTable("HoldingTrades", "Assets");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.HoldingId).IsRequired();
+            entity.Property(x => x.AccountId).IsRequired();
+            entity.Property(x => x.Quantity).HasPrecision(18, 6);
+            entity.Property(x => x.Price).HasPrecision(18, 6);
+            entity.HasIndex(x => new { x.HoldingId, x.Date });
+        });
+
+        modelBuilder.Entity<ExchangeRate>(entity =>
+        {
+            entity.ToTable("ExchangeRates", "Assets");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.AccountId).IsRequired();
+            entity.Property(x => x.Currency).HasMaxLength(3).IsRequired();
+            entity.Property(x => x.UnitsPerAccountUnit).HasPrecision(18, 6);
+            entity.HasIndex(x => new { x.AccountId, x.Currency }).IsUnique();
         });
     }
 }
