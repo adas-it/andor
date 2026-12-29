@@ -1,9 +1,11 @@
 # Andor — Architecture Documentation
 
-Andor is a **microservices monorepo** personal-finance and investment platform: budget accounts,
-investment assets, personal assets, goals, user identity & authorization, onboarding and outbound
-communications, delivered as independently testable and deployable **vertical-slice** .NET
-services sharing a single repository.
+Andor is a **microservices monorepo** personal-finance, wealth, and planning platform: shared
+budget accounts, personal assets & investment brokers, financial goals & projects, recurring tasks
+& planning calendars, real-time account chat, an AI assistant (Larito) & MCP connector,
+subscriptions & entitlements, user identity & access, encrypted secret management (ConfigVault),
+onboarding, and outbound communications — delivered as independently testable and deployable
+**vertical-slice** .NET 10 services sharing a single repository.
 
 This site has two parts:
 

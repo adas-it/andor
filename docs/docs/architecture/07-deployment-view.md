@@ -7,25 +7,48 @@ truth for the local topology.
 
 ```mermaid
 flowchart TB
-    Dash["Aspire dashboard<br/>(logs · traces · metrics)"]
+    Dash["Aspire Dashboard /<br/>Optional External OTLP (Grafana)"]
+
     subgraph Host["AppHost (dotnet run)"]
+      CV["configvault-service /health<br/>(starts first — supplies secrets)"]
       RP["reverse-proxy :7000 (https, not proxied)"]
-      CFG["configurations-service /health"]
-      USR["users-api"]
-      AST["assets-service /health"]
-      ACC["accounts-api /health"]
-      COM["communications-api /health"]
-      ONB["onboarding-api /health"]
+
+      subgraph Services["Application Services (WaitFor configvault-service)"]
+        IDP["user-identity"]
+        USV["user-service /health"]
+        ACC["accounts-api /health"]
+        AST["assets-service /health"]
+        GOL["goals-service /health"]
+        TSK["tasks-service /health"]
+        CHT["chat-api /health"]
+        SUB["subscriptions-api /health"]
+        COM["communications-api /health"]
+        ONB["onboarding-api /health"]
+      end
+
+      FN["andor-communications-external<br/>(Azure Functions, App__PublicUrl)"]
     end
-    RP --> CFG & USR & AST & ACC & COM & ONB
+
+    CV -.->|"WithVault (Url + Token)"| Services
+    RP --> CV & Services
+    ACC --> USV
+    AST & TSK & CHT --> ACC
+    GOL --> ACC & AST
+    ONB --> USV & IDP & COM & ACC
     Host -. OTLP .-> Dash
 ```
 
 - One command: `dotnet run --project Src/Administrations/Aspire/Andor.AppHost/Andor.AppHost.csproj`.
-- The proxy has a **fixed** endpoint on port **7000** (`IsProxied = false`); it `WithReference`s and `WaitFor`s every service.
-- Each business service has an HTTP health check at `/health`; `users-api` currently has none registered in the AppHost.
-- Telemetry flows to the Aspire dashboard via OTLP (`OTEL_EXPORTER_OTLP_ENDPOINT` injected by Aspire).
-- Supporting infrastructure (SQL Server, Service Bus emulator/namespace) is supplied by the developer environment / configuration; the devcontainer adds PostgreSQL and Prometheus features for experimentation.
+- **`configvault-service` starts first**: every service receives `ConfigVault__Url` and its
+  per-service secret parameter `ConfigVault__Token` via `WithVault(...)` and waits for ConfigVault
+  to pass `/health`.
+- The proxy has a **fixed** endpoint on port **7000** (`IsProxied = false`); it `WithReference`s
+  and `WaitFor`s every backend service.
+- In non-publish local runs, `TestSupport__Enabled=true` is injected into `user-identity`,
+  `onboarding-api`, `subscriptions-api`, and `reverse-proxy` to enable local E2E test helpers.
+- Telemetry flows to the Aspire dashboard via OTLP; setting `Telemetry:OtlpEndpoint` in AppHost
+  User Secrets redirects OTLP logs, metrics, and traces to an external collector (e.g. local
+  `grafana/otel-lgtm`).
 
 ## 7.2 Build & image
 

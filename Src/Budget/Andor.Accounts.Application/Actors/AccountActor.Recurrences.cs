@@ -43,25 +43,7 @@ public partial class AccountActor
 
         foreach (var recurrence in recurrences)
         {
-            var movements = await repo.RecurrenceMovementsAsync(recurrence.Id, cancellationToken);
-            var existing = movements.Select(m => MonthOf(m.Date)).ToHashSet();
-            existing.Add(recurrence.StartMonth);
-
-            foreach (var month in recurrence.MonthsDue(today).Where(m => !existing.Contains(m)))
-            {
-                if (await CreatePlannedAsync(repo, recurrence, recurrence.DateIn(month), now, cancellationToken))
-                {
-                    changed++;
-                }
-            }
-
-            // a planned card purchase becomes realized on its day
-            foreach (var due in movements.Where(m => !m.IsDeleted && m.IsCreditPurchase && m.Status != MovementStatus.Accomplished &&
-                                                     DateOnly.FromDateTime(m.Date) <= today))
-            {
-                await RealizeAsync(repo, due, recurrence.CreatedByUserId, now, cancellationToken);
-                changed++;
-            }
+            changed += await GenerateForRecurrenceAsync(repo, recurrence, today, now, extraOccupiedKeys: null, cancellationToken);
         }
 
         if (changed > 0)
@@ -72,9 +54,53 @@ public partial class AccountActor
         return changed;
     }
 
-    /// <summary>False when the movement could not be created: the person sees the gap and adds it by hand.</summary>
-    private async Task<bool> CreatePlannedAsync(ICommandsAccountRepository repo, RecurringMovement recurrence, DateTime date, DateTime now,
+    private async Task<int> GenerateForRecurrenceAsync(
+        ICommandsAccountRepository repo,
+        RecurringMovement recurrence,
+        DateOnly today,
+        DateTime now,
+        IReadOnlySet<DateOnly>? extraOccupiedKeys,
         CancellationToken cancellationToken)
+    {
+        var movements = await repo.RecurrenceMovementsAsync(recurrence.Id, cancellationToken);
+        var rule = recurrence.Rule;
+        var occupied = movements.Select(m => rule.OccurrenceKey(m.EffectiveRecurrenceDate)).ToHashSet();
+        occupied.Add(rule.OccurrenceKey(recurrence.EffectiveStartDate));
+        if (extraOccupiedKeys is not null)
+        {
+            occupied.UnionWith(extraOccupiedKeys);
+        }
+
+        var changed = 0;
+        foreach (var dueDate in recurrence.DatesDue(today))
+        {
+            var key = rule.OccurrenceKey(dueDate);
+            if (!occupied.Add(key))
+            {
+                continue;
+            }
+
+            var dateTime = new DateTime(dueDate.Year, dueDate.Month, dueDate.Day, 12, 0, 0, DateTimeKind.Utc);
+            if (await CreatePlannedAsync(repo, recurrence, dateTime, dueDate, now, cancellationToken))
+            {
+                changed++;
+            }
+        }
+
+        // a planned card purchase becomes realized on its day
+        foreach (var due in movements.Where(m => !m.IsDeleted && m.IsCreditPurchase && m.Status != MovementStatus.Accomplished &&
+                                                 DateOnly.FromDateTime(m.Date) <= today))
+        {
+            await RealizeAsync(repo, due, recurrence.CreatedByUserId, now, cancellationToken);
+            changed++;
+        }
+
+        return changed;
+    }
+
+    /// <summary>False when the movement could not be created: the person sees the gap and adds it by hand.</summary>
+    private async Task<bool> CreatePlannedAsync(ICommandsAccountRepository repo, RecurringMovement recurrence, DateTime date,
+        DateOnly recurrenceDate, DateTime now, CancellationToken cancellationToken)
     {
         var data = new MovementData(date, recurrence.Name, recurrence.Description, recurrence.Value,
             MovementStatus.Expected,
@@ -87,6 +113,7 @@ public partial class AccountActor
         {
             PayslipId = recurrence.PayslipIn(MonthOf(date)),
             AutoRealize = recurrence.AutoRealize,
+            RecurrenceDate = recurrenceDate,
         };
         var (_, details) = Resolve(data);
         if (details == null)
@@ -146,9 +173,9 @@ public partial class AccountActor
         Sender.Tell((DomainResult.Success(), (IReadOnlyList<RealizedMovement>)realized));
     }
 
-    /// <summary>Stops after the month of <paramref name="lastDate"/> and deletes the later planned ones nobody edited.</summary>
+    /// <summary>Stops after the occurrence of <paramref name="lastDate"/> and deletes the later planned ones nobody edited.</summary>
     private async Task StopRecurrenceAsync(ICommandsAccountRepository repo, Guid recurrenceId, DateTime lastDate, Guid userId, DateTime now,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, DateOnly? lastOccurrenceDate = null)
     {
         var recurrence = await repo.GetRecurrenceAsync(recurrenceId, cancellationToken);
         if (recurrence == null || recurrence.AccountId != _account!.Id.Value)
@@ -156,24 +183,25 @@ public partial class AccountActor
             return;
         }
 
+        var cutoff = lastOccurrenceDate ?? DateOnly.FromDateTime(lastDate);
         recurrence.Stop(lastDate, userId, now);
         repo.UpdateRecurrence(recurrence);
         var future = (await repo.RecurrenceMovementsAsync(recurrenceId, cancellationToken))
-            .Where(m => !m.IsDeleted && m.Date > lastDate && m.Status != MovementStatus.Accomplished && m.UpdatedByUserId == null);
+            .Where(m => !m.IsDeleted && m.EffectiveRecurrenceDate > cutoff && m.Status != MovementStatus.Accomplished && m.UpdatedByUserId == null);
         foreach (var movement in future)
         {
             if (_account.RemoveFinancialMovement(movement, userId).IsSuccess)
             {
                 await repo.UpsertFinancialMovement(movement, cancellationToken);
                 _account.RecordMovementHistory(movement, Entry(MovementEventAction.Deleted, userId, MovementEventOrigin.System,
-                    now, originDetail: "recurrence_stopped"));
+                    now, originDetail: "recurrence_stopped", before: MovementState.Of(movement)));
             }
         }
     }
 
-    /// <summary>"Este e os próximos": the template follows the edit, and so do the future planned movements.</summary>
+    /// <summary>"Este e os próximos" (in place): the template follows the edit, and so do the future planned movements.</summary>
     private async Task ApplyToFutureAsync(ICommandsAccountRepository repo, Guid recurrenceId, FinancialMovement edited,
-        MovementDetails details, Guid userId, DateTime now, CancellationToken cancellationToken)
+        MovementDetails details, bool keepDayAnchor, Guid userId, DateTime now, CancellationToken cancellationToken)
     {
         var recurrence = await repo.GetRecurrenceAsync(recurrenceId, cancellationToken);
         if (recurrence == null || recurrence.AccountId != _account!.Id.Value)
@@ -181,18 +209,22 @@ public partial class AccountActor
             return;
         }
 
-        recurrence.UpdateFrom(edited, userId, now);
+        recurrence.UpdateFrom(edited, userId, now, keepDayAnchor);
         repo.UpdateRecurrence(recurrence);
+        var editedOccDate = edited.EffectiveRecurrenceDate;
         var future = (await repo.RecurrenceMovementsAsync(recurrenceId, cancellationToken))
-            .Where(m => !m.IsDeleted && m.Id != edited.Id && m.Date > edited.Date && m.Status != MovementStatus.Accomplished);
+            .Where(m => !m.IsDeleted && m.Id != edited.Id && m.EffectiveRecurrenceDate > editedOccDate && m.Status != MovementStatus.Accomplished);
         foreach (var movement in future)
         {
             var before = MovementState.Of(movement);
+            var nextDate = keepDayAnchor ? movement.Date : recurrence.DateIn(MonthOf(movement.Date));
+            var nextRecDate = keepDayAnchor ? movement.EffectiveRecurrenceDate : DateOnly.FromDateTime(nextDate);
             var next = details with
             {
-                Date = recurrence.DateIn(MonthOf(movement.Date)),
+                Date = nextDate,
                 Status = MovementStatus.Expected,
                 Invoice = null,
+                RecurrenceDate = nextRecDate,
             };
             if (_account.ReviseFinancialMovement(movement, next, userId, now).IsSuccess)
             {
@@ -201,6 +233,96 @@ public partial class AccountActor
                     MovementState.Diff(before, MovementState.Of(movement)), "apply_to_future", before: before));
             }
         }
+    }
+
+    /// <summary>
+    /// New series from <paramref name="edited"/> onwards: stops the old recurrence before this occurrence, moves later
+    /// planned movements (including edited ones) to trash, creates the new recurrence, and generates its planned horizon
+    /// while skipping keys occupied by later realized movements of the old recurrence. Saved in the same unit of work.
+    /// </summary>
+    private async Task ReplaceWithNewSeriesAsync(
+        ICommandsAccountRepository repo,
+        RecurringMovement? oldRecurrence,
+        DateOnly oldOccurrenceDate,
+        Guid newRecurrenceId,
+        RecurrenceRule newRule,
+        FinancialMovement edited,
+        Guid userId,
+        DateTime now,
+        CancellationToken cancellationToken)
+    {
+        var extraOccupied = new HashSet<DateOnly>();
+
+        if (oldRecurrence is not null && oldRecurrence.AccountId == _account!.Id.Value)
+        {
+            oldRecurrence.StopBefore(oldOccurrenceDate, userId, now);
+            repo.UpdateRecurrence(oldRecurrence);
+
+            var oldMovements = await repo.RecurrenceMovementsAsync(oldRecurrence.Id, cancellationToken);
+            foreach (var later in oldMovements.Where(m => !m.IsDeleted && m.Id != edited.Id && m.EffectiveRecurrenceDate > oldOccurrenceDate))
+            {
+                if (later.Status == MovementStatus.Accomplished)
+                {
+                    extraOccupied.Add(newRule.OccurrenceKey(later.EffectiveRecurrenceDate));
+                    continue;
+                }
+
+                if (_account.RemoveFinancialMovement(later, userId).IsSuccess)
+                {
+                    await repo.UpsertFinancialMovement(later, cancellationToken);
+                    _account.RecordMovementHistory(later, Entry(MovementEventAction.Deleted, userId, MovementEventOrigin.System,
+                        now, originDetail: FinancialMovementOriginDetails.RecurrenceChanged, before: MovementState.Of(later)));
+                }
+            }
+        }
+
+        var newRecurrence = RecurringMovement.FromMovement(newRecurrenceId, edited, userId, now, newRule);
+        repo.AddRecurrence(newRecurrence);
+        await GenerateForRecurrenceAsync(repo, newRecurrence, DateOnly.FromDateTime(now), now, extraOccupied, cancellationToken);
+    }
+
+    /// <summary>
+    /// <c>DELETE ?scope=following</c> on a repeating movement: stops the recurrence before this occurrence and returns
+    /// every later non-realized occurrence (edited or not) to be deleted together.
+    /// </summary>
+    private async Task<IReadOnlyList<FinancialMovement>> FollowingRecurrenceMovementsAndStopAsync(
+        ICommandsAccountRepository repo,
+        FinancialMovement movement,
+        Guid userId,
+        DateTime now,
+        CancellationToken cancellationToken)
+    {
+        if (movement.RecurrenceId is not { } recurrenceId)
+        {
+            return [];
+        }
+
+        var recurrence = await repo.GetRecurrenceAsync(recurrenceId, cancellationToken);
+        if (recurrence == null || recurrence.AccountId != _account!.Id.Value)
+        {
+            return [];
+        }
+
+        var thisOccurrenceDate = movement.EffectiveRecurrenceDate;
+        var toDelete = new List<FinancialMovement>();
+        foreach (var id in await RecurrencesStoppedWithAsync(repo, recurrence, cancellationToken))
+        {
+            var rec = id == recurrence.Id ? recurrence : await repo.GetRecurrenceAsync(id, cancellationToken);
+            if (rec is null || rec.AccountId != _account.Id.Value)
+            {
+                continue;
+            }
+
+            rec.StopBefore(thisOccurrenceDate, userId, now);
+            repo.UpdateRecurrence(rec);
+
+            var laterPlanned = (await repo.RecurrenceMovementsAsync(id, cancellationToken))
+                .Where(m => !m.IsDeleted && m.Id != movement.Id && m.EffectiveRecurrenceDate > thisOccurrenceDate &&
+                            m.Status != MovementStatus.Accomplished);
+            toDelete.AddRange(laterPlanned);
+        }
+
+        return toDelete;
     }
 
     private async Task HandleStopRecurrenceAsync(StopRecurringMovementCommand cmd)

@@ -3,4 +3,9 @@
     <ProjectReference Include="..\..\..\Src\Budget\Andor.Accounts.Domain\Andor.Accounts.Domain.csproj" />
     <ProjectReference Include="..\..\Common\Andor.TestsUtil\Andor.TestsUtil.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Update="RecurringMovements\vectors.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
 </Project>

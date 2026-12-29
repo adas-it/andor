@@ -1233,6 +1233,9 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.Property<decimal?>("PrincipalValue")
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<DateOnly?>("RecurrenceDate")
+                        .HasColumnType("date");
+
                     b.Property<Guid?>("RecurrenceId")
                         .HasColumnType("uniqueidentifier");
 
@@ -1288,6 +1291,9 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         .HasFilter("[PlanningTaskId] IS NOT NULL");
 
                     b.HasIndex("AutoRealize", "Date");
+
+                    b.HasIndex("AccountId", "RecurrenceId", "RecurrenceDate")
+                        .HasFilter("[RecurrenceId] IS NOT NULL");
 
                     b.HasIndex("AccountId", "InvoiceCardId", "InvoiceYear", "InvoiceMonth");
 
@@ -1661,6 +1667,9 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         .HasMaxLength(2047)
                         .HasColumnType("nvarchar(2047)");
 
+                    b.Property<DateOnly?>("EndDate")
+                        .HasColumnType("date");
+
                     b.Property<DateOnly?>("EndMonth")
                         .HasColumnType("date");
 
@@ -1674,6 +1683,9 @@ namespace Andor.Accounts.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int?>("MaxCount")
+                        .HasColumnType("int");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(527)
@@ -1684,6 +1696,32 @@ namespace Andor.Accounts.Infrastructure.Migrations
 
                     b.Property<Guid?>("PayslipId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("RepeatEvery")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<byte>("RepeatMonthBy")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint")
+                        .HasDefaultValue((byte)0);
+
+                    b.Property<byte>("RepeatUnit")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint")
+                        .HasDefaultValue((byte)1);
+
+                    b.Property<byte?>("RepeatWeekOrdinal")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte>("RepeatWeekdays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint")
+                        .HasDefaultValue((byte)0);
+
+                    b.Property<DateOnly?>("StartDate")
+                        .HasColumnType("date");
 
                     b.Property<DateOnly>("StartMonth")
                         .HasColumnType("date");

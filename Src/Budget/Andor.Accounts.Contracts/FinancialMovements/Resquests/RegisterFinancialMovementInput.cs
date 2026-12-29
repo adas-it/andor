@@ -33,6 +33,9 @@ public record MovementFieldsInput
     /// <summary>"Repeat every month". On an edit: true starts, false stops (from this month), null keeps.</summary>
     public bool? RepeatMonthly { get; set; }
 
+    /// <summary>Calendar repetition rule (week, month, or year). Null when not set or unchanged.</summary>
+    public MovementRepeatInput? Repeat { get; set; }
+
     /// <summary>Edit of a recurring movement: "este e os próximos" (true) or "só este" (false).</summary>
     public bool ApplyToFuture { get; set; }
 
@@ -121,6 +124,15 @@ public record RegisterFinancialMovementInput : MovementFieldsInput
 }
 
 public record MovementFeeInput(decimal Value);
+
+/// <summary>Calendar repetition rule input (<c>unit</c>: <c>week</c> | <c>month</c> | <c>year</c>; <c>monthBy</c>: <c>day</c> | <c>weekday</c>).</summary>
+public record MovementRepeatInput(
+    string Unit,
+    int Every = 1,
+    List<int>? Weekdays = null,
+    string? MonthBy = "day",
+    DateOnly? EndDate = null,
+    int? Count = null);
 
 /// <summary>
 /// One payment of a purchase paid with more than one method; the last one may leave the value out (it takes the rest). A credit

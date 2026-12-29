@@ -6,28 +6,34 @@ Andor sits between the people who use it and a small number of infrastructure pa
 
 ```mermaid
 flowchart LR
-    User["End user<br/>(web / API client)"]
-    Visitor["Visitor<br/>(landing page, no auth)"]
+    User["End user<br/>(Kenobi Web SPA)"]
+    Admin["Administrator<br/>(Thrawn Admin SPA)"]
+    Visitor["Visitor<br/>(anonymous signup / invite)"]
+    MCP["External AI Client<br/>(Claude MCP)"]
     Operator["Operator"]
 
     subgraph Andor["Andor platform"]
-      RP["Reverse proxy (YARP)"]
-      Svc["Business modules<br/>Budget · Investing · Personal Assets · Goals<br/>Users/Identity · Onboarding · Communications · Configurations"]
+      RP["Reverse Proxy (YARP)"]
+      Svc["Microservices<br/>Budget (+ Larito AI, MCP) · Assets · Goals · Tasks<br/>Chat (SignalR) · Subscriptions · Users · Identity<br/>Onboarding · Communications · ConfigVault"]
     end
 
-    SMTP["SMTP / e-mail provider<br/>(InHouse, later SendGrid)"]
+    SMTP["SMTP / e-mail provider<br/>(via Azure Function)"]
+    LLM["LLM Provider<br/>(Larito AI & Document Extraction)"]
     SB["Azure Service Bus"]
-    IdP["OpenIddict token issuer"]
-    Otel["OpenTelemetry collector /<br/>Aspire dashboard"]
+    BLOB["Azure Blob Storage<br/>(covers, attachments, avatars)"]
+    Otel["OpenTelemetry /<br/>Aspire Dashboard / Grafana"]
     SQL["SQL Server<br/>(schema per module)"]
 
-    Visitor -->|"signup (anonymous)"| RP
-    User -->|"HTTPS + JWT"| RP
+    Visitor -->|"signup & invite preview"| RP
+    User -->|"HTTPS + JWT + SignalR"| RP
+    Admin -->|"HTTPS + Admin JWT"| RP
+    MCP -->|"HTTPS + OAuth 2.0 (RFC 7591)"| RP
     Operator -->|"health, traces, logs"| Otel
     RP --> Svc
-    Svc -->|"validate JWT"| IdP
     Svc -->|"EF Core"| SQL
-    Svc -->|"publish / consume integration events"| SB
+    Svc -->|"Outbox / Consumers"| SB
+    Svc -->|"binary media"| BLOB
+    Svc -->|"streaming / extraction"| LLM
     Svc -->|"send e-mail"| SMTP
     Svc -->|"OTLP"| Otel
 ```

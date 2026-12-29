@@ -71,6 +71,9 @@ public record FinancialMovementOutput
     public MovementCardCreditOutput? CardCredit { get; set; }
     public bool IsRecurring { get; set; }
 
+    /// <summary>Repetition rule metadata when this movement belongs to a recurrence; null otherwise.</summary>
+    public MovementRepeatOutput? Repeat { get; set; }
+
     /// <summary>Planned: Larito marks it as realized on its date. When false, the person has to schedule it.</summary>
     public bool AutoRealize { get; set; }
 
@@ -200,3 +203,17 @@ public record MovementHistoryEventOutput(
     bool CanRevert);
 
 public record AttachmentSkippedOutput(decimal UsedMb, long LimitMb, decimal FileMb);
+
+public record MovementRepeatOutput(
+    Guid RecurrenceId,
+    bool IsActive,
+    DateOnly StartDate,
+    DateOnly OccurrenceDate,
+    string Unit,
+    int Every,
+    IReadOnlyList<int> Weekdays,
+    string MonthBy,
+    int? DayOfMonth,
+    int? WeekOrdinal,
+    DateOnly? EndDate,
+    int? Count);

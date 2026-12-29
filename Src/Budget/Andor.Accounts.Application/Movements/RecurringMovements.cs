@@ -15,6 +15,10 @@ public interface IRecurringMovementQueries
 {
     Task<RecurringMovement?> GetAsync(AccountId accountId, Guid recurrenceId, CancellationToken cancellationToken);
 
+    /// <summary>Batch-loads recurrences by id for an account (single query for movement lists).</summary>
+    Task<IReadOnlyDictionary<Guid, RecurringMovement>> GetManyAsync(AccountId accountId, IReadOnlyCollection<Guid> recurrenceIds,
+        CancellationToken cancellationToken);
+
     /// <summary>Accounts that have at least one active recurrence (for the daily job).</summary>
     Task<IReadOnlyList<Guid>> AccountsWithActiveAsync(CancellationToken cancellationToken);
 }
@@ -34,10 +38,29 @@ public class RecurringMovementsService(ActorRegistry registry, IRecurringMovemen
 {
     private readonly IActorRef _accountActor = registry.Get<AccountManagerActor>();
 
+    public static MovementRepeatOutput RepeatOutput(RecurringMovement r, DateOnly occurrenceDate)
+    {
+        var rule = r.Rule;
+        return new MovementRepeatOutput(
+            r.Id,
+            r.IsActive,
+            r.EffectiveStartDate,
+            occurrenceDate,
+            RecurrenceRule.UnitCode(rule.Unit),
+            rule.Every,
+            rule.Weekdays,
+            RecurrenceRule.MonthByCode(rule.MonthBy),
+            rule.DayOfMonth,
+            rule.WeekOrdinal is { } ord ? ord : null,
+            rule.EndDate,
+            rule.Count);
+    }
+
     public static RecurringMovementOutput Output(RecurringMovement r)
         => new(r.Id.ToString(), r.Name, r.Description, r.Value, r.DayOfMonth, r.StartMonth.ToString("yyyy-MM"), r.EndMonth?.ToString("yyyy-MM"),
             r.IsActive, r.PaymentMethodId.ToString(), r.InvoiceCardId?.ToString(), r.SubCategoryId?.ToString(),
-            r.Lines.Select(l => new RecurringLineOutput(l.SubCategoryId.ToString(), l.Value, l.Description)).ToList());
+            r.Lines.Select(l => new RecurringLineOutput(l.SubCategoryId.ToString(), l.Value, l.Description)).ToList(),
+            RepeatOutput(r, r.EffectiveStartDate));
 
     public async Task<ApplicationResult<RecurringMovementOutput?>> GetAsync(AccountId accountId, Guid recurrenceId,
         CancellationToken cancellationToken)

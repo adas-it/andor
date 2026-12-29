@@ -50,6 +50,8 @@ public static class FinancialMovementErrorMessages
     public const string AdvanceInInstallmentsIsFixed = "The card of a cash advance in installments does not change: delete it and record it again.";
     public const string SplitPaymentIsFixed = "A purchase paid with more than one method does not change: delete it and record it again.";
     public const string InvalidSplitPayment = "A split payment is a single realized expense of 2 or 3 different methods whose values add up to the total, with no installments, lines or repetition.";
+    public const string RepeatRuleInvalid = "Invalid repetition rule.";
+    public const string RepeatPayslipMonthlyOnly = "A payslip can only repeat every month on the same day.";
 }
 
 /// <summary>
@@ -97,4 +99,6 @@ public sealed record FinancialMovementErrorCode
     public static readonly DomainErrorCode EditedInApp = DomainErrorCode.New(5_034);
     public static readonly DomainErrorCode OneInstallmentAtATime = DomainErrorCode.New(5_035);
     public static readonly DomainErrorCode CategoryTypeMismatch = DomainErrorCode.New(5_036);
+    public static readonly DomainErrorCode RepeatRuleInvalid = DomainErrorCode.New(5_037);
+    public static readonly DomainErrorCode RepeatPayslipMonthlyOnly = DomainErrorCode.New(5_038);
 }

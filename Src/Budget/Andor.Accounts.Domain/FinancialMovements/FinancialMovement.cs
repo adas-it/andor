@@ -82,7 +82,9 @@ public sealed record MovementDetails(
     /// <summary>ID-only link to a Goal in the Goals service.</summary>
     Guid? GoalId = null,
     /// <summary>ID-only link to a PlanningTask in the Tasks service.</summary>
-    Guid? PlanningTaskId = null);
+    Guid? PlanningTaskId = null,
+    /// <summary>Date of the recurrence rule that this movement fulfils; null keeps existing or falls back to the movement date.</summary>
+    DateOnly? RecurrenceDate = null);
 
 /// <summary>
 /// An income or expense of an account. Simple (one subcategory) or split in lines; a credit card purchase lands in an
@@ -147,6 +149,11 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
     }
 
     public Guid? RecurrenceId { get; private set; }
+
+    /// <summary>Date of the recurrence rule that this movement fulfils; null on old rows means <c>DateOnly.FromDateTime(Date)</c>.</summary>
+    public DateOnly? RecurrenceDate { get; private set; }
+
+    public DateOnly EffectiveRecurrenceDate => RecurrenceDate ?? DateOnly.FromDateTime(Date);
 
     /// <summary>ID-only reference to an Asset in the Assets module.</summary>
     public Guid? AssetId { get; private set; }
@@ -635,6 +642,10 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
 
     private void Apply(MovementDetails details, DateTime utcNow)
     {
+        var previousDate = Date;
+        var previousRecurrenceId = RecurrenceId;
+        var previousRecurrenceDate = RecurrenceDate;
+
         Date = details.Date;
         Name = (details.Name ?? string.Empty).Trim();
         Description = string.IsNullOrWhiteSpace(details.Description) ? null : details.Description.Trim();
@@ -643,6 +654,22 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
         PaymentMethodId = details.PaymentMethod?.Id ?? PaymentMethodId;
         Installment = details.Installment;
         RecurrenceId = details.RecurrenceId;
+        if (details.RecurrenceId is null)
+        {
+            RecurrenceDate = null;
+        }
+        else if (details.RecurrenceDate is { } explicitRecurrenceDate)
+        {
+            RecurrenceDate = explicitRecurrenceDate;
+        }
+        else if (previousRecurrenceId == details.RecurrenceId)
+        {
+            RecurrenceDate = previousRecurrenceDate ?? DateOnly.FromDateTime(previousDate);
+        }
+        else
+        {
+            RecurrenceDate = DateOnly.FromDateTime(details.Date);
+        }
         AssetId = details.AssetId;
         AssetRole = details.AssetId is not null ? details.AssetRole : null;
         GoalId = details.GoalId;
@@ -747,16 +774,16 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
 
     private object Snapshot()
         => (Date, Name, Description, Value, PaymentMethod, PaymentMethodId, SubCategory, SubCategoryId, Type, Status,
-            InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, RecurrenceId, _lines.ToList(), Discount, AutoRealize, PrincipalValue,
+            InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, (RecurrenceId, RecurrenceDate), _lines.ToList(), Discount, AutoRealize, PrincipalValue,
             InvoiceIsManual, (CardCreditKind, OriginalPurchaseId, OffsetsExpense), (AssetId, AssetRole, GoalId, PlanningTaskId));
 
     private void Restore(object snapshot)
     {
         var s = ((DateTime, string, string?, decimal, PaymentMethod, PaymentMethodId, SubCategory?, SubCategoryId?, MovementType,
-            MovementStatus, PaymentMethodId?, int?, int?, MovementInstallment?, Guid?, List<FinancialMovementLine>,
+            MovementStatus, PaymentMethodId?, int?, int?, MovementInstallment?, (Guid?, DateOnly?), List<FinancialMovementLine>,
             MovementDiscount?, bool, decimal?, bool, (CardCreditKind?, Guid?, bool), (Guid?, AssetMovementRole?, Guid?, Guid?)))snapshot;
         (Date, Name, Description, Value, PaymentMethod, PaymentMethodId, SubCategory, SubCategoryId, Type, Status,
-            InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, RecurrenceId, _, Discount, AutoRealize, PrincipalValue,
+            InvoiceCardId, InvoiceYear, InvoiceMonth, Installment, (RecurrenceId, RecurrenceDate), _, Discount, AutoRealize, PrincipalValue,
             InvoiceIsManual, (CardCreditKind, OriginalPurchaseId, OffsetsExpense), (AssetId, AssetRole, GoalId, PlanningTaskId)) = s;
         _lines.Clear();
         _lines.AddRange(s.Item16);

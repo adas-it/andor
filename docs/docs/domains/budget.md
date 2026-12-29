@@ -513,16 +513,36 @@ Spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`. All under `v1/account/{acco
   filter that leaves part of a payslip out shows the matching movements one by one. Totals are unchanged.
 - Erros da API 16066–16072 (arquivo, páginas, cota, não configurada, indisponível, ilegível, rascunho expirado).
 
-## Repetir todo mês e autocompletar do nome
+## Repetição (regras de recorrência) e autocompletar do nome
 
 - `RecurringMovement` (tabela própria, por conta): modelo do movimento (nome, valor, subcategoria ou linhas, forma,
-  cartão, descrição), `DayOfMonth` (meses curtos usam o último dia), `StartMonth`, `EndMonth`, `IsActive`, autoria.
-- `POST /financial-movement` com `repeatMonthly: true` cria a recorrência, liga o movimento (`RecurrenceId`) e já gera
-  os previstos dos próximos 3 meses. O `RecurringMovementJob` (diário, no accounts-api, chama o `RecurringMovementsRunner`) mantém essa janela, idempotente
-  por recorrência + mês (um mês excluído não volta), e realiza as compras no cartão quando a data chega.
-- `PUT` com `repeatMonthly`: `true` começa, `false` para a partir deste mês (apaga os previstos futuros que ninguém
-  editou), `null` mantém; `applyToFuture: true` ("este e os próximos") leva a edição para a recorrência e os previstos
-  futuros. `GET/DELETE /recurring-movement/{id}` consulta ou para.
+  cartão, descrição), `DayOfMonth`, `StartMonth`, `EndMonth`, `IsActive`, autoria e colunas escalares da regra
+  (`Unit` = `day|week|month|year`, `Interval` = `1..99`, `WeekdaysMask`, `MonthBy` = `dayOfMonth|nthWeekday`,
+  `WeekOrdinal` = `1..4|-1`, `StartDate`, `EndDate`, `OccurrenceCount`). O objeto de valor puro `RecurrenceRule` calcula
+  ocorrências em `DateOnly` sem relógio; registros legados (nulos) continuam equivalentes a mensal a cada 1 mês.
+- `FinancialMovement.RecurrenceDate` guarda a data original da ocorrência (chave lógica `RecurrenceDate ?? Date`, índice
+  filtrado em `(AccountId, RecurrenceId, RecurrenceDate)`). O `RecurringMovementJob` (diário, no accounts-api, chama o
+  `RecurringMovementsRunner`) mantém a janela de 3 meses de forma idempotente por `(RecurrenceId, occurrenceDate)`: uma
+  ocorrência movida de dia ou enviada à lixeira não volta a ser gerada (a purga da lixeira preserva movimentos com
+  `RecurrenceId != null` dentro da janela de geração).
+- `POST /financial-movement` aceita `repeat` (`{ unit, every, weekdays?, monthBy?, endDate?, count? }`) ou o legado
+  `repeatMonthly: true` (equivalente a `{ unit: "month", every: 1, monthBy: "dayOfMonth" }`), cria a recorrência, liga o
+  movimento (`RecurrenceId`, `RecurrenceDate`) e gera as próximas ocorrências na janela de 3 meses. Se a data informada
+  não pertencer à regra (ex.: semanal por dia da semana), o sistema ajusta para a próxima ocorrência válida.
+- `PUT /financial-movement/{id}` com `repeat` / `repeatMonthly` e `applyToFuture`:
+  - `repeat` ausente e `repeatMonthly: null` mantém a recorrência; `repeatMonthly: false` para a recorrência a partir
+    desta ocorrência (remove previstas futuras não editadas).
+  - Alteração de valor/nome/categoria com `applyToFuture: true` atualiza o modelo e as previstas futuras; mudança de regra
+    encerra a série anterior antes desta ocorrência e inicia uma nova série preservando a âncora/contagem restante (com
+    suporte a desfazer via `MovementState`).
+  - `DELETE /financial-movement/{id}?scope=following` encerra a recorrência antes desta ocorrência e remove esta e as
+    próximas previstas. `GET/DELETE /recurring-movement/{id}` consulta ou para.
+  - Holerite (`PayslipId != null`) aceita apenas repetição mensal (`month`, `every: 1`, `monthBy: "dayOfMonth"`) → 16217;
+    regra inválida, incompatível (`repeat` + `repeatMonthly: false`), ou usada em transferência/parcelado/rateio/crédito
+    no cartão → 16216.
+- Todas as saídas de movimento (`FinancialMovementOutput`) incluem o bloco `repeat` (carregado em lote nas listagens) e
+  `RecurringMovementOutput` expõe os campos da regra.
+- Erros da API: `16216` (`RepeatRuleInvalid`, domínio `5037`) e `16217` (`RepeatPayslipMonthlyOnly`, domínio `5038`).
 - `GET /financial-movement/name-suggestions?q=` → até 5 nomes dos últimos 12 meses (comparados em maiúsculas), os mais
   usados primeiro, cada um com o último movimento como modelo (`template`), a contagem e o dia do mês.
 

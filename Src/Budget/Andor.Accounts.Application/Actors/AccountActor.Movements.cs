@@ -10,6 +10,7 @@ using Andor.Accounts.Domain.FinancialMovements.Errors;
 using Andor.Accounts.Domain.MovementStatuses;
 using Andor.Accounts.Domain.PaymentMethods;
 using Andor.Accounts.Domain.PaymentMethods.ValueObjects;
+using Andor.Accounts.Domain.RecurringMovements;
 using Andor.Accounts.Domain.SubCategories.ValueObjects;
 using Andor.Authorizations.Domain.Entitlements;
 using Andor.Domain.Common.ValuesObjects;
@@ -97,7 +98,59 @@ public partial class AccountActor
 
         return (DomainResult.Success(), new MovementDetails(data.Date, data.Name, data.Description, data.Value, pmLink!.RequiredPaymentMethod,
             data.Status, sub, lines, data.Type, data.Invoice, card, data.Installment, data.RecurrenceId, data.TransferKind, data.Discount, data.PayslipId,
-            AutoRealize: data.AutoRealize, CardCredit: data.CardCredit, AssetId: data.AssetId, AssetRole: data.AssetRole, GoalId: data.GoalId, PlanningTaskId: data.PlanningTaskId));
+            AutoRealize: data.AutoRealize, CardCredit: data.CardCredit, AssetId: data.AssetId, AssetRole: data.AssetRole, GoalId: data.GoalId, PlanningTaskId: data.PlanningTaskId,
+            RecurrenceDate: data.RecurrenceDate));
+    }
+
+    private static DomainResult RepeatRuleInvalid()
+        => Refused("repeat", FinancialMovementErrorMessages.RepeatRuleInvalid, FinancialMovementErrorCode.RepeatRuleInvalid);
+
+    private static bool TryParseRepeatInput(Contracts.FinancialMovements.Resquests.MovementRepeatInput? input, bool repeatMonthlyDisabled,
+        out RecurrenceRule? rule, out DomainResult? error)
+    {
+        rule = null;
+        error = null;
+        if (input is null)
+        {
+            return true;
+        }
+
+        if (repeatMonthlyDisabled || !RecurrenceRule.TryCreate(input.Unit, input.Every, input.Weekdays, input.MonthBy, input.EndDate, input.Count, out rule))
+        {
+            error = RepeatRuleInvalid();
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool TryAdjustDateForRule(MovementDetails details, RecurrenceRule rule, DateTime now,
+        out MovementDetails adjusted, out DateOnly occurrenceDate)
+    {
+        var typedDate = DateOnly.FromDateTime(details.Date);
+        var firstDate = rule.FirstDateOnOrAfter(typedDate);
+        if (firstDate is null)
+        {
+            adjusted = details;
+            occurrenceDate = typedDate;
+            return false;
+        }
+
+        occurrenceDate = firstDate.Value;
+        if (firstDate.Value != typedDate)
+        {
+            var movedDate = new DateTime(firstDate.Value.Year, firstDate.Value.Month, firstDate.Value.Day, 12, 0, 0, DateTimeKind.Utc);
+            var movedStatus = firstDate.Value > DateOnly.FromDateTime(now) && details.Status == MovementStatus.Accomplished
+                ? MovementStatus.Expected
+                : details.Status;
+            adjusted = details with { Date = movedDate, Status = movedStatus };
+        }
+        else
+        {
+            adjusted = details;
+        }
+
+        return true;
     }
 
     private async Task<(DomainResult Result, MovementDetails Details)> ApplyPlanningLinksAsync(
@@ -163,7 +216,7 @@ public partial class AccountActor
         if (details.CardCredit is not null)
         {
             // a credit is a movement of its own: never split, repeated or a fee; what it refers to is a card purchase here
-            if (cmd.Payments is { Count: > 0 } || cmd.Installments is not null || cmd.RepeatMonthly || cmd.FeeValue is not null ||
+            if (cmd.Payments is { Count: > 0 } || cmd.Installments is not null || cmd.HasRepeat || cmd.FeeValue is not null ||
                 cmd.ParentMovementId is not null || !await IsOwnCardPurchaseAsync(details.CardCredit.OriginalPurchaseId, cmd.CancellationToken))
             {
                 Sender.Tell((InvalidCardCredit(), (FinancialMovement?)null));
@@ -180,7 +233,7 @@ public partial class AccountActor
         if (cmd.Installments is not null && details.Type != Andor.Accounts.Domain.MovementTypes.MovementType.Transfer)
         {
             // a repeating or fee-carrying purchase is refused by the domain through these details
-            await AddInstallmentPurchaseAsync(cmd, cmd.RepeatMonthly || cmd.FeeValue is not null || cmd.ParentMovementId is not null
+            await AddInstallmentPurchaseAsync(cmd, cmd.HasRepeat || cmd.FeeValue is not null || cmd.ParentMovementId is not null
                 ? details with { RecurrenceId = Guid.NewGuid() }
                 : details);
             return;
@@ -198,11 +251,25 @@ public partial class AccountActor
             return;
         }
 
-        var now = DateTime.UtcNow;
-        Guid? recurrenceId = cmd.RepeatMonthly ? Guid.NewGuid() : null;
-        if (recurrenceId is not null)
+        if (!TryParseRepeatInput(cmd.Repeat, cmd.RepeatMonthlyDisabled, out var parsedRule, out var repeatError))
         {
-            details = details with { RecurrenceId = recurrenceId };
+            Sender.Tell((repeatError!, (FinancialMovement?)null));
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        var effectiveRule = parsedRule ?? (cmd.RepeatMonthly ? RecurrenceRule.Monthly(details.Date.Day) : null);
+        Guid? recurrenceId = null;
+        if (effectiveRule is not null)
+        {
+            if (!TryAdjustDateForRule(details, effectiveRule, now, out details, out var occDate))
+            {
+                Sender.Tell((RepeatRuleInvalid(), (FinancialMovement?)null));
+                return;
+            }
+
+            recurrenceId = Guid.NewGuid();
+            details = details with { RecurrenceId = recurrenceId, RecurrenceDate = occDate };
         }
 
         using var scope = _serviceProvider.CreateScope();
@@ -246,8 +313,7 @@ public partial class AccountActor
 
             if (recurrenceId is { } rid)
             {
-                repo.AddRecurrence(Andor.Accounts.Domain.RecurringMovements.RecurringMovement.FromMovement(rid, movement,
-                    cmd.CurrentUser.UserId, now));
+                repo.AddRecurrence(RecurringMovement.FromMovement(rid, movement, cmd.CurrentUser.UserId, now, effectiveRule));
             }
 
             await repo.PersistAsync(_account, cmd.CancellationToken);
@@ -340,15 +406,6 @@ public partial class AccountActor
         return start ? Guid.NewGuid() : previous;
     }
 
-    private async Task ApplyIfAskedAsync(Andor.Accounts.Domain.Accounts.Repositories.ICommandsAccountRepository repo,
-        EditFinancialMovementCommand cmd, Guid? recurrenceId, FinancialMovement movement, MovementDetails details, DateTime now)
-    {
-        if (cmd.ApplyToFuture && recurrenceId is { } id)
-        {
-            await ApplyToFutureAsync(repo, id, movement, details, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
-        }
-    }
-
     private async Task HandleEditFinancialMovementAsync(EditFinancialMovementCommand cmd)
     {
         var (repo, movement, scope) = await LoadMovementAsync(cmd.FinancialMovementId, cmd.CancellationToken);
@@ -381,11 +438,74 @@ public partial class AccountActor
         }
         details = linkedDetails;
 
+        if (!TryParseRepeatInput(cmd.Repeat, cmd.RepeatMonthly == false, out var parsedRule, out var repeatError))
+        {
+            Sender.Tell((repeatError!, (FinancialMovement?)null));
+            return;
+        }
+
+        if (movement.PayslipId is not null && parsedRule is not null && !parsedRule.IsPayslipCompatible)
+        {
+            Sender.Tell((Refused("repeat", FinancialMovementErrorMessages.RepeatPayslipMonthlyOnly,
+                FinancialMovementErrorCode.RepeatPayslipMonthlyOnly), (FinancialMovement?)null));
+            return;
+        }
+
         var now = DateTime.UtcNow;
         var previousRecurrence = movement.RecurrenceId;
-        var stop = previousRecurrence is not null && cmd.RepeatMonthly == false;
-        var start = previousRecurrence is null && cmd.RepeatMonthly == true;
-        var recurrenceId = RecurrenceAfterEdit(previousRecurrence, stop, start);
+        var oldRecurrence = previousRecurrence is { } prevRecId
+            ? await repo.GetRecurrenceAsync(prevRecId, cmd.CancellationToken)
+            : null;
+        var oldOccurrenceDate = movement.EffectiveRecurrenceDate;
+        var oldDate = DateOnly.FromDateTime(movement.Date);
+        var newDate = DateOnly.FromDateTime(details.Date);
+        var dateUnchanged = oldDate == newDate;
+
+        var stop = previousRecurrence is not null && cmd.Repeat is null && cmd.RepeatMonthly == false;
+        var start = previousRecurrence is null && (parsedRule is not null || cmd.RepeatMonthly == true);
+        var newSeries = false;
+        RecurrenceRule? targetRule = null;
+
+        if (start)
+        {
+            targetRule = parsedRule ?? RecurrenceRule.Monthly(details.Date.Day);
+        }
+        else if (previousRecurrence is not null && !stop)
+        {
+            if (parsedRule is not null && (oldRecurrence is null || !parsedRule.SameRuleAs(oldRecurrence.Rule)))
+            {
+                newSeries = true;
+                targetRule = parsedRule;
+            }
+            else if (cmd.ApplyToFuture && oldRecurrence is not null)
+            {
+                var sameMonthDayRule = oldDate.Year == newDate.Year && oldDate.Month == newDate.Month &&
+                                       oldRecurrence.RepeatUnit == RecurrenceUnit.Month &&
+                                       oldRecurrence.RepeatMonthBy == RecurrenceMonthBy.Day;
+                if (!dateUnchanged && !sameMonthDayRule)
+                {
+                    newSeries = true;
+                    targetRule = oldRecurrence.Rule;
+                }
+            }
+        }
+
+        if (newSeries && oldRecurrence is not null && targetRule is not null)
+        {
+            var oldRule = oldRecurrence.Rule;
+            if (targetRule.Unit == oldRule.Unit && targetRule.MonthBy == oldRule.MonthBy && dateUnchanged)
+            {
+                targetRule = targetRule with { DayOfMonth = oldRule.DayOfMonth, WeekOrdinal = oldRule.WeekOrdinal };
+            }
+
+            if (oldRule.Count is { } oldCount && targetRule.Count == oldCount)
+            {
+                var beforeCount = oldRule.DatesUntil(oldRecurrence.EffectiveStartDate, oldOccurrenceDate.AddDays(-1)).Count;
+                targetRule = targetRule with { Count = Math.Max(1, oldCount - beforeCount) };
+            }
+        }
+
+        var recurrenceId = RecurrenceAfterEdit(previousRecurrence, stop, start || newSeries);
         var (planned, series) = await PlanSeriesAsync(repo, movement, cmd.Plan, details.Value, cmd.CancellationToken);
         if (planned.IsFailure)
         {
@@ -393,7 +513,22 @@ public partial class AccountActor
             return;
         }
 
-        details = WithOwnRow(KeepingInstallment(details with { RecurrenceId = recurrenceId }, movement), movement, cmd.Plan);
+        if ((start || newSeries) && targetRule is not null)
+        {
+            if (!TryAdjustDateForRule(details, targetRule, now, out details, out var occDate))
+            {
+                Sender.Tell((RepeatRuleInvalid(), (FinancialMovement?)null));
+                return;
+            }
+
+            details = details with { RecurrenceId = recurrenceId, RecurrenceDate = occDate };
+        }
+        else
+        {
+            details = details with { RecurrenceId = recurrenceId };
+        }
+
+        details = WithOwnRow(KeepingInstallment(details, movement), movement, cmd.Plan);
         if (movement.IsAdvanceFee)
         {
             details = details with { Invoice = details.Invoice ?? InvoiceOf(movement) };
@@ -475,16 +610,21 @@ public partial class AccountActor
 
             if (start)
             {
-                repo.AddRecurrence(Andor.Accounts.Domain.RecurringMovements.RecurringMovement.FromMovement(recurrenceId!.Value, movement,
-                    cmd.CurrentUser.UserId, now));
+                repo.AddRecurrence(RecurringMovement.FromMovement(recurrenceId!.Value, movement, cmd.CurrentUser.UserId, now, targetRule));
             }
             else if (stop)
             {
-                await StopRecurrenceAsync(repo, previousRecurrence!.Value, movement.Date, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
+                await StopRecurrenceAsync(repo, previousRecurrence!.Value, movement.Date, cmd.CurrentUser.UserId, now, cmd.CancellationToken,
+                    oldOccurrenceDate);
             }
-            else
+            else if (newSeries)
             {
-                await ApplyIfAskedAsync(repo, cmd, recurrenceId, movement, details, now);
+                await ReplaceWithNewSeriesAsync(repo, oldRecurrence, oldOccurrenceDate, recurrenceId!.Value, targetRule!, movement,
+                    cmd.CurrentUser.UserId, now, cmd.CancellationToken);
+            }
+            else if (cmd.ApplyToFuture && recurrenceId is { } id)
+            {
+                await ApplyToFutureAsync(repo, id, movement, details, dateUnchanged, cmd.CurrentUser.UserId, now, cmd.CancellationToken);
             }
 
             await repo.PersistAsync(_account, cmd.CancellationToken);
@@ -513,9 +653,19 @@ public partial class AccountActor
         if (result.IsSuccess)
         {
             var removed = deletedChildren.Prepend(movement).ToList();
-            var following = cmd.FollowingInstallments
-                ? await FollowingInstallmentsAsync(repo, movement, cmd.CancellationToken)
-                : [];
+            IReadOnlyList<FinancialMovement> following = [];
+            if (cmd.FollowingInstallments)
+            {
+                if (movement.InstallmentGroupId is not null)
+                {
+                    following = await FollowingInstallmentsAsync(repo, movement, cmd.CancellationToken);
+                }
+                else if (movement.RecurrenceId is not null)
+                {
+                    following = await FollowingRecurrenceMovementsAndStopAsync(repo, movement, cmd.CurrentUser.UserId, DateTime.UtcNow, cmd.CancellationToken);
+                }
+            }
+
             var payslip = await PayslipSiblingsAsync(repo, movement, deleted: false, cmd.CancellationToken);
             foreach (var next in following.Concat(payslip))
             {
@@ -614,11 +764,12 @@ public partial class AccountActor
             PaymentMethodId.Load(state.PaymentMethodId),
             state.InvoiceYear is { } y && state.InvoiceMonth is { } m ? new InvoicePeriod.Invoice(y, m) : null,
             state.InvoiceCardId is { } card ? PaymentMethodId.Load(card) : null,
-            movement.Installment, movement.RecurrenceId)
+            movement.Installment, state.RecurrenceId ?? movement.RecurrenceId)
         {
             Type = movement.IsTransfer ? movement.Type : null,
             TransferKind = movement.TransferKind,
             Discount = state.Discount(),
+            RecurrenceDate = state.RecurrenceDate ?? movement.RecurrenceDate,
         };
 
         var (resolved, details) = Resolve(data);

@@ -27,6 +27,9 @@ public static class FinancialMovementOriginDetails
 
     /// <summary>A change made by the person's Claude, over MCP.</summary>
     public const string Claude = "claude";
+
+    /// <summary>Future planned movements discarded when the repetition rule changed into a new series.</summary>
+    public const string RecurrenceChanged = "recurrence_changed";
 }
 
 public enum MovementEventOrigin
@@ -66,7 +69,9 @@ public sealed record MovementState(
     decimal? DiscountValue = null,
     DiscountKind? DiscountKind = null,
     DateOnly? DiscountExpectedAt = null,
-    bool DiscountOnInvoice = false)
+    bool DiscountOnInvoice = false,
+    Guid? RecurrenceId = null,
+    DateOnly? RecurrenceDate = null)
 {
     /// <summary>The <c>transferKind</c> value of the history and the API.</summary>
     public static string TransferKindCode(TransferKind kind) => kind switch
@@ -104,7 +109,9 @@ public sealed record MovementState(
         m.Discount?.Value,
         m.Discount?.Kind,
         m.Discount?.ExpectedAt,
-        m.Discount?.OnInvoice ?? false);
+        m.Discount?.OnInvoice ?? false,
+        m.RecurrenceId,
+        m.RecurrenceDate);
 
     private static string Money(decimal value) => value.ToString("0.00", CultureInfo.InvariantCulture);
 

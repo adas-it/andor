@@ -198,7 +198,7 @@ public partial class AccountActor
             return;
         }
 
-        if (cmd.Payments is not { Count: > 0 } requests || cmd.Installments is not null || cmd.RepeatMonthly == true || cmd.Plan is not null ||
+        if (cmd.Payments is not { Count: > 0 } requests || cmd.Installments is not null || cmd.RepeatMonthly == true || cmd.Repeat is not null || cmd.Plan is not null ||
             cmd.FeeValue is not null)
         {
             Sender.Tell((Refused("payments", FinancialMovementErrorMessages.InvalidSplitPayment, FinancialMovementErrorCode.InvalidSplitPayment),
@@ -276,7 +276,7 @@ public partial class AccountActor
         }
 
         var now = DateTime.UtcNow;
-        var (built, movements) = cmd.Installments is not null || cmd.RepeatMonthly || cmd.FeeValue is not null || cmd.ParentMovementId is not null
+        var (built, movements) = cmd.Installments is not null || cmd.HasRepeat || cmd.FeeValue is not null || cmd.ParentMovementId is not null
             ? (Refused("payments", FinancialMovementErrorMessages.InvalidSplitPayment, FinancialMovementErrorCode.InvalidSplitPayment),
                 (IReadOnlyList<FinancialMovement>)[])
             : _account!.BuildSplitPurchase(cmd.FinancialMovementId, details, payments, cmd.CurrentUser.UserId, now, cmd.Origin, cmd.OriginDetail);

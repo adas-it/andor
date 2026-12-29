@@ -36,7 +36,7 @@ public partial class AccountActor
         var now = DateTime.UtcNow;
         // a transfer is never repeated: asking for it is refused by the transfer's own rules
         var (created, advance) = FinancialMovement.Create(cmd.FinancialMovementId,
-            (cmd.RepeatMonthly ? details with { RecurrenceId = Guid.NewGuid() } : details) with
+            (cmd.HasRepeat ? details with { RecurrenceId = Guid.NewGuid() } : details) with
             {
                 RepaidInInstallments = cmd.Installments is not null,
             },
@@ -240,7 +240,7 @@ public partial class AccountActor
         }
 
         var (created, fee) = FinancialMovement.Create(cmd.FinancialMovementId,
-            cmd.RepeatMonthly ? details with { RecurrenceId = Guid.NewGuid() } : details,
+            cmd.HasRepeat ? details with { RecurrenceId = Guid.NewGuid() } : details,
             _account!, cmd.CurrentUser.UserId, now, cmd.Origin, cmd.OriginDetail);
         if (fee == null)
         {
