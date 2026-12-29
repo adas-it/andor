@@ -146,6 +146,8 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
         {
             Origin = FromMobile ? MovementOrigin.Mobile : MovementOrigin.Manual,
             RepeatMonthly = input.RepeatMonthly == true,
+            RepeatMonthlyDisabled = input.RepeatMonthly == false,
+            Repeat = input.Repeat,
             FeeValue = input.Fee?.Value,
             FeeName = FeeName(Request.Headers.AcceptLanguage.ToString()),
             ParentMovementId = input.ParentMovementId is { } parent && parent != Guid.Empty ? FinancialMovementId.Load(parent) : null,
@@ -189,6 +191,7 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
         {
             Mobile = FromMobile,
             RepeatMonthly = input.RepeatMonthly,
+            Repeat = input.Repeat,
             ApplyToFuture = input.ApplyToFuture,
             Scope = ScopeOf(scope),
             Plan = input.Plan is { Count: > 0 } plan

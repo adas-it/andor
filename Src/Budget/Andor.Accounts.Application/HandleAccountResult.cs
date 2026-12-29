@@ -45,6 +45,8 @@ public static class HandleAccountResult
         { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.EditedInApp, AccountErrors.MovementEditedInApp() },
         { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.OneInstallmentAtATime, AccountErrors.MovementOneInstallmentAtATime() },
         { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.CategoryTypeMismatch, AccountErrors.MovementCategoryTypeMismatch() },
+        { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.RepeatRuleInvalid, AccountErrors.RepeatRuleInvalid() },
+        { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.RepeatPayslipMonthlyOnly, AccountErrors.RepeatPayslipMonthlyOnly() },
         { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.InvalidDiscount, AccountErrors.MovementInvalidDiscount() },
         { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.InvalidCardCredit, AccountErrors.MovementInvalidCardCredit() },
         { Andor.Accounts.Domain.FinancialMovements.Errors.FinancialMovementErrorCode.DiscountOnlyOnExpense, AccountErrors.MovementDiscountOnlyOnExpense() },

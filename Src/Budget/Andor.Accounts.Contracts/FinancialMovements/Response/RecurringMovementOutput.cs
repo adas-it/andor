@@ -13,7 +13,8 @@ public record RecurringMovementOutput(
     string PaymentMethodId,
     string? InvoiceCardId,
     string? SubCategoryId,
-    IReadOnlyList<RecurringLineOutput> Lines);
+    IReadOnlyList<RecurringLineOutput> Lines,
+    MovementRepeatOutput? Repeat = null);
 
 public record RecurringLineOutput(string SubCategoryId, decimal Value, string? Description);
 

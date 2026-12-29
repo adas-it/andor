@@ -108,6 +108,8 @@ internal sealed record AccountErrorCodes : ApplicationErrorCode
     public static readonly AccountErrorCodes DocumentRuleNotFound = new(16_213);
     public static readonly AccountErrorCodes DocumentRulesFull = new(16_214);
     public static readonly AccountErrorCodes HasTrashedMovements = new(16_215);
+    public static readonly AccountErrorCodes RepeatRuleInvalid = new(16_216);
+    public static readonly AccountErrorCodes RepeatPayslipMonthlyOnly = new(16_217);
     public static readonly AccountErrorCodes DeactivationRefused = new(16_192);
     public static readonly AccountErrorCodes InviteAlreadyExists = new(16_106);
     public static readonly AccountErrorCodes InviteExpired = new(16_112);
@@ -258,6 +260,8 @@ public record AccountErrors
     public static ErrorModel TransferFeeInvalid() => new(AccountErrorCodes.TransferFeeInvalid, "The fee is only for a card cash advance, with a value greater than zero.");
     public static ErrorModel TransferFeeSubCategoryUnavailable() => new(AccountErrorCodes.TransferFeeSubCategoryUnavailable, "The account has no bank fees subcategory for the fee.");
     public static ErrorModel TransferFeeFollowsAdvance() => new(AccountErrorCodes.TransferFeeFollowsAdvance, "The date, card and invoice of a fee are the ones of its cash advance.");
+    public static ErrorModel RepeatRuleInvalid() => new(AccountErrorCodes.RepeatRuleInvalid, "Invalid repetition rule.");
+    public static ErrorModel RepeatPayslipMonthlyOnly() => new(AccountErrorCodes.RepeatPayslipMonthlyOnly, "A payslip can only repeat every month on the same day.");
 
     public static ErrorModel SplitPaymentIsFixed() => new(AccountErrorCodes.SplitPaymentIsFixed, "A purchase paid with more than one method does not change: delete it and record it again.");
     public static ErrorModel InvalidSplitPayment() => new(AccountErrorCodes.InvalidSplitPayment, "A split payment is a single realized expense of 2 or 3 different methods whose values add up to the total.");

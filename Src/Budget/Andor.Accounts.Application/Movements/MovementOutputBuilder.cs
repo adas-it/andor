@@ -18,7 +18,8 @@ public interface IMovementOutputBuilder
 }
 
 public class MovementOutputBuilder(IMemberProfileRepository members,
-    Domain.FinancialMovements.Repositories.IFinancialMovementQueriesRepository queries) : IMovementOutputBuilder
+    Domain.FinancialMovements.Repositories.IFinancialMovementQueriesRepository queries,
+    IRecurringMovementQueries recurrences) : IMovementOutputBuilder
 {
     /// <summary>The <c>kind</c> of a movement: <c>transfer</c> (neither income nor expense), <c>income</c> or <c>expense</c>.</summary>
     public static string KindCode(MovementType type)
@@ -87,11 +88,17 @@ public class MovementOutputBuilder(IMemberProfileRepository members,
             .Select(m => m.ParentMovementId?.Value ?? m.Id.Value).Distinct().ToList(), cancellationToken);
         var installments = await queries.InstallmentTotalsAsync(
             movements.Select(m => m.InstallmentGroupId).OfType<Guid>().Distinct().ToList(), cancellationToken);
+        var recurrenceIds = movements.Select(m => m.RecurrenceId).OfType<Guid>().Distinct().ToList();
+        var recurrenceMap = await recurrences.GetManyAsync(account.Id, recurrenceIds, cancellationToken);
         return movements.Select(m =>
         {
             var output = Map(account, m, profiles, attachments?.GetValueOrDefault(m.Id.Value), fees);
             output.Discount = DiscountOf(m, credits);
             output.Installment = InstallmentOf(m, installments);
+            if (m.RecurrenceId is { } recId && recurrenceMap.TryGetValue(recId, out var recurrence))
+            {
+                output.Repeat = RecurringMovementsService.RepeatOutput(recurrence, m.EffectiveRecurrenceDate);
+            }
             if (m is { IsMultiPayment: true, IsExtraPayment: false } && splits.GetValueOrDefault(m.Id.Value) is { Count: > 1 } payments)
             {
                 output.Payments = payments.Select(p => new MovementPaymentOutput(p.PaymentMethodId.ToString(),

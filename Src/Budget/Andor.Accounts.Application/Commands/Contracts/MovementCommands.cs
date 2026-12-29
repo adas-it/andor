@@ -67,6 +67,9 @@ public sealed record MovementData(
 
     /// <summary>ID-only reference to a PlanningTask in the Tasks module.</summary>
     public Guid? PlanningTaskId { get; init; }
+
+    /// <summary>Date of the recurrence rule that this movement fulfils.</summary>
+    public DateOnly? RecurrenceDate { get; init; }
 }
 
 public record AddFinancialMovementCommand(
@@ -81,6 +84,14 @@ public record AddFinancialMovementCommand(
 
     /// <summary>"Repeat every month": creates the recurrence and links this movement to it.</summary>
     public bool RepeatMonthly { get; init; }
+
+    /// <summary>Explicit <c>repeatMonthly: false</c> in the request (contradicts a non-null <see cref="Repeat"/>).</summary>
+    public bool RepeatMonthlyDisabled { get; init; }
+
+    /// <summary>Calendar repetition rule (week, month, or year).</summary>
+    public Andor.Accounts.Contracts.FinancialMovements.Resquests.MovementRepeatInput? Repeat { get; init; }
+
+    public bool HasRepeat => RepeatMonthly || Repeat is not null;
 
     /// <summary>Card cash advance: its fee, created as a second movement (an expense) in the same unit of work.</summary>
     public decimal? FeeValue { get; init; }
@@ -144,6 +155,9 @@ public record EditFinancialMovementCommand(
 
     /// <summary>True starts repeating, false stops (from this month), null keeps it as it is.</summary>
     public bool? RepeatMonthly { get; init; }
+
+    /// <summary>Calendar repetition rule (week, month, or year).</summary>
+    public Andor.Accounts.Contracts.FinancialMovements.Resquests.MovementRepeatInput? Repeat { get; init; }
 
     /// <summary>"Este e os próximos": the recurrence and its future planned movements follow this edit.</summary>
     public bool ApplyToFuture { get; init; }
