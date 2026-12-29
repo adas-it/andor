@@ -21,6 +21,7 @@ internal static class ApplicationIoc
 
         _ = services.AddScoped<IAnnualBudgetService, AnnualBudgetService>();
         _ = services.AddScoped<IBudgetVsActualService, BudgetVsActualService>();
+        _ = services.AddScoped<IBudgetPaymentsService, BudgetPaymentsService>();
         _ = services.AddScoped<IBudgetAreasService, BudgetAreasService>();
         _ = services.AddScoped<Andor.Accounts.Application.Planning.ICategoryLinksService, Andor.Accounts.Application.Planning.CategoryLinksService>();
         _ = services.AddScoped<Andor.Accounts.Application.Planning.IPlanningSupportService, Andor.Accounts.Application.Planning.PlanningSupportService>();

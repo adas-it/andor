@@ -120,7 +120,7 @@ public class AnnualBudgetService(
         }
 
         var lines = (input.Lines ?? [])
-            .Select(x => new AnnualBudgetLineValues(SubCategoryId.Load(x.SubCategoryId), x.Amounts ?? []))
+            .Select(x => new AnnualBudgetLineValues(SubCategoryId.Load(x.SubCategoryId), x.Amounts ?? [], x.OpeningReserve))
             .ToList();
 
         lines = await KeepLockedMonthsAsync(accountId, year, lines, cancellationToken);
@@ -165,12 +165,12 @@ public class AnnualBudgetService(
             {
                 if (usable.Contains(line.SubCategoryId))
                 {
-                    return new AnnualBudgetLineOutput(line.SubCategoryId.ToString(), [.. line.Amounts]);
+                    return new AnnualBudgetLineOutput(line.SubCategoryId.ToString(), [.. line.Amounts], OpeningReserve: line.OpeningReserve);
                 }
 
                 gone.TryGetValue(line.SubCategoryId, out var sub);
                 return new AnnualBudgetLineOutput(line.SubCategoryId.ToString(), [.. line.Amounts],
-                    sub?.Name?.Value, sub?.CategoryId.ToString(), Deleted: true);
+                    sub?.Name?.Value, sub?.CategoryId.ToString(), Deleted: true, OpeningReserve: line.OpeningReserve);
             })
             .ToList();
 

@@ -82,6 +82,7 @@ internal static class InfrastructureIoc
         });
         _ = services.AddHostedService<TaskMovementRoleBackfillJob>();
         _ = services.AddScoped<Andor.Accounts.Application.Budgets.IBudgetActualsQueries, BudgetActualsQueries>();
+        _ = services.AddScoped<Andor.Accounts.Application.Budgets.IBudgetPaymentsQueries, BudgetPaymentsQueries>();
         _ = services.AddScoped<Andor.Accounts.Application.Dashboard.IDashboardQueries, DashboardQueries>();
         _ = services.AddScoped<Andor.Accounts.Application.Queries.IAccountHistoryQueries, AccountHistoryQueries>();
         _ = services.AddScoped<Andor.Accounts.Application.Invites.IInviteReadRepository, InviteReadRepository>();
