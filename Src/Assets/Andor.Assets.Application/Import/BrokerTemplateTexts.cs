@@ -48,158 +48,107 @@ public sealed record BrokerTemplateTexts(
             : Portuguese;
     }
 
-    public static readonly BrokerTemplateTexts Portuguese = new(
-        "pt-BR", "lareo-modelo-investimentos-pt-BR", "Investimentos", "Instruções", ";",
-        new Dictionary<string, string>
-        {
-            [ColDate] = "Data",
-            [ColKind] = "Tipo",
-            [ColTicker] = "Código",
-            [ColName] = "Nome do ativo",
-            [ColIsin] = "ISIN",
-            [ColQuantity] = "Quantidade",
-            [ColTotal] = "Total com taxas",
-            [ColFees] = "Taxas",
-            [ColResult] = "Lucro da venda",
-        },
-        new Dictionary<string, string>
-        {
-            [BrokerRowKinds.Buy] = "Compra",
-            [BrokerRowKinds.Sell] = "Venda",
-            [BrokerRowKinds.Dividend] = "Dividendo",
-            [BrokerRowKinds.Deposit] = "Depósito",
-            [BrokerRowKinds.Withdrawal] = "Retirada",
-            [BrokerRowKinds.Fee] = "Taxa",
-            [BrokerRowKinds.Interest] = "Juros",
-            [BrokerRowKinds.Bonus] = "Ações recebidas",
-            [BrokerRowKinds.Split] = "Divisão de ações",
-            [BrokerRowKinds.ReturnOfCapital] = "Devolução de capital",
-            [BrokerRowKinds.Adjustment] = "Ajuste",
-        },
-        "Como preencher",
-        "Todos os valores em {0}, a moeda desta corretora.",
-        new Dictionary<string, string>
-        {
-            [ColDate] = "Obrigatória. dd/mm/aaaa.",
-            [ColKind] = "Obrigatório. Escolha um dos tipos da lista.",
-            [ColTicker] = "Obrigatório em compras, vendas, divisões e ações recebidas.",
-            [ColName] = "Opcional.",
-            [ColIsin] = "Opcional. Ajuda a reconhecer o mesmo ativo quando o código muda.",
-            [ColQuantity] = "Obrigatória em compras, vendas, divisões e ações recebidas. Aceita frações.",
-            [ColTotal] = "Obrigatório. O valor que saiu ou entrou na corretora, já com as taxas.",
-            [ColFees] = "Opcional. A parte do total que foi taxa ou imposto.",
-            [ColResult] = "Opcional. O lucro da venda que a corretora informa, antes das taxas. Em branco, o Lareo calcula pelo preço médio.",
-        },
-        new Dictionary<string, string>
-        {
-            [BrokerRowKinds.Split] = "Em Quantidade, informe com quantas ações você ficou depois da divisão.",
-            [BrokerRowKinds.Bonus] = "Ações que a empresa deu sem custo.",
-            [BrokerRowKinds.Adjustment] = "Correção da corretora. Use valor negativo quando o dinheiro saiu.",
-        },
-        "Exemplos inventados (não são importados)",
-        "Escolha um tipo da lista.");
+    /// <summary>One text per language, side by side: Portuguese, English, Spanish.</summary>
+    private sealed record Text(string Pt, string En, string Es);
 
-    public static readonly BrokerTemplateTexts English = new(
-        "en", "lareo-template-investments-en", "Investments", "Instructions", ",",
-        new Dictionary<string, string>
-        {
-            [ColDate] = "Date",
-            [ColKind] = "Type",
-            [ColTicker] = "Ticker",
-            [ColName] = "Asset name",
-            [ColIsin] = "ISIN",
-            [ColQuantity] = "Quantity",
-            [ColTotal] = "Total with fees",
-            [ColFees] = "Fees",
-            [ColResult] = "Sale profit",
-        },
-        new Dictionary<string, string>
-        {
-            [BrokerRowKinds.Buy] = "Buy",
-            [BrokerRowKinds.Sell] = "Sell",
-            [BrokerRowKinds.Dividend] = "Dividend",
-            [BrokerRowKinds.Deposit] = "Deposit",
-            [BrokerRowKinds.Withdrawal] = "Withdrawal",
-            [BrokerRowKinds.Fee] = "Fee",
-            [BrokerRowKinds.Interest] = "Interest",
-            [BrokerRowKinds.Bonus] = "Shares received",
-            [BrokerRowKinds.Split] = "Share split",
-            [BrokerRowKinds.ReturnOfCapital] = "Return of capital",
-            [BrokerRowKinds.Adjustment] = "Adjustment",
-        },
-        "How to fill it in",
-        "All amounts in {0}, the currency of this broker.",
-        new Dictionary<string, string>
-        {
-            [ColDate] = "Required. dd/mm/yyyy or yyyy-mm-dd.",
-            [ColKind] = "Required. Pick one of the types in the list.",
-            [ColTicker] = "Required for buys, sells, splits and shares received.",
-            [ColName] = "Optional.",
-            [ColIsin] = "Optional. Helps to recognize the same asset when its ticker changes.",
-            [ColQuantity] = "Required for buys, sells, splits and shares received. Fractions are fine.",
-            [ColTotal] = "Required. What left or entered the broker account, fees included.",
-            [ColFees] = "Optional. The part of the total that was a fee or a tax.",
-            [ColResult] = "Optional. The profit the broker states for the sale, before fees. When empty, Lareo uses the average price.",
-        },
-        new Dictionary<string, string>
-        {
-            [BrokerRowKinds.Split] = "In Quantity, enter how many shares you had after the split.",
-            [BrokerRowKinds.Bonus] = "Shares the company gave at no cost.",
-            [BrokerRowKinds.Adjustment] = "A correction by the broker. Use a negative amount when money left.",
-        },
-        "Invented examples (not imported)",
-        "Pick a type from the list.");
+    private static readonly (string Key, Text Text)[] ColumnTexts =
+    [
+        (ColDate, new("Data", "Date", "Fecha")),
+        (ColKind, new("Tipo", "Type", "Tipo")),
+        (ColTicker, new("Código", "Ticker", "Código")),
+        (ColName, new("Nome do ativo", "Asset name", "Nombre del activo")),
+        (ColIsin, new("ISIN", "ISIN", "ISIN")),
+        (ColQuantity, new("Quantidade", "Quantity", "Cantidad")),
+        (ColTotal, new("Total com taxas", "Total with fees", "Total con comisiones")),
+        (ColFees, new("Taxas", "Fees", "Comisiones")),
+        (ColResult, new("Lucro da venda", "Sale profit", "Ganancia de la venta")),
+    ];
 
-    public static readonly BrokerTemplateTexts Spanish = new(
-        "es", "lareo-plantilla-inversiones-es", "Inversiones", "Instrucciones", ";",
-        new Dictionary<string, string>
-        {
-            [ColDate] = "Fecha",
-            [ColKind] = "Tipo",
-            [ColTicker] = "Código",
-            [ColName] = "Nombre del activo",
-            [ColIsin] = "ISIN",
-            [ColQuantity] = "Cantidad",
-            [ColTotal] = "Total con comisiones",
-            [ColFees] = "Comisiones",
-            [ColResult] = "Ganancia de la venta",
-        },
-        new Dictionary<string, string>
-        {
-            [BrokerRowKinds.Buy] = "Compra",
-            [BrokerRowKinds.Sell] = "Venta",
-            [BrokerRowKinds.Dividend] = "Dividendo",
-            [BrokerRowKinds.Deposit] = "Depósito",
-            [BrokerRowKinds.Withdrawal] = "Retirada",
-            [BrokerRowKinds.Fee] = "Comisión",
-            [BrokerRowKinds.Interest] = "Intereses",
-            [BrokerRowKinds.Bonus] = "Acciones recibidas",
-            [BrokerRowKinds.Split] = "División de acciones",
-            [BrokerRowKinds.ReturnOfCapital] = "Devolución de capital",
-            [BrokerRowKinds.Adjustment] = "Ajuste",
-        },
-        "Cómo rellenarla",
-        "Todos los valores en {0}, la moneda de este bróker.",
-        new Dictionary<string, string>
-        {
-            [ColDate] = "Obligatoria. dd/mm/aaaa.",
-            [ColKind] = "Obligatorio. Elige uno de los tipos de la lista.",
-            [ColTicker] = "Obligatorio en compras, ventas, divisiones y acciones recibidas.",
-            [ColName] = "Opcional.",
-            [ColIsin] = "Opcional. Ayuda a reconocer el mismo activo cuando cambia el código.",
-            [ColQuantity] = "Obligatoria en compras, ventas, divisiones y acciones recibidas. Admite fracciones.",
-            [ColTotal] = "Obligatorio. Lo que salió o entró en el bróker, con las comisiones incluidas.",
-            [ColFees] = "Opcional. La parte del total que fue comisión o impuesto.",
-            [ColResult] = "Opcional. La ganancia que indica el bróker, antes de comisiones. En blanco, Lareo la calcula con el precio medio.",
-        },
-        new Dictionary<string, string>
-        {
-            [BrokerRowKinds.Split] = "En Cantidad, indica cuántas acciones tenías después de la división.",
-            [BrokerRowKinds.Bonus] = "Acciones que la empresa entregó sin coste.",
-            [BrokerRowKinds.Adjustment] = "Corrección del bróker. Usa un valor negativo cuando salió dinero.",
-        },
-        "Ejemplos inventados (no se importan)",
-        "Elige un tipo de la lista.");
+    private static readonly (string Key, Text Text)[] KindTexts =
+    [
+        (BrokerRowKinds.Buy, new("Compra", "Buy", "Compra")),
+        (BrokerRowKinds.Sell, new("Venda", "Sell", "Venta")),
+        (BrokerRowKinds.Dividend, new("Dividendo", "Dividend", "Dividendo")),
+        (BrokerRowKinds.Deposit, new("Depósito", "Deposit", "Depósito")),
+        (BrokerRowKinds.Withdrawal, new("Retirada", "Withdrawal", "Retirada")),
+        (BrokerRowKinds.Fee, new("Taxa", "Fee", "Comisión")),
+        (BrokerRowKinds.Interest, new("Juros", "Interest", "Intereses")),
+        (BrokerRowKinds.Bonus, new("Ações recebidas", "Shares received", "Acciones recibidas")),
+        (BrokerRowKinds.Split, new("Divisão de ações", "Share split", "División de acciones")),
+        (BrokerRowKinds.ReturnOfCapital, new("Devolução de capital", "Return of capital", "Devolución de capital")),
+        (BrokerRowKinds.Adjustment, new("Ajuste", "Adjustment", "Ajuste")),
+    ];
+
+    private static readonly (string Key, Text Text)[] ColumnHelpTexts =
+    [
+        (ColDate, new("Obrigatória. dd/mm/aaaa.", "Required. dd/mm/yyyy or yyyy-mm-dd.", "Obligatoria. dd/mm/aaaa.")),
+        (ColKind, new(
+            "Obrigatório. Escolha um dos tipos da lista.",
+            "Required. Pick one of the types in the list.",
+            "Obligatorio. Elige uno de los tipos de la lista.")),
+        (ColTicker, new(
+            "Obrigatório em compras, vendas, divisões e ações recebidas.",
+            "Required for buys, sells, splits and shares received.",
+            "Obligatorio en compras, ventas, divisiones y acciones recibidas.")),
+        (ColName, new("Opcional.", "Optional.", "Opcional.")),
+        (ColIsin, new(
+            "Opcional. Ajuda a reconhecer o mesmo ativo quando o código muda.",
+            "Optional. Helps to recognize the same asset when its ticker changes.",
+            "Opcional. Ayuda a reconocer el mismo activo cuando cambia el código.")),
+        (ColQuantity, new(
+            "Obrigatória em compras, vendas, divisões e ações recebidas. Aceita frações.",
+            "Required for buys, sells, splits and shares received. Fractions are fine.",
+            "Obligatoria en compras, ventas, divisiones y acciones recibidas. Admite fracciones.")),
+        (ColTotal, new(
+            "Obrigatório. O valor que saiu ou entrou na corretora, já com as taxas.",
+            "Required. What left or entered the broker account, fees included.",
+            "Obligatorio. Lo que salió o entró en el bróker, con las comisiones incluidas.")),
+        (ColFees, new(
+            "Opcional. A parte do total que foi taxa ou imposto.",
+            "Optional. The part of the total that was a fee or a tax.",
+            "Opcional. La parte del total que fue comisión o impuesto.")),
+        (ColResult, new(
+            "Opcional. O lucro da venda que a corretora informa, antes das taxas. Em branco, o Lareo calcula pelo preço médio.",
+            "Optional. The profit the broker states for the sale, before fees. When empty, Lareo uses the average price.",
+            "Opcional. La ganancia que indica el bróker, antes de comisiones. En blanco, Lareo la calcula con el precio medio.")),
+    ];
+
+    private static readonly (string Key, Text Text)[] KindHelpTexts =
+    [
+        (BrokerRowKinds.Split, new(
+            "Em Quantidade, informe com quantas ações você ficou depois da divisão.",
+            "In Quantity, enter how many shares you had after the split.",
+            "En Cantidad, indica cuántas acciones tenías después de la división.")),
+        (BrokerRowKinds.Bonus, new(
+            "Ações que a empresa deu sem custo.",
+            "Shares the company gave at no cost.",
+            "Acciones que la empresa entregó sin coste.")),
+        (BrokerRowKinds.Adjustment, new(
+            "Correção da corretora. Use valor negativo quando o dinheiro saiu.",
+            "A correction by the broker. Use a negative amount when money left.",
+            "Corrección del bróker. Usa un valor negativo cuando salió dinero.")),
+    ];
+
+    public static readonly BrokerTemplateTexts Portuguese = Of(t => t.Pt, "pt-BR", "lareo-modelo-investimentos-pt-BR", "Investimentos", "Instruções", ";",
+        "Como preencher", "Todos os valores em {0}, a moeda desta corretora.",
+        "Exemplos inventados (não são importados)", "Escolha um tipo da lista.");
+
+    public static readonly BrokerTemplateTexts English = Of(t => t.En, "en", "lareo-template-investments-en", "Investments", "Instructions", ",",
+        "How to fill it in", "All amounts in {0}, the currency of this broker.",
+        "Invented examples (not imported)", "Pick a type from the list.");
+
+    public static readonly BrokerTemplateTexts Spanish = Of(t => t.Es, "es", "lareo-plantilla-inversiones-es", "Inversiones", "Instrucciones", ";",
+        "Cómo rellenarla", "Todos los valores en {0}, la moneda de este bróker.",
+        "Ejemplos inventados (no se importan)", "Elige un tipo de la lista.");
 
     public static readonly IReadOnlyList<BrokerTemplateTexts> All = [Portuguese, English, Spanish];
+
+    private static BrokerTemplateTexts Of(Func<Text, string> pick, string lang, string fileName, string dataSheet, string helpSheet, string separator,
+        string helpTitle, string currencyLine, string examplesTitle, string invalidKind)
+    {
+        Dictionary<string, string> In((string Key, Text Text)[] texts) => texts.ToDictionary(t => t.Key, t => pick(t.Text));
+
+        return new BrokerTemplateTexts(lang, fileName, dataSheet, helpSheet, separator, In(ColumnTexts), In(KindTexts), helpTitle, currencyLine,
+            In(ColumnHelpTexts), In(KindHelpTexts), examplesTitle, invalidKind);
+    }
 }
