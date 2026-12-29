@@ -7,9 +7,9 @@ using Andor.Communications.Domain.ValueObjects;
 namespace Andor.Communications.Application.Channels;
 
 /// <summary>
-/// Sends to the recipient's browser or device through the configured <see cref="IPushProvider"/>.
-/// While no provider is configured, the push is recorded in the recipient's in-app inbox instead (the
-/// bell lists it through GET /v1/communications/messages).
+/// Sends to the browsers and phones of the recipient through the configured <see cref="IPushProvider"/>. When none
+/// receives it (no device, or push not configured) the notice goes to the in-app inbox instead, unless the
+/// notification has an in-app delivery of its own.
 /// </summary>
 public class PushChannelSender(IPushProvider provider, ICommandsMessageRepository messageRepository)
     : INotificationChannelSender
@@ -23,28 +23,29 @@ public class PushChannelSender(IPushProvider provider, ICommandsMessageRepositor
             return ChannelSendResult.Skipped("Push delivery requires a registered recipient.");
         }
 
-        if (!provider.IsConfigured)
+        if (provider.IsConfigured)
         {
-            var (result, inbox) = Message.New(recipientId, message.Subject, message.Body, message.TypeKey, message.ValuesJson());
-            if (result.IsFailure || inbox is null)
+            var content = new PushContent(message.Subject, message.Body, message.Values?.GetValueOrDefault(ChannelMessage.PathKey),
+                message.NotificationId.ToString("N"));
+            if (await provider.SendAsync(recipientId, content, cancellationToken) > 0)
             {
-                throw new InvalidOperationException(
-                    string.Join("; ", result.Errors.Select(e => e.Message)));
+                return ChannelSendResult.Sent();
             }
-
-            await messageRepository.PersistAsync(inbox, cancellationToken);
-            return ChannelSendResult.Sent();
         }
 
-        await provider.SendAsync(recipientId, message.Subject, message.Body, cancellationToken);
+        if (message.AlsoInApp)
+        {
+            return ChannelSendResult.Skipped("The recipient has no device with push turned on.");
+        }
+
+        var (result, inbox) = Message.New(recipientId, message.Subject, message.Body, message.TypeKey, message.ValuesJson());
+        if (result.IsFailure || inbox is null)
+        {
+            throw new InvalidOperationException(
+                string.Join("; ", result.Errors.Select(e => e.Message)));
+        }
+
+        await messageRepository.PersistAsync(inbox, cancellationToken);
         return ChannelSendResult.Sent();
     }
-}
-
-public sealed class NotConfiguredPushProvider : IPushProvider
-{
-    public bool IsConfigured => false;
-
-    public Task SendAsync(RecipientId recipientId, string title, string body, CancellationToken cancellationToken)
-        => throw new InvalidOperationException("No push provider is configured.");
 }

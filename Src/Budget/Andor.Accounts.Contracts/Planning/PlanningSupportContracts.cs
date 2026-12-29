@@ -13,6 +13,9 @@ public sealed record PlanningAccessOutput(
     int? GoalsMax = null,
     int? TasksMax = null);
 
+/// <summary>Whether a user belongs to the account (a task can only be assigned to a member).</summary>
+public sealed record PlanningMemberOutput(bool IsMember);
+
 public sealed record AssetMovementQueryItem(Guid AssetId, DateOnly ValueDate);
 
 public sealed record AssetMovementsQueryInput(int Year, List<AssetMovementQueryItem> Assets);

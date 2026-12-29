@@ -34,6 +34,8 @@ public static class TaskErrorCode
     public static readonly DomainErrorCode MovementNotCreated = DomainErrorCode.New(6_206);
     public static readonly DomainErrorCode NextOccurrenceKept = DomainErrorCode.New(6_207);
     public static readonly DomainErrorCode ReservationCapped = DomainErrorCode.New(6_208);
+    public static readonly DomainErrorCode InvalidReminder = DomainErrorCode.New(6_209);
+    public static readonly DomainErrorCode ResponsibleNotMember = DomainErrorCode.New(6_210);
     public static readonly DomainErrorCode ConcurrencyConflict = DomainErrorCode.New(6_299);
 }
 
@@ -50,7 +52,9 @@ public record PlanningTaskDetails(
     decimal Quantity = 1m,
     TaskRepeat Repeat = TaskRepeat.None,
     DateOnly? RepeatUntil = null,
-    Guid? ResponsibleUserId = null);
+    Guid? ResponsibleUserId = null,
+    TaskReminder? Reminder = null,
+    Guid? ReminderUserId = null);
 
 public sealed class PlanningTask
 {
@@ -75,6 +79,7 @@ public sealed class PlanningTask
         PreviousTaskId = previousTaskId;
         CreatedAt = utcNow;
         UpdatedAt = utcNow;
+        ScheduleReminder(utcNow);
     }
 
     public Guid Id { get; private set; }
@@ -101,11 +106,27 @@ public sealed class PlanningTask
     public Guid? PaidByUserId { get; private set; }
     public decimal PaidFromReserve { get; private set; }
     public bool LinkedExistingMovement { get; private set; }
+    public int? ReminderDaysBefore { get; private set; }
+    public TimeOnly? ReminderTime { get; private set; }
+    public string? ReminderTimeZone { get; private set; }
+    public string? ReminderText { get; private set; }
+
+    /// <summary>Who turned the reminder on: receives it while the task has no responsible person.</summary>
+    public Guid? ReminderUserId { get; private set; }
+
+    /// <summary>When the next reminder goes out (UTC); null when there is none to send.</summary>
+    public DateTime? RemindAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
 
     public bool HasCost => (ExpectedAmount ?? 0m) > 0m;
+
+    public TaskReminder? Reminder => ReminderDaysBefore is { } days && ReminderTime is { } time && ReminderTimeZone is { } zone
+        ? new TaskReminder(days, time, zone, ReminderText)
+        : null;
+
+    public Guid? ReminderRecipientId => ResponsibleUserId ?? ReminderUserId;
 
     public string MovementState
     {
@@ -162,6 +183,8 @@ public sealed class PlanningTask
         }
 
         var previousDue = DueDate;
+        var previousReminder = Reminder;
+        var previousSchedule = (DueDate, Repeat, RepeatUntil);
         Apply(normalized, isNew: false);
         if (Repeat != TaskRepeat.None && DueDate.HasValue && (AnchorDay is null || previousDue != DueDate))
         {
@@ -172,8 +195,73 @@ public sealed class PlanningTask
             AnchorDay = null;
         }
 
+        if (RemindAtUtc is null || previousReminder != Reminder || previousSchedule != (DueDate, Repeat, RepeatUntil))
+        {
+            ScheduleReminder(utcNow);
+        }
+
         UpdatedAt = utcNow;
         return DomainResult.Success();
+    }
+
+    /// <summary>The reminder of <see cref="RemindAtUtc"/> went out: a repeating task is reminded again in its next period, done or not.</summary>
+    public void MarkReminderSent(DateTime utcNow) => ScheduleReminder(utcNow);
+
+    /// <summary>
+    /// Someone left the account: they are no longer responsible for the task, and a reminder only they would receive is turned off.
+    /// </summary>
+    public void RemoveMember(Guid userId, DateTime utcNow)
+    {
+        if (ResponsibleUserId == userId)
+        {
+            ResponsibleUserId = null;
+        }
+
+        if (ReminderUserId == userId)
+        {
+            ReminderUserId = null;
+        }
+
+        if (ReminderRecipientId is null)
+        {
+            RemindAtUtc = null;
+        }
+
+        UpdatedAt = utcNow;
+    }
+
+    /// <summary>
+    /// The first reminder after now. A moment that has passed is not sent late: a one-off task gets none and a repeating
+    /// one waits for its next period.
+    /// </summary>
+    private void ScheduleReminder(DateTime utcNow)
+    {
+        RemindAtUtc = null;
+        if (Reminder is not { } reminder || ReminderRecipientId is null || DueDate is not { } due)
+        {
+            return;
+        }
+
+        for (var step = 0; step < 1200; step++)
+        {
+            var occurrence = step == 0 ? due : PlanSummaryCalculator.NextDue(due, Repeat, step, AnchorDay);
+            if (step > 0 && RepeatUntil is { } until && occurrence > until)
+            {
+                return;
+            }
+
+            var instant = reminder.InstantFor(occurrence);
+            if (instant > utcNow)
+            {
+                RemindAtUtc = instant;
+                return;
+            }
+
+            if (Repeat == TaskRepeat.None)
+            {
+                return;
+            }
+        }
     }
 
     public void Complete(DateTime utcNow)
@@ -227,6 +315,7 @@ public sealed class PlanningTask
 
         DoneAt = null;
         UpdatedAt = utcNow;
+        ScheduleReminder(utcNow);
         return returnedReserve;
     }
 
@@ -239,6 +328,7 @@ public sealed class PlanningTask
 
         DoneAt = null;
         UpdatedAt = utcNow;
+        ScheduleReminder(utcNow);
         return DomainResult.Success();
     }
 
@@ -278,9 +368,10 @@ public sealed class PlanningTask
                 UnitAmount = decimal.Round(amount.Value / qty, 2, MidpointRounding.AwayFromZero);
             }
 
-            if (date.HasValue)
+            if (date.HasValue && DueDate != date.Value)
             {
                 DueDate = date.Value;
+                ScheduleReminder(utcNow);
             }
         }
 
@@ -295,7 +386,12 @@ public sealed class PlanningTask
         PaidByUserId = null;
         PaidFromReserve = 0m;
         LinkedExistingMovement = false;
-        DoneAt = null;
+        if (DoneAt.HasValue)
+        {
+            DoneAt = null;
+            ScheduleReminder(utcNow);
+        }
+
         UpdatedAt = utcNow;
     }
 
@@ -345,7 +441,9 @@ public sealed class PlanningTask
             Quantity,
             Repeat,
             RepeatUntil,
-            ResponsibleUserId);
+            ResponsibleUserId,
+            Reminder,
+            ReminderUserId);
 
         var (res, next) = Create(AccountId, details, utcNow, anchorDay: anchor, previousTaskId: Id);
         return res.IsSuccess ? next : null;
@@ -371,7 +469,8 @@ public sealed class PlanningTask
             && ExpectedAmount == previous.ExpectedAmount
             && ExpectedSubCategoryId == previous.ExpectedSubCategoryId
             && Repeat == previous.Repeat
-            && RepeatUntil == previous.RepeatUntil;
+            && RepeatUntil == previous.RepeatUntil
+            && Reminder == previous.Reminder;
     }
 
     public TaskBucket ComputeBucket(DateOnly today)
@@ -420,6 +519,7 @@ public sealed class PlanningTask
             UnitAmount = unit,
             Quantity = qty,
             ExpectedAmount = expected,
+            Reminder = details.Reminder?.Normalized(),
         };
     }
 
@@ -438,6 +538,11 @@ public sealed class PlanningTask
         Repeat = details.Repeat;
         RepeatUntil = details.Repeat == TaskRepeat.None ? null : details.RepeatUntil;
         ResponsibleUserId = details.ResponsibleUserId;
+        ReminderDaysBefore = details.Reminder?.DaysBefore;
+        ReminderTime = details.Reminder?.Time;
+        ReminderTimeZone = details.Reminder?.TimeZone;
+        ReminderText = details.Reminder?.Text;
+        ReminderUserId = details.Reminder is null ? null : ReminderUserId ?? details.ReminderUserId;
         if (isNew && Repeat != TaskRepeat.None && DueDate.HasValue)
         {
             AnchorDay = (byte)DueDate.Value.Day;
@@ -480,6 +585,34 @@ public sealed class PlanningTask
             errors.Add(new Notification("repeatUntil", "Repeat end date cannot be before due date.", TaskErrorCode.InvalidExpectedMovement));
         }
 
+        if (details.Reminder is { } reminder)
+        {
+            errors.AddRange(ValidateReminder(reminder, details.DueDate));
+        }
+
         return errors.Count > 0 ? DomainResult.Failure(errors: errors) : DomainResult.Success();
+    }
+
+    private static IEnumerable<Notification> ValidateReminder(TaskReminder reminder, DateOnly? dueDate)
+    {
+        if (!dueDate.HasValue)
+        {
+            yield return new Notification("dueDate", "Due date is required for a reminder.", TaskErrorCode.InvalidReminder);
+        }
+
+        if (reminder.DaysBefore is < 0 or > TaskReminder.MaxDaysBefore)
+        {
+            yield return new Notification("reminder.daysBefore", $"Days before must be between 0 and {TaskReminder.MaxDaysBefore}.", TaskErrorCode.InvalidReminder);
+        }
+
+        if (!reminder.HasValidTimeZone)
+        {
+            yield return new Notification("reminder.timeZone", "Time zone is unknown.", TaskErrorCode.InvalidReminder);
+        }
+
+        if (reminder.Text?.Length > TaskReminder.TextMaxLength)
+        {
+            yield return new Notification("reminder.text", $"Reminder text must be at most {TaskReminder.TextMaxLength} characters.", TaskErrorCode.InvalidReminder);
+        }
     }
 }

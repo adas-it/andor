@@ -59,6 +59,18 @@ public sealed class TaskRepository(TasksContext context) : ITaskRepository
     public Task<PlanningTask?> GetNextOccurrenceAsync(Guid accountId, Guid previousTaskId, CancellationToken ct)
         => context.Tasks.FirstOrDefaultAsync(t => t.AccountId == accountId && t.PreviousTaskId == previousTaskId, ct);
 
+    public async Task<IReadOnlyCollection<PlanningTask>> GetDueRemindersAsync(DateTime utcNow, int take, CancellationToken ct)
+        => await context.Tasks
+            .Where(t => t.RemindAtUtc != null && t.RemindAtUtc <= utcNow && t.DoneAt == null)
+            .OrderBy(t => t.RemindAtUtc)
+            .Take(take)
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyCollection<PlanningTask>> GetByMemberAsync(Guid accountId, Guid userId, CancellationToken ct)
+        => await context.Tasks
+            .Where(t => t.AccountId == accountId && (t.ResponsibleUserId == userId || t.ReminderUserId == userId))
+            .ToListAsync(ct);
+
     public Task<int> CountOpenAsync(Guid accountId, CancellationToken ct)
         => context.Tasks.CountAsync(t => t.AccountId == accountId && t.DoneAt == null, ct);
 

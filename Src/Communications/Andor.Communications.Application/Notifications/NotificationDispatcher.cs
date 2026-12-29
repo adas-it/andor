@@ -154,7 +154,8 @@ public class NotificationDispatcher(
             notification.RecipientEmail,
             TemplateRendering.Render(template.Subject, renderValues),
             TemplateRendering.Render(template.Body, renderValues, delivery.Channel == NotificationChannel.Email),
-            values);
+            values,
+            AlsoInApp: notification.Deliveries.Any(d => d.Channel == NotificationChannel.InApp));
 
         try
         {

@@ -62,31 +62,38 @@ public class ChannelSendersTests
         Assert.Empty(_saved);
     }
 
-    [Fact]
-    public async Task Push_WithoutAProvider_FallsBackToTheInbox()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Push_WithoutADeviceToReach_GoesToTheInbox_UnlessTheNoticeIsAlsoInApp(bool configured)
     {
-        _provider.SetupGet(p => p.IsConfigured).Returns(false);
+        _provider.SetupGet(p => p.IsConfigured).Returns(configured);
+        var sender = new PushChannelSender(_provider.Object, _inbox.Object);
+        var message = MessageFor(RecipientId.New());
 
-        var result = await new PushChannelSender(_provider.Object, _inbox.Object)
-            .SendAsync(MessageFor(RecipientId.New()), TestContext.Current.CancellationToken);
-
-        Assert.Equal(ChannelSendOutcome.Sent, result.Outcome);
+        Assert.Equal(ChannelSendOutcome.Sent, (await sender.SendAsync(message, TestContext.Current.CancellationToken)).Outcome);
         Assert.Single(_saved);
-        _provider.Verify(p => p.SendAsync(It.IsAny<RecipientId>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        var alsoInApp = await sender.SendAsync(message with { AlsoInApp = true }, TestContext.Current.CancellationToken);
+        Assert.Equal(ChannelSendOutcome.Skipped, alsoInApp.Outcome);
+        Assert.Single(_saved);
+        _provider.Verify(p => p.SendAsync(It.IsAny<RecipientId>(), It.IsAny<PushContent>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(configured ? 2 : 0));
     }
 
     [Fact]
-    public async Task Push_WithAProvider_SendsThroughItAndLeavesTheInboxAlone()
+    public async Task Push_ToADevice_CarriesThePageToOpen_AndLeavesTheInboxAlone()
     {
         var recipient = RecipientId.New();
+        var message = MessageFor(recipient, values: new Dictionary<string, string> { [ChannelMessage.PathKey] = "/tasks?task=1" });
         _provider.SetupGet(p => p.IsConfigured).Returns(true);
+        _provider.Setup(p => p.SendAsync(recipient, new PushContent("Title", "Body", "/tasks?task=1", message.NotificationId.ToString("N")),
+            It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var result = await new PushChannelSender(_provider.Object, _inbox.Object)
-            .SendAsync(MessageFor(recipient), TestContext.Current.CancellationToken);
+        var result = await new PushChannelSender(_provider.Object, _inbox.Object).SendAsync(message, TestContext.Current.CancellationToken);
 
         Assert.Equal(ChannelSendOutcome.Sent, result.Outcome);
         Assert.Empty(_saved);
-        _provider.Verify(p => p.SendAsync(recipient, "Title", "Body", It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -106,16 +113,6 @@ public class ChannelSendersTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             sender.SendAsync(MessageFor(RecipientId.New(), subject: ""), TestContext.Current.CancellationToken));
-    }
-
-    [Fact]
-    public async Task TheDefaultPushProvider_IsNotConfiguredAndRefusesToSend()
-    {
-        var provider = new NotConfiguredPushProvider();
-
-        Assert.False(provider.IsConfigured);
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            provider.SendAsync(RecipientId.New(), "t", "b", TestContext.Current.CancellationToken));
     }
 
     [Fact]

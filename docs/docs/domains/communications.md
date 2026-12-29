@@ -13,13 +13,15 @@ rendered and delivered. Any other bounded context (Onboarding, Accounts, Chat, .
 - **Template**: subject and body for one channel, variant and content language; one default per channel and language.
 - **Selection rule**: picks a variant for a channel during a date window (seasonal templates).
 - **Notification**: one request, with a delivery per channel, an idempotency key and retry state.
+- **Push device**: a browser or installed web app where a person turned notices on (Web Push subscription). It belongs to
+  the last person who turned them on there and is forgotten when its push service answers 404/410.
 - **Recipient**: projection of the Users module, with language and marketing consent.
 
 A template is resolved in this order: the requested variant, then a selection rule that applies, then the default.
 Subject and body carry literal tokens (such as `{{name}}` or `<name>`) replaced by the request's `Values`.
 
 Types and templates are maintained in the Admin portal. The seeded keys used by other modules are
-`signup_verification_code`, `welcome` and `account_invite`.
+`signup_verification_code`, `welcome`, `account_invite` and `task-reminder`.
 
 ## How Communications is invoked
 
@@ -62,6 +64,20 @@ Admin portal's test send takes the same path: it answers `pending` and the edito
 | `POST` | `/v1/notifications/{id}/retry` | Retry failed deliveries. |
 | various | `/v1/notification-types/...` | Types, templates, selection rules, drafts, publishing and test send. |
 | `GET` | `/v1/Communications/messages` | The caller's in-app inbox. |
+| `GET` | `/v1/push` | The public key to subscribe with; `null` when push is off. |
+| `PUT` | `/v1/push/devices` | Turns push on for the caller's device (`endpoint`, `p256dh`, `auth`). |
+| `POST` | `/v1/push/devices/remove` | Turns it off (also done on sign-out). |
+
+## Push
+
+Web Push (RFC 8030/8291/8292), without a third-party provider: the Function encrypts the content for each device and posts
+it to the push service of the browser. Only the known push services are accepted as addresses. On an iPhone or iPad it
+works only for the web app added to the Home Screen (iOS 16.4 or later). When no device receives a push, the notice goes
+to the in-app inbox, unless the notification already has an in-app delivery. A value `<path>` is the page opened on click.
+
+It is off until the key pair exists (`npx web-push generate-vapid-keys`): `WebPush:PublicKey` on the service, and
+`WebPush:PublicKey` and `WebPush:PrivateKey` (secret) on the Function; `WebPush:Subject` is optional (`mailto:` or
+`https:`; default `App:PublicUrl`). Changing the pair invalidates every device.
 
 ## Configuration
 
