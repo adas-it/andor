@@ -1,6 +1,7 @@
 using System.Net.Mime;
 using Andor.Assets.Application.Tax;
 using Andor.Assets.Contracts;
+using Andor.Authentication.Jwt;
 using Andor.Foundation.Api;
 using Andor.Foundation.Contracts.Results;
 using Asp.Versioning;
@@ -19,6 +20,7 @@ namespace Andor.Assets.RestApi;
 public sealed class TaxSummaryController(ITaxSummaryService service) : BaseController
 {
     /// <summary>Sales and dividends of a year. Without <paramref name="year"/>, the latest one that has any.</summary>
+    [AllowMcpToken]
     [HttpGet("tax-summary")]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<TaxSummaryOutput>), StatusCodes.Status200OK)]

@@ -40,6 +40,10 @@ var tasksApi = WithVault(builder.AddProject<Projects.Andor_Tasks_Service>("tasks
     .WithReference(accountsApi)
     .WaitFor(accountsApi);
 
+// Claude's connector (docs/docs/domains/mcp.md) reads tasks, assets and goals through Accounts: known by name only, since
+// they already wait for Accounts to start.
+accountsApi.WithReference(tasksApi).WithReference(assetsApi).WithReference(goalsApi);
+
 var communicationsApi = WithVault(builder.AddProject<Projects.Andor_Communications_Service>("communications-api"), "communications")
     .WithHttpHealthCheck("/health");
 

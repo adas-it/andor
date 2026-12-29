@@ -2,6 +2,7 @@ using System.Net.Mime;
 using Andor.Assets.Application;
 using Andor.Assets.Contracts;
 using Andor.Assets.Domain;
+using Andor.Authentication.Jwt;
 using Andor.Foundation.Api;
 using Andor.Foundation.Application;
 using Andor.Foundation.Contracts.Results;
@@ -20,6 +21,7 @@ namespace Andor.Assets.RestApi;
 [Consumes(MediaTypeNames.Application.Json)]
 public sealed class AssetsController(IAssetsService service) : BaseController
 {
+    [AllowMcpToken]
     [HttpGet]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<AssetsListOutput>), StatusCodes.Status200OK)]
@@ -30,6 +32,7 @@ public sealed class AssetsController(IAssetsService service) : BaseController
         CancellationToken cancellationToken = default)
         => Answer(await service.ListAsync(accountId, includeArchived, year, cancellationToken));
 
+    [AllowMcpToken]
     [HttpGet("{assetId:guid}")]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<AssetOutput>), StatusCodes.Status200OK)]
@@ -40,6 +43,7 @@ public sealed class AssetsController(IAssetsService service) : BaseController
         CancellationToken cancellationToken = default)
         => Answer(await service.GetByIdAsync(accountId, assetId, year, cancellationToken));
 
+    [AllowMcpToken(Changes = true)]
     [HttpPost]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<AssetOutput>), StatusCodes.Status200OK)]
@@ -59,6 +63,7 @@ public sealed class AssetsController(IAssetsService service) : BaseController
         CancellationToken cancellationToken = default)
         => Answer(await service.UpdateAsync(accountId, assetId, input, cancellationToken));
 
+    [AllowMcpToken(Changes = true)]
     [HttpPost("{assetId:guid}/valuations")]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<AssetOutput>), StatusCodes.Status200OK)]
@@ -169,6 +174,7 @@ public sealed class AssetsController(IAssetsService service) : BaseController
         return Guid.TryParse(sub, out var parsed) ? parsed : Guid.Empty;
     }
 
+    [AllowMcpToken]
     [HttpPost("batch")]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<List<AssetBatchItemOutput>>), StatusCodes.Status200OK)]

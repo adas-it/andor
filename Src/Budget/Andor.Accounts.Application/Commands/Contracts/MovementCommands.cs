@@ -133,6 +133,12 @@ public record PatchFinancialMovementCommand(
 
     public Domain.SubCategories.ValueObjects.SubCategoryId? SubCategoryId { get; init; }
 
+    /// <summary>Starts repeating with this rule, or changes the rule from this movement on.</summary>
+    public Andor.Accounts.Contracts.FinancialMovements.Resquests.MovementRepeatInput? Repeat { get; init; }
+
+    /// <summary>Stops repeating from this movement on.</summary>
+    public bool StopRepeating { get; init; }
+
     /// <summary>Which assistant, for the history of the movement.</summary>
     public required string OriginDetail { get; init; }
 

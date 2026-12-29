@@ -1,7 +1,8 @@
 # Claude connector (MCP)
 
 Lareo offers a remote [MCP](https://modelcontextprotocol.io) server so a person can add Lareo as a custom connector in
-Claude and ask about their budget accounts there, fix their movements and record documents. It shows and changes only what the app
+Claude and ask about their budget accounts there, fix their movements, record documents and plan (tasks, assets, projects,
+investments, repetition and budget). It shows and changes only what the app
 already lets that person see and change.
 
 ## What Claude can do
@@ -22,6 +23,17 @@ The server lives in the Accounts service at `/mcp` (Streamable HTTP, stateless).
 | `create_movements` | Saves the movements of that proposal, once. |
 | `list_document_rules` | The account's [rules about documents](assistant.md#rules-about-documents-laritos-memory). |
 | `save_document_rule` / `delete_document_rule` | Keeps or forgets one of those rules, for every member. |
+| `list_tasks` | Tasks with due date, expected cost, repetition, subject and the state of their movement; up to 200. |
+| `list_investments` / `get_investment` | The broker accounts (balance, yield, parts by purpose); one of them with its holdings and yearly results. |
+| `get_tax_summary` | The year's sales and dividends arranged for Portugal's IRS, with totals and warnings, up to 200 rows of each per broker. It says it is not official. |
+| `list_assets` | Houses, vehicles, people, pets, investments: value, debt and the year's spending. |
+| `list_projects` / `get_project` | Projects and goals with progress and costs; one of them with its movements. |
+| `list_repeating_payments` | The year's repeating expenses: rule, amount per month to set aside and payments. |
+| `create_task` / `complete_task` | Creates a task, with its planned movement when it has a cost; completes or pays one. |
+| `create_asset` / `update_asset_value` | Creates an asset; records what one is worth (the balance, for an investment). |
+| `create_project` | Creates a project or a goal. |
+| `set_movement_repeat` | Makes a movement repeat, changes its rule from there on, or stops it. |
+| `set_budget_line` | Changes the planned amount of some months, or what was already set aside, for one subcategory. |
 
 Every tool but `list_accounts` takes an `account_id`. Before any read, the tool checks that the person may see the account's
 movements (`transactions.view`). An account that doesn't exist and one the person can't see give the same answer,
@@ -34,6 +46,24 @@ They go through the same command as an edit in the app (card bills, cashback, in
 the same rules) and the history says they came from Claude. Refused: transfers, fees, purchases paid with more than one
 method, the value or categories of a movement split in categories, and a category of another type. No movement is deleted,
 and attachments and the category list are managed in the app.
+
+### What is planned
+
+The tools from `list_tasks` on need the `lareo.mcp.planning` scope, which the consent screen names. A connection made before
+it existed gets `connection_without_planning`: the person removes the connector and adds it again. Reading needs
+`budgets.view`, and changing needs `budgets.edit` and the write scope, as in the app; `list_repeating_payments` also needs
+`transactions.view`, and `set_movement_repeat` needs `transactions.edit` instead.
+
+- Nothing is deleted on request, but **a new repetition rule replaces the planned movements after that one, and stopping it
+  removes the ones nobody edited**, exactly as in the app. The tool tells Claude to say so before it changes anything.
+- `set_movement_repeat` refuses transfers, installments, bill payments and the others that are edited only in the app.
+- `set_budget_line` sends the whole year back with one line changed. The version refuses a save made in between.
+- A change that got no answer is reported as `no_answer` (it may have been saved) and is never sent twice.
+- Out for now: reminders, deleting, attachments, transfers to an investment, and importing broker files.
+
+Tasks, assets and goals live in other services. Accounts calls them with the person's token (`PlanningModules`), and they
+check the access to the account themselves. For that, the endpoints that the tools use are marked `[AllowMcpToken]`; see
+[the token](#the-token).
 
 ### Documents
 
@@ -82,9 +112,12 @@ The MCP token is narrower than the app's token:
 - It carries only `sub`, `name`, `email` and `tenant_id`. It has no groups or roles, so an administrator's connection has
   no administration rights. Groups are not added when the code is redeemed or when the token is refreshed.
 - Its audience is `lareo-mcp`, plus the resource Claude asked for (RFC 8707, the MCP URL). Its scopes are `lareo.mcp`
-  and `offline_access`, plus `lareo.mcp.write` when the person allowed changes.
+  and `offline_access`, plus `lareo.mcp.write` when the person allowed changes and `lareo.mcp.planning` when they allowed
+  what is planned.
 - A shared OpenIddict validation handler (`McpTokens.RejectMcpTokensOutsideMcp`, used by every service and by Identity)
-  refuses a token with the `lareo-mcp` audience on any path but `/mcp`. A token given to Claude opens nothing else.
+  refuses a token with the `lareo-mcp` audience on any path but `/mcp` and the few endpoints marked `[AllowMcpToken]`.
+  These also ask for `lareo.mcp.planning`, and for `lareo.mcp.write` when they change something. Whoever holds the token can
+  call them directly, so mark only what a tool uses, never a delete. `McpTokenTests` of each service lists them.
 - In turn, `/mcp` accepts only tokens that have both the audience and the scope. The app's own token gets a 403 there.
 
 ## Ending a connection
@@ -98,6 +131,7 @@ An access token already issued expires on its own.
 | Service | Setting | Value |
 |---|---|---|
 | Accounts | `Mcp__PublicUrl` | The URL people paste in Claude: `https://<gateway>/accounts/mcp` |
+| Accounts | `Tasks__BaseUrl`, `Assets__BaseUrl`, `Goals__BaseUrl` | Optional. Without them, the gateway of `Mcp__PublicUrl` (`/tasks`, `/assets`, `/goals`); locally, the names in Aspire. |
 | Identity | `Mcp__Resources__0` | The same URL. OpenIddict refuses resources it does not know (`invalid_target`). |
 | Identity | `Mcp__RedirectUris__N` | Optional; Claude's callbacks by default. |
 

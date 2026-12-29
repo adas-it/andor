@@ -14,13 +14,10 @@ using Andor.Accounts.Domain.Accounts.ValueObjects;
 using Andor.Accounts.Domain.FinancialMovements;
 using Andor.Accounts.Domain.FinancialMovements.ValueObjects;
 using Andor.Accounts.Domain.SubCategories.ValueObjects;
-using Andor.Authentication.Jwt;
 using Andor.Authorizations.Domain;
 using Andor.Authorizations.Domain.Permissions;
 using Andor.Foundation.Application.Queries;
-using Microsoft.AspNetCore.Http;
 using ModelContextProtocol.Server;
-using OpenIddict.Abstractions;
 
 namespace Andor.Accounts.RestApi.Mcp;
 
@@ -42,14 +39,11 @@ public sealed partial class LareoMcpTools(
     IDocumentReadingsService readings,
     IDocumentRulesService rules,
     IAccountPaymentMethodQueriesService paymentMethods,
-    IHttpContextAccessor http)
+    McpAccess access)
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions Json = McpAccess.Json;
 
-    private const string NoAccess = """{"error":"not_found_or_no_access"}""";
-
-    private const string NoWrite =
-        """{"error":"read_only_connection","how_to_fix":"Remove the Lareo connector in Claude, add it again and allow changes."}""";
+    private const string NoAccess = McpAccess.NoAccess;
 
     private const int MaxMovements = 50;
 
@@ -141,10 +135,10 @@ public sealed partial class LareoMcpTools(
         [Description("For installments: this (default), following or all.")] string? apply_to = null,
         CancellationToken cancellationToken = default)
     {
-        var access = await WritableAsync(account_id, cancellationToken);
-        if (access.Id is not { } id)
+        var allowed = await WritableAsync(account_id, cancellationToken);
+        if (allowed.Id is not { } id)
         {
-            return access.Error!;
+            return allowed.Error!;
         }
 
         if (!Guid.TryParse(subcategory_id, out var subCategory) || ScopeOf(apply_to) is not { } scope ||
@@ -176,10 +170,10 @@ public sealed partial class LareoMcpTools(
         [Description("New description.")] string? description = null,
         CancellationToken cancellationToken = default)
     {
-        var access = await WritableAsync(account_id, cancellationToken);
-        if (access.Id is not { } id)
+        var allowed = await WritableAsync(account_id, cancellationToken);
+        if (allowed.Id is not { } id)
         {
-            return access.Error!;
+            return allowed.Error!;
         }
 
         DateOnly? day = null;
@@ -232,30 +226,15 @@ public sealed partial class LareoMcpTools(
         _ => null,
     };
 
-    private static string Error(string code) => JsonSerializer.Serialize(new { error = code }, Json);
+    private static string Error(string code) => McpAccess.Error(code);
 
     /// <summary>The account, when the connection may change things and the person may do it there.</summary>
-    private async Task<(AccountId? Id, string? Error)> WritableAsync(string accountId, CancellationToken cancellationToken,
+    private Task<(AccountId? Id, string? Error)> WritableAsync(string accountId, CancellationToken cancellationToken,
         string permission = AccountPermissions.Transactions.Edit)
-    {
-        if (http.HttpContext?.User.HasScope(McpTokens.WriteScope) != true)
-        {
-            return (null, NoWrite);
-        }
+        => access.WritableAsync(accountId, permission, cancellationToken);
 
-        return await AccountAsync(accountId, permission, cancellationToken) is { } id
-            ? (id, null)
-            : (null, NoAccess);
-    }
-
-    private async Task<AccountId?> AccountAsync(string accountId, string permission, CancellationToken cancellationToken)
-    {
-        var userId = currentUser.GetCurrentUser().UserId;
-        return Guid.TryParse(accountId, out var id) && userId != Guid.Empty
-                                                    && await permissions.HasAsync(id, userId, permission, cancellationToken)
-            ? AccountId.Load(id)
-            : null;
-    }
+    private Task<AccountId?> AccountAsync(string accountId, string permission, CancellationToken cancellationToken)
+        => access.AccountAsync(accountId, permission, cancellationToken);
 
     /// <summary>Runs one of Larito's tools for an account the person may see; otherwise the same answer as a missing one.</summary>
     private async Task<string> RunAsync(string accountId, string tool, object input, CancellationToken cancellationToken)

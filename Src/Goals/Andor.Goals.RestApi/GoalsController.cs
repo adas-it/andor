@@ -1,4 +1,5 @@
 using System.Net.Mime;
+using Andor.Authentication.Jwt;
 using Andor.Foundation.Api;
 using Andor.Foundation.Application;
 using Andor.Foundation.Contracts.Results;
@@ -20,6 +21,7 @@ namespace Andor.Goals.RestApi;
 [Consumes(MediaTypeNames.Application.Json)]
 public sealed class GoalsController(IGoalsService service) : BaseController
 {
+    [AllowMcpToken]
     [HttpGet]
     [ProducesResponseType(typeof(GoalsSummaryOutput), StatusCodes.Status200OK)]
     public async Task<IActionResult> ListAsync(
@@ -28,6 +30,7 @@ public sealed class GoalsController(IGoalsService service) : BaseController
         CancellationToken ct = default)
         => Answer(await service.ListAsync(accountId, includeCompleted, ct));
 
+    [AllowMcpToken]
     [HttpGet("{goalId:guid}")]
     [ProducesResponseType(typeof(GoalDetailOutput), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetByIdAsync(
@@ -36,6 +39,7 @@ public sealed class GoalsController(IGoalsService service) : BaseController
         CancellationToken ct = default)
         => Answer(await service.GetByIdAsync(accountId, goalId, ct));
 
+    [AllowMcpToken(Changes = true)]
     [HttpPost]
     [ProducesResponseType(typeof(GoalOutput), StatusCodes.Status200OK)]
     public async Task<IActionResult> CreateAsync(
