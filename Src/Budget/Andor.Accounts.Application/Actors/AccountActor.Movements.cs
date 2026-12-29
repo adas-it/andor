@@ -628,7 +628,7 @@ public partial class AccountActor
             }
 
             await repo.PersistAsync(_account, cmd.CancellationToken);
-            if (start || newSeries)
+            if (start)
             {
                 await GenerateRecurrencesAsync(DateOnly.FromDateTime(now), cmd.CancellationToken);
             }

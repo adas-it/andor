@@ -367,6 +367,47 @@ public sealed class RepeatRulesPhase1Tests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CA12_NewSeries_WithLaterRealizedOccurrence_DoesNotCreateDuplicate()
+    {
+        var b = await CreateAsync();
+        var start = MonthDay(0, 10);
+
+        await ReadAsync<FinancialMovementOutput>(await b.Owner.PostAsJsonAsync(
+            $"v1/account/{b.AccountId}/financial-movement",
+            NewInput(b, "Condominium", 500, start, new MovementRepeatInput("month", 1, null, "day")),
+            ComponentTestJson.Options, TestContext.Current.CancellationToken));
+
+        var m1 = (await ListMonthAsync(b.Owner, b.AccountId, MonthDay(1, 1))).Single();
+        var m2 = (await ListMonthAsync(b.Owner, b.AccountId, MonthDay(2, 1))).Single();
+
+        // Mark month +2 as realized before changing the rule on month +1
+        var m2Realized = await ReadAsync<FinancialMovementOutput>(await b.Owner.PutAsJsonAsync(
+            $"v1/account/{b.AccountId}/financial-movement/{m2.Id}",
+            EditInput(b, "Condominium", 500, m2.Date, applyToFuture: false),
+            ComponentTestJson.Options, TestContext.Current.CancellationToken));
+        m2Realized.StatusCode.Should().Be("realized");
+
+        // Change rule on month +1 (same monthly cadence, now capped at 5 occurrences -> starts a new series)
+        var changed = await ReadAsync<FinancialMovementOutput>(await b.Owner.PutAsJsonAsync(
+            $"v1/account/{b.AccountId}/financial-movement/{m1.Id}",
+            EditInput(b, "Condominium", 550, m1.Date, new MovementRepeatInput("month", 1, null, "day", Count: 5), applyToFuture: true),
+            ComponentTestJson.Options, TestContext.Current.CancellationToken));
+        changed.Repeat!.Count.Should().Be(5);
+
+        // Month +2 must keep only the already-realized movement (no duplicate planned occurrence)
+        var month2Items = await ListMonthAsync(b.Owner, b.AccountId, MonthDay(2, 1));
+        var onlyM2 = month2Items.Should().ContainSingle().Subject;
+        onlyM2.Id.Should().Be(m2.Id);
+        onlyM2.StatusCode.Should().Be("realized");
+        onlyM2.Value.Should().Be(500);
+
+        // Month +3 receives the new series's planned occurrence with the updated value
+        var m3 = (await ListMonthAsync(b.Owner, b.AccountId, MonthDay(3, 1))).Should().ContainSingle().Subject;
+        m3.Value.Should().Be(550);
+        m3.StatusCode.Should().Be("planned");
+    }
+
+    [Fact]
     public async Task CA16_CA17_LegacyRowsAndRepeatMonthlyCompat_WorkWithoutDataLoss()
     {
         var b = await CreateAsync();
