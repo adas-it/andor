@@ -38,6 +38,8 @@ public partial class AccountActor
         {
             Scope = cmd.Scope,
             OriginDetail = cmd.OriginDetail,
+            Repeat = cmd.Repeat,
+            RepeatMonthly = cmd.StopRepeating ? false : null,
         });
     }
 
@@ -52,6 +54,11 @@ public partial class AccountActor
         if (cmd.Scope != InstallmentScope.This && (cmd.Value is not null || cmd.Date is not null))
         {
             return new("scope", FinancialMovementErrorMessages.OneInstallmentAtATime, FinancialMovementErrorCode.OneInstallmentAtATime);
+        }
+
+        if (cmd.Repeat is not null && (movement.Installment is not null || movement.IsInvoicePayment))
+        {
+            return new("repeat", FinancialMovementErrorMessages.EditedInApp, FinancialMovementErrorCode.EditedInApp);
         }
 
         if (cmd.SubCategoryId is not { } subCategoryId)

@@ -141,6 +141,7 @@ public sealed class McpClientsController(
                 Permissions.ResponseTypes.Code,
                 Permissions.Prefixes.Scope + McpTokens.Scope,
                 Permissions.Prefixes.Scope + McpTokens.WriteScope,
+                Permissions.Prefixes.Scope + McpTokens.PlanningScope,
                 Permissions.Prefixes.Scope + Scopes.OfflineAccess,
             },
             Requirements = { Requirements.Features.ProofKeyForCodeExchange },
@@ -152,7 +153,7 @@ public sealed class McpClientsController(
         logger.LogInformation("MCP client {ClientId} ({ClientName}) registered, token endpoint auth {Method}.", clientId, name, method);
         return StatusCode(StatusCodes.Status201Created, new McpClientRegistered(clientId, clock.GetUtcNow().ToUnixTimeSeconds(), name,
             [.. descriptor.RedirectUris.Select(uri => uri.AbsoluteUri)], Grants, [ResponseTypes.Code], method,
-            $"{McpTokens.Scope} {McpTokens.WriteScope} {Scopes.OfflineAccess}")
+            $"{McpTokens.Scope} {McpTokens.WriteScope} {McpTokens.PlanningScope} {Scopes.OfflineAccess}")
         {
             ClientSecret = secret,
             ClientSecretExpiresAt = secret is null ? null : 0,

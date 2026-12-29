@@ -49,12 +49,13 @@ public sealed class McpConnectorTests(IdentityApiFactory factory) : IClassFixtur
         return (await JsonAsync(response)).GetProperty("client_id").GetString()!;
     }
 
-    private static Dictionary<string, string> AuthorizeParameters(string clientId, bool write = false) => new()
+    private static Dictionary<string, string> AuthorizeParameters(string clientId, bool write = false, bool planning = false) => new()
     {
         ["client_id"] = clientId,
         ["redirect_uri"] = Callback,
         ["response_type"] = "code",
-        ["scope"] = McpTokens.Scope + (write ? " " + McpTokens.WriteScope : "") + " offline_access",
+        ["scope"] = McpTokens.Scope + (write ? " " + McpTokens.WriteScope : "")
+            + (planning ? " " + McpTokens.PlanningScope : "") + " offline_access",
         ["code_challenge"] = Challenge,
         ["code_challenge_method"] = "S256",
         ["state"] = "mcp-state",
@@ -66,10 +67,10 @@ public sealed class McpConnectorTests(IdentityApiFactory factory) : IClassFixtur
 
     /// <summary>Signs in and answers the consent screen; the redirect to Claude's callback.</summary>
     private async Task<(BrowserSession Browser, Uri Redirect, string ConsentPage)> ConsentAsync(string clientId, string userName, bool allow,
-        bool write = false)
+        bool write = false, bool planning = false)
     {
         var browser = new BrowserSession(factory.CreateBrowser());
-        var parameters = AuthorizeParameters(clientId, write);
+        var parameters = AuthorizeParameters(clientId, write, planning);
         var authorize = Url(parameters);
         var login = await browser.PostFormAsync("/account/login", "/account/login", ("username", userName),
             ("password", AccountFixture.StrongPassword), ("returnUrl", authorize));
@@ -204,6 +205,26 @@ public sealed class McpConnectorTests(IdentityApiFactory factory) : IClassFixtur
         writePage.Should().NotBe(readPage);
         read.GetProperty("scope").GetString().Should().NotContain(McpTokens.WriteScope);
         write.GetProperty("scope").GetString().Should().Contain(McpTokens.WriteScope);
+    }
+
+    [Fact]
+    public async Task What_is_planned_is_only_in_the_token_when_asked_and_named_on_the_consent_screen()
+    {
+        await factory.CreateUserAsync("mcp-planner");
+        var clientId = await RegisterAsync();
+
+        var (browser, before, beforePage) = await ConsentAsync(clientId, "mcp-planner", allow: true, write: true);
+        var old = await TokensAsync(clientId, QueryHelpers.ParseQuery(before.Query)["code"].ToString());
+        // the connection that was allowed before does not get it alone: the person is asked again
+        var again = await browser.GetAsync(Url(AuthorizeParameters(clientId, write: true, planning: true)));
+        var (_, after, page) = await ConsentAsync(clientId, "mcp-planner", allow: true, write: true, planning: true);
+        var tokens = await TokensAsync(clientId, QueryHelpers.ParseQuery(after.Query)["code"].ToString());
+
+        again.StatusCode.Should().Be(HttpStatusCode.OK);
+        beforePage.Should().NotContain("projetos");
+        page.Should().Contain("projetos").And.Contain("investimentos").And.Contain("IRS");
+        old.GetProperty("scope").GetString().Should().NotContain(McpTokens.PlanningScope);
+        tokens.GetProperty("scope").GetString().Should().Contain(McpTokens.PlanningScope);
     }
 
     [Fact]

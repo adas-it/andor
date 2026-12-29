@@ -1,5 +1,6 @@
 using System.Net.Mime;
 using System.Security.Claims;
+using Andor.Authentication.Jwt;
 using Andor.Foundation.Api;
 using Andor.Foundation.Application;
 using Andor.Foundation.Contracts.Results;
@@ -21,6 +22,7 @@ namespace Andor.Tasks.RestApi;
 [Consumes(MediaTypeNames.Application.Json)]
 public sealed class TasksController(ITasksService service) : BaseController
 {
+    [AllowMcpToken]
     [HttpGet]
     [ProducesResponseType(typeof(TasksSummaryOutput), StatusCodes.Status200OK)]
     public async Task<IActionResult> ListAsync(
@@ -41,6 +43,7 @@ public sealed class TasksController(ITasksService service) : BaseController
         CancellationToken ct = default)
         => Answer(await service.GetByIdAsync(accountId, taskId, today, ct));
 
+    [AllowMcpToken(Changes = true)]
     [HttpPost]
     [ProducesResponseType(typeof(PlanningTaskOutput), StatusCodes.Status200OK)]
     public async Task<IActionResult> CreateAsync(
@@ -84,6 +87,7 @@ public sealed class TasksController(ITasksService service) : BaseController
         CancellationToken ct = default)
         => Answer(await service.MatchMovementAsync(accountId, taskId, ct));
 
+    [AllowMcpToken(Changes = true)]
     [HttpPost("{taskId:guid}/pay")]
     [ProducesResponseType(typeof(PayTaskOutput), StatusCodes.Status200OK)]
     public async Task<IActionResult> PayAsync(
@@ -109,6 +113,7 @@ public sealed class TasksController(ITasksService service) : BaseController
         CancellationToken ct = default)
         => Answer(await service.RecreateMovementAsync(accountId, taskId, ct));
 
+    [AllowMcpToken(Changes = true)]
     [HttpPost("{taskId:guid}/complete")]
     [ProducesResponseType(typeof(PlanningTaskOutput), StatusCodes.Status200OK)]
     public async Task<IActionResult> CompleteAsync(

@@ -1,6 +1,7 @@
 using System.Net.Mime;
 using Andor.Assets.Application.Import;
 using Andor.Assets.Contracts;
+using Andor.Authentication.Jwt;
 using Andor.Authorizations.Application;
 using Andor.Authorizations.Domain;
 using Andor.Foundation.Api;
@@ -79,6 +80,7 @@ public sealed class BrokerImportsController(IBrokerImportService service, ICurre
         => Result(await service.DeleteActivityAsync(accountId, brokerId, activityId, cancellationToken));
 
     /// <summary>Result of the sales, dividends, fees and cash of each year.</summary>
+    [AllowMcpToken]
     [HttpGet("results")]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<BrokerResultsOutput>), StatusCodes.Status200OK)]

@@ -1,5 +1,6 @@
 using System.Net.Mime;
 using System.Security.Claims;
+using Andor.Authentication.Jwt;
 using Andor.Foundation.Api;
 using Andor.Foundation.Application;
 using Andor.Foundation.Contracts.Results;
@@ -21,6 +22,7 @@ namespace Andor.Tasks.RestApi;
 [Consumes(MediaTypeNames.Application.Json)]
 public sealed class PlanController(ITasksService service) : BaseController
 {
+    [AllowMcpToken]
     [HttpGet("summaries")]
     [ProducesResponseType(typeof(IReadOnlyList<PlanSummaryOutput>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetSummariesAsync(

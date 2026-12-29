@@ -22,7 +22,7 @@ using static Andor.Accounts.ComponentTests.AccountsTestApi;
 namespace Andor.Accounts.ComponentTests;
 
 /// <summary>Lareo's MCP server: what Claude reads with the token the person allowed.</summary>
-public sealed class LareoMcpTests : IAsyncDisposable
+public sealed partial class LareoMcpTests : IAsyncDisposable
 {
     private readonly AccountsApiFactory _factory = new();
 
@@ -83,10 +83,13 @@ public sealed class LareoMcpTests : IAsyncDisposable
         tools["tools"]!.AsArray().Select(t => t!["name"]!.GetValue<string>()).Should()
             .BeEquivalentTo("list_accounts", "get_month_overview", "list_movements", "get_budget_vs_actual", "list_categories",
                 "set_movement_category", "update_movement", "submit_document_reading", "create_movements", "list_document_rules",
-                "save_document_rule", "delete_document_rule");
+                "save_document_rule", "delete_document_rule", "list_tasks", "list_investments", "get_investment", "get_tax_summary",
+                "list_assets", "list_projects", "get_project", "create_task", "complete_task", "create_asset", "update_asset_value",
+                "create_project", "list_repeating_payments", "set_movement_repeat", "set_budget_line");
         tools["tools"]!.AsArray().Where(t => !t!["annotations"]!["readOnlyHint"]!.GetValue<bool>())
             .Select(t => t!["name"]!.GetValue<string>()).Should().BeEquivalentTo("set_movement_category", "update_movement",
-                "submit_document_reading", "create_movements", "save_document_rule", "delete_document_rule");
+                "submit_document_reading", "create_movements", "save_document_rule", "delete_document_rule", "create_task", "complete_task",
+                "create_asset", "update_asset_value", "create_project", "set_movement_repeat", "set_budget_line");
         accounts.Should().Contain(accountId.ToString()).And.NotContain(otherId.ToString());
         mine.Should().Contain("\"balance\"");
         theirs.Should().Be("""{"error":"not_found_or_no_access"}""");
@@ -260,6 +263,7 @@ public sealed class LareoMcpTests : IAsyncDisposable
         none.Headers.WwwAuthenticate.ToString().Should().Contain("resource_metadata=\"http://localhost/.well-known/oauth-protected-resource/mcp\"");
         metadata["resource"]!.GetValue<string>().Should().Be("http://localhost/mcp");
         metadata["scopes_supported"]![0]!.GetValue<string>().Should().Be(McpTokens.Scope);
+        metadata["scopes_supported"]!.AsArray().Select(x => x!.GetValue<string>()).Should().Contain(McpTokens.PlanningScope);
         metadata["authorization_servers"]!.AsArray().Should().HaveCount(1);
     }
 }

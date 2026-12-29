@@ -9,6 +9,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\Shared\Andor.Authentication.Jwt\Andor.Authentication.Jwt.csproj" />
     <ProjectReference Include="..\..\Shared\Andor.Foundation.Api\Andor.Foundation.Api.csproj" />
     <ProjectReference Include="..\Andor.Goals.Application\Andor.Goals.Application.csproj" />
     <ProjectReference Include="..\Andor.Goals.Contracts\Andor.Goals.Contracts.csproj" />

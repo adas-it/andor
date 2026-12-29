@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Net.Mime;
 using Andor.Assets.Application;
 using Andor.Assets.Contracts;
+using Andor.Authentication.Jwt;
 using Andor.Authorizations.Application;
 using Andor.Foundation.Api;
 using Andor.Foundation.Contracts.Results;
@@ -19,18 +20,21 @@ namespace Andor.Assets.RestApi;
 [Produces(MediaTypeNames.Application.Json)]
 public sealed class BrokersController(IBrokersService service, IHoldingsService holdingsService) : BaseController
 {
+    [AllowMcpToken]
     [HttpGet]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<List<BrokerSummaryOutput>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> List([FromRoute] Guid accountId, CancellationToken cancellationToken)
         => Result(await service.ListAsync(accountId, cancellationToken));
 
+    [AllowMcpToken]
     [HttpGet("{brokerId:guid}")]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<BrokerDetailOutput>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Get([FromRoute] Guid accountId, [FromRoute] Guid brokerId, CancellationToken cancellationToken)
         => Result(await service.GetAsync(accountId, brokerId, ResolveUserId(), cancellationToken));
 
+    [AllowMcpToken(Changes = true)]
     [HttpPost("{brokerId:guid}/balance")]
     [Consumes(MediaTypeNames.Application.Json)]
     [MapToApiVersion("1.0")]
@@ -142,6 +146,7 @@ public sealed class BrokersController(IBrokersService service, IHoldingsService 
         CancellationToken cancellationToken)
         => Result(await service.MergeAsync(accountId, brokerId, input, ResolveUserId(), cancellationToken));
 
+    [AllowMcpToken]
     [HttpGet("~/v{version:apiVersion}/account/{accountId:guid}/parts/by-subject")]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(DefaultResponse<List<BrokerPartBySubjectOutput>>), StatusCodes.Status200OK)]
