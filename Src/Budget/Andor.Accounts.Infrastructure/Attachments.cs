@@ -163,11 +163,13 @@ public sealed class MovementTrashRepository(AccountsContext context) : IMovement
 {
     public async Task<MovementTrashBatch> RemoveAsync(DateTime deletedBefore, DateTime currentMonth, int take, CancellationToken cancellationToken)
     {
+        var currentMonthDate = DateOnly.FromDateTime(currentMonth);
         var movements = await context.Set<FinancialMovement>().IgnoreQueryFilters()
             .Include(x => x.Lines)
             .Where(x => x.IsDeleted && x.DeletedAt != null && x.DeletedAt < deletedBefore)
-            // the deleted month of an active recurrence is what keeps it from being generated again, until that month is over
-            .Where(x => x.RecurrenceId == null || x.Date < currentMonth ||
+            // the deleted occurrence of an active recurrence is what keeps it from being generated again, until that month is over
+            .Where(x => x.RecurrenceId == null ||
+                        (x.RecurrenceDate != null ? x.RecurrenceDate.Value < currentMonthDate : x.Date < currentMonth) ||
                         !context.Set<RecurringMovement>().Any(r => r.Id == x.RecurrenceId && r.IsActive))
             .OrderBy(x => x.DeletedAt)
             .Take(take)

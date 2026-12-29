@@ -72,6 +72,10 @@ public class FinancialMovementConfig : IEntityTypeConfiguration<FinancialMovemen
         _ = entity.Property(k => k.PlanningTaskId);
         _ = entity.HasIndex(x => new { x.AccountId, x.PlanningTaskId })
             .HasFilter("[PlanningTaskId] IS NOT NULL");
+        _ = entity.Property(k => k.RecurrenceDate);
+        _ = entity.Ignore(k => k.EffectiveRecurrenceDate);
+        _ = entity.HasIndex(x => new { x.AccountId, x.RecurrenceId, x.RecurrenceDate })
+            .HasFilter("[RecurrenceId] IS NOT NULL");
         _ = entity.Ignore(k => k.Installment);
         _ = entity.Property(k => k.InstallmentNumber);
         _ = entity.Property(k => k.InstallmentTotal);
