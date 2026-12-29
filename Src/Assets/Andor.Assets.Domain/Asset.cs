@@ -51,6 +51,12 @@ public static class AssetErrorCode
     public static readonly DomainErrorCode InvalidParts = DomainErrorCode.New(6_016);
     public static readonly DomainErrorCode AccountsUnavailable = DomainErrorCode.New(6_017);
     public static readonly DomainErrorCode MergeSameBroker = DomainErrorCode.New(6_018);
+    public static readonly DomainErrorCode InvalidImport = DomainErrorCode.New(6_019);
+    public static readonly DomainErrorCode ImportFileNotRecognized = DomainErrorCode.New(6_020);
+    public static readonly DomainErrorCode ImportNothingNew = DomainErrorCode.New(6_022);
+    public static readonly DomainErrorCode ImportFileInvalid = DomainErrorCode.New(6_023);
+    public static readonly DomainErrorCode ImportAiQuota = DomainErrorCode.New(6_024);
+    public static readonly DomainErrorCode ImportTooManyRows = DomainErrorCode.New(6_025);
 }
 
 public static class AssetCoverRules

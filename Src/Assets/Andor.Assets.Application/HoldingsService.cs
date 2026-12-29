@@ -318,10 +318,14 @@ public sealed class HoldingsService(
     public static HoldingOutput ToOutput(Holding h)
     {
         var pos = h.ComputePosition();
+        var results = pos.SaleResults ?? new Dictionary<Guid, decimal>();
         var trades = h.Trades
             .OrderByDescending(t => t.Date)
+            .ThenByDescending(t => t.ExecutedAt)
             .ThenByDescending(t => t.CreatedAt)
-            .Select(t => new HoldingTradeOutput(t.Id, t.HoldingId, (int)t.Kind, t.Date, t.Quantity, t.Price, t.CreatedAt))
+            .Select(t => new HoldingTradeOutput(
+                t.Id, t.HoldingId, (int)t.Kind, t.Date, t.Quantity, t.Price, t.CreatedAt, t.Fees,
+                t.Kind == HoldingTradeKind.Sell ? results.GetValueOrDefault(t.Id) : null, t.ExecutedAt, t.ImportId is not null))
             .ToList();
 
         return new HoldingOutput(
@@ -337,7 +341,9 @@ public sealed class HoldingsService(
             pos.AveragePrice,
             pos.CurrentValue,
             pos.Oversold,
-            trades);
+            trades,
+            h.Isin,
+            pos.RealizedResult);
     }
 
     private static ExchangeRateOutput ToRateOutput(ExchangeRate r)

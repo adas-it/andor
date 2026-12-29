@@ -6,6 +6,9 @@ public enum HoldingTradeKind
 {
     Buy = 1,
     Sell = 2,
+
+    /// <summary>Share split: <c>Quantity</c> is the number of shares held after it; the cost does not change.</summary>
+    Split = 3,
 }
 
 public static class HoldingClasses
@@ -42,12 +45,15 @@ public sealed record HoldingPosition(
     decimal AveragePrice,
     decimal EffectivePrice,
     decimal CurrentValue,
-    bool Oversold);
+    bool Oversold,
+    decimal RealizedResult = 0m,
+    IReadOnlyDictionary<Guid, decimal>? SaleResults = null);
 
 public sealed class Holding
 {
     public const int MaxTickerLength = 20;
     public const int MaxNameLength = 120;
+    public const int MaxIsinLength = 12;
 
     public Guid Id { get; private set; }
     public Guid BrokerId { get; private set; }
@@ -55,6 +61,9 @@ public sealed class Holding
     public Guid? PartId { get; private set; }
     public string Ticker { get; private set; } = string.Empty;
     public string Name { get; private set; } = string.Empty;
+
+    /// <summary>International code of the security, known when the holding came from a broker file.</summary>
+    public string? Isin { get; private set; }
     public string ClassKey { get; private set; } = HoldingClasses.Stocks;
     public decimal Price { get; private set; }
     public DateOnly? PriceDate { get; private set; }
@@ -162,6 +171,18 @@ public sealed class Holding
         return DomainResult.Success();
     }
 
+    public void SetIsin(string? isin, DateTime utcNow)
+    {
+        var trimmed = isin?.Trim().ToUpperInvariant();
+        if (string.IsNullOrEmpty(trimmed) || trimmed.Length > MaxIsinLength)
+        {
+            return;
+        }
+
+        Isin = trimmed;
+        UpdatedAt = utcNow;
+    }
+
     public void DetachPart(DateTime utcNow)
     {
         PartId = null;
@@ -178,60 +199,104 @@ public sealed class Holding
     public HoldingPosition ComputePosition()
         => ComputePosition(_trades, Price);
 
+    /// <summary>Brokers round fractional shares, so a smaller leftover than this is not a position.</summary>
+    public const decimal QuantityTolerance = 0.0000001m;
+
     public static HoldingPosition ComputePosition(IEnumerable<HoldingTrade> trades, decimal currentPrice)
     {
-        var ordered = trades
-            .OrderBy(t => t.Date)
-            .ThenBy(t => t.Kind == HoldingTradeKind.Buy ? 0 : 1)
-            .ThenBy(t => t.CreatedAt)
-            .ToList();
-
         decimal qty = 0m;
         decimal cost = 0m;
         decimal avg = 0m;
-        bool oversold = false;
+        decimal realized = 0m;
+        var oversold = false;
+        var saleResults = new Dictionary<Guid, decimal>();
 
-        foreach (var trade in ordered)
+        foreach (var trade in InOrder(trades))
         {
-            if (trade.Kind == HoldingTradeKind.Buy)
+            switch (trade.Kind)
             {
-                cost += trade.Quantity * trade.Price;
-                qty += trade.Quantity;
-                avg = qty > 0m ? cost / qty : 0m;
-            }
-            else
-            {
-                if (trade.Quantity > qty)
-                {
-                    qty = 0m;
-                    cost = 0m;
-                    avg = 0m;
-                    oversold = true;
-                }
-                else
-                {
-                    cost -= trade.Quantity * avg;
-                    qty -= trade.Quantity;
-                    if (qty == 0m)
+                case HoldingTradeKind.Buy:
+                    cost += trade.Quantity * trade.Price;
+                    qty += trade.Quantity;
+                    avg = qty > 0m ? cost / qty : 0m;
+                    break;
+
+                case HoldingTradeKind.Split:
+                    // Only the number of shares changes; without shares there is nothing to split.
+                    if (qty > 0m)
                     {
+                        qty = trade.Quantity;
+                        avg = cost / qty;
+                    }
+
+                    break;
+
+                default:
+                    var covered = Math.Min(trade.Quantity, qty);
+                    var result = trade.ReportedResult ?? decimal.Round(covered * (trade.Price - avg), 2);
+                    saleResults[trade.Id] = result;
+                    realized += result;
+
+                    if (trade.Quantity > qty + QuantityTolerance)
+                    {
+                        oversold = true;
+                    }
+
+                    cost -= covered * avg;
+                    qty -= covered;
+                    if (qty <= QuantityTolerance)
+                    {
+                        qty = 0m;
                         cost = 0m;
                         avg = 0m;
                     }
-                }
+
+                    break;
             }
         }
 
-        var roundedQty = decimal.Round(qty, 6);
+        var roundedQty = decimal.Round(qty, HoldingTrade.QuantityDecimals);
         var roundedAvg = decimal.Round(avg, 6);
         var effectivePrice = currentPrice > 0m ? currentPrice : roundedAvg;
         var currentValue = decimal.Round(roundedQty * effectivePrice, 2);
 
-        return new HoldingPosition(roundedQty, roundedAvg, effectivePrice, currentValue, oversold);
+        return new HoldingPosition(roundedQty, roundedAvg, effectivePrice, currentValue, oversold, realized, saleResults);
     }
+
+    /// <summary>
+    /// Trades of the same day follow their time when it is known (broker file). Typed trades have no time: buys count from the
+    /// start of the day and sells at its end.
+    /// </summary>
+    public static IReadOnlyList<HoldingTrade> InOrder(IEnumerable<HoldingTrade> trades)
+        => trades
+            .OrderBy(t => t.Date)
+            .ThenBy(t => t.ExecutedAt?.TimeOfDay ?? DefaultTime(t.Kind))
+            .ThenBy(t => KindRank(t.Kind))
+            .ThenBy(t => t.CreatedAt)
+            .ToList();
+
+    /// <summary>At the same instant: buys, then the split, then sells.</summary>
+    private static int KindRank(HoldingTradeKind kind) => kind switch
+    {
+        HoldingTradeKind.Buy => 0,
+        HoldingTradeKind.Split => 1,
+        _ => 2,
+    };
+
+    private static TimeSpan DefaultTime(HoldingTradeKind kind) => kind switch
+    {
+        HoldingTradeKind.Buy => TimeSpan.Zero,
+        HoldingTradeKind.Split => TimeSpan.FromHours(12),
+        _ => TimeSpan.FromHours(24),
+    };
 }
 
 public sealed class HoldingTrade
 {
+    public const int QuantityDecimals = 10;
+    public const int PriceDecimals = 10;
+    public const int MaxImportKeyLength = 80;
+
     public Guid Id { get; private set; }
     public Guid HoldingId { get; private set; }
     public Guid AccountId { get; private set; }
@@ -239,6 +304,18 @@ public sealed class HoldingTrade
     public DateOnly Date { get; private set; }
     public decimal Quantity { get; private set; }
     public decimal Price { get; private set; }
+
+    /// <summary>Taxes and conversion fees charged by the broker, kept out of <see cref="Price"/>.</summary>
+    public decimal Fees { get; private set; }
+
+    /// <summary>Result of the sale as the broker states it (before fees); it wins over the calculated one.</summary>
+    public decimal? ReportedResult { get; private set; }
+
+    public DateTime? ExecutedAt { get; private set; }
+
+    /// <summary>Identity of the row in the broker file, so the same row is never imported twice.</summary>
+    public string? ImportKey { get; private set; }
+    public Guid? ImportId { get; private set; }
     public DateTime CreatedAt { get; private set; }
 
     private HoldingTrade()
@@ -259,13 +336,13 @@ public sealed class HoldingTrade
             return (DomainResult.Failure(errors: [new Notification("kind", "Invalid trade kind.", AssetErrorCode.InvalidParts)]), null);
         }
 
-        var roundedQty = decimal.Round(quantity, 6);
+        var roundedQty = decimal.Round(quantity, QuantityDecimals);
         if (roundedQty <= 0m)
         {
             return (DomainResult.Failure(errors: [new Notification("quantity", "Quantity must be greater than zero.", AssetErrorCode.InvalidParts)]), null);
         }
 
-        var roundedPrice = decimal.Round(price, 6);
+        var roundedPrice = decimal.Round(price, PriceDecimals);
         if (roundedPrice < 0m)
         {
             return (DomainResult.Failure(errors: [new Notification("price", "Price cannot be negative.", AssetErrorCode.InvalidParts)]), null);
@@ -284,6 +361,16 @@ public sealed class HoldingTrade
         });
     }
 
+    /// <summary>Marks a trade that came from a broker file.</summary>
+    public void SetImport(Guid importId, string importKey, DateTime? executedAt, decimal fees, decimal? reportedResult)
+    {
+        ImportId = importId;
+        ImportKey = importKey;
+        ExecutedAt = executedAt;
+        Fees = decimal.Round(fees, 2);
+        ReportedResult = Kind == HoldingTradeKind.Sell && reportedResult.HasValue ? decimal.Round(reportedResult.Value, 2) : null;
+    }
+
     public DomainResult Update(HoldingTradeKind kind, DateOnly date, decimal quantity, decimal price)
     {
         if (!Enum.IsDefined(kind))
@@ -291,16 +378,27 @@ public sealed class HoldingTrade
             return DomainResult.Failure(errors: [new Notification("kind", "Invalid trade kind.", AssetErrorCode.InvalidParts)]);
         }
 
-        var roundedQty = decimal.Round(quantity, 6);
+        var roundedQty = decimal.Round(quantity, QuantityDecimals);
         if (roundedQty <= 0m)
         {
             return DomainResult.Failure(errors: [new Notification("quantity", "Quantity must be greater than zero.", AssetErrorCode.InvalidParts)]);
         }
 
-        var roundedPrice = decimal.Round(price, 6);
+        var roundedPrice = decimal.Round(price, PriceDecimals);
         if (roundedPrice < 0m)
         {
             return DomainResult.Failure(errors: [new Notification("price", "Price cannot be negative.", AssetErrorCode.InvalidParts)]);
+        }
+
+        // A corrected trade is the person's data: what the broker stated for the old values no longer applies.
+        if (kind != Kind || roundedQty != Quantity || roundedPrice != Price)
+        {
+            ReportedResult = null;
+        }
+
+        if (date != Date)
+        {
+            ExecutedAt = null;
         }
 
         Kind = kind;

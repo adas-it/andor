@@ -1,4 +1,5 @@
 using Andor.Assets.Application;
+using Andor.Assets.Application.Import;
 using Andor.Assets.Infrastructure;
 using Andor.Assets.RestApi;
 using Andor.Foundation.Binder;
@@ -29,6 +30,10 @@ public static class AssetsExtensions
         services.AddScoped<IBrokersService, BrokersService>();
         services.AddScoped<IHoldingRepository, HoldingRepository>();
         services.AddScoped<IHoldingsService, HoldingsService>();
+        services.AddScoped<IBrokerImportRepository, BrokerImportRepository>();
+        services.AddScoped<IBrokerImportService, BrokerImportService>();
+        services.AddSingleton<IBrokerTableReader, BrokerTableReader>();
+        services.AddSingleton<IBrokerTemplateWriter, BrokerTemplateWriter>();
         services.AddScoped<IAssetsDataEraser, AssetsDataEraser>();
 
         services.Configure<AssetsAccountDeletedSubscriptionOptions>(
@@ -53,8 +58,12 @@ public static class AssetsExtensions
 
         services.Configure<AssetAiOptions>(configuration.GetSection(AssetAiOptions.SectionName));
         services.AddSingleton<IAssetDocumentExtractor, AnthropicAssetDocumentExtractor>();
+        services.AddSingleton<IBrokerFileAi, AnthropicBrokerFileAi>();
 
         services.AddHttpClient<IAccountsGateway, AccountsGateway>(client =>
+            client.BaseAddress = NormalizeBaseAddress(configuration["Accounts:BaseUrl"], "https+http://accounts-api"));
+
+        services.AddHttpClient<IAiAllowanceGateway, AiAllowanceGateway>(client =>
             client.BaseAddress = NormalizeBaseAddress(configuration["Accounts:BaseUrl"], "https+http://accounts-api"));
 
         services.AddDbContext<AssetsContext>(options =>

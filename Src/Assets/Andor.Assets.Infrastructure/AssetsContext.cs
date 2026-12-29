@@ -28,6 +28,8 @@ public sealed class AssetsContext(DbContextOptions<AssetsContext> options) : Pri
     public DbSet<BrokerPartTarget> BrokerPartTargets => Set<BrokerPartTarget>();
     public DbSet<Holding> Holdings => Set<Holding>();
     public DbSet<HoldingTrade> HoldingTrades => Set<HoldingTrade>();
+    public DbSet<BrokerActivity> BrokerActivities => Set<BrokerActivity>();
+    public DbSet<BrokerImport> BrokerImports => Set<BrokerImport>();
     public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -183,6 +185,7 @@ public sealed class AssetsContext(DbContextOptions<AssetsContext> options) : Pri
             entity.Property(x => x.Ticker).HasMaxLength(20).IsRequired();
             entity.Property(x => x.Name).HasMaxLength(120).IsRequired();
             entity.Property(x => x.ClassKey).HasMaxLength(30).IsRequired();
+            entity.Property(x => x.Isin).HasMaxLength(Holding.MaxIsinLength);
             entity.Property(x => x.Price).HasPrecision(18, 6);
             entity.HasIndex(x => new { x.AccountId, x.BrokerId });
             entity.HasIndex(x => new { x.AccountId, x.PartId });
@@ -204,9 +207,44 @@ public sealed class AssetsContext(DbContextOptions<AssetsContext> options) : Pri
             entity.Property(x => x.Id).ValueGeneratedNever();
             entity.Property(x => x.HoldingId).IsRequired();
             entity.Property(x => x.AccountId).IsRequired();
-            entity.Property(x => x.Quantity).HasPrecision(18, 6);
-            entity.Property(x => x.Price).HasPrecision(18, 6);
+            entity.Property(x => x.Quantity).HasPrecision(28, HoldingTrade.QuantityDecimals);
+            entity.Property(x => x.Price).HasPrecision(28, HoldingTrade.PriceDecimals);
+            entity.Property(x => x.Fees).HasPrecision(18, 2);
+            entity.Property(x => x.ReportedResult).HasPrecision(18, 2);
+            entity.Property(x => x.ImportKey).HasMaxLength(HoldingTrade.MaxImportKeyLength);
             entity.HasIndex(x => new { x.HoldingId, x.Date });
+            entity.HasIndex(x => new { x.HoldingId, x.ImportKey }).IsUnique().HasFilter("[ImportKey] IS NOT NULL");
+            entity.HasIndex(x => new { x.AccountId, x.ImportId });
+        });
+
+        modelBuilder.Entity<BrokerActivity>(entity =>
+        {
+            entity.ToTable("BrokerActivities", "Assets");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.Amount).HasPrecision(18, 2);
+            entity.Property(x => x.Ticker).HasMaxLength(Holding.MaxTickerLength);
+            entity.Property(x => x.Name).HasMaxLength(Holding.MaxNameLength);
+            entity.Property(x => x.ImportKey).HasMaxLength(HoldingTrade.MaxImportKeyLength).IsRequired();
+            entity.HasIndex(x => new { x.BrokerId, x.ImportKey }).IsUnique();
+            entity.HasIndex(x => new { x.AccountId, x.BrokerId, x.Date });
+            entity.HasOne<Asset>()
+                .WithMany()
+                .HasForeignKey(x => x.BrokerId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<BrokerImport>(entity =>
+        {
+            entity.ToTable("BrokerImports", "Assets");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.FileNames).HasMaxLength(BrokerImport.MaxFileNamesLength).IsRequired();
+            entity.HasIndex(x => new { x.AccountId, x.BrokerId });
+            entity.HasOne<Asset>()
+                .WithMany()
+                .HasForeignKey(x => x.BrokerId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<ExchangeRate>(entity =>

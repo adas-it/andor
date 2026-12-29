@@ -116,6 +116,11 @@ public sealed class AssetAiOptions
     public string Model { get; set; } = "claude-sonnet-4-6";
     public int MaxTokens { get; set; } = 2048;
     public int TimeoutSeconds { get; set; } = 60;
+
+    /// <summary>Of the broker import. Accounts charges its tokens, so the model needs a price in the <c>Ai:Prices</c> of Accounts.</summary>
+    public string ImportModel { get; set; } = "claude-haiku-5-5";
+    public int ImportMaxTokens { get; set; } = 20000;
+    public int ImportTimeoutSeconds { get; set; } = 180;
 }
 
 public interface IAssetDocumentExtractor
