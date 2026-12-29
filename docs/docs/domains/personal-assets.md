@@ -1,72 +1,79 @@
-# Personal Assets Domain
-
-<details>
-  <summary>Diagrama UML - Controle de Ativos Pessoais</summary>
-
-![Personal Assets](https://kroki.io/plantuml/svg/eNpLyk9OwzAQhu_9EpiHs0Uau1fSbGahc8TxD2AgSGWmRh5ffuJ6_2gOSZwSWylg0TBMsP_9DaLV-cqwnmSWX6GnR3gcLNuqcpR1fJKqQpiqQxHRkyPjYnRrBCbTgU5HZbbY_hy7OmnRxsvDEz8o8oqOXEPFtWn3F_8FqG9-_)
-
-</details>
+# Personal Assets & Wealth Domain
 
 ## Description
 
-The Personal Assets domain is meant to track **physical possessions** — a car, a house, a
-bicycle, electronics — their acquisition value, and the recurring costs of owning them
-(insurance, maintenance, taxes, fuel), so that net worth and monthly outgoings reflect more
-than just bank balances.
+The **Assets** bounded context (`Andor.Assets.*`, folder `Src/Assets`, service `assets-service`)
+tracks an account's **physical possessions, investments, liabilities/valuations, people/pets, and
+businesses** in one unified wealth ledger. It combines personal assets (real estate, vehicles,
+equipment, dependents) with investment portfolios and brokers (see [Investing](investing.md) for
+the broker/holdings surface).
 
-!!! danger "Not implemented"
-    There is **no code for this domain** — no project under `Src/`, no deployable service, no
-    entry in the Aspire `AppHost` or the reverse-proxy routes, no database schema, no tests.
-    This page is a design placeholder describing the intended scope so the module can be built
-    to the same vertical-slice shape as the others.
-
-## Intended scope
-
-| In scope | Out of scope |
+| Fact | Value |
 |---|---|
-| Register an owned asset with a category (vehicle, property, equipment, …), acquisition date and cost | Investment instruments — that belongs to [Investing](investing.md) |
-| Record recurring / one-off costs against an asset | Day-to-day cash movements — that belongs to [Budget](budget.md) |
-| Track current estimated value (manual revaluation or depreciation) | Marketplace pricing / valuations feeds |
-| Feed a consolidated net-worth view (assets − liabilities) | Loan / mortgage amortisation schedules (could be a later slice) |
+| Deployable service | `assets-service` (`Andor.Assets.Service`) |
+| Public route prefix (reverse proxy) | `/assets/*` → forwarded with `/assets` stripped |
+| Controller base routes | `v1/account/{accountId}/assets`, `v1/account/{accountId}/brokers` |
+| DB schema | `Assets` (`AssetsDbContext`) |
+| Synchronous HTTP dependency | `accounts-api` (membership/permissions, linked movements & running costs) |
+| Synchronous consumers | `goals-service` reads funding asset balances from `assets-service` |
+| Integration topic consumed | `andor-accounts-events` (`AccountsEventsConsumer`) |
 
-## Proposed model (draft)
+## Domain model
 
-- **`PersonalAsset`** — aggregate root: `Name`, `AssetCategory`, `AcquisitionDate`,
-  `AcquisitionCost`, `CurrentValue`, `OwnerUserId`, `IsDisposed` (`ISoftDeletableEntity`).
-- **`AssetCost`** — entity under `PersonalAsset`: `Date`, `Description`, `Amount`,
-  `CostType` (recurring / one-off), optional `RecurrenceMonths`.
-- **`Revaluation`** — entity under `PersonalAsset`: `Date`, `NewValue`, `Reason`.
-- **`AssetCategory`** — enumeration: `Vehicle`, `Property`, `Equipment`, `Other`.
+### `Asset` — aggregate root
 
-## Proposed integration
+| Field | Notes |
+|---|---|
+| `Id`, `AccountId` | Scoped to a Budget account. |
+| `Name`, `Type` (`AssetType`) | `Investment = 1`, `RealEstate = 2`, `Vehicle = 3`, `Business = 4`, `Other = 5`, `Person = 6`, `Pet = 7`. |
+| `Liquidity` (`AssetLiquidity`) | `Daily = 1`, `Days30 = 2`, `Locked = 3`, `Illiquid = 4`. |
+| Valuations & Debt | Current estimated value, valuation history (`POST /valuations`), and associated liability/financing balance for net-worth calculation. |
+| `Appearance` & `Cover` | Color, cover scene, favorite flag, responsible user, and optional custom cover photo (`AssetCoverRules`: ≤ 2 MiB, JPEG/PNG/WebP). |
+| `Archived` | Archive/unarchive lifecycle without losing valuation or movement history. |
+| `Notes` (`AssetNote[]`) | Dated member notes (up to 1,000 characters). |
+| `Attachments` (`AssetAttachment[]`) | Binary documents (`Contract`, `Proposal`, `Insurance`, `Invoice`, `Other`; ≤ 10 MiB; PDF/JPEG/PNG/HEIC) stored in Blob storage, with optional AI extraction for contract/policy details. |
 
-- Emit `PersonalAssetRegistered` / `PersonalAssetDisposed` / `AssetCostRecorded` on a
-  `andor-personal-assets-events` topic.
-- A future *Net Worth* view (or the Budget module) could consume these to combine account
-  balances, investment positions and asset values.
+## Endpoints (`v1/account/{accountId}/assets`)
 
-## Building the module
+All endpoints require Bearer JWT (`[Authorize]`) and validate account permissions with `accounts-api`.
 
-Follow the seven-project vertical slice used by Budget and Communications:
+| Method | Route | Description |
+|---|---|---|
+| `GET` | `/assets` | Lists assets and wealth summary (`AssetsListOutput`). Query: `includeArchived`, `year`. |
+| `GET` | `/assets/{assetId}` | Retrieves an asset with valuations, notes, attachments, and annual movement totals (`AssetOutput`). |
+| `POST` | `/assets` | Creates a new asset (`AssetInput`). |
+| `PUT` | `/assets/{assetId}` | Updates asset metadata (`AssetInput`). |
+| `POST` | `/assets/{assetId}/valuations` | Records a new valuation snapshot (`AssetValuationInput`). |
+| `POST` | `/assets/{assetId}/archive` · `/unarchive` | Archives or restores an asset. |
+| `DELETE` | `/assets/{assetId}` | Deletes the asset. |
+| `PATCH` | `/assets/{assetId}/appearance` | Updates color, scene, favorite, or responsible user. |
+| `PUT` / `GET` / `DELETE` | `/assets/{assetId}/cover` | Uploads (`multipart/form-data`, ≤ 2 MiB), streams (binary), or deletes the custom cover photo. |
+| `POST` / `DELETE` | `/assets/{assetId}/notes` (`/{noteId}`) | Adds or deletes a dated note on the asset. |
+| `POST` / `GET` / `DELETE` | `/assets/{assetId}/attachments` | Uploads (`multipart/form-data`, ≤ 10 MiB), downloads, deletes, or runs AI extraction on supporting documents. |
+| `POST` | `/assets/batch` | Batch lookup of asset metadata/balances (used by [Goals](goals.md) and UI cross-references). |
+| `GET` | `/assets/usage` | Returns asset count for subscription entitlement checks. |
 
+## Domain error codes (`AssetErrorCode`)
+
+| Code | Name | Meaning |
+|---|---|---|
+| `6001` | `InvalidAsset` | Validation error on asset fields or note text. |
+| `6002` | `AssetNotFound` | Asset not found (`404`). |
+| `6003` | `PlanLimitReached` | Account's subscription entitlement limit for assets was reached. |
+| `6004` | `Forbidden` | Caller lacks permission on the account (`403`). |
+| `6005`–`6006` | `AttachmentNotFound`, `InvalidAttachment` | Attachment missing, too large, or unsupported MIME type. |
+| `6007`–`6008` | `AiNotConfigured`, `AiUnavailable` | AI document extraction not configured or temporarily unavailable. |
+| `6009` | `NoteNotFound` | Asset note not found (`404`). |
+| `6010` | `InvalidCover` | Cover photo invalid, too large, or unsupported MIME type. |
+| `6011` | `ConcurrencyConflict` | Optimistic concurrency mismatch (`409`). |
+| `6012`–`6018` | Broker / Holding errors | `InvalidBroker`, `EntryNotFound`, `PartNotFound`, `InvalidTransfer`, `InvalidParts`, `AccountsUnavailable`, `MergeSameBroker`. |
+
+## Integration with other services
+
+```mermaid
+flowchart LR
+    UI["Kenobi Web SPA"] -->|"HTTPS via YARP (/assets)"| AST["assets-service"]
+    AST -->|"HTTP: membership, permissions,<br/>linked movements & running costs"| ACC["accounts-api"]
+    GOL["goals-service"] -->|"HTTP: funding asset values<br/>& batch lookup"| AST
+    SB[("Azure Service Bus<br/>andor-accounts-events")] -->|"AccountsEventsConsumer"| AST
 ```
-Src/PersonalAssets/
-  Andor.PersonalAssets.Domain
-  Andor.PersonalAssets.Application      (Manager/Actor/Stash per aggregate)
-  Andor.PersonalAssets.Contracts        (*Input / *Output)
-  Andor.PersonalAssets.Infrastructure   (EF Core, schema "PersonalAssets", outbox)
-  Andor.PersonalAssets.Binder           (Ioc + AkkaModule + UsePersonalAssets extension)
-  Andor.PersonalAssets.RestApi          (controllers + UseApi())
-  Andor.PersonalAssets.Service          (Program.cs)
-Tests/PersonalAssets/Andor.PersonalAssets.Domain.Tests
-```
-
-Then register `personal-assets-service` in
-`Src/Administrations/Aspire/Andor.AppHost/AppHost.cs` and add a `/personal-assets/*` route to
-`Src/Administrations/ReverseProxy/Andor.Admin.ReverseProxy.Yarp/appsettings.json`.
-
-## Next steps
-
-- Confirm the scope and the model above with product.
-- Decide whether depreciation is automatic (straight-line per category) or manual revaluation only.
-- Scaffold the slice and a first `POST /v1/personal-asset` endpoint.
