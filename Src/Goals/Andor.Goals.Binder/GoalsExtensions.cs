@@ -21,6 +21,16 @@ public static class GoalsExtensions
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddHttpContextAccessor();
+        services.Configure<GoalCoverStorageOptions>(configuration.GetSection(GoalCoverStorageOptions.SectionName));
+        if (!string.IsNullOrWhiteSpace(configuration[$"{GoalCoverStorageOptions.SectionName}:ConnectionString"]))
+        {
+            services.AddSingleton<IGoalCoverStorage, AzureBlobGoalCoverStorage>();
+        }
+        else
+        {
+            services.TryAddSingleton<IGoalCoverStorage, InMemoryGoalCoverStorage>();
+        }
+
         services.AddScoped<IGoalRepository, GoalRepository>();
         services.AddScoped<IGoalsService, GoalsService>();
         services.AddScoped<IGoalsDataEraser, GoalsDataEraser>();

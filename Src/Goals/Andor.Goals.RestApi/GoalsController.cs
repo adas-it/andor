@@ -53,6 +53,78 @@ public sealed class GoalsController(IGoalsService service) : BaseController
         CancellationToken ct = default)
         => Answer(await service.UpdateAsync(goalId, request with { AccountId = accountId }, ct));
 
+    [HttpPatch("{goalId:guid}/appearance")]
+    [ProducesResponseType(typeof(GoalOutput), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateAppearanceAsync(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid goalId,
+        [FromBody] UpdateGoalAppearanceRequest request,
+        CancellationToken ct = default)
+        => Answer(await service.UpdateAppearanceAsync(accountId, goalId, request, ct));
+
+    [HttpPut("{goalId:guid}/cover")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(3 * 1024 * 1024)]
+    [ProducesResponseType(typeof(GoalOutput), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UploadCoverAsync(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid goalId,
+        IFormFile? file,
+        CancellationToken ct = default)
+    {
+        if (file is null || file.Length <= 0)
+        {
+            return BadRequest(new DefaultResponse<GoalOutput>
+            {
+                Errors = [new ErrorModel((int)GoalErrorCode.InvalidCover, "Cover file is required.", "file")]
+            });
+        }
+
+        await using var stream = file.OpenReadStream();
+        return Answer(await service.UploadCoverAsync(accountId, goalId, stream, file.ContentType ?? string.Empty, file.Length, ct));
+    }
+
+    [HttpGet("{goalId:guid}/cover")]
+    public async Task<IActionResult> GetCoverAsync(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid goalId,
+        CancellationToken ct = default)
+    {
+        var result = await service.GetCoverAsync(accountId, goalId, ct);
+        if (result.Errors is { Count: > 0 } || result.Data is null)
+        {
+            return Answer(result);
+        }
+
+        return File(result.Data.Content, result.Data.ContentType, result.Data.FileName);
+    }
+
+    [HttpDelete("{goalId:guid}/cover")]
+    [ProducesResponseType(typeof(GoalOutput), StatusCodes.Status200OK)]
+    public async Task<IActionResult> DeleteCoverAsync(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid goalId,
+        CancellationToken ct = default)
+        => Answer(await service.DeleteCoverAsync(accountId, goalId, ct));
+
+    [HttpPost("{goalId:guid}/notes")]
+    [ProducesResponseType(typeof(GoalNoteOutput), StatusCodes.Status200OK)]
+    public async Task<IActionResult> AddNoteAsync(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid goalId,
+        [FromBody] CreateGoalNoteRequest request,
+        CancellationToken ct = default)
+        => Answer(await service.AddNoteAsync(accountId, goalId, GetCurrentUserId(), request, ct));
+
+    [HttpDelete("{goalId:guid}/notes/{noteId:guid}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> DeleteNoteAsync(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid goalId,
+        [FromRoute] Guid noteId,
+        CancellationToken ct = default)
+        => Answer(await service.DeleteNoteAsync(accountId, goalId, noteId, ct));
+
     [HttpPost("{goalId:guid}/complete")]
     [ProducesResponseType(typeof(GoalOutput), StatusCodes.Status200OK)]
     public async Task<IActionResult> CompleteAsync(
@@ -75,7 +147,10 @@ public sealed class GoalsController(IGoalsService service) : BaseController
         [FromRoute] Guid accountId,
         [FromRoute] Guid goalId,
         CancellationToken ct = default)
-        => Answer(await service.DeleteAsync(accountId, goalId, ct));
+    {
+        var userId = GetCurrentUserId();
+        return Answer(await service.DeleteAsync(accountId, goalId, ct, userId == Guid.Empty ? null : userId));
+    }
 
     [HttpPost("batch")]
     [ProducesResponseType(typeof(IReadOnlyCollection<GoalBatchItemOutput>), StatusCodes.Status200OK)]
@@ -102,12 +177,26 @@ public sealed class GoalsController(IGoalsService service) : BaseController
                 return StatusCode(StatusCodes.Status403Forbidden, body);
             }
 
-            if (errors.Any(e => e.Code == (int)GoalErrorCode.NotFound))
+            if (errors.Any(e => e.Code == (int)GoalErrorCode.NotFound
+                || e.Code == (int)GoalErrorCode.NoteNotFound
+                || e.Code == (int)GoalErrorCode.CoverNotFound))
             {
                 return NotFound(body);
+            }
+
+            if (errors.Any(e => e.Code == (int)GoalErrorCode.ConcurrencyConflict))
+            {
+                return Conflict(body);
             }
         }
 
         return Result(result);
+    }
+
+    private Guid GetCurrentUserId()
+    {
+        var claim = User?.FindFirst("sub")?.Value
+            ?? User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        return Guid.TryParse(claim, out var id) ? id : Guid.Empty;
     }
 }

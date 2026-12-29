@@ -9,8 +9,16 @@ public sealed class GoalsService(
     IGoalRepository repository,
     IAccountsGateway accountsGateway,
     IAssetsGateway assetsGateway,
-    TimeProvider timeProvider) : IGoalsService
+    TimeProvider timeProvider,
+    IGoalCoverStorage? coverStorage = null) : IGoalsService
 {
+    private const long MaxCoverBytes = 2 * 1024 * 1024;
+    private static readonly HashSet<string> AllowedCoverContentTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "image/jpeg",
+        "image/png",
+        "image/webp"
+    };
     public async Task<ApplicationResult<GoalsSummaryOutput>> ListAsync(Guid accountId, bool includeCompleted, CancellationToken ct)
     {
         var access = await accountsGateway.GetPlanningAccessAsync(accountId, ct);
@@ -149,7 +157,16 @@ public sealed class GoalsService(
             request.Deadline,
             request.AboutAssetId,
             request.FundingAssetIds,
-            request.Notes);
+            request.Notes,
+            request.StartDate,
+            request.People,
+            request.TemplateKey,
+            request.Color,
+            request.CoverScene,
+            request.Priority,
+            request.IsFavorite,
+            request.ResponsibleUserId,
+            request.Details?.Select(d => new GoalDetailField(d.Label, d.Value)).ToList());
 
         var (validation, goal) = Goal.Create(request.AccountId, details, utcNow, access.GoalsMax, activeCount);
         if (validation.IsFailure || goal is null)
@@ -178,6 +195,16 @@ public sealed class GoalsService(
             return NotFound<GoalOutput>();
         }
 
+        if (!string.IsNullOrWhiteSpace(request.RowVersion) && goal.RowVersion.Length > 0)
+        {
+            var currentVersion = Convert.ToBase64String(goal.RowVersion);
+            if (!string.Equals(currentVersion, request.RowVersion, StringComparison.Ordinal))
+            {
+                return ApplicationResult<GoalOutput>.Failure(
+                    [new ErrorModel((int)GoalErrorCode.ConcurrencyConflict, "Goal was modified by another user.", "rowVersion")]);
+            }
+        }
+
         var utcNow = timeProvider.GetUtcNow().UtcDateTime;
         var details = new GoalDetails(
             request.Name,
@@ -186,7 +213,16 @@ public sealed class GoalsService(
             request.Deadline,
             request.AboutAssetId,
             request.FundingAssetIds,
-            request.Notes);
+            request.Notes,
+            request.StartDate,
+            request.People,
+            request.TemplateKey,
+            request.Color,
+            request.CoverScene,
+            request.Priority,
+            request.IsFavorite,
+            request.ResponsibleUserId,
+            request.Details?.Select(d => new GoalDetailField(d.Label, d.Value)).ToList());
 
         var validation = goal.Update(details, utcNow);
         if (validation.IsFailure)
@@ -197,6 +233,219 @@ public sealed class GoalsService(
         await repository.SaveChangesAsync(ct);
         var today = DateOnly.FromDateTime(utcNow);
         return ApplicationResult<GoalOutput>.Success(Data: MapOutput(goal, 0m, 0m, today));
+    }
+
+    public async Task<ApplicationResult<GoalOutput>> UpdateAppearanceAsync(
+        Guid accountId,
+        Guid goalId,
+        UpdateGoalAppearanceRequest request,
+        CancellationToken ct)
+    {
+        var access = await accountsGateway.GetPlanningAccessAsync(accountId, ct);
+        if (access is null || !access.CanEdit)
+        {
+            return Forbidden<GoalOutput>();
+        }
+
+        var goal = await repository.GetByIdAsync(accountId, goalId, ct);
+        if (goal is null)
+        {
+            return NotFound<GoalOutput>();
+        }
+
+        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+        var appearance = new GoalAppearance(
+            request.Color,
+            request.CoverScene,
+            request.Priority,
+            request.IsFavorite,
+            request.ResponsibleUserId,
+            request.ResponsibleUserIdSpecified);
+
+        var validation = goal.UpdateAppearance(appearance, utcNow);
+        if (validation.IsFailure)
+        {
+            return MapValidationFailure<GoalOutput>(validation);
+        }
+
+        await repository.SaveChangesAsync(ct);
+        var today = DateOnly.FromDateTime(utcNow);
+        return ApplicationResult<GoalOutput>.Success(Data: MapOutput(goal, 0m, 0m, today));
+    }
+
+    public async Task<ApplicationResult<GoalOutput>> UploadCoverAsync(
+        Guid accountId,
+        Guid goalId,
+        Stream content,
+        string contentType,
+        long length,
+        CancellationToken ct)
+    {
+        var access = await accountsGateway.GetPlanningAccessAsync(accountId, ct);
+        if (access is null || !access.CanEdit)
+        {
+            return Forbidden<GoalOutput>();
+        }
+
+        var goal = await repository.GetByIdAsync(accountId, goalId, ct);
+        if (goal is null)
+        {
+            return NotFound<GoalOutput>();
+        }
+
+        if (length <= 0 || length > MaxCoverBytes || !AllowedCoverContentTypes.Contains(contentType))
+        {
+            return ApplicationResult<GoalOutput>.Failure(
+                [new ErrorModel((int)GoalErrorCode.InvalidCover, "Cover must be JPEG, PNG, or WebP and at most 2 MB.", "file")]);
+        }
+
+        if (coverStorage is null)
+        {
+            return ApplicationResult<GoalOutput>.Failure(
+                [new ErrorModel((int)GoalErrorCode.InvalidCover, "Cover storage is not configured.", "file")]);
+        }
+
+        var ext = contentType.ToLowerInvariant() switch
+        {
+            "image/png" => "png",
+            "image/webp" => "webp",
+            _ => "jpg"
+        };
+
+        var oldBlob = goal.CoverBlobName;
+        var newBlob = $"{accountId}/{goalId}/cover-{Guid.NewGuid():N}.{ext}";
+        await coverStorage.UploadAsync(newBlob, content, contentType, ct);
+
+        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+        goal.SetCover(newBlob, utcNow);
+        await repository.SaveChangesAsync(ct);
+
+        if (!string.IsNullOrWhiteSpace(oldBlob))
+        {
+            await coverStorage.DeleteAsync(oldBlob, ct);
+        }
+
+        var today = DateOnly.FromDateTime(utcNow);
+        return ApplicationResult<GoalOutput>.Success(Data: MapOutput(goal, 0m, 0m, today));
+    }
+
+    public async Task<ApplicationResult<GoalCoverDownloadOutput>> GetCoverAsync(Guid accountId, Guid goalId, CancellationToken ct)
+    {
+        var access = await accountsGateway.GetPlanningAccessAsync(accountId, ct);
+        if (access is null || !access.CanView)
+        {
+            return Forbidden<GoalCoverDownloadOutput>();
+        }
+
+        var goal = await repository.GetByIdAsync(accountId, goalId, ct);
+        if (goal is null)
+        {
+            return NotFound<GoalCoverDownloadOutput>();
+        }
+
+        if (string.IsNullOrWhiteSpace(goal.CoverBlobName) || coverStorage is null)
+        {
+            return ApplicationResult<GoalCoverDownloadOutput>.Failure(
+                [new ErrorModel((int)GoalErrorCode.CoverNotFound, "Cover not found.", "cover")]);
+        }
+
+        var stream = await coverStorage.OpenReadAsync(goal.CoverBlobName, ct);
+        if (stream is null)
+        {
+            return ApplicationResult<GoalCoverDownloadOutput>.Failure(
+                [new ErrorModel((int)GoalErrorCode.CoverNotFound, "Cover not found.", "cover")]);
+        }
+
+        var contentType = goal.CoverBlobName.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+            ? "image/png"
+            : goal.CoverBlobName.EndsWith(".webp", StringComparison.OrdinalIgnoreCase)
+                ? "image/webp"
+                : "image/jpeg";
+
+        return ApplicationResult<GoalCoverDownloadOutput>.Success(
+            Data: new GoalCoverDownloadOutput(stream, contentType, Path.GetFileName(goal.CoverBlobName)));
+    }
+
+    public async Task<ApplicationResult<GoalOutput>> DeleteCoverAsync(Guid accountId, Guid goalId, CancellationToken ct)
+    {
+        var access = await accountsGateway.GetPlanningAccessAsync(accountId, ct);
+        if (access is null || !access.CanEdit)
+        {
+            return Forbidden<GoalOutput>();
+        }
+
+        var goal = await repository.GetByIdAsync(accountId, goalId, ct);
+        if (goal is null)
+        {
+            return NotFound<GoalOutput>();
+        }
+
+        var oldBlob = goal.CoverBlobName;
+        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+        goal.ClearCover(utcNow);
+        await repository.SaveChangesAsync(ct);
+
+        if (!string.IsNullOrWhiteSpace(oldBlob) && coverStorage is not null)
+        {
+            await coverStorage.DeleteAsync(oldBlob, ct);
+        }
+
+        var today = DateOnly.FromDateTime(utcNow);
+        return ApplicationResult<GoalOutput>.Success(Data: MapOutput(goal, 0m, 0m, today));
+    }
+
+    public async Task<ApplicationResult<GoalNoteOutput>> AddNoteAsync(
+        Guid accountId,
+        Guid goalId,
+        Guid userId,
+        CreateGoalNoteRequest request,
+        CancellationToken ct)
+    {
+        var access = await accountsGateway.GetPlanningAccessAsync(accountId, ct);
+        if (access is null || !access.CanEdit)
+        {
+            return Forbidden<GoalNoteOutput>();
+        }
+
+        var goal = await repository.GetByIdAsync(accountId, goalId, ct);
+        if (goal is null)
+        {
+            return NotFound<GoalNoteOutput>();
+        }
+
+        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+        var date = request.Date ?? DateOnly.FromDateTime(utcNow);
+        var (validation, note) = goal.CreateNote(userId, date, request.Text, utcNow);
+        if (validation.IsFailure || note is null)
+        {
+            return MapValidationFailure<GoalNoteOutput>(validation);
+        }
+
+        await repository.AddNoteAsync(note, ct);
+        await repository.SaveChangesAsync(ct);
+
+        return ApplicationResult<GoalNoteOutput>.Success(
+            Data: new GoalNoteOutput(note.Id, note.UserId, note.Date, note.Text, note.CreatedAt));
+    }
+
+    public async Task<ApplicationResult<object?>> DeleteNoteAsync(Guid accountId, Guid goalId, Guid noteId, CancellationToken ct)
+    {
+        var access = await accountsGateway.GetPlanningAccessAsync(accountId, ct);
+        if (access is null || !access.CanEdit)
+        {
+            return Forbidden<object?>();
+        }
+
+        var note = await repository.GetNoteAsync(accountId, goalId, noteId, ct);
+        if (note is null)
+        {
+            return ApplicationResult<object?>.Failure(
+                [new ErrorModel((int)GoalErrorCode.NoteNotFound, "Note not found.", "noteId")]);
+        }
+
+        await repository.DeleteNoteAsync(note, ct);
+        await repository.SaveChangesAsync(ct);
+        return ApplicationResult<object?>.Success(Data: new { deleted = true });
     }
 
     public async Task<ApplicationResult<GoalOutput>> CompleteAsync(Guid accountId, Guid goalId, CancellationToken ct)
@@ -248,7 +497,7 @@ public sealed class GoalsService(
         return ApplicationResult<GoalOutput>.Success(Data: MapOutput(goal, 0m, 0m, today));
     }
 
-    public async Task<ApplicationResult<object?>> DeleteAsync(Guid accountId, Guid goalId, CancellationToken ct)
+    public async Task<ApplicationResult<object?>> DeleteAsync(Guid accountId, Guid goalId, CancellationToken ct, Guid? userId = null)
     {
         var access = await accountsGateway.GetPlanningAccessAsync(accountId, ct);
         if (access is null || !access.CanEdit)
@@ -262,7 +511,14 @@ public sealed class GoalsService(
             return NotFound<object?>();
         }
 
+        if (!string.IsNullOrWhiteSpace(goal.CoverBlobName) && coverStorage is not null)
+        {
+            await coverStorage.DeleteAsync(goal.CoverBlobName, ct);
+        }
+
+        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
         repository.Remove(goal);
+        await repository.EnqueueGoalDeletedEventAsync(accountId, goalId, userId ?? Guid.Empty, utcNow, ct);
         await repository.SaveChangesAsync(ct);
         return ApplicationResult<object?>.Success(Data: null);
     }
@@ -277,7 +533,17 @@ public sealed class GoalsService(
 
         var goals = await repository.GetByIdsAsync(request.AccountId, request.Ids, ct);
         var result = goals
-            .Select(g => new GoalBatchItemOutput(g.Id, g.Name, (int)g.Kind, g.TargetAmount, g.CompletedAt))
+            .Select(g => new GoalBatchItemOutput(
+                g.Id,
+                g.Name,
+                (int)g.Kind,
+                g.TargetAmount,
+                g.CompletedAt,
+                g.StartDate,
+                g.Deadline,
+                g.Color,
+                g.CoverScene,
+                g.TemplateKey))
             .ToList();
 
         return ApplicationResult<IReadOnlyCollection<GoalBatchItemOutput>>.Success(Data: result);
@@ -448,7 +714,23 @@ public sealed class GoalsService(
             goal.CompletedAt,
             goal.CreatedAt,
             goal.UpdatedAt,
-            progressAvailable);
+            progressAvailable,
+            goal.StartDate,
+            goal.People,
+            goal.TemplateKey,
+            goal.Color,
+            goal.CoverScene,
+            !string.IsNullOrWhiteSpace(goal.CoverBlobName),
+            goal.Priority,
+            goal.IsFavorite,
+            goal.ResponsibleUserId,
+            goal.GetDetails().Select(d => new GoalDetailFieldDto(d.Label, d.Value)).ToList(),
+            goal.NotesList
+                .OrderByDescending(n => n.Date)
+                .ThenByDescending(n => n.CreatedAt)
+                .Select(n => new GoalNoteOutput(n.Id, n.UserId, n.Date, n.Text, n.CreatedAt))
+                .ToList(),
+            goal.RowVersion.Length > 0 ? Convert.ToBase64String(goal.RowVersion) : null);
     }
 
     private static ApplicationResult<T> Forbidden<T>() where T : class?
