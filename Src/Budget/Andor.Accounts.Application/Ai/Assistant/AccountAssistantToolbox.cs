@@ -108,7 +108,8 @@ public sealed class AccountAssistantToolbox(
     [
         new(MonthOverview,
             "The month of the account: balance, spending (all, on cards, planned), key figures, spending by category " +
-            "(with category ids), the budget of the month when the person may see budgets, and the open card bills.",
+            "(with category ids), the budget of the month when the person may see budgets (including fromSaved: compare " +
+            "actual against planned + fromSaved before saying a category went over budget), and the open card bills.",
             new Dictionary<string, JsonElement> { ["year"] = Year, ["month"] = Month }, ["year", "month"]),
         new(ListMovements,
             $"The movements of a month, newest first, {PageSize} per page, with the totals of the month. Filter by type, " +
@@ -125,7 +126,11 @@ public sealed class AccountAssistantToolbox(
                 ["page"] = Schema(new { type = "integer", minimum = 0, description = "0 = first page." }),
             }, ["year", "month"]),
         new(BudgetVsActual,
-            "The budget of a year against what was realized, by category and month (planned, actual, carry over).",
+            "The budget of a year against what was realized, by category and month (planned, actual, openingReserve, " +
+            "fromSaved, carry over). For expense subcategories with a long-interval bill or openingReserve, fromSaved is " +
+            "the part of the month's actual covered by what was set aside earlier: compare actual against planned + " +
+            "fromSaved before saying a month went over budget. For the year total, only openingReserve adds (never sum " +
+            "monthly fromSaved).",
             new Dictionary<string, JsonElement> { ["year"] = Year }, ["year"]),
     ];
 
