@@ -16,4 +16,10 @@
     <ProjectReference Include="..\..\..\Src\Budget\Andor.Accounts.Service\Andor.Accounts.Service.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Update="Contracts\repeat-and-reserve.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
 </Project>

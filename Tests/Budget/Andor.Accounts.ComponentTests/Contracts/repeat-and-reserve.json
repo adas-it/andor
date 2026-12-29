@@ -1,0 +1,549 @@
+{
+  "note": "The same file, byte by byte, in andor and kenobi. Example ids and values, no real data. 'new' = keys that this work adds; the other keys exist today and are here only to make the example valid.",
+  "calls": [
+    {
+      "id": "create",
+      "phase": "1",
+      "method": "POST",
+      "path": "/v1/account/{accountId}/financial-movement",
+      "permission": "TransactionsCreate",
+      "new": {
+        "request": [
+          "repeat"
+        ],
+        "response": [
+          "repeat"
+        ]
+      },
+      "request": {
+        "date": "2027-03-15T12:00:00.000Z",
+        "name": "Condominium",
+        "value": 120,
+        "statusId": 2,
+        "subCategoryId": "44444444-4444-4444-8444-444444444444",
+        "paymentMethodId": "55555555-5555-4555-8555-555555555555",
+        "repeat": {
+          "unit": "month",
+          "every": 3,
+          "weekdays": [],
+          "monthBy": "day",
+          "endDate": null,
+          "count": null
+        }
+      },
+      "responseData": {
+        "id": "22222222-2222-4222-8222-222222222222",
+        "isRecurring": true,
+        "repeat": {
+          "recurrenceId": "33333333-3333-4333-8333-333333333333",
+          "isActive": true,
+          "startDate": "2027-03-15",
+          "occurrenceDate": "2027-03-15",
+          "unit": "month",
+          "every": 3,
+          "weekdays": [],
+          "monthBy": "day",
+          "dayOfMonth": 15,
+          "weekOrdinal": null,
+          "endDate": null,
+          "count": null
+        }
+      }
+    },
+    {
+      "id": "edit-only-this",
+      "phase": "1",
+      "method": "PUT",
+      "path": "/v1/account/{accountId}/financial-movement/{id}",
+      "permission": "TransactionsEdit",
+      "new": {
+        "request": [],
+        "response": [
+          "repeat"
+        ]
+      },
+      "request": {
+        "date": "2027-03-15T12:00:00.000Z",
+        "name": "Condominium",
+        "value": 125,
+        "statusId": 2,
+        "subCategoryId": "44444444-4444-4444-8444-444444444444",
+        "paymentMethodId": "55555555-5555-4555-8555-555555555555",
+        "applyToFuture": false
+      },
+      "responseData": {
+        "id": "22222222-2222-4222-8222-222222222222",
+        "isRecurring": true,
+        "repeat": {
+          "recurrenceId": "33333333-3333-4333-8333-333333333333",
+          "isActive": true,
+          "startDate": "2027-03-15",
+          "occurrenceDate": "2027-03-15",
+          "unit": "month",
+          "every": 3,
+          "weekdays": [],
+          "monthBy": "day",
+          "dayOfMonth": 15,
+          "weekOrdinal": null,
+          "endDate": null,
+          "count": null
+        }
+      }
+    },
+    {
+      "id": "edit-this-and-following",
+      "phase": "1",
+      "method": "PUT",
+      "path": "/v1/account/{accountId}/financial-movement/{id}",
+      "permission": "TransactionsEdit",
+      "new": {
+        "request": [
+          "repeat"
+        ],
+        "response": [
+          "repeat"
+        ]
+      },
+      "request": {
+        "date": "2027-03-15T12:00:00.000Z",
+        "name": "Condominium",
+        "value": 120,
+        "statusId": 2,
+        "subCategoryId": "44444444-4444-4444-8444-444444444444",
+        "paymentMethodId": "55555555-5555-4555-8555-555555555555",
+        "applyToFuture": true,
+        "repeat": {
+          "unit": "month",
+          "every": 2,
+          "weekdays": [],
+          "monthBy": "day",
+          "endDate": null,
+          "count": null
+        }
+      },
+      "responseData": {
+        "id": "22222222-2222-4222-8222-222222222222",
+        "isRecurring": true,
+        "repeat": {
+          "recurrenceId": "33333333-3333-4333-8333-333333333333",
+          "isActive": true,
+          "startDate": "2027-03-15",
+          "occurrenceDate": "2027-03-15",
+          "unit": "month",
+          "every": 2,
+          "weekdays": [],
+          "monthBy": "day",
+          "dayOfMonth": 15,
+          "weekOrdinal": null,
+          "endDate": null,
+          "count": null
+        }
+      }
+    },
+    {
+      "id": "stop",
+      "phase": "1",
+      "method": "PUT",
+      "path": "/v1/account/{accountId}/financial-movement/{id}",
+      "permission": "TransactionsEdit",
+      "new": {
+        "request": [],
+        "response": [
+          "repeat"
+        ]
+      },
+      "request": {
+        "date": "2027-03-15T12:00:00.000Z",
+        "name": "Condominium",
+        "value": 120,
+        "statusId": 2,
+        "subCategoryId": "44444444-4444-4444-8444-444444444444",
+        "paymentMethodId": "55555555-5555-4555-8555-555555555555",
+        "repeatMonthly": false
+      },
+      "responseData": {
+        "id": "22222222-2222-4222-8222-222222222222",
+        "isRecurring": false,
+        "repeat": null
+      }
+    },
+    {
+      "id": "delete-following",
+      "phase": "1",
+      "method": "DELETE",
+      "path": "/v1/account/{accountId}/financial-movement/{id}",
+      "query": {
+        "scope": "following"
+      },
+      "permission": "TransactionsDelete",
+      "new": {
+        "request": [],
+        "response": [
+          "repeat"
+        ]
+      },
+      "request": null,
+      "responseData": {
+        "id": "22222222-2222-4222-8222-222222222222",
+        "isRecurring": true,
+        "repeat": {
+          "recurrenceId": "33333333-3333-4333-8333-333333333333",
+          "isActive": true,
+          "startDate": "2027-03-15",
+          "occurrenceDate": "2027-03-15",
+          "unit": "month",
+          "every": 3,
+          "weekdays": [],
+          "monthBy": "day",
+          "dayOfMonth": 15,
+          "weekOrdinal": null,
+          "endDate": null,
+          "count": null
+        }
+      }
+    },
+    {
+      "id": "budget-get",
+      "phase": "2",
+      "method": "GET",
+      "path": "/v1/account/{accountId}/budget/{year}",
+      "permission": "BudgetsView",
+      "new": {
+        "request": [],
+        "response": [
+          "lines.openingReserve"
+        ]
+      },
+      "request": null,
+      "responseData": {
+        "year": 2027,
+        "version": 4,
+        "lines": [
+          {
+            "subCategoryId": "44444444-4444-4444-8444-444444444444",
+            "amounts": [
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40
+            ],
+            "openingReserve": 0
+          }
+        ],
+        "lockedMonths": []
+      }
+    },
+    {
+      "id": "budget-save",
+      "phase": "2",
+      "method": "PUT",
+      "path": "/v1/account/{accountId}/budget/{year}",
+      "permission": "BudgetsEdit",
+      "new": {
+        "request": [
+          "lines.openingReserve"
+        ],
+        "response": [
+          "lines.openingReserve"
+        ]
+      },
+      "request": {
+        "version": 4,
+        "lines": [
+          {
+            "subCategoryId": "44444444-4444-4444-8444-444444444444",
+            "amounts": [
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40
+            ],
+            "openingReserve": 80
+          }
+        ]
+      },
+      "responseData": {
+        "year": 2027,
+        "version": 5,
+        "lines": [
+          {
+            "subCategoryId": "44444444-4444-4444-8444-444444444444",
+            "amounts": [
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40
+            ],
+            "openingReserve": 80
+          }
+        ],
+        "lockedMonths": []
+      }
+    },
+    {
+      "id": "budget-payments",
+      "phase": "2",
+      "method": "GET",
+      "path": "/v1/account/{accountId}/budget/{year}/payments",
+      "permission": "BudgetsView + TransactionsView",
+      "new": {
+        "request": [],
+        "response": [
+          "*"
+        ]
+      },
+      "request": null,
+      "responseData": {
+        "year": 2027,
+        "currency": "EUR",
+        "firstOpenMonth": 1,
+        "lockedMonths": [],
+        "subCategories": [
+          {
+            "subCategoryId": "44444444-4444-4444-8444-444444444444",
+            "monthlyAmount": 40,
+            "longInterval": true,
+            "totals": [
+              0,
+              0,
+              120,
+              0,
+              0,
+              120,
+              0,
+              0,
+              120,
+              0,
+              0,
+              120
+            ],
+            "series": [
+              {
+                "recurrenceId": "33333333-3333-4333-8333-333333333333",
+                "name": "Condominium",
+                "value": 120,
+                "monthlyAmount": 40,
+                "longInterval": true,
+                "nextMovementId": "22222222-2222-4222-8222-222222222222",
+                "rule": {
+                  "startDate": "2027-03-15",
+                  "unit": "month",
+                  "every": 3,
+                  "weekdays": [],
+                  "monthBy": "day",
+                  "dayOfMonth": 15,
+                  "weekOrdinal": null,
+                  "endDate": null,
+                  "count": null
+                }
+              }
+            ],
+            "payments": [
+              {
+                "date": "2027-03-15",
+                "name": "Condominium",
+                "value": 120,
+                "status": "planned",
+                "movementId": "22222222-2222-4222-8222-222222222222",
+                "recurrenceId": "33333333-3333-4333-8333-333333333333"
+              },
+              {
+                "date": "2027-06-15",
+                "name": "Condominium",
+                "value": 120,
+                "status": "projected",
+                "movementId": null,
+                "recurrenceId": "33333333-3333-4333-8333-333333333333"
+              },
+              {
+                "date": "2027-09-15",
+                "name": "Condominium",
+                "value": 120,
+                "status": "projected",
+                "movementId": null,
+                "recurrenceId": "33333333-3333-4333-8333-333333333333"
+              },
+              {
+                "date": "2027-12-15",
+                "name": "Condominium",
+                "value": 120,
+                "status": "projected",
+                "movementId": null,
+                "recurrenceId": "33333333-3333-4333-8333-333333333333"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "budget-vs-actual",
+      "phase": "4",
+      "method": "GET",
+      "path": "/v1/account/{accountId}/budget/{year}/vs-actual",
+      "permission": "BudgetsView + TransactionsView",
+      "new": {
+        "request": [],
+        "response": [
+          "sections.categories.subCategories.openingReserve",
+          "sections.categories.subCategories.fromSaved"
+        ]
+      },
+      "request": null,
+      "responseData": {
+        "year": 2027,
+        "currency": "EUR",
+        "currentMonth": 3,
+        "lockedMonths": [],
+        "carryOver": [
+          0,
+          0,
+          0,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "hasBudget": true,
+        "sections": [
+          {
+            "type": "expense",
+            "categories": [
+              {
+                "id": "66666666-6666-4666-8666-666666666666",
+                "name": "Home",
+                "icon": null,
+                "color": null,
+                "subCategories": [
+                  {
+                    "id": "44444444-4444-4444-8444-444444444444",
+                    "name": "Condominium",
+                    "planned": [
+                      40,
+                      40,
+                      40,
+                      40,
+                      40,
+                      40,
+                      40,
+                      40,
+                      40,
+                      40,
+                      40,
+                      40
+                    ],
+                    "actual": [
+                      0,
+                      0,
+                      120,
+                      null,
+                      null,
+                      null,
+                      null,
+                      null,
+                      null,
+                      null,
+                      null,
+                      null
+                    ],
+                    "openingReserve": 0,
+                    "fromSaved": [
+                      0,
+                      0,
+                      80,
+                      null,
+                      null,
+                      null,
+                      null,
+                      null,
+                      null,
+                      null,
+                      null,
+                      null
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "dashboard-budget",
+      "phase": "4",
+      "method": "GET",
+      "path": "/v1/account/{accountId}/dashboard",
+      "permission": "as today",
+      "new": {
+        "request": [],
+        "response": [
+          "budget.fromSaved",
+          "budget.top.fromSaved"
+        ]
+      },
+      "request": null,
+      "responseData": {
+        "budget": {
+          "planned": 40,
+          "actual": 120,
+          "fromSaved": 80,
+          "overCount": 0,
+          "hasBudget": true,
+          "top": [
+            {
+              "planned": 40,
+              "actual": 120,
+              "fromSaved": 80
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "errors": [
+    {
+      "code": 16216,
+      "name": "RepeatRuleInvalid",
+      "domain": 5037,
+      "field": "repeat",
+      "phase": "1"
+    },
+    {
+      "code": 16217,
+      "name": "RepeatPayslipMonthlyOnly",
+      "domain": 5038,
+      "field": "repeat",
+      "phase": "1"
+    }
+  ]
+}
