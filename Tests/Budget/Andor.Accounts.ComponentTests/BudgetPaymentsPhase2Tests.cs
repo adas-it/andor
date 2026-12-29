@@ -539,10 +539,14 @@ public sealed class BudgetPaymentsPhase2Tests : IAsyncLifetime
         var counter = new QueryCountLoggerProvider();
         using var loggerFactory = LoggerFactory.Create(builder => builder.AddProvider(counter).SetMinimumLevel(LogLevel.Debug));
 
+        using var queryCache = new Microsoft.Extensions.Caching.Memory.MemoryCache(
+            new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
         var dbName = $"payments-query-count-{Guid.NewGuid()}";
         var options = new DbContextOptionsBuilder<AccountsContext>()
             .UseInMemoryDatabase(dbName)
             .UseLoggerFactory(loggerFactory)
+            // own query cache: a query already planned by another test would not be counted
+            .UseMemoryCache(queryCache)
             .Options;
 
         // Copy the created movements and recurrences into the counted context

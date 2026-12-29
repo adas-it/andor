@@ -27,5 +27,15 @@ public record BudgetVsActualCategoryOutput(
     string? Color,
     IReadOnlyList<BudgetVsActualSubCategoryOutput> SubCategories);
 
-/// <summary>12 values each; <c>Planned</c> is 0 when nothing was planned, <c>Actual</c> null for future/locked months.</summary>
-public record BudgetVsActualSubCategoryOutput(string Id, string Name, IReadOnlyList<decimal?> Planned, IReadOnlyList<decimal?> Actual);
+/// <summary>
+/// 12 values each; <c>Planned</c> is 0 when nothing was planned, <c>Actual</c> and <c>FromSaved</c> are null for future/locked months.
+/// <c>OpeningReserve</c> is the amount already set aside on January 1; <c>FromSaved</c> is the part of the month's realized spending
+/// covered by what was set aside earlier (0 for subcategories without a long-interval recurrence or opening reserve).
+/// </summary>
+public record BudgetVsActualSubCategoryOutput(
+    string Id,
+    string Name,
+    IReadOnlyList<decimal?> Planned,
+    IReadOnlyList<decimal?> Actual,
+    decimal OpeningReserve,
+    IReadOnlyList<decimal?> FromSaved);

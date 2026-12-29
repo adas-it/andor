@@ -73,6 +73,17 @@ public static class ReserveCalculator
         return new ReserveResult(saved, shortArr, fromSaved, firstShort, need / 100m);
     }
 
+    /// <summary>
+    /// Part of the accumulated/yearly realized excess covered by the opening reserve on January 1:
+    /// <c>min(opening, max(0, totalActual - totalPlanned))</c>. Monthly <c>fromSaved</c> must never be summed into year totals.
+    /// </summary>
+    public static decimal FromOpening(decimal opening, decimal totalPlanned, decimal totalActual)
+    {
+        var openingCents = Math.Max(0L, ToCents(opening));
+        var excessCents = Math.Max(0L, ToCents(totalActual) - ToCents(totalPlanned));
+        return Math.Min(openingCents, excessCents) / 100m;
+    }
+
     private static long ToCents(decimal value)
         => (long)Math.Round(value * 100m, MidpointRounding.AwayFromZero);
 }
