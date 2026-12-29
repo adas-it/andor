@@ -78,13 +78,25 @@ public record DashboardWeeklyCellOutput(decimal Amount, decimal CardAmount, IRea
 
 public record DashboardCategoryOutput(string CategoryId, string Name, string? Icon, string? Color, decimal Total, decimal OnCard);
 
-public record DashboardBudgetOutput(decimal Planned, decimal Actual, int OverCount, IReadOnlyList<DashboardBudgetCategoryOutput> Top)
+public record DashboardBudgetOutput(
+    decimal Planned,
+    decimal Actual,
+    int OverCount,
+    IReadOnlyList<DashboardBudgetCategoryOutput> Top,
+    decimal FromSaved = 0m)
 {
     /// <summary>False when the year has no saved budget: "Monte o orçamento do ano".</summary>
     public bool HasBudget { get; init; } = true;
 }
 
-public record DashboardBudgetCategoryOutput(string CategoryId, string Name, string? Icon, string? Color, decimal Planned, decimal Actual);
+public record DashboardBudgetCategoryOutput(
+    string CategoryId,
+    string Name,
+    string? Icon,
+    string? Color,
+    decimal Planned,
+    decimal Actual,
+    decimal FromSaved = 0m);
 
 /// <summary><c>Kind</c>: movement | invoice. For an invoice, <c>Id</c> is the card and <c>Invoice</c> its month.</summary>
 public record DashboardUpcomingOutput(string Kind, string Id, string Date, string Name, string? Subtitle, decimal Amount, bool Paid)

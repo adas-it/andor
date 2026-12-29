@@ -21,6 +21,9 @@ public interface IRecurringMovementQueries
 
     /// <summary>Accounts that have at least one active recurrence (for the daily job).</summary>
     Task<IReadOnlyList<Guid>> AccountsWithActiveAsync(CancellationToken cancellationToken);
+
+    /// <summary>Active recurrences of an account (single query).</summary>
+    Task<IReadOnlyList<RecurringMovement>> ActiveByAccountAsync(AccountId accountId, CancellationToken cancellationToken);
 }
 
 public interface IRecurringMovementsService
