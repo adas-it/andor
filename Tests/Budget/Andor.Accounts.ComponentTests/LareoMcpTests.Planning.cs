@@ -153,6 +153,34 @@ public sealed partial class LareoMcpTests
     }
 
     [Fact]
+    public async Task CreateTask_WithAReminder_SendsIt_AndSaysWhenItsMomentHasPassed()
+    {
+        var (account_id, owner) = await PlannerAsync(canWrite: true);
+        var reminder = new { daysBefore = 3, time = "09:00:00", timeZone = "Europe/Lisbon", text = "Pay it" };
+        _modules.Answer("POST", "tasks", new { id = Subject, title = "Insurance", reminder, remindAtUtc = "2027-05-29T08:00:00Z" });
+        var arguments = new { account_id, title = "Insurance", due_date = "2027-06-01", remind_at = "09:00", remind_days_before = 3, time_zone = "Europe/Lisbon", remind_text = "Pay it" };
+
+        var created = JsonNode.Parse(await CallAsync(owner, "create_task", arguments))!["saved"]!;
+        _modules.Answer("POST", "tasks", new { id = Subject, title = "Insurance", reminder });
+        var late = await CallAsync(owner, "create_task", arguments);
+        var sent = _modules.Requests.Count;
+        var wrong = new[]
+        {
+            await CallAsync(owner, "create_task", new { account_id, title = "x", remind_at = "09:00", time_zone = "Europe/Lisbon" }),
+            await CallAsync(owner, "create_task", new { account_id, title = "x", due_date = "2027-06-01", remind_at = "09:00" }),
+            await CallAsync(owner, "create_task", new { account_id, title = "x", due_date = "2027-06-01", remind_at = "9 am", time_zone = "Europe/Lisbon" }),
+            await CallAsync(owner, "create_task", new { account_id, title = "x", due_date = "2027-06-01", remind_days_before = 3 }),
+        };
+
+        _modules.Requests[0].Should().Contain("\"reminder\":{\"daysBefore\":3,\"time\":\"09:00:00\",\"timeZone\":\"Europe/Lisbon\",\"text\":\"Pay it\"}");
+        created["task"]!["reminder"]!["nextAtUtc"]!.GetValue<string>().Should().StartWith("2027-05-29T08:00:00");
+        created["reminderWarning"].Should().BeNull();
+        late.Should().Contain("no reminder will be sent");
+        wrong.Should().OnlyContain(w => w.Contains("invalid_reminder"));
+        _modules.Requests.Should().HaveCount(sent);
+    }
+
+    [Fact]
     public async Task TheAnswersOfTheOtherServices_AreTold_WithoutInventingASuccess()
     {
         var (account_id, owner) = await PlannerAsync(canWrite: true);

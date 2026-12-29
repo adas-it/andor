@@ -4,7 +4,9 @@ namespace Andor.Accounts.RestApi.Mcp;
 
 internal sealed record TaskItem(Guid Id, string Title, string? Note, DateOnly? DueDate, DateTime? DoneAt, int Bucket, Guid? AssetId, Guid? GoalId,
     decimal? ExpectedAmount, Guid? ExpectedSubCategoryId, Guid? ExpectedMovementId, int Repeat, DateOnly? RepeatUntil, Guid? ResponsibleUserId,
-    decimal? PaidAmount, DateOnly? PaidOn, string? MovementState);
+    decimal? PaidAmount, DateOnly? PaidOn, string? MovementState, TaskReminderItem? Reminder = null, DateTime? RemindAtUtc = null);
+
+internal sealed record TaskReminderItem(int DaysBefore, TimeOnly Time, string TimeZone, string? Text);
 
 internal sealed record TaskList(int OverdueCount, int Next30DaysCount, int LaterCount, int DoneCount, int? PlanLimit, IReadOnlyList<TaskItem> Items);
 
