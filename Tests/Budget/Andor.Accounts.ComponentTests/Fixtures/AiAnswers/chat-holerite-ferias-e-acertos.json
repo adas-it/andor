@@ -1,0 +1,49 @@
+{
+  "recordedOn": "2026-12-30",
+  "calls": [
+    {
+      "request": {
+        "model": "claude-haiku-5-5",
+        "effort": "low",
+        "instructions": "fda9fb517257d52f",
+        "answerFormat": "c17c6575b8716d93",
+        "accountAndQuestion": "390c2961290ef058",
+        "file": "c4c37e47835cd05a",
+        "otherSettings": "ed81934381b13eeb"
+      },
+      "answer": {
+        "model": "claude-haiku-5-5",
+        "id": "msg_011CiYMNSzW4hiE1sQxHnDS1",
+        "type": "message",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"documentType\":\"payslip\",\"issuer\":{\"name\":\"EMPRESA EXEMPLO, S.A.\",\"taxId\":\"500000000\"},\"numbers\":[\"00000001\"],\"currency\":\"EUR\",\"issueDate\":\"\",\"dueDate\":\"\",\"paidDate\":\"2026-06-25\",\"period\":\"2026-06\",\"total\":3158,\"payment\":{\"method\":\"Banco 0000\",\"last4\":\"\"},\"parts\":[],\"payslip\":{\"earnings\":[{\"label\":\"VENCIMENTO BASE\",\"amount\":1500},{\"label\":\"SUBSIDIO REF.LACARD\",\"amount\":48},{\"label\":\"SUBSIDIO FERIAS\",\"amount\":1500},{\"label\":\"REG. SEG.SOCIAL\",\"amount\":110}],\"deductions\":[{\"label\":\"DE-VENCIMENTO BASE\",\"amount\":50},{\"label\":\"IR-VENCIMENTO BASE\",\"amount\":1000},{\"label\":\"DESCONTO SEG.SOCIAL\",\"amount\":159.5},{\"label\":\"DESC.SEG.SOC.FERIAS\",\"amount\":165},{\"label\":\"I.R.S. SUBS. FERIAS\",\"amount\":135},{\"label\":\"CARREG.CARTAO REF.\",\"amount\":48},{\"label\":\"SEGURO SAUDE\",\"amount\":40}],\"net\":1560.5},\"facts\":[{\"label\":\"Data de admissão\",\"value\":\"2020-01-01\"},{\"label\":\"Categoria\",\"value\":\"TÉCNICO\"},{\"label\":\"Tipo de contrato\",\"value\":\"010\"},{\"label\":\"Dias de trabalho\",\"value\":\"30 DIAS\"},{\"label\":\"Jornada (%)\",\"value\":\"100,00\"},{\"label\":\"Tipo horário\",\"value\":\"H40\"},{\"label\":\"Situação IRS\",\"value\":\"NC-ND-00\"},{\"label\":\"Período processado\",\"value\":\"JUNHO\"},{\"label\":\"Dias de férias (código 09)\",\"value\":\"Férias ano corrente\"},{\"label\":\"Licença sem vencimento (código 30)\",\"value\":\"Sim\"},{\"label\":\"Base de vencimento por dia\",\"value\":\"50,000\"},{\"label\":\"Dias de desconto de vencimento (01-06 a 01-06)\",\"value\":\"1\"},{\"label\":\"Dias de IR sobre vencimento (05-06 a 05-06)\",\"value\":\"1\"},{\"label\":\"Subsídio de férias, valor por dia\",\"value\":\"68,182\"},{\"label\":\"Taxa desconto segurança social\",\"value\":\"11,000%\"},{\"label\":\"Taxa IRS subsídio de férias\",\"value\":\"9,000%\"},{\"label\":\"IRS mensal\",\"value\":\"450,00\"},{\"label\":\"Acumulado rendimento IRS\",\"value\":\"9450,00\"},{\"label\":\"Acumulado retenção IRS\",\"value\":\"850,50\"},{\"label\":\"Acumulado segurança social\",\"value\":\"1039,50\"}]}"
+          }
+        ],
+        "container": null,
+        "stop_reason": "end_turn",
+        "stop_sequence": null,
+        "stop_details": null,
+        "usage": {
+          "input_tokens": 5034,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 2341,
+          "output_tokens_details": {
+            "thinking_tokens": 1384
+          },
+          "service_tier": "standard",
+          "inference_geo": "global",
+          "speed": "standard"
+        },
+        "diagnostics": null
+      }
+    }
+  ]
+}

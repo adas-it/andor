@@ -1,0 +1,49 @@
+{
+  "recordedOn": "2026-12-30",
+  "calls": [
+    {
+      "request": {
+        "model": "claude-haiku-5-5",
+        "effort": "low",
+        "instructions": "fda9fb517257d52f",
+        "answerFormat": "c17c6575b8716d93",
+        "accountAndQuestion": "390c2961290ef058",
+        "file": "aff294f0b927f02d",
+        "otherSettings": "ed81934381b13eeb"
+      },
+      "answer": {
+        "model": "claude-haiku-5-5",
+        "id": "msg_011CiYMPuQX6D32RX7jYuJPU",
+        "type": "message",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"documentType\":\"invoice\",\"issuer\":{\"name\":\"galp (Petrogal, S.A.)\",\"taxId\":\"500697370\"},\"numbers\":[\"900000000002\",\"FT K2614/90000000002\",\"AAAAAAAA-90000000002\"],\"currency\":\"EUR\",\"issueDate\":\"2026-03-24\",\"dueDate\":\"2026-04-14\",\"paidDate\":\"\",\"period\":\"2026-02\",\"total\":102.3,\"payment\":{\"method\":\"Débito Direto\",\"last4\":\"\"},\"parts\":[{\"label\":\"Eletricidade\",\"service\":\"electricity\",\"net\":76.93,\"taxes\":15.21,\"amount\":92.14},{\"label\":\"Gás Natural\",\"service\":\"natural_gas\",\"net\":8.29,\"taxes\":1.87,\"amount\":10.16}],\"payslip\":{\"earnings\":[],\"deductions\":[],\"net\":0},\"facts\":[{\"label\":\"Período de fornecimento\",\"value\":\"15/02/2026 - 28/02/2026\"},{\"label\":\"Potência contratada\",\"value\":\"4,6 kVA\"},{\"label\":\"Tarifa eletricidade\",\"value\":\"Tarifa 4.6 kVA Simples Sem Ciclo\"},{\"label\":\"Consumo eletricidade\",\"value\":\"455 kWh (93 kWh + 362 kWh)\"},{\"label\":\"Preço energia simples\",\"value\":\"0,09640000 €/kWh\"},{\"label\":\"Preço potência contratada\",\"value\":\"0,12630000 €/dia\"},{\"label\":\"Dias de faturação eletricidade\",\"value\":\"14\"},{\"label\":\"Consumo gás natural\",\"value\":\"57 kWh\"},{\"label\":\"Preço termo fixo gás\",\"value\":\"0,07400000 €/dia\"},{\"label\":\"Preço energia gás\",\"value\":\"0,06450000 €/kWh\"},{\"label\":\"Dias de faturação gás\",\"value\":\"14\"},{\"label\":\"Consumo médio eletricidade\",\"value\":\"407 kWh/mês\"},{\"label\":\"Consumo médio gás natural\",\"value\":\"147 kWh/mês\"},{\"label\":\"Desconto vale Continente nesta fatura\",\"value\":\"10,07 €\"},{\"label\":\"Validade do vale Continente\",\"value\":\"2026-05-23\"},{\"label\":\"Envio de leituras\",\"value\":\"25 MAR e 30 MAR\"},{\"label\":\"Número de contador de gás\",\"value\":\"Estimada 14/02/2026 e 28/02/2026\"}]}"
+          }
+        ],
+        "container": null,
+        "stop_reason": "end_turn",
+        "stop_sequence": null,
+        "stop_details": null,
+        "usage": {
+          "input_tokens": 8706,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 3085,
+          "output_tokens_details": {
+            "thinking_tokens": 2286
+          },
+          "service_tier": "standard",
+          "inference_geo": "global",
+          "speed": "standard"
+        },
+        "diagnostics": null
+      }
+    }
+  ]
+}

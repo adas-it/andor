@@ -1,0 +1,49 @@
+{
+  "recordedOn": "2026-12-30",
+  "calls": [
+    {
+      "request": {
+        "model": "claude-haiku-5-5",
+        "effort": "low",
+        "instructions": "8c1a952c2cc9fc81",
+        "answerFormat": "f1823c7fe0f5aead",
+        "accountAndQuestion": "87bfd3d685d71543",
+        "file": "8cbcff5b83448dba",
+        "otherSettings": "ed81934381b13eeb"
+      },
+      "answer": {
+        "model": "claude-haiku-5-5",
+        "id": "msg_011CiYMaBHXJsAtgXTw8FZUZ",
+        "type": "message",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"documentType\":\"invoice\",\"type\":\"expense\",\"name\":\"INDAQUA\",\"issuerTaxId\":\"510 402 887\",\"amount\":115.96,\"currency\":\"EUR\",\"issueDate\":\"2026-02-09\",\"dueDate\":\"2026-02-25\",\"paidDate\":null,\"description\":\"Faturas K8026FA/90000011 (água, saneamento, taxas) e E8026FE/90000021 (resíduos urbanos), período 05.12.2025 a 04.02.2026\",\"paymentMethodId\":\"39cebfa0-6020-1067-9122-eac95bd63a2e\",\"subCategoryId\":null,\"lines\":null,\"repeatMonthly\":true,\"withholdings\":null,\"netAmount\":null,\"discount\":null,\"installmentPlan\":[],\"payments\":[],\"oddItems\":[],\"confidence\":{\"amount\":0.95,\"name\":0.95,\"date\":0.9,\"category\":0.3,\"paymentMethod\":0.9}}"
+          }
+        ],
+        "container": null,
+        "stop_reason": "end_turn",
+        "stop_sequence": null,
+        "stop_details": null,
+        "usage": {
+          "input_tokens": 10719,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 5185,
+          "output_tokens_details": {
+            "thinking_tokens": 4868
+          },
+          "service_tier": "standard",
+          "inference_geo": "global",
+          "speed": "standard"
+        },
+        "diagnostics": null
+      }
+    }
+  ]
+}

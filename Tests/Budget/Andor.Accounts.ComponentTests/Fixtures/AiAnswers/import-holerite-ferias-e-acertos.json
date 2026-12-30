@@ -1,0 +1,49 @@
+{
+  "recordedOn": "2026-12-30",
+  "calls": [
+    {
+      "request": {
+        "model": "claude-haiku-5-5",
+        "effort": "low",
+        "instructions": "8c1a952c2cc9fc81",
+        "answerFormat": "f1823c7fe0f5aead",
+        "accountAndQuestion": "5eafb51e132ebc5f",
+        "file": "c4c37e47835cd05a",
+        "otherSettings": "ed81934381b13eeb"
+      },
+      "answer": {
+        "model": "claude-haiku-5-5",
+        "id": "msg_011CiYMVQoyg4PpoGS8f5Riv",
+        "type": "message",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"documentType\":\"payslip\",\"type\":\"income\",\"name\":\"EMPRESA EXEMPLO\",\"issuerTaxId\":\"500000000\",\"amount\":3158.00,\"currency\":\"EUR\",\"issueDate\":\"2026-06-25\",\"dueDate\":null,\"paidDate\":\"2026-06-25\",\"description\":\"Remuneração junho 2026\",\"paymentMethodId\":null,\"subCategoryId\":\"061d8c1f-f2fc-9e70-5585-1a9ddd237a4f\",\"lines\":[{\"label\":\"VENCIMENTO BASE\",\"subCategoryId\":\"061d8c1f-f2fc-9e70-5585-1a9ddd237a4f\",\"amount\":1500.00},{\"label\":\"SUBSIDIO REF.LACARD\",\"subCategoryId\":\"623efcb9-6a16-61bf-4a76-908eaf69080d\",\"amount\":48.00},{\"label\":\"SUBSIDIO FERIAS\",\"subCategoryId\":\"f5682208-846e-23fa-df3b-6604be9805b3\",\"amount\":1500.00},{\"label\":\"REG. SEG.SOCIAL\",\"subCategoryId\":\"ac8ea018-b6b8-d28d-abdc-2fb524ac443a\",\"amount\":110.00}],\"repeatMonthly\":true,\"withholdings\":[{\"label\":\"DE-VENCIMENTO BASE\",\"subCategoryId\":\"f479eef8-9015-c77a-0fe7-b8eb7c38e490\",\"amount\":50.00},{\"label\":\"IR-VENCIMENTO BASE\",\"subCategoryId\":\"f479eef8-9015-c77a-0fe7-b8eb7c38e490\",\"amount\":1000.00},{\"label\":\"DESCONTO SEG.SOCIAL\",\"subCategoryId\":\"38f88458-5608-3c68-6dc7-d65939013944\",\"amount\":159.50},{\"label\":\"DESC.SEG.SOC.FERIAS\",\"subCategoryId\":\"38f88458-5608-3c68-6dc7-d65939013944\",\"amount\":165.00},{\"label\":\"I.R.S. SUBS. FERIAS\",\"subCategoryId\":\"cd81499f-2965-1926-a104-3d081ce860a3\",\"amount\":135.00},{\"label\":\"CARREG.CARTAO REF.\",\"subCategoryId\":null,\"amount\":48.00},{\"label\":\"SEGURO SAUDE\",\"subCategoryId\":\"ec163c75-10e8-8279-5acd-6399655be957\",\"amount\":40.00}],\"netAmount\":1560.50,\"discount\":null,\"installmentPlan\":[],\"payments\":[],\"oddItems\":[],\"confidence\":{\"amount\":0.95,\"name\":0.9,\"date\":0.85,\"category\":0.8,\"paymentMethod\":0.3}}"
+          }
+        ],
+        "container": null,
+        "stop_reason": "end_turn",
+        "stop_sequence": null,
+        "stop_details": null,
+        "usage": {
+          "input_tokens": 8621,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 2870,
+          "output_tokens_details": {
+            "thinking_tokens": 1949
+          },
+          "service_tier": "standard",
+          "inference_geo": "global",
+          "speed": "standard"
+        },
+        "diagnostics": null
+      }
+    }
+  ]
+}

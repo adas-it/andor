@@ -1,0 +1,49 @@
+{
+  "recordedOn": "2026-12-30",
+  "calls": [
+    {
+      "request": {
+        "model": "claude-haiku-5-5",
+        "effort": "low",
+        "instructions": "fda9fb517257d52f",
+        "answerFormat": "c17c6575b8716d93",
+        "accountAndQuestion": "390c2961290ef058",
+        "file": "8cbcff5b83448dba",
+        "otherSettings": "ed81934381b13eeb"
+      },
+      "answer": {
+        "model": "claude-haiku-5-5",
+        "id": "msg_011CiYMTS45oo8UgizGbzdFn",
+        "type": "message",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"documentType\":\"invoice\",\"issuer\":{\"name\":\"INDAQUA (Gestão de Águas de Oliveira de Azeméis, S.A.)\",\"taxId\":\"510402887\"},\"numbers\":[\"K8026FA/90000011\",\"E8026FE/90000021\"],\"currency\":\"EUR\",\"issueDate\":\"2026-02-09\",\"dueDate\":\"2026-02-25\",\"paidDate\":\"\",\"period\":\"2025-12-05/2026-02-04\",\"total\":115.96,\"payment\":{\"method\":\"Débito em conta (direct debit)\",\"last4\":\"\"},\"parts\":[{\"label\":\"Água e recursos hídricos\",\"service\":\"water\",\"net\":46.6,\"taxes\":3.79,\"amount\":50.39},{\"label\":\"Saneamento\",\"service\":\"sewage\",\"net\":31.2,\"taxes\":2.53,\"amount\":33.73},{\"label\":\"Resíduos urbanos\",\"service\":\"waste\",\"net\":25.22,\"taxes\":6.62,\"amount\":31.84}],\"payslip\":{\"earnings\":[],\"deductions\":[],\"net\":0},\"facts\":[{\"label\":\"Consumo medido (fatura K8026FA)\",\"value\":\"25 m3\"},{\"label\":\"Leitura anterior 04.12.2025\",\"value\":\"113\"},{\"label\":\"Leitura atual 04.02.2026\",\"value\":\"138\"},{\"label\":\"Consumo médio diário\",\"value\":\"403,2 Litros/dia\"},{\"label\":\"Período de faturação\",\"value\":\"05.12.2025 a 04.02.2026\"},{\"label\":\"Tarifa\",\"value\":\"Doméstico\"},{\"label\":\"Diâmetro nominal do contador\",\"value\":\"020mm\"},{\"label\":\"Período ideal de leitura\",\"value\":\"27.02.2026 às 17h30 a 04.03.2026\"},{\"label\":\"Saldo anterior\",\"value\":\"0,00 €\"},{\"label\":\"Taxa de IVA água e saneamento\",\"value\":\"6%\"},{\"label\":\"Taxa de IVA resíduos\",\"value\":\"não sujeito a IVA, art. 2.º n.º 2\"},{\"label\":\"Partilha proporcional da taxa do Estado (6,32 €) entre água e saneamento\",\"value\":\"3,79 € e 2,53 €\"},{\"label\":\"Custo médio água 2025\",\"value\":\"0,57 €/m3\"},{\"label\":\"Custo médio saneamento 2025\",\"value\":\"0,15 €/m3\"},{\"label\":\"Custo médio gestão de resíduos 2025\",\"value\":\"0,96 €/m3\"}]}"
+          }
+        ],
+        "container": null,
+        "stop_reason": "end_turn",
+        "stop_sequence": null,
+        "stop_details": null,
+        "usage": {
+          "input_tokens": 7132,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 3283,
+          "output_tokens_details": {
+            "thinking_tokens": 2458
+          },
+          "service_tier": "standard",
+          "inference_geo": "global",
+          "speed": "standard"
+        },
+        "diagnostics": null
+      }
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "recordedOn": "2026-12-30",
+  "calls": [
+    {
+      "request": {
+        "model": "claude-haiku-5-5",
+        "effort": "low",
+        "instructions": "fda9fb517257d52f",
+        "answerFormat": "c17c6575b8716d93",
+        "accountAndQuestion": "390c2961290ef058",
+        "file": "ef6e3066928f9834",
+        "otherSettings": "ed81934381b13eeb"
+      },
+      "answer": {
+        "model": "claude-haiku-5-5",
+        "id": "msg_011CiYMQtj7n6EFLbiJrsxbs",
+        "type": "message",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"documentType\":\"invoice\",\"issuer\":{\"name\":\"Galp (Petrogal, S.A.)\",\"taxId\":\"500697370\"},\"numbers\":[\"900000000003\",\"FT K2614/90000000003\",\"AAAAAAAA-90000000003\"],\"currency\":\"EUR\",\"issueDate\":\"2026-04-07\",\"dueDate\":\"2026-04-28\",\"paidDate\":\"\",\"period\":\"2026-03\",\"total\":217.47,\"payment\":{\"method\":\"Débito direto\",\"last4\":\"\"},\"parts\":[{\"label\":\"Eletricidade\",\"service\":\"electricity\",\"net\":126.3,\"taxes\":23.23,\"amount\":149.53},{\"label\":\"Gás Natural\",\"service\":\"natural_gas\",\"net\":55.3,\"taxes\":12.64,\"amount\":67.94}],\"payslip\":{\"earnings\":[],\"deductions\":[],\"net\":0},\"facts\":[{\"label\":\"Consumo eletricidade período\",\"value\":\"713 kWh\"},{\"label\":\"Potência contratada\",\"value\":\"4,6 kVA\"},{\"label\":\"Preço energia simples\",\"value\":\"0,09640000 €/kWh\"},{\"label\":\"Preço potência contratada\",\"value\":\"0,12630000 €/dia\"},{\"label\":\"Consumo gás natural medido\",\"value\":\"496 kWh\"},{\"label\":\"Consumo gás natural estimado\",\"value\":\"99 kWh\"},{\"label\":\"Termo fixo gás natural\",\"value\":\"0,07240000 €/dia, 30 dias\"},{\"label\":\"Preço energia gás natural\",\"value\":\"0,06450000 €/kWh\"},{\"label\":\"Vale desconto Continente nesta fatura\",\"value\":\"20,57 €\"},{\"label\":\"Saldo acumulado vales Continente\",\"value\":\"162,35 €\"},{\"label\":\"Válido até (vale)\",\"value\":\"2026-06-06\"},{\"label\":\"Plano de pagamento\",\"value\":\"6 prestações: 176,43 € em 2026-04-28, 10,01 € em 2026-05-28, 10,01 € em 2026-06-28, 10,01 € em 2026-07-28, 10,01 € em 2026-08-28, 1,00 € em 2026-09-28\"},{\"label\":\"Período de leitura\",\"value\":\"25 ABR a 30 ABR\"},{\"label\":\"Período de fornecimento eletricidade\",\"value\":\"2026-03-01 a 2026-03-30\"},{\"label\":\"Contribuinte Família Numerosa\",\"value\":\"Não\"}]}"
+          }
+        ],
+        "container": null,
+        "stop_reason": "end_turn",
+        "stop_sequence": null,
+        "stop_details": null,
+        "usage": {
+          "input_tokens": 11854,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 3432,
+          "output_tokens_details": {
+            "thinking_tokens": 2625
+          },
+          "service_tier": "standard",
+          "inference_geo": "global",
+          "speed": "standard"
+        },
+        "diagnostics": null
+      }
+    }
+  ]
+}

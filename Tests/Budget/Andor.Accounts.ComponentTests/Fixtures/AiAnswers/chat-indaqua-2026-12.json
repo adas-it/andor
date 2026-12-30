@@ -1,0 +1,49 @@
+{
+  "recordedOn": "2026-12-30",
+  "calls": [
+    {
+      "request": {
+        "model": "claude-haiku-5-5",
+        "effort": "low",
+        "instructions": "fda9fb517257d52f",
+        "answerFormat": "c17c6575b8716d93",
+        "accountAndQuestion": "390c2961290ef058",
+        "file": "a086e6383a35efeb",
+        "otherSettings": "ed81934381b13eeb"
+      },
+      "answer": {
+        "model": "claude-haiku-5-5",
+        "id": "msg_011CiYMHkjTmrtccaoxAhqPX",
+        "type": "message",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"documentType\":\"invoice\",\"issuer\":{\"name\":\"INDAQUA Oliveira de Azeméis\",\"taxId\":\"506 302 970\"},\"numbers\":[\"K8026FA/90000012\",\"E8026FE/90000022\"],\"currency\":\"EUR\",\"issueDate\":\"2026-12-10\",\"dueDate\":\"2026-12-28\",\"paidDate\":\"\",\"period\":\"2026-10 a 2026-12\",\"total\":118.5,\"payment\":{\"method\":\"Débito em conta\",\"last4\":\"\"},\"parts\":[{\"label\":\"Água e saneamento\",\"service\":\"water\",\"net\":47.72,\"taxes\":3.94,\"amount\":51.66},{\"label\":\"Saneamento\",\"service\":\"sewage\",\"net\":31.9,\"taxes\":2.63,\"amount\":34.53},{\"label\":\"Resíduos urbanos\",\"service\":\"waste\",\"net\":24.74,\"taxes\":7.57,\"amount\":32.31}],\"payslip\":{\"earnings\":[],\"deductions\":[],\"net\":0},\"facts\":[{\"label\":\"Consumo medido\",\"value\":\"25 m³ (leitura real 268 a 293)\"},{\"label\":\"Consumo médio diário nesta fatura\",\"value\":\"423,7 litros/dia\"},{\"label\":\"Consumo médio diário últimos 12 meses\",\"value\":\"494,5 litros/dia\"},{\"label\":\"Dias faturados\",\"value\":\"59\"},{\"label\":\"Período de faturação\",\"value\":\"07.10.2026 a 04.12.2026\"},{\"label\":\"Tarifa\",\"value\":\"Doméstico\"},{\"label\":\"Diâmetro nominal do contador\",\"value\":\"020mm\"},{\"label\":\"Custo unitário fixo água\",\"value\":\"0,1926 €/dia\"},{\"label\":\"Custo variável água 1º escalão\",\"value\":\"0,6971 €/m³\"},{\"label\":\"Custo variável água 2º escalão\",\"value\":\"1,9586 €/m³\"},{\"label\":\"Custo fixo saneamento\",\"value\":\"0,1730 €/dia\"},{\"label\":\"Custo variável saneamento 1º escalão\",\"value\":\"0,3917 €/m³\"},{\"label\":\"Custo variável saneamento 2º escalão\",\"value\":\"1,3666 €/m³\"},{\"label\":\"Taxa recursos hídricos água\",\"value\":\"0,0480 €/m³\"},{\"label\":\"Taxa recursos hídricos saneamento\",\"value\":\"0,0212 €/m³\"},{\"label\":\"Tarifa fixa RSU\",\"value\":\"0,1590 €/dia\"},{\"label\":\"Tarifa variável RSU\",\"value\":\"0,6144 €/m³\"},{\"label\":\"Taxa gestão resíduos\",\"value\":\"0,3026 €/m³\"},{\"label\":\"Próxima leitura\",\"value\":\"entre 31.12.2026 e 06.01.2027\"},{\"label\":\"Débito em conta a partir de\",\"value\":\"28.12.2026\"}]}"
+          }
+        ],
+        "container": null,
+        "stop_reason": "end_turn",
+        "stop_sequence": null,
+        "stop_details": null,
+        "usage": {
+          "input_tokens": 7132,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 4125,
+          "output_tokens_details": {
+            "thinking_tokens": 3181
+          },
+          "service_tier": "standard",
+          "inference_geo": "global",
+          "speed": "standard"
+        },
+        "diagnostics": null
+      }
+    }
+  ]
+}

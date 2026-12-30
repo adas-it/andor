@@ -1,0 +1,49 @@
+{
+  "recordedOn": "2026-12-30",
+  "calls": [
+    {
+      "request": {
+        "model": "claude-haiku-5-5",
+        "effort": "low",
+        "instructions": "fda9fb517257d52f",
+        "answerFormat": "c17c6575b8716d93",
+        "accountAndQuestion": "390c2961290ef058",
+        "file": "55c05ddca9ed2534",
+        "otherSettings": "ed81934381b13eeb"
+      },
+      "answer": {
+        "model": "claude-haiku-5-5",
+        "id": "msg_011CiYMK73ryJVZgLnt3MF3B",
+        "type": "message",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"documentType\":\"invoice\",\"issuer\":{\"name\":\"Galp (Petrogal, S.A.)\",\"taxId\":\"500697370\"},\"numbers\":[\"900000000001\",\"FT K2611/90000000001\",\"AAAAAAAA-90000000001\"],\"currency\":\"EUR\",\"issueDate\":\"2026-02-18\",\"dueDate\":\"2026-03-11\",\"paidDate\":\"\",\"period\":\"2026-01-15 to 2026-02-14\",\"total\":372.19,\"payment\":{\"method\":\"Débito Direto\",\"last4\":\"\"},\"parts\":[{\"label\":\"Eletricidade\",\"service\":\"electricity\",\"net\":252.63,\"taxes\":57.58,\"amount\":310.21},{\"label\":\"Gás Natural\",\"service\":\"natural_gas\",\"net\":44.68,\"taxes\":17.3,\"amount\":61.98}],\"payslip\":{\"earnings\":[],\"deductions\":[],\"net\":0},\"facts\":[{\"label\":\"Potência contratada\",\"value\":\"4,6 kVA\"},{\"label\":\"Consumo eletricidade\",\"value\":\"1.331 kWh\"},{\"label\":\"Consumo gás natural\",\"value\":\"137 kWh\"},{\"label\":\"Preço energia simples\",\"value\":\"0,15710000 €/kWh\"},{\"label\":\"Termo fixo gás\",\"value\":\"0,08800000 €/dia\"},{\"label\":\"Preço energia gás\",\"value\":\"0,10861200 €/kWh\"},{\"label\":\"Próxima data de leitura\",\"value\":\"2026-03-23 a 2026-03-28\"},{\"label\":\"Vale Continente\",\"value\":\"36,03 €\"},{\"label\":\"Dias de faturação\",\"value\":\"31\"}]}"
+          }
+        ],
+        "container": null,
+        "stop_reason": "end_turn",
+        "stop_sequence": null,
+        "stop_details": null,
+        "usage": {
+          "input_tokens": 8706,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 4591,
+          "output_tokens_details": {
+            "thinking_tokens": 4056
+          },
+          "service_tier": "standard",
+          "inference_geo": "global",
+          "speed": "standard"
+        },
+        "diagnostics": null
+      }
+    }
+  ]
+}

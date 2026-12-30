@@ -1,0 +1,49 @@
+{
+  "recordedOn": "2026-12-30",
+  "calls": [
+    {
+      "request": {
+        "model": "claude-haiku-5-5",
+        "effort": "low",
+        "instructions": "fda9fb517257d52f",
+        "answerFormat": "c17c6575b8716d93",
+        "accountAndQuestion": "390c2961290ef058",
+        "file": "b98c024334274a3a",
+        "otherSettings": "ed81934381b13eeb"
+      },
+      "answer": {
+        "model": "claude-haiku-5-5",
+        "id": "msg_011CiYMLeHr7BhByryZRerE6",
+        "type": "message",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"documentType\":\"invoice\",\"issuer\":{\"name\":\"MEO (MEO - Serviços de Comunicações e Multimédia, S.A.)\",\"taxId\":\"504615947\"},\"numbers\":[\"FT A/900000001\",\"A900000001\"],\"currency\":\"EUR\",\"issueDate\":\"2026-01-17\",\"dueDate\":\"2026-02-05\",\"paidDate\":\"\",\"period\":\"2026-01\",\"total\":63.99,\"payment\":{\"method\":\"Débito Direto\",\"last4\":\"\"},\"parts\":[{\"label\":\"M4e (TV+NET+VOZ+MÓVEL 20GB)\",\"service\":\"internet\",\"net\":43.082,\"taxes\":9.909,\"amount\":52.991},{\"label\":\"Mensalidade de cartão adicional\",\"service\":\"mobile\",\"net\":8.942,\"taxes\":2.057,\"amount\":10.999}],\"payslip\":{\"earnings\":[],\"deductions\":[],\"net\":0},\"facts\":[{\"label\":\"Período de fidelização até\",\"value\":\"2027-03-25\"},{\"label\":\"Encargo por cessação antecipada\",\"value\":\"€ 289,65\"},{\"label\":\"Desconto mensalidade fatura eletrónica\",\"value\":\"-1,000\"},{\"label\":\"Desconto mensalidade\",\"value\":\"-5,000\"},{\"label\":\"Arredondamento\",\"value\":\"-0,004\"},{\"label\":\"Canal W-Sport deixa de estar disponível a partir de\",\"value\":\"2026-03-07\"}]}"
+          }
+        ],
+        "container": null,
+        "stop_reason": "end_turn",
+        "stop_sequence": null,
+        "stop_details": null,
+        "usage": {
+          "input_tokens": 8706,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 2227,
+          "output_tokens_details": {
+            "thinking_tokens": 1750
+          },
+          "service_tier": "standard",
+          "inference_geo": "global",
+          "speed": "standard"
+        },
+        "diagnostics": null
+      }
+    }
+  ]
+}
