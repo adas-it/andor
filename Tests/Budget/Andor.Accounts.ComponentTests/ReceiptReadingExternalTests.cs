@@ -78,6 +78,12 @@ public sealed class ReceiptReadingExternalTests(ITestOutputHelper output)
             draft.PaymentMethod.Should().NotBeNull();
         }
 
+        if (sample.OnlySaysVisa)
+        {
+            draft.PaymentMethod?.Name.Should().Be(Credit.Name);
+            draft.PaymentMethod.Should().NotBeNull();
+        }
+
         if (sample.TaxId is not null)
         {
             string.Concat((proposal.IssuerTaxId ?? "").Where(char.IsAsciiDigit)).Should().Be(sample.TaxId);

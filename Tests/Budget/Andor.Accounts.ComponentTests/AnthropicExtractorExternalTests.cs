@@ -125,12 +125,16 @@ public sealed class AnthropicExtractorExternalTests(Xunit.ITestOutputHelper outp
             context, CancellationToken.None);
 
         result.Status.Should().Be(ExtractionStatus.Ok, string.Join(" | ", logger.Messages));
-        var draft = MovementDraftBuilder.Build(result.Proposal!, context).Draft;
+        var built = MovementDraftBuilder.Build(result.Proposal!, context);
+        var draft = built.Draft;
         draft.Value.Should().Be(23.09m);
-        draft.Discount.Should().Be(new Andor.Accounts.Contracts.FinancialMovements.Response.DraftDiscountOutput(18.17m, "store_balance"));
-        draft.GrossValue.Should().Be(41.26m);
+        // all that left the loyalty card: 0,88 taken before the total and 18,17 used to pay
+        draft.Discount.Should().Be(new Andor.Accounts.Contracts.FinancialMovements.Response.DraftDiscountOutput(19.05m, "store_balance"));
+        draft.GrossValue.Should().Be(42.14m);
         DateOnly.FromDateTime(draft.Date!.Value).Should().Be(new DateOnly(2026, 12, 7));
         draft.SubCategory!.Name.Should().Be("Supermercado");
+        built.WarningCodes.Should().NotContain(MovementDraftBuilder.Warnings.LowConfidencePaymentMethod);
+        draft.PaymentMethod.Should().NotBeNull();
         draft.PaymentMethod!.Name.Should().Be("VISA");
     }
 

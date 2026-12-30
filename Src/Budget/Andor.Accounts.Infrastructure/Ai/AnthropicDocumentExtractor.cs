@@ -56,7 +56,9 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
           with kind "credit".
         - A card or receipt often shows the last digits of the card ("final 1234", "•••• 1234", "xxxx1234"). When a
           payment method of the context has the same last4, it is that method: this is the strongest signal, ahead of
-          the name. Never guess a method from digits that match none.
+          the name. A method with a different last4 is never the one. When the document prints no digits, or the method has
+          no last4, go by the name: the card brand printed (e.g. "VISA") is the method when exactly one method of the
+          context has that brand in its name; otherwise null.
         - name: the merchant/issuer as it would appear on a bank statement, short (e.g. "MEO", "MERCADONA").
         - issuerTaxId: the tax number (NIF, NIPC, CNPJ, VAT) of the issuer as printed, never the customer's; "" when absent.
         - amount: the total to pay/paid, positive, 2 decimals, in the document currency (ISO code in currency).
@@ -83,7 +85,8 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
           (e.g. "Cartao Cliente", "Saldo cartão", "Utilizou do seu Cartão") and the rest with another tender. Then amount =
           what the other tender(s) paid and discount = { amount: the store balance used, kind: "store_balance" }. This
           holds also when the receipt prints the balance used as a discount line already taken from the total: amount is
-          still what was paid. Other promotions and savings already deducted inside the printed total are NOT a discount,
+          still what was paid. When it took balance both ways, add them up: it is the whole balance used in the purchase.
+          Other promotions and savings already deducted inside the printed total are NOT a discount,
           and neither is balance the purchase earned for later, nor the balance left in the card. Otherwise discount = null.
         - installmentPlan: when the document shows the schedule of ONE purchase paid in installments (e.g. the section
           "Programas de parcelamento de compras" of a card statement; the first plan if there are several): one item

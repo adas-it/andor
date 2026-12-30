@@ -9,8 +9,9 @@ namespace Andor.Accounts.ComponentTests;
 /// <param name="StoreBalance">What was paid with the balance of the loyalty card.</param>
 /// <param name="TaxId">Tax number of the store, null when the print is too faded to tell.</param>
 /// <param name="SubCategory">Null when more than one would be right.</param>
+/// <param name="OnlySaysVisa">It names the brand without the end of the card.</param>
 public sealed record ReceiptSample(string FileName, string[] Names, DateOnly Date, decimal Amount, string? Last4 = null,
-    decimal? StoreBalance = null, string? TaxId = null, string? SubCategory = null)
+    decimal? StoreBalance = null, string? TaxId = null, string? SubCategory = null, bool OnlySaysVisa = false)
 {
     public string Path => ReceiptSamples.PathOf(FileName);
 }
@@ -28,15 +29,15 @@ public static class ReceiptSamples
     [
         new("2026-12-19-brasa-rio.jpg", ["Brasa Rio"], new(2026, 12, 19), 28.60m, SubCategory: Restaurant),
         new("2026-12-19-mcdonalds.jpg", ["McDonald's", "Cool Food"], new(2026, 12, 19), 4.70m, CreditLast4, TaxId: "518606376", SubCategory: Restaurant),
-        new("2026-12-20-bricomarche.jpg", Brico, new(2026, 12, 20), 46.66m, TaxId: "516341790"),
+        new("2026-12-20-bricomarche.jpg", Brico, new(2026, 12, 20), 46.66m, TaxId: "516341790", OnlySaysVisa: true),
         new("2026-12-20-bricomarche-2.jpg", Brico, new(2026, 12, 20), 39.99m, TaxId: "516341790", SubCategory: PetFood),
         new("2026-12-20-mercadona.jpg", ["Mercadona"], new(2026, 12, 20), 13.30m, CreditLast4, TaxId: "514038942", SubCategory: Groceries),
-        new("2026-12-21-bricomarche.jpg", Brico, new(2026, 12, 21), 17.98m, TaxId: "516341790"),
+        new("2026-12-21-bricomarche.jpg", Brico, new(2026, 12, 21), 17.98m, TaxId: "516341790", OnlySaysVisa: true),
         new("2026-12-22-aldi.jpg", ["Aldi"], new(2026, 12, 22), 9.99m, OtherDebitLast4, TaxId: "516245708"),
         new("2026-12-22-galp.jpg", ["Galp", "Irmãos Peres"], new(2026, 12, 22), 81.23m, DebitLast4, StoreBalance: 16.58m, TaxId: "501150633", SubCategory: Fuel),
         new("2026-12-23-mercadona.jpg", ["Mercadona"], new(2026, 12, 23), 17.65m, DebitLast4, TaxId: "514038942"),
         new("2026-12-24-bricomarche.jpg", Brico, new(2026, 12, 24), 29.35m, TaxId: "516341790"),
-        new("2026-12-27-bricomarche.jpg", Brico, new(2026, 12, 27), 15.77m, TaxId: "516341790"),
+        new("2026-12-27-bricomarche.jpg", Brico, new(2026, 12, 27), 15.77m, TaxId: "516341790", OnlySaysVisa: true),
         new("2026-12-27-intermarche.jpg", ["Intermarché", "Interoliveira"], new(2026, 12, 27), 7.21m, CreditLast4, TaxId: "515019933", SubCategory: Groceries),
         new("2026-12-27-pingo-doce.jpg", ["Pingo Doce"], new(2026, 12, 27), 19.53m, CreditLast4, TaxId: "500829993", SubCategory: Groceries),
         new("2026-12-30-pingo-doce.jpg", ["Pingo Doce"], new(2026, 12, 30), 6.00m, CreditLast4, TaxId: "500829993", SubCategory: Groceries),
