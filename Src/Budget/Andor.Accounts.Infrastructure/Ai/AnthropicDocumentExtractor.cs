@@ -63,6 +63,8 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
         - issuerTaxId: the tax number (NIF, NIPC, CNPJ, VAT) of the issuer as printed, never the customer's; "" when absent.
         - amount: the total to pay/paid, positive, 2 decimals, in the document currency (ISO code in currency).
         - Dates as YYYY-MM-DD or null. dueDate only for bills; paidDate only when the document proves a payment.
+          When a short date can be read in two ways (26-12-23), the full date printed elsewhere (23-12-2026) settles it, with
+          high confidence.
         - type: "income" only for money received (salary slip, refund); otherwise "expense".
         - lines: only when the document itself splits the total among services that map to different
           subcategories (e.g. TV + internet + phone, or electricity + natural gas); their amounts must add up to amount.

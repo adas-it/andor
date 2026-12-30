@@ -12,8 +12,8 @@ public sealed class AiOptions
     /// <summary>The cheapest Claude model today; never hard-coded in the extractor.</summary>
     public string Model { get; set; } = "claude-haiku-5-5";
 
-    /// <summary>Thinking is on by default on Haiku 5.5 and counts as output: 1500 can truncate.</summary>
-    public int MaxTokens { get; set; } = 4000;
+    /// <summary>Thinking is on by default on Haiku 5.5 and counts as output: a bill of several pages can need more than 4000.</summary>
+    public int MaxTokens { get; set; } = 8000;
 
     /// <summary>A whole document written down once (Larito's chat): more output than a proposal.</summary>
     public int ReadingMaxTokens { get; set; } = 8000;
@@ -21,7 +21,8 @@ public sealed class AiOptions
     /// <summary>low | medium | high. Simple extraction needs no more than low.</summary>
     public string Effort { get; set; } = "low";
 
-    public int TimeoutSeconds { get; set; } = 45;
+    /// <summary>Enough for an answer of <see cref="MaxTokens"/>.</summary>
+    public int TimeoutSeconds { get; set; } = 90;
 
     /// <summary>A statement has one row per transaction (~100 tokens each): far more output than a single bill.</summary>
     public int StatementMaxTokens { get; set; } = 20000;
