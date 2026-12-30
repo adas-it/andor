@@ -67,7 +67,9 @@ public sealed class AnthropicDocumentReader : IDocumentReader
           taxes, the whole cost of that service less its own discounts. Bills often print the services before taxes and the
           taxes and VAT apart: put each one back in its service, using the detail pages and the VAT table. A charge that
           belongs to no service is shared in proportion. The amounts add up to total. Never make a part only for taxes, fees or
-          VAT. With a single service, parts = [].
+          VAT. A package of several services with one printed price is one part, never shared among them: internet when it
+          includes internet. What is charged apart from the package (a sports channel, another SIM card, mobile usage) goes to
+          its own service. With a single service, parts = [].
         - payslip: only for a payslip. earnings has every credit line, allowances and adjustments included; deductions has every
           discount line, as positive amounts, even when the same item is also in the earnings. A correction printed with the
           opposite sign stays with a negative amount. net is the net pay printed, and earnings minus deductions must be net.

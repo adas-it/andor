@@ -70,8 +70,12 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
         - Each of those lines is the whole cost of its service: consumption and tariffs PLUS its own fees, levies and
           VAT, minus its own discounts. The summary of a bill often shows each service before taxes, with taxes and VAT
           apart: add them back to the service they belong to, using the detail pages and the VAT table (each rate refers
-          to the detail rows with the same mark). Never make a line for taxes, fees or VAT; share a charge that belongs to
-          no single service in proportion to the services.
+          to the detail rows with the same mark). Never make a line for taxes, fees or VAT. Never
+          share the total of taxes or VAT of the summary in proportion: work out those of each service from its own detail
+          rows, refunds (negative rows) included. Only a charge that no detail puts under a service is shared in proportion.
+        - The label of each of those lines starts with the name of the service ("Internet", "TV", "Telemóvel"). A package of
+          several services with one printed price is one line, never shared among them: "Internet" when it includes internet.
+          What is charged apart from the package (a sports channel, another SIM card, mobile usage) goes to its own service.
         - Prefer the subcategory and payment method of a known merchant with the same name. When there is none, choose the
           subcategory by the items bought, not by the kind of store (medicine bought in a supermarket is medicine).
         - repeatMonthly: true for monthly bills (telecom, energy, water, subscriptions, rent) and payslips.
@@ -80,6 +84,9 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
           deduction (income tax/IRS, social security, health insurance, union fee…) as positive amounts, with an
           expense subCategoryId from the context when one fits; netAmount = the net pay printed on the payslip.
           amount minus the sum of withholdings must equal netAmount. paymentMethodId = how the net was paid.
+          One withholding per printed deduction row, with the label as printed: never join rows. The subcategory is what
+          the row is: base salary printed as a deduction (days or leave taken back, an adjustment) is not income tax, even
+          when a code like "IR-" comes before its name.
         - For any other document: withholdings = null and netAmount = null.
         - discount: only when part of a purchase was settled with the balance the customer had in a store or loyalty card
           (e.g. "Cartao Cliente", "Saldo cartão", "Utilizou do seu Cartão") and the rest with another tender. Then amount =
