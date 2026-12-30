@@ -7,4 +7,8 @@
     <ProjectReference Include="..\..\..\..\Src\Administrations\Configurations\Andor.ConfigVault.Infrastructure\Andor.ConfigVault.Infrastructure.csproj" />
     <ProjectReference Include="..\..\..\..\Src\Administrations\Configurations\Andor.ConfigVault.Client\Andor.ConfigVault.Client.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The catalog that is deployed, checked by InstalledCatalogTests -->
+    <None Include="..\..\..\..\Src\Administrations\Configurations\Andor.ConfigVault.Service\appsettings.json" Link="configvault.appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

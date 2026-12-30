@@ -75,9 +75,10 @@ it to the push service of the browser. Only the known push services are accepted
 works only for the web app added to the Home Screen (iOS 16.4 or later). When no device receives a push, the notice goes
 to the in-app inbox, unless the notification already has an in-app delivery. A value `<path>` is the page opened on click.
 
-It is off until the key pair exists (`npx web-push generate-vapid-keys`): `WebPush:PublicKey` on the service, and
-`WebPush:PublicKey` and `WebPush:PrivateKey` (secret) on the Function; `WebPush:Subject` is optional (`mailto:` or
-`https:`; default `App:PublicUrl`). Changing the pair invalidates every device.
+It is off until the key pair exists (`npx web-push generate-vapid-keys`): `WebPush:PublicKey` on the service (ConfigVault
+secret `web-push-public-key`; restart the service after setting it), and `WebPush:PublicKey` and `WebPush:PrivateKey`
+(secret) on the Function; `WebPush:Subject` is optional (`mailto:` or `https:`; default `App:PublicUrl`). Changing the pair
+invalidates every device.
 
 ## Configuration
 
