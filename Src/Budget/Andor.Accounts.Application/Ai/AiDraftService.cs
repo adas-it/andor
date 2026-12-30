@@ -157,7 +157,7 @@ public partial class AiDraftService(
             return Fail<AiDraftOutput>(AccountErrors.AiNotConfigured());
         }
 
-        var account = await accounts.GetPartialAsync(accountId, Interfaces.AccountParts.None, cancellationToken);
+        var account = await accounts.GetPartialAsync(accountId, Interfaces.AccountParts.Currency, cancellationToken);
         if (account is null)
         {
             return Fail<AiDraftOutput>(AccountErrors.AccountNotFound());
@@ -225,7 +225,7 @@ public partial class AiDraftService(
         CancellationToken cancellationToken)
     {
         var draft = await drafts.GetAsync(accountId.Value, draftId, cancellationToken);
-        var account = await accounts.GetPartialAsync(accountId, Interfaces.AccountParts.None, cancellationToken);
+        var account = await accounts.GetPartialAsync(accountId, Interfaces.AccountParts.Currency, cancellationToken);
         if (account is null || draft is null || draft.IsExpired(DateTime.UtcNow))
         {
             return Fail<AiDraftOutput>(AccountErrors.AiDraftNotFound());
