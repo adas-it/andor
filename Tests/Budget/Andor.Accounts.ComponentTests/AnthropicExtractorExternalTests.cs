@@ -8,13 +8,20 @@ using Microsoft.Extensions.Options;
 namespace Andor.Accounts.ComponentTests;
 
 /// <summary>
-/// Manual check against the real API (costs a fraction of a cent). Runs only when <c>ANTHROPIC_API_KEY</c> is set, as an
-/// environment variable or in the user secrets of this project: <c>dotnet test --filter Category=External</c>. The PDF is generated here, with no personal data.
+/// The reading of documents by the AI. The one generated here uses the recorded answer (<see cref="AiAnswers"/>); the ones of
+/// <c>Fixtures/Private/</c> call the real AI, only when <see cref="AiAnswers.Switch"/> is on and there is a key.
 /// </summary>
 [Trait("Category", "External")]
 public sealed class AnthropicExtractorExternalTests(Xunit.ITestOutputHelper output)
 {
     internal const string NoKey = "Needs ANTHROPIC_API_KEY (environment variable or user secrets); never set in the pipeline.";
+
+    /// <summary>For the documents of <c>Fixtures/Private/</c>: their answers are never recorded, so they need the real AI.</summary>
+    private static string PrivateKey()
+    {
+        Assert.SkipUnless(AiAnswers.Real, $"A private document is only read by the real AI: {AiAnswers.Switch}=1.");
+        return AiAnswers.RealKey()!;
+    }
 
     /// <summary>The key from the environment or the user secrets; null (never an exception) when there is none.</summary>
     internal static string? ApiKey()
@@ -39,6 +46,10 @@ public sealed class AnthropicExtractorExternalTests(Xunit.ITestOutputHelper outp
     /// <summary><c>Fixtures/Private/</c> is git-ignored: real documents with personal data stay on this machine.</summary>
     private static string PrivateFixture(string fileName, [System.Runtime.CompilerServices.CallerFilePath] string here = "")
         => Path.Combine(Path.GetDirectoryName(here)!, "Fixtures", "Private", fileName);
+
+    private static async Task<DocumentFile> FileOf(string folder, string fileName, [System.Runtime.CompilerServices.CallerFilePath] string here = "")
+        => new(await File.ReadAllBytesAsync(Path.Combine(Path.GetDirectoryName(here)!, "Fixtures", folder, fileName), TestContext.Current.CancellationToken),
+            "application/pdf", fileName);
 
     private static byte[] SampleInvoicePdf()
     {
@@ -73,46 +84,42 @@ public sealed class AnthropicExtractorExternalTests(Xunit.ITestOutputHelper outp
     }
 
     [Fact]
-    public async Task RealApi_ReadsASimpleInvoice()
-    {
-        // skipped (not failed) when there is no key: the pipeline never calls the real API
-        var key = ApiKey();
-        Assert.SkipWhen(key is null, NoKey);
+    public Task RealApi_ReadsASimpleInvoice()
+        => AiAnswers.RunAsync("simple-invoice", async ai =>
+        {
+            var logger = new ListLogger();
+            var extractor = ai.Extractor(logger);
+            var tv = StableId.Of("TV a Cabo");
+            var internet = StableId.Of("Internet");
+            var debit = StableId.Of("Débito automático");
+            var context = new ExtractionContext("EUR", new DateOnly(2026, 9, 2),
+                [
+                    new ContextSubCategory(tv, "TV a Cabo", StableId.Of("Comunicação"), "Comunicação", "expense", null, null),
+                    new ContextSubCategory(internet, "Internet", StableId.Of("Comunicação"), "Comunicação", "expense", null, null),
+                ],
+                [new ContextPaymentMethod(debit, "Débito automático", 6, "automatic_debit", null, null, null)],
+                []);
 
-        var logger = new ListLogger();
-        var extractor = new AnthropicDocumentExtractor(Options.Create(new AiOptions { ApiKey = key! }), logger);
-        var tv = Guid.NewGuid();
-        var internet = Guid.NewGuid();
-        var debit = Guid.NewGuid();
-        var context = new ExtractionContext("EUR", new DateOnly(2026, 9, 2),
-            [
-                new ContextSubCategory(tv, "TV a Cabo", Guid.NewGuid(), "Comunicação", "expense", null, null),
-                new ContextSubCategory(internet, "Internet", Guid.NewGuid(), "Comunicação", "expense", null, null),
-            ],
-            [new ContextPaymentMethod(debit, "Débito automático", 6, "automatic_debit", null, null, null)],
-            []);
+            var result = await extractor.ExtractAsync(new DocumentFile(SampleInvoicePdf(), "application/pdf", "meo.pdf"), context,
+                CancellationToken.None);
 
-        var result = await extractor.ExtractAsync(new DocumentFile(SampleInvoicePdf(), "application/pdf", "meo.pdf"), context,
-            CancellationToken.None);
-
-        result.Status.Should().Be(ExtractionStatus.Ok, string.Join(" | ", logger.Messages));
-        var draft = MovementDraftBuilder.Build(result.Proposal!, context).Draft;
-        draft.Value.Should().Be(95);
-        draft.Name.Should().NotBeNullOrWhiteSpace();
-        draft.Status.Should().Be("planned");
-    }
+            result.Status.Should().Be(ExtractionStatus.Ok, string.Join(" | ", logger.Messages));
+            var draft = MovementDraftBuilder.Build(result.Proposal!, context).Draft;
+            draft.Value.Should().Be(95);
+            draft.Name.Should().NotBeNullOrWhiteSpace();
+            draft.Status.Should().Be("planned");
+        });
 
     /// <summary>A real supermarket receipt paid partly with the store's loyalty balance.</summary>
     [Fact]
     public async Task RealApi_ReadsTheStoreBalanceOfAReceiptAsADiscount()
     {
-        var key = ApiKey();
+        var key = PrivateKey();
         var path = PrivateFixture("Fatura_Cartao_Continente_20261207_2008.pdf");
-        Assert.SkipWhen(key is null, NoKey);
         Assert.SkipUnless(File.Exists(path), $"Needs the private fixture {Path.GetFileName(path)} in Fixtures/Private/ (git-ignored).");
 
         var logger = new ListLogger();
-        var extractor = new AnthropicDocumentExtractor(Options.Create(new AiOptions { ApiKey = key! }), logger);
+        var extractor = new AnthropicDocumentExtractor(Options.Create(new AiOptions { ApiKey = key }), logger);
         var market = Guid.NewGuid();
         var visa = Guid.NewGuid();
         var context = new ExtractionContext("EUR", new DateOnly(2026, 12, 8),
@@ -138,81 +145,71 @@ public sealed class AnthropicExtractorExternalTests(Xunit.ITestOutputHelper outp
         draft.PaymentMethod!.Name.Should().Be("VISA");
     }
 
-    /// <summary>
-    /// A real payslip (income) read by the AI. Skipped when the key or the file is missing; the file lives only in the
-    /// git-ignored <c>Fixtures/Private/</c>. The draft goes to the test output, never to an assertion message in CI.
-    /// </summary>
+    /// <summary>A payslip (income) in an account without rules: gross, deductions and net.</summary>
     [Fact]
-    public async Task RealApi_ReadsAPayslip()
-    {
-        // skipped (not failed) without the key or the file: Fixtures/Private/ is git-ignored, so it never exists in the pipeline
-        var key = ApiKey();
-        var path = PrivateFixture("Payslip_2026-10-22.pdf");
-        Assert.SkipWhen(key is null, NoKey);
-        Assert.SkipUnless(File.Exists(path), $"Needs the private fixture {Path.GetFileName(path)} in Fixtures/Private/ (git-ignored).");
-
-        var logger = new ListLogger();
-        var extractor = new AnthropicDocumentExtractor(Options.Create(new AiOptions { ApiKey = key! }), logger);
-        var salary = Guid.NewGuid();
-        var bonus = Guid.NewGuid();
-        var transfer = Guid.NewGuid();
-        var context = new ExtractionContext("EUR", new DateOnly(2026, 10, 25),
-            [
-                new ContextSubCategory(salary, "Salário", Guid.NewGuid(), "Renda", "income", null, null),
-                new ContextSubCategory(bonus, "Bónus", Guid.NewGuid(), "Renda", "income", null, null),
-                new ContextSubCategory(Guid.NewGuid(), "Supermercado", Guid.NewGuid(), "Alimentação", "expense", null, null),
-                new ContextSubCategory(Guid.NewGuid(), "IRS", Guid.NewGuid(), "Impostos", "expense", null, null),
-                new ContextSubCategory(Guid.NewGuid(), "Segurança Social", Guid.NewGuid(), "Impostos", "expense", null, null),
-                new ContextSubCategory(Guid.NewGuid(), "Seguro saúde", Guid.NewGuid(), "Saúde", "expense", null, null),
-            ],
-            [
-                new ContextPaymentMethod(transfer, "Transferência", 5, "transfer", null, null, null),
-                new ContextPaymentMethod(Guid.NewGuid(), "Retido na fonte", 8, "withheld_at_source", null, null, null),
-            ],
-            []);
-
-        var result = await extractor.ExtractAsync(new DocumentFile(await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken), "application/pdf", Path.GetFileName(path)),
-            context, CancellationToken.None);
-
-        result.Status.Should().Be(ExtractionStatus.Ok, string.Join(" | ", logger.Messages));
-        var built = MovementDraftBuilder.Build(result.Proposal!, context);
-        var draft = built.Draft;
-        output.WriteLine($"tokens: {result.InputTokens} in / {result.OutputTokens} out");
-        output.WriteLine($"documentType={draft.DocumentType} kind={draft.Kind} name={draft.Name} value={draft.Value} {draft.Currency} " +
-                         $"date={draft.Date:yyyy-MM-dd} status={draft.Status} subCategory={draft.SubCategory?.Name} " +
-                         $"payment={draft.PaymentMethod?.Name} repeat={draft.RepeatMonthly}");
-        output.WriteLine($"aiFields: {string.Join(", ", draft.AiFields)} · warnings: {string.Join(", ", built.WarningCodes)}");
-        foreach (var line in draft.Lines ?? [])
+    public Task RealApi_ReadsAPayslip()
+        => AiAnswers.RunAsync("payslip-without-rules", async ai =>
         {
-            output.WriteLine($"  + {line.Label}: {line.Value} ({line.SubCategory?.Name ?? "sem subcategoria"})");
-        }
+            var logger = new ListLogger();
+            var extractor = ai.Extractor(logger);
+            var context = new ExtractionContext("EUR", new DateOnly(2026, 7, 25),
+                [
+                    new ContextSubCategory(StableId.Of("Salário"), "Salário", StableId.Of("Renda"), "Renda", "income", null, null),
+                    new ContextSubCategory(StableId.Of("Bónus"), "Bónus", StableId.Of("Renda"), "Renda", "income", null, null),
+                    new ContextSubCategory(StableId.Of("Supermercado"), "Supermercado", StableId.Of("Alimentação"), "Alimentação", "expense", null, null),
+                    new ContextSubCategory(StableId.Of("IRS"), "IRS", StableId.Of("Impostos"), "Impostos", "expense", null, null),
+                    new ContextSubCategory(StableId.Of("Segurança Social"), "Segurança Social", StableId.Of("Impostos"), "Impostos", "expense", null, null),
+                    new ContextSubCategory(StableId.Of("Seguro saúde"), "Seguro saúde", StableId.Of("Saúde"), "Saúde", "expense", null, null),
+                ],
+                [
+                    new ContextPaymentMethod(StableId.Of("Transferência"), "Transferência", 5, "transfer", null, null, null),
+                    new ContextPaymentMethod(StableId.Of("Retido na fonte"), "Retido na fonte", 8, "withheld_at_source", null, null, null),
+                ],
+                []);
 
-        foreach (var withholding in draft.Withholdings ?? [])
-        {
-            output.WriteLine($"  - {withholding.Label}: {withholding.Value} ({withholding.SubCategory?.Name ?? "sem subcategoria"})");
-        }
+            var result = await extractor.ExtractAsync(await FileOf("Rules", "holerite-simples.pdf"),
+                context, CancellationToken.None);
 
-        output.WriteLine($"net: {draft.NetValue}");
+            result.Status.Should().Be(ExtractionStatus.Ok, string.Join(" | ", logger.Messages));
+            var built = MovementDraftBuilder.Build(result.Proposal!, context);
+            var draft = built.Draft;
+            output.WriteLine($"tokens: {result.InputTokens} in / {result.OutputTokens} out");
+            output.WriteLine($"documentType={draft.DocumentType} kind={draft.Kind} name={draft.Name} value={draft.Value} {draft.Currency} " +
+                             $"date={draft.Date:yyyy-MM-dd} status={draft.Status} subCategory={draft.SubCategory?.Name} " +
+                             $"payment={draft.PaymentMethod?.Name} repeat={draft.RepeatMonthly}");
+            output.WriteLine($"aiFields: {string.Join(", ", draft.AiFields)} · warnings: {string.Join(", ", built.WarningCodes)}");
+            foreach (var line in draft.Lines ?? [])
+            {
+                output.WriteLine($"  + {line.Label}: {line.Value} ({line.SubCategory?.Name ?? "sem subcategoria"})");
+            }
 
-        built.IsUnreadable.Should().BeFalse();
-        draft.Kind.Should().Be("income");
-        draft.Value.Should().BeGreaterThan(0);
-        draft.Date.Should().NotBeNull();
-        draft.DocumentType.Should().Be("payslip");
-        draft.Withholdings.Should().NotBeNullOrEmpty("a payslip has deductions (tax, social security…)");
-        draft.NetValue.Should().BeGreaterThan(0);
-        (draft.Value - draft.Withholdings!.Sum(w => w.Value)).Should().Be(draft.NetValue, "gross − deductions = net");
-        built.WarningCodes.Should().NotContain(MovementDraftBuilder.Warnings.PayslipTotalsMismatch);
-    }
+            foreach (var withholding in draft.Withholdings ?? [])
+            {
+                output.WriteLine($"  - {withholding.Label}: {withholding.Value} ({withholding.SubCategory?.Name ?? "sem subcategoria"})");
+            }
 
-    private static readonly Guid DebitCardId = Guid.NewGuid(), DirectDebitId = Guid.NewGuid(), TransferId = Guid.NewGuid();
-    private static readonly Guid CreditCardId = Guid.NewGuid();
+            output.WriteLine($"net: {draft.NetValue}");
+
+            built.IsUnreadable.Should().BeFalse();
+            draft.Kind.Should().Be("income");
+            draft.Value.Should().Be(1620);
+            DateOnly.FromDateTime(draft.Date!.Value).Should().Be(new DateOnly(2026, 7, 24));
+            draft.DocumentType.Should().Be("payslip");
+            draft.Withholdings.Should().NotBeNullOrEmpty("a payslip has deductions (tax, social security…)");
+            draft.NetValue.Should().Be(1160);
+            (draft.Value - draft.Withholdings!.Sum(w => w.Value)).Should().Be(draft.NetValue, "gross − deductions = net");
+            built.WarningCodes.Should().NotContain(MovementDraftBuilder.Warnings.PayslipTotalsMismatch);
+        });
+
+    private static readonly Guid DebitCardId = StableId.Of("Cartão de débito"), DirectDebitId = StableId.Of("Débito automático"),
+        TransferId = StableId.Of("Transferência");
+    private static readonly Guid CreditCardId = StableId.Of("Classic Exemplo");
 
     /// <summary>A family account like the real one: the subcategories a Portuguese statement needs, and a card closing on day 9.</summary>
     private static ExtractionContext StatementContext()
     {
         ContextSubCategory Sub(string name, string category, string type = "expense")
-            => new(Guid.NewGuid(), name, Guid.NewGuid(), category, type, null, null);
+            => new(StableId.Of(name), name, StableId.Of(category), category, type, null, null);
         return new ExtractionContext("EUR", new DateOnly(2026, 11, 29),
             [
                 Sub("Supermercado", "Alimentação"), Sub("Restaurante", "Alimentação"), Sub("Farmácia", "Saúde"), Sub("Veterinário", "Pets"),
@@ -226,23 +223,18 @@ public sealed class AnthropicExtractorExternalTests(Xunit.ITestOutputHelper outp
                 new ContextPaymentMethod(DebitCardId, "Cartão de débito", 2, "debit", null, null, null),
                 new ContextPaymentMethod(DirectDebitId, "Débito automático", 6, "automatic_debit", null, null, null),
                 new ContextPaymentMethod(TransferId, "Transferência", 5, "transfer", null, null, null),
-                new ContextPaymentMethod(CreditCardId, "Classic CEMG", 3, "credit", 9, 29, null),
+                new ContextPaymentMethod(CreditCardId, "Classic Exemplo", 3, "credit", 9, 29, null),
             ],
             []);
     }
 
-    private async Task<ProposedStatement> ReadStatementAsync(string fileName)
+    private async Task<ProposedStatement> ReadStatementAsync(AiAnswers ai, string folder, string fileName)
     {
-        var key = ApiKey();
-        var path = PrivateFixture(fileName);
-        Assert.SkipWhen(key is null, NoKey);
-        Assert.SkipUnless(File.Exists(path), $"Needs the private fixture {fileName} in Fixtures/Private/ (git-ignored).");
-
         var logger = new ListLogger();
-        var extractor = new AnthropicDocumentExtractor(Options.Create(new AiOptions { ApiKey = key! }), logger);
+        var extractor = ai.Extractor(logger);
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var context = StatementContext();
-        var result = await extractor.ExtractStatementAsync(new DocumentFile(await File.ReadAllBytesAsync(path), "application/pdf", fileName),
+        var result = await extractor.ExtractStatementAsync(await FileOf(folder, fileName),
             context, CancellationToken.None);
 
         result.Status.Should().Be(ExtractionStatus.Ok, string.Join(" | ", logger.Messages));
@@ -259,43 +251,47 @@ public sealed class AnthropicExtractorExternalTests(Xunit.ITestOutputHelper outp
         return statement;
     }
 
-    /// <summary>Montepio account statement, October 2026: 85 movements, balance 407,49 → 228,22.</summary>
     [Fact]
-    public async Task RealApi_ReadsABankStatement()
-    {
-        var statement = await ReadStatementAsync("BankStatement_2026-10.pdf");
+    public Task RealApi_ReadsABankStatement()
+        => AiAnswers.RunAsync("bank-statement", async ai =>
+        {
+            var statement = await ReadStatementAsync(ai, "Statements", "extrato-conta-2026-10.pdf");
 
-        statement.DocumentType.Should().Be("bank_statement");
-        var rows = statement.Rows!;
-        rows.Count.Should().Be(85, "the statement lists 85 movements and no balance lines");
-        var net = rows.Sum(r => r.Type == "income" ? r.Amount : -r.Amount);
-        net.Should().BeApproximately(228.22m - 407.49m, 5m, "opening + movements = closing balance");
-        rows.Should().OnlyContain(r => r.Date!.StartsWith("2026-10"));
-        rows.Should().Contain(r => r.Type == "income" && r.Amount == 2611.14m);
-    }
+            statement.DocumentType.Should().Be("bank_statement");
+            var rows = statement.Rows!;
+            rows.Count.Should().Be(71, "the statement lists 71 movements, and the balance lines are not movements");
+            rows.Where(r => r.Type == "income").Sum(r => r.Amount).Should().Be(2882.55m);
+            rows.Where(r => r.Type == "expense").Sum(r => r.Amount).Should().Be(2105.78m, "opening + income - expense = closing balance");
+            rows.Should().OnlyContain(r => r.Date!.StartsWith("2026-10") || r.Date!.StartsWith("2026-09"));
+            rows.Should().Contain(r => r.Type == "income" && r.Amount == 1850.40m);
+        });
 
-    /// <summary>Montepio card statement 11/2026: 36 lines in "Detalhe de Movimentos" (4.169,20); payments and installment plans are out.</summary>
+    /// <summary>With the cards of two people; the payment of the previous bill and the instalment plan are not purchases.</summary>
     [Fact]
-    public async Task RealApi_ReadsACardStatement()
-    {
-        var statement = await ReadStatementAsync("CardStatement_2026-11.pdf");
+    public Task RealApi_ReadsACardStatement()
+        => AiAnswers.RunAsync("card-statement", async ai =>
+        {
+            var statement = await ReadStatementAsync(ai, "Statements", "extrato-cartao-2026-11.pdf");
 
-        statement.DocumentType.Should().Be("card_statement");
-        statement.PaymentMethodId.Should().Be(CreditCardId.ToString());
-        var rows = statement.Rows!;
-        rows.Should().NotContain(r => r.Amount == 3100.32m || r.Amount == 1035.53m, "payments of previous bills are not purchases");
-        rows.Where(r => r.Type == "expense").Sum(r => r.Amount).Should().BeApproximately(4169.20m, 25m, "TOTAL DE MOVIMENTOS");
-        rows.Should().OnlyContain(r => r.Date!.StartsWith("2026-10") || r.Date!.StartsWith("2026-11"));
-    }
+            statement.DocumentType.Should().Be("card_statement");
+            statement.PaymentMethodId.Should().Be(CreditCardId.ToString());
+            var rows = statement.Rows!;
+            rows.Should().NotContain(r => r.Amount == 612.35m, "the payment of the previous bill is not a purchase");
+            rows.Count.Should().Be(20);
+            rows.Where(r => r.Type == "expense").Sum(r => r.Amount).Should().Be(941.39m, "TOTAL DE MOVIMENTOS");
+            rows.Where(r => r.Type == "income").Sum(r => r.Amount).Should().Be(25.90m, "a return in a shop");
+            rows.Should().OnlyContain(r => r.Date!.StartsWith("2026-10") || r.Date!.StartsWith("2026-11"));
+        });
 
-    /// <summary>A single MEO bill uploaded in the list: one row of 75,65.</summary>
+    /// <summary>A single bill uploaded in the list of a statement: one row.</summary>
     [Fact]
-    public async Task RealApi_ReadsASingleBillAsOneRow()
-    {
-        var statement = await ReadStatementAsync("Bill_MEO_2026-11.pdf");
+    public Task RealApi_ReadsASingleBillAsOneRow()
+        => AiAnswers.RunAsync("bill-as-statement", async ai =>
+        {
+            var statement = await ReadStatementAsync(ai, "Rules", "meo-2026-11.pdf");
 
-        statement.Rows.Should().ContainSingle().Which.Amount.Should().Be(75.65m);
-    }
+            statement.Rows.Should().ContainSingle().Which.Amount.Should().Be(75.65m);
+        });
 
     internal sealed class ListLogger : Microsoft.Extensions.Logging.ILogger<AnthropicDocumentExtractor>
     {

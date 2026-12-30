@@ -42,8 +42,8 @@ public static class DocumentRuleSamples
         Sub(Salary, "Trabalho", "income"), Sub(Meal, "Trabalho", "income"), Sub(Holiday, "Trabalho", "income"), Sub(OtherIncome, "Trabalho", "income"),
     ];
 
-    private static readonly ContextPaymentMethod Debit = new(Guid.NewGuid(), "Débito direto", 6, "automatic_debit", null, null, null);
-    private static readonly ContextPaymentMethod Withheld = new(Guid.NewGuid(), "Retido na fonte", 8, "withheld_at_source", null, null, null);
+    private static readonly ContextPaymentMethod Debit = new(StableId.Of("Débito direto"), "Débito direto", 6, "automatic_debit", null, null, null);
+    private static readonly ContextPaymentMethod Withheld = new(StableId.Of("Retido na fonte"), "Retido na fonte", 8, "withheld_at_source", null, null, null);
 
     /// <summary>The names have no category on purpose: only the rule can tell it.</summary>
     private static readonly IReadOnlyList<KnownMerchant> Merchants =
@@ -160,7 +160,7 @@ public static class DocumentRuleSamples
     }
 
     private static ContextSubCategory Sub(string name, string category, string type = "expense")
-        => new(Guid.NewGuid(), name, Guid.NewGuid(), category, type, null, null);
+        => new(StableId.Of(name), name, StableId.Of(category), category, type, null, null);
 
     private static Guid IdOf(string name) => SubCategories.Single(s => s.Name == name).Id;
 

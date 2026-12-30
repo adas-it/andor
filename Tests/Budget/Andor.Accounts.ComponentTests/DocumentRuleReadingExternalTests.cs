@@ -1,18 +1,12 @@
 using Andor.Accounts.Application.Ai;
-using Andor.Accounts.Application.Ai.Assistant;
 using Andor.Accounts.Application.Ai.Documents;
-using Andor.Accounts.Infrastructure.Ai;
 using FluentAssertions;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 
 namespace Andor.Accounts.ComponentTests;
 
 /// <summary>
-/// The documents of <c>Fixtures/Rules/</c> read by the real AI and then put through the rule of the account, in the two ways
-/// the app has: the import and Larito's chat. Like <see cref="AnthropicExtractorExternalTests"/>, it runs only when
-/// <c>ANTHROPIC_API_KEY</c> is set and is skipped in the pipeline:
-/// <c>dotnet test --filter FullyQualifiedName~DocumentRuleReadingExternalTests</c>.
+/// The documents of <c>Fixtures/Rules/</c> read by the AI and then put through the rule of the account, in the two ways the app
+/// has: the import and Larito's chat. With recorded answers, or with the real AI when <see cref="AiAnswers.Switch"/> is on.
 /// </summary>
 [Trait("Category", "External")]
 public sealed class DocumentRuleReadingExternalTests(ITestOutputHelper output)
@@ -39,41 +33,36 @@ public sealed class DocumentRuleReadingExternalTests(ITestOutputHelper output)
 
     [Theory]
     [MemberData(nameof(DocumentRuleSamples.FileNames), MemberType = typeof(DocumentRuleSamples))]
-    public async Task RealApi_TheImport_FollowsTheRule(string fileName)
-    {
-        var key = AnthropicExtractorExternalTests.ApiKey();
-        Assert.SkipWhen(key is null, AnthropicExtractorExternalTests.NoKey);
+    public Task RealApi_TheImport_FollowsTheRule(string fileName)
+        => AiAnswers.RunAsync($"import-{Path.GetFileNameWithoutExtension(fileName)}", async ai =>
+        {
+            var sample = DocumentRuleSamples.Get(fileName);
+            var logger = new AnthropicExtractorExternalTests.ListLogger();
+            var extractor = ai.Extractor(logger);
 
-        var sample = DocumentRuleSamples.Get(fileName);
-        var logger = new AnthropicExtractorExternalTests.ListLogger();
-        var extractor = new AnthropicDocumentExtractor(Options.Create(new AiOptions { ApiKey = key! }), logger);
+            var result = await extractor.ExtractAsync(await FileOf(sample), sample.Context, TestContext.Current.CancellationToken);
 
-        var result = await extractor.ExtractAsync(await FileOf(sample), sample.Context, TestContext.Current.CancellationToken);
-
-        result.Status.Should().Be(ExtractionStatus.Ok, string.Join(" | ", logger.Messages));
-        var ruled = DocumentRules.Apply(result.Proposal!, [sample.Rule], [], sample.Context);
-        var built = MovementDraftBuilder.Build(ruled, sample.Context);
-        Write("import", sample, built, ruled, result.Proposal!.IssuerTaxId);
-        sample.ShouldFollowTheRule(built, ruled);
-    }
+            result.Status.Should().Be(ExtractionStatus.Ok, string.Join(" | ", logger.Messages));
+            var ruled = DocumentRules.Apply(result.Proposal!, [sample.Rule], [], sample.Context);
+            var built = MovementDraftBuilder.Build(ruled, sample.Context);
+            Write("import", sample, built, ruled, result.Proposal!.IssuerTaxId);
+            sample.ShouldFollowTheRule(built, ruled);
+        });
 
     [Theory]
     [MemberData(nameof(DocumentRuleSamples.FileNames), MemberType = typeof(DocumentRuleSamples))]
-    public async Task RealApi_TheChat_FollowsTheRule(string fileName)
-    {
-        var key = AnthropicExtractorExternalTests.ApiKey();
-        Assert.SkipWhen(key is null, AnthropicExtractorExternalTests.NoKey);
+    public Task RealApi_TheChat_FollowsTheRule(string fileName)
+        => AiAnswers.RunAsync($"chat-{Path.GetFileNameWithoutExtension(fileName)}", async ai =>
+        {
+            var sample = DocumentRuleSamples.Get(fileName);
+            var reader = ai.Reader();
 
-        var sample = DocumentRuleSamples.Get(fileName);
-        var reader = new AnthropicDocumentReader(Options.Create(new AiOptions { ApiKey = key! }), Options.Create(new AssistantOptions()),
-            NullLogger<AnthropicDocumentReader>.Instance);
+            var reading = await reader.ReadAsync(await FileOf(sample), TestContext.Current.CancellationToken);
 
-        var reading = await reader.ReadAsync(await FileOf(sample), TestContext.Current.CancellationToken);
-
-        reading.Status.Should().Be(ExtractionStatus.Ok);
-        var problems = DocumentContents.Problems(reading.Content!);
-        var result = MovementProposals.Build(DocumentContents.Settle(reading.Content!, problems), DocumentRuleSamples.Choices, [sample.Rule], sample.Context);
-        Write($"chat ({reading.Calls.Count} calls, problems={string.Join(",", problems)})", sample, result.Built, result.Ruled, reading.Content!.Issuer.TaxId);
-        sample.ShouldFollowTheRule(result.Built, result.Ruled);
-    }
+            reading.Status.Should().Be(ExtractionStatus.Ok);
+            var problems = DocumentContents.Problems(reading.Content!);
+            var result = MovementProposals.Build(DocumentContents.Settle(reading.Content!, problems), DocumentRuleSamples.Choices, [sample.Rule], sample.Context);
+            Write($"chat ({reading.Calls.Count} calls, problems={string.Join(",", problems)})", sample, result.Built, result.Ruled, reading.Content!.Issuer.TaxId);
+            sample.ShouldFollowTheRule(result.Built, result.Ruled);
+        });
 }
