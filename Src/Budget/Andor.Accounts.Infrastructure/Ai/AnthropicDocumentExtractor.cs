@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Andor.Accounts.Application.Ai;
+using Andor.Accounts.Domain.Ai;
 using Anthropic;
 using Anthropic.Models.Messages;
 using Microsoft.Extensions.Logging;
@@ -63,6 +64,8 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
         - issuerTaxId: the tax number (NIF, NIPC, CNPJ, VAT) of the issuer as printed, never the customer's; "" when absent.
         - amount: the total to pay/paid, positive, 2 decimals, in the document currency (ISO code in currency).
         - Dates as YYYY-MM-DD or null. dueDate only for bills; paidDate only when the document proves a payment.
+          When a short date can be read in two ways (26-12-23), the full date printed elsewhere (23-12-2026) settles it, with
+          high confidence.
         - type: "income" only for money received (salary slip, refund); otherwise "expense".
         - lines: only when the document itself splits the total among services that map to different
           subcategories (e.g. TV + internet + phone, or electricity + natural gas); their amounts must add up to amount.
@@ -70,8 +73,12 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
         - Each of those lines is the whole cost of its service: consumption and tariffs PLUS its own fees, levies and
           VAT, minus its own discounts. The summary of a bill often shows each service before taxes, with taxes and VAT
           apart: add them back to the service they belong to, using the detail pages and the VAT table (each rate refers
-          to the detail rows with the same mark). Never make a line for taxes, fees or VAT; share a charge that belongs to
-          no single service in proportion to the services.
+          to the detail rows with the same mark). Never make a line for taxes, fees or VAT. Never
+          share the total of taxes or VAT of the summary in proportion: work out those of each service from its own detail
+          rows, refunds (negative rows) included. Only a charge that no detail puts under a service is shared in proportion.
+        - The label of each of those lines starts with the name of the service ("Internet", "TV", "Telemóvel"). A package of
+          several services with one printed price is one line, never shared among them: "Internet" when it includes internet.
+          What is charged apart from the package (a sports channel, another SIM card, mobile usage) goes to its own service.
         - Prefer the subcategory and payment method of a known merchant with the same name. When there is none, choose the
           subcategory by the items bought, not by the kind of store (medicine bought in a supermarket is medicine).
         - repeatMonthly: true for monthly bills (telecom, energy, water, subscriptions, rent) and payslips.
@@ -80,6 +87,10 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
           deduction (income tax/IRS, social security, health insurance, union fee…) as positive amounts, with an
           expense subCategoryId from the context when one fits; netAmount = the net pay printed on the payslip.
           amount minus the sum of withholdings must equal netAmount. paymentMethodId = how the net was paid.
+          One withholding per printed deduction row, with the label as printed: never join rows. The subcategory is what
+          the row is: base salary printed as a deduction (days or leave taken back, an adjustment) is not income tax, even
+          when a code like "IR-" comes before its name. A row that prints only its base, quantity or rate, with nothing in
+          the deductions column, is not a withholding.
         - For any other document: withholdings = null and netAmount = null.
         - discount: only when part of a purchase was settled with the balance the customer had in a store or loyalty card
           (e.g. "Cartao Cliente", "Saldo cartão", "Utilizou do seu Cartão") and the rest with another tender. Then amount =
@@ -94,11 +105,23 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
           interest plus taxes) as printed. Copy the printed amounts; never calculate them from the interest rate. Then
           the document is about that purchase: name = its merchant, amount = the purchase value, type "expense",
           paymentMethodId = the card, paidDate = null, lines = null. Without such a schedule installmentPlan = [].
+          A plan to pay a bill of services (energy, water, telecom) in installments is not this case: installmentPlan = [],
+          amount = the total of the bill, dueDate = the one of the bill, and its lines stay.
         - payments: only when a receipt shows that ONE purchase was paid with two or three different payment methods
           (e.g. "Cartão Refeição 165,00" and "Visa ····1234 35,00"): one item per method with the amount it paid, in the
           order printed, adding up to amount (the total paid with those methods); paymentMethodId = the first one. Use only
           methods of the context (match by name or last4). If a method does not match any, or the amounts do not add up,
           payments = []. A purchase paid with a single method, installments or a store balance (discount) is not this.
+        - oddItems: only in a receipt of a store that mainly sells other things (e.g. perfume, toys or clothes bought in a
+          supermarket): the items printed that belong to one of these groups: cosmetics (perfume, make-up and beauty
+          sets, never everyday hygiene such as shampoo, soap, toothpaste or deodorant), toys, clothing, medicine, pets,
+          electronics. One entry per printed item, with its label as printed, the amount paid for it after its own
+          discount, and subCategoryId = the expense subcategory of the context for that item, "" when none fits. Fill
+          amount, lines and the subCategoryId of the document as if this field did not exist: when no known merchant
+          decides it, the document still takes the subcategory of the items that make up most of the amount, even when
+          those are odd items (a supermarket receipt that is mostly make-up is beauty). Food, drinks, cleaning and household goods are
+          never odd in a supermarket. When the store sells mainly that group (a perfumery, a toy shop, a pharmacy), when
+          the receipt prints no items, or when in doubt, oddItems = [].
         - confidence: 0..1 for each field you filled (0 for a field you left null); lower it when you are guessing.
         """;
 
@@ -183,6 +206,19 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
                 [AmountField] = new { type = NumberType },
             },
         };
+        var oddItem = new
+        {
+            type = ObjectType,
+            additionalProperties = false,
+            required = new[] { LabelField, "group", SubCategoryField, AmountField },
+            properties = new Dictionary<string, object>
+            {
+                [LabelField] = new { type = StringType },
+                ["group"] = new { type = StringType, @enum = ItemGroups.All },
+                [SubCategoryField] = new { type = StringType },
+                [AmountField] = new { type = NumberType },
+            },
+        };
         var properties = new Dictionary<string, object>
         {
             ["documentType"] = new { type = StringType, @enum = new[] { "invoice", "receipt", "payment_proof", "payslip", "other" } },
@@ -205,6 +241,7 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
             // not nullable (empty when there is none): the API allows at most 16 union-typed parameters
             ["installmentPlan"] = new { type = "array", items = installment },
             ["payments"] = new { type = "array", items = payment },
+            ["oddItems"] = new { type = "array", items = oddItem },
             ["confidence"] = confidence,
         };
 

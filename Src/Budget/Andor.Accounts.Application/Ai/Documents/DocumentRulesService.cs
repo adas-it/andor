@@ -162,6 +162,7 @@ public sealed class DocumentRulesService(
 
         return data.Kind switch
         {
+            DocumentRuleKinds.ItemGroup => DocumentRuleParams.Of(rule).Match == DocumentRuleParamsOf(data).Match,
             DocumentRuleKinds.IgnoreItem => DocumentNames.Words(DocumentRuleParams.Of(rule).Match)
                 .SetEquals(DocumentNames.Words(DocumentRuleParamsOf(data).Match)),
             DocumentRuleKinds.Note => string.Equals(rule.Text, data.Text, StringComparison.OrdinalIgnoreCase),
@@ -178,6 +179,11 @@ public sealed class DocumentRulesService(
         var kind = input.Kind?.Trim().ToLowerInvariant() ?? string.Empty;
         var (supplier, taxId, text) = (Trim(input.Supplier), Trim(input.SupplierTaxId), Trim(input.Text));
         var (match, name) = (Trim(input.Match), Trim(input.Name));
+        if (kind == DocumentRuleKinds.ItemGroup)
+        {
+            return ValidateItemGroup(match, text, input.SubCategoryId, context);
+        }
+
         var payslip = kind == DocumentRuleKinds.IgnoreItem || Trim(input.DocumentType).Equals(DocumentContents.Payslip, StringComparison.OrdinalIgnoreCase);
         if (!DocumentRuleKinds.All.Contains(kind))
         {
@@ -234,6 +240,22 @@ public sealed class DocumentRulesService(
             _ => new DocumentRuleParams(),
         };
         return (new DocumentRuleData(kind, supplier, taxId, payslip ? DocumentContents.Payslip : string.Empty, text, parameters.ToJson()), null);
+    }
+
+    /// <summary>It is for any store: a supplier, if sent, is not kept.</summary>
+    private static (DocumentRuleData? Data, string? Problem) ValidateItemGroup(string group, string text, Guid? subCategoryId,
+        ExtractionContext context)
+    {
+        group = group.ToLowerInvariant();
+        var problem = !ItemGroups.All.Contains(group) ? $"The match must be one of: {string.Join(", ", ItemGroups.All)}."
+            : text.Length > DocumentRule.MaxText ? $"A text is too long: up to {DocumentRule.MaxText} characters."
+            : subCategoryId is not null && DocumentRules.SubCategory(context, subCategoryId, income: false) is null
+                ? "The category is not an expense in use in this account."
+                : null;
+        return problem is not null
+            ? (null, problem)
+            : (new DocumentRuleData(DocumentRuleKinds.ItemGroup, string.Empty, string.Empty, string.Empty, text,
+                new DocumentRuleParams { Match = group, SubCategoryId = subCategoryId }.ToJson()), null);
     }
 
     private static string Trim(string? text) => string.Join(' ', (text ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));

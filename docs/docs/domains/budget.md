@@ -502,6 +502,12 @@ Spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`. All under `v1/account/{acco
 - As regras de documentos da conta ([assistant.md](assistant.md#rules-about-documents-laritos-memory)) são aplicadas ao rascunho
   em código, também quando ele vem do cache. A resposta traz `appliedRules`, e `POST /ai-draft/{draftId}/rebuild` com
   `ignoreRuleIds` refaz o rascunho sem elas, sem chamar a IA.
+- **Pergunta sobre itens fora do comum** (`question`): a mesma leitura devolve `oddItems`, os itens que não são o que a loja
+  mais vende (perfume no supermercado), cada um com grupo, valor e subcategoria. `OddItems` (código, não a IA) decide: no
+  máximo uma pergunta por documento, sobre o grupo de maior valor, a partir de 5,00 e de 20% da compra, e só se a resposta mudar
+  a categoria. Não pergunta em compra já dividida, com saldo da loja, com mais de uma forma de pagamento ou parcelada, nem quando
+  uma regra do fornecedor (`single_line`, `split_by_service`) ou do grupo (`item_group`) já resolve. A resposta só muda o
+  formulário; a regra é gravada à parte. Os nomes dos itens ficam só na proposta cifrada (`ProposalJson`), não no rascunho.
 - **Holerite** (`documentType = payslip`): a IA devolve o bruto (`value`) dividido nos itens de receita (`lines`, que podem
   vir sem subcategoria), os descontos (`withholdings`, cada um com subcategoria de despesa quando houver) e o líquido do
   documento (`netValue`); o servidor confere bruto − descontos = líquido (aviso `payslip_totals_mismatch`) e indica a

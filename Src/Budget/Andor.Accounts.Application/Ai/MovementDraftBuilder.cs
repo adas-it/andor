@@ -460,7 +460,7 @@ public static class MovementDraftBuilder
             Cents(withholding.Amount));
     }
 
-    private static DraftSubCategoryOutput Output(ContextSubCategory s)
+    internal static DraftSubCategoryOutput Output(ContextSubCategory s)
         => new(s.Id.ToString(), s.Name, s.CategoryId.ToString(), s.CategoryName, s.Icon, s.Color);
 
     private static T? Find<T>(IEnumerable<T> items, string? id, Func<T, Guid> key) where T : class

@@ -77,5 +77,21 @@ public static class DocumentRuleKinds
     /// <summary>Free text Larito takes into account in the chat; the code does nothing with it.</summary>
     public const string Note = "note";
 
-    public static readonly IReadOnlyList<string> All = [SingleLine, SplitByService, IgnoreItem, Defaults, Note];
+    /// <summary>Items of one group (<see cref="ItemGroups"/>) in a purchase of any store: the category they go to, or none to not be asked.</summary>
+    public const string ItemGroup = "item_group";
+
+    public static readonly IReadOnlyList<string> All = [SingleLine, SplitByService, IgnoreItem, Defaults, Note, ItemGroup];
+}
+
+/// <summary>What may look out of place in a purchase (perfume in the supermarket receipt).</summary>
+public static class ItemGroups
+{
+    public const string Cosmetics = "cosmetics";
+    public const string Toys = "toys";
+    public const string Clothing = "clothing";
+    public const string Medicine = "medicine";
+    public const string Pets = "pets";
+    public const string Electronics = "electronics";
+
+    public static readonly IReadOnlyList<string> All = [Cosmetics, Toys, Clothing, Medicine, Pets, Electronics];
 }

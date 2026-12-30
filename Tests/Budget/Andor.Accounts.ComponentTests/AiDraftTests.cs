@@ -81,6 +81,13 @@ public sealed class FakeDocumentExtractor : IDocumentExtractor
                 IssueDate = today.ToString("yyyy-MM-dd"), PaymentMethodId = Method("Nubank"), SubCategoryId = Sub("TV a Cabo"),
                 Discount = new ProposedDiscount { Amount = 18.17m, Kind = "store_balance" }, Confidence = sure,
             },
+            // two items that are not what the store sells
+            "odd-items" => new ProposedMovement
+            {
+                DocumentType = "receipt", Type = "expense", Name = "MERCADO", Amount = 50m, Currency = context.Currency,
+                IssueDate = today.ToString("yyyy-MM-dd"), PaymentMethodId = Method("Débito automático"), SubCategoryId = Sub("TV a Cabo"),
+                OddItems = [new() { Label = "PERFUME", Group = "cosmetics", SubCategoryId = Sub("Internet"), Amount = 20m }], Confidence = sure,
+            },
             "usd" => meo with { Currency = "USD" },
             "brl" => meo with { Currency = "R$" },
             "unsure" => meo with { Confidence = sure with { Category = 0.3 } },
@@ -305,6 +312,52 @@ public sealed class AiDraftTests : IAsyncLifetime
         ignored.Draft.Lines.Should().HaveCount(2);
         _extractor.Calls.Should().Be(1);
     }
+
+    [Fact]
+    public async Task ItemsOutOfPlace_AreAskedAbout_UntilARuleAnswers_WithoutTheAi()
+    {
+        var b = await CreateAsync();
+        var bytes = System.Text.Encoding.ASCII.GetBytes("%PDF-1.4 odd /Type /Page");
+        Task<AiDraftOutput> Draft() => DraftOf(b, bytes);
+        async Task<Andor.Accounts.Contracts.Assistant.DocumentRuleOutput> Rule(Guid? subCategory, string group = "Cosmetics")
+            => await ReadAsync<Andor.Accounts.Contracts.Assistant.DocumentRuleOutput>(await RuleAsync(b, group, subCategory));
+
+        var asked = await Draft();
+        var again = await Draft();
+        var silent = await Rule(null);
+        var quiet = await Draft();
+        var always = await Rule(Guid.Parse(asked.Question!.SubCategory!.Id));
+        var ruled = await Draft();
+        var ignored = await ReadAsync<AiDraftOutput>(await b.Owner.PostAsJsonAsync(
+            $"v1/account/{b.AccountId}/financial-movement/ai-draft/{ruled.DraftId}/rebuild",
+            new AiDraftRebuildInput([always.Id]), ComponentTestJson.Options, TestContext.Current.CancellationToken));
+
+        asked.Question.Value.Should().Be(20);
+        asked.Question.Items.Should().ContainSingle().Which.Label.Should().Be("PERFUME");
+        again.Question.Should().BeEquivalentTo(asked.Question, "the kept reading asks the same");
+        quiet.Question.Should().BeNull();
+        quiet.AppliedRules.Should().BeEmpty();
+        always.Id.Should().Be(silent.Id, "a rule about the same group is replaced");
+        always.Match.Should().Be("cosmetics");
+        always.Supplier.Should().BeEmpty();
+        ruled.Question.Should().BeNull();
+        ruled.Draft.Lines!.Select(l => l.Value).Should().Equal(30, 20);
+        ruled.AppliedRules.Should().ContainSingle().Which.Match.Should().Be("cosmetics");
+        ignored.Question.Should().NotBeNull();
+        _extractor.Calls.Should().Be(1);
+        (await ErrorCodeAsync(await RuleAsync(b, "tyres", null))).Should().Be(16_212);
+        (await ErrorCodeAsync(await RuleAsync(b, "toys", Guid.NewGuid()))).Should().Be(16_212);
+    }
+
+    private static async Task<AiDraftOutput> DraftOf(Budget b, byte[] bytes)
+        => await ReadAsync<AiDraftOutput>(await DraftAsync(b, File("odd-items.pdf", bytes: bytes)));
+
+    private static Task<HttpResponseMessage> RuleAsync(Budget b, string group, Guid? subCategory)
+        => b.Owner.PostAsJsonAsync($"v1/account/{b.AccountId}/assistant/rules",
+            new Andor.Accounts.Contracts.Assistant.DocumentRuleInput
+            {
+                Kind = "item_group", Match = group, SubCategoryId = subCategory, Supplier = "not kept",
+            }, ComponentTestJson.Options, TestContext.Current.CancellationToken);
 
     [Fact]
     public async Task ADocumentInTheCurrencyOfTheAccount_IsNotSaidToBeInAnother()

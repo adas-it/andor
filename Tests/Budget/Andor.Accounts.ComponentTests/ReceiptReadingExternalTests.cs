@@ -106,4 +106,23 @@ public sealed class ReceiptReadingExternalTests(ITestOutputHelper output)
         built.Draft.Value.Should().Be(sample.Amount);
         built.Draft.PaymentMethod.Should().BeNull();
     }
+
+    /// <summary>
+    /// Beauty sets and toy figures in a supermarket are pointed at; plain groceries are not. The purchase keeps the category
+    /// of what it mostly is.
+    /// </summary>
+    [Theory]
+    [InlineData("2026-12-23-mercadona.jpg", "cosmetics", "Beleza")]
+    [InlineData("2026-12-22-aldi.jpg", "toys", "Brinquedos")]
+    [InlineData("2026-12-20-mercadona.jpg", null, ReceiptSamples.Groceries)]
+    public async Task RealApi_PointsAtTheItemsOutOfPlace(string fileName, string? group, string category)
+    {
+        var (proposal, built) = await ReadAsync(ReceiptSamples.Get(fileName), Context(Credit, Debit, OtherDebit));
+
+        var groups = proposal.OddItems!.Select(i => i.Group).Distinct();
+        output.WriteLine(string.Join(", ", proposal.OddItems!.Select(i => $"{i.Label} {i.Group} {i.Amount}")));
+        groups.Should().Equal(group is null ? [] : [group]);
+        built.Draft.SubCategory?.Name.Should().Be(category);
+        built.Draft.SubCategory.Should().NotBeNull();
+    }
 }

@@ -55,7 +55,8 @@ public sealed class AnthropicDocumentReader : IDocumentReader
         - Copy what is printed; never calculate a value the document does not have, except where a rule below says so. A
           text that is absent is "", a list with nothing is [], a number that is absent is 0.
         - Dates as YYYY-MM-DD. dueDate is the due or direct debit date. paidDate only when the document proves a payment.
-        - issuer: who issued the document, never the customer; taxId is its own tax number (NIF, NIPC, CNPJ, VAT). On a
+        - issuer: who issued the document, never the customer; name is the brand printed (the logo), with the company after it
+          in brackets when it is another name: "Brand (Company, S.A.)"; taxId is its own tax number (NIF, NIPC, CNPJ, VAT). On a
           payslip it is the employer.
         - numbers: the numbers that identify the document. period: the month or period it refers to (YYYY-MM when it is one).
         - currency: the ISO code (EUR, BRL, USD), also when only the symbol is printed.
@@ -65,9 +66,13 @@ public sealed class AnthropicDocumentReader : IDocumentReader
         - parts: only when the total is made of different services (electricity and natural gas; internet, tv and phone), one
           per service. net is the service before taxes; taxes are the taxes, levies and fees that belong to it; amount = net +
           taxes, the whole cost of that service less its own discounts. Bills often print the services before taxes and the
-          taxes and VAT apart: put each one back in its service, using the detail pages and the VAT table. A charge that
-          belongs to no service is shared in proportion. The amounts add up to total. Never make a part only for taxes, fees or
-          VAT. With a single service, parts = [].
+          taxes and VAT apart: put each one back in its service, using the detail pages and the VAT table. Never
+          share the total of taxes or VAT of the summary in proportion: work out those of each service from its own detail
+          rows, refunds (negative rows) included. Only a charge that no detail puts under a service is shared in proportion.
+          The amounts add up to total. Never make a part only for taxes, fees or
+          VAT. A package of several services with one printed price is one part, never shared among them: internet when it
+          includes internet. What is charged apart from the package (a sports channel, another SIM card, mobile usage) goes to
+          its own service. With a single service, parts = [].
         - payslip: only for a payslip. earnings has every credit line, allowances and adjustments included; deductions has every
           discount line, as positive amounts, even when the same item is also in the earnings. A correction printed with the
           opposite sign stays with a negative amount. net is the net pay printed, and earnings minus deductions must be net.

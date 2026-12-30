@@ -12,7 +12,26 @@ public record AiDraftOutput(
 {
     /// <summary>The rules of the account ("memória do Larito") this draft follows.</summary>
     public IReadOnlyList<Assistant.AppliedRuleOutput> AppliedRules { get; init; } = [];
+
+    /// <summary>What Larito asks about the document; null when nothing looks out of place. Answering is optional.</summary>
+    public DraftQuestionOutput? Question { get; init; }
 }
+
+/// <summary>
+/// Items that do not look like the rest of the purchase, for the person to say whether they were a present. <c>Group</c>:
+/// cosmetics | toys | clothing | medicine | pets | electronics (the app writes the question in the person's language).
+/// <c>Value</c>: what they cost together. <c>SubCategory</c>: where they go when they are for the family;
+/// <c>GiftSubCategory</c>: where they go as a present. Each is null when the account has no such category in use; medicine and
+/// pets are never offered as a present.
+/// </summary>
+public record DraftQuestionOutput(
+    string Group,
+    decimal Value,
+    IReadOnlyList<DraftQuestionItemOutput> Items,
+    DraftSubCategoryOutput? SubCategory,
+    DraftSubCategoryOutput? GiftSubCategory);
+
+public record DraftQuestionItemOutput(string Label, decimal Value);
 
 /// <summary>Body of <c>POST .../ai-draft/{draftId}/rebuild</c>: the rules to leave out this time.</summary>
 public record AiDraftRebuildInput(IReadOnlyList<Guid>? IgnoreRuleIds);
