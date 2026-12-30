@@ -1,0 +1,49 @@
+{
+  "recordedOn": "2026-12-30",
+  "calls": [
+    {
+      "request": {
+        "model": "claude-haiku-5-5",
+        "effort": "low",
+        "instructions": "8c1a952c2cc9fc81",
+        "answerFormat": "f1823c7fe0f5aead",
+        "accountAndQuestion": "8bcb6f5350a34493",
+        "file": "982c38b424a27438",
+        "otherSettings": "ed81934381b13eeb"
+      },
+      "answer": {
+        "model": "claude-haiku-5-5",
+        "id": "msg_011CiYMdVFqsM1fGoaeN8gKp",
+        "type": "message",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"documentType\":\"invoice\",\"type\":\"expense\",\"name\":\"MEO\",\"issuerTaxId\":\"504615947\",\"amount\":102.83,\"currency\":\"EUR\",\"issueDate\":\"2026-06-17\",\"dueDate\":\"2026-07-08\",\"paidDate\":null,\"description\":\"Fatura MEO junho 2026\",\"paymentMethodId\":\"39cebfa0-6020-1067-9122-eac95bd63a2e\",\"subCategoryId\":null,\"lines\":[{\"label\":\"Internet (pacote M4e com TV, net, voz e móvel 20GB, com descontos)\",\"subCategoryId\":\"31a4e857-ecde-700d-da0a-26ea3392e596\",\"amount\":54.21},{\"label\":\"TV Sport TV Total MS\",\"subCategoryId\":\"414386af-88bd-f7e8-b553-48d658e13a80\",\"amount\":29.16},{\"label\":\"Telemóvel cartão adicional e consumos\",\"subCategoryId\":\"1f6d51f2-4122-a2f0-0731-30cb4671fccb\",\"amount\":19.46}],\"repeatMonthly\":true,\"withholdings\":null,\"netAmount\":null,\"discount\":null,\"installmentPlan\":[],\"payments\":[],\"oddItems\":[],\"confidence\":{\"amount\":0.97,\"name\":0.95,\"date\":0.9,\"category\":0.8,\"paymentMethod\":0.9}}"
+          }
+        ],
+        "container": null,
+        "stop_reason": "end_turn",
+        "stop_sequence": null,
+        "stop_details": null,
+        "usage": {
+          "input_tokens": 12293,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 1491,
+          "output_tokens_details": {
+            "thinking_tokens": 1032
+          },
+          "service_tier": "standard",
+          "inference_geo": "global",
+          "speed": "standard"
+        },
+        "diagnostics": null
+      }
+    }
+  ]
+}

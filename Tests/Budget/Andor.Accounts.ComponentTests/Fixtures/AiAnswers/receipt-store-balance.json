@@ -1,0 +1,49 @@
+{
+  "recordedOn": "2026-12-30",
+  "calls": [
+    {
+      "request": {
+        "model": "claude-haiku-5-5",
+        "effort": "low",
+        "instructions": "8c1a952c2cc9fc81",
+        "answerFormat": "f1823c7fe0f5aead",
+        "accountAndQuestion": "044649c257685789",
+        "file": "e37b39d53d311fac",
+        "otherSettings": "ed81934381b13eeb"
+      },
+      "answer": {
+        "model": "claude-haiku-5-5",
+        "id": "msg_011CiYMHkgESxCE12Y3ErzrU",
+        "type": "message",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"documentType\":\"receipt\",\"type\":\"expense\",\"name\":\"CONTINENTE\",\"issuerTaxId\":\"PT502011475\",\"amount\":23.09,\"currency\":\"EUR\",\"issueDate\":\"2026-12-07\",\"dueDate\":null,\"paidDate\":\"2026-12-07\",\"description\":\"Continente Oliveira de Azeméis: supermercado, bebé, padaria e take away, pago com cartão de cliente e VISA\",\"paymentMethodId\":\"1387610f-1b3c-9ed6-a397-a03eb9d6364b\",\"subCategoryId\":\"3ca32666-7234-8ffa-1743-87fe755d1b21\",\"lines\":null,\"repeatMonthly\":false,\"withholdings\":null,\"netAmount\":null,\"discount\":{\"amount\":19.05,\"kind\":\"store_balance\"},\"installmentPlan\":[],\"payments\":[],\"oddItems\":[],\"confidence\":{\"amount\":0.9,\"name\":0.95,\"date\":0.9,\"category\":0.9,\"paymentMethod\":0.75}}"
+          }
+        ],
+        "container": null,
+        "stop_reason": "end_turn",
+        "stop_sequence": null,
+        "stop_details": null,
+        "usage": {
+          "input_tokens": 5507,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 1399,
+          "output_tokens_details": {
+            "thinking_tokens": 1056
+          },
+          "service_tier": "standard",
+          "inference_geo": "global",
+          "speed": "standard"
+        },
+        "diagnostics": null
+      }
+    }
+  ]
+}

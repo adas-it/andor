@@ -1,0 +1,49 @@
+{
+  "recordedOn": "2026-12-30",
+  "calls": [
+    {
+      "request": {
+        "model": "claude-haiku-5-5",
+        "effort": "low",
+        "instructions": "8c1a952c2cc9fc81",
+        "answerFormat": "f1823c7fe0f5aead",
+        "accountAndQuestion": "088d00c53c658c03",
+        "file": "e6df813b5fd5c821",
+        "otherSettings": "ed81934381b13eeb"
+      },
+      "answer": {
+        "model": "claude-haiku-5-5",
+        "id": "msg_011CiYMJMsZadfrm5gBNVUtV",
+        "type": "message",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"documentType\":\"receipt\",\"type\":\"expense\",\"name\":\"BRICO MARCHÉ\",\"issuerTaxId\":\"516341790\",\"amount\":17.98,\"currency\":\"EUR\",\"issueDate\":\"2026-12-21\",\"dueDate\":null,\"paidDate\":\"2026-12-21\",\"description\":\"Alicate e barrote\",\"paymentMethodId\":\"a1bd25a7-3ef3-a04c-5e39-bfd5a373d20c\",\"subCategoryId\":\"620a96f7-975b-c903-55fb-f90d6d8a9af3\",\"lines\":null,\"repeatMonthly\":false,\"withholdings\":null,\"netAmount\":null,\"discount\":null,\"installmentPlan\":[],\"payments\":[],\"oddItems\":[],\"confidence\":{\"amount\":0.97,\"name\":0.85,\"date\":0.9,\"category\":0.9,\"paymentMethod\":0.6}}"
+          }
+        ],
+        "container": null,
+        "stop_reason": "end_turn",
+        "stop_sequence": null,
+        "stop_details": null,
+        "usage": {
+          "input_tokens": 9324,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 566,
+          "output_tokens_details": {
+            "thinking_tokens": 272
+          },
+          "service_tier": "standard",
+          "inference_geo": "global",
+          "speed": "standard"
+        },
+        "diagnostics": null
+      }
+    }
+  ]
+}

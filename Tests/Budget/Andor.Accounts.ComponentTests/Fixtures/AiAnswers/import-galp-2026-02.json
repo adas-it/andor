@@ -1,0 +1,49 @@
+{
+  "recordedOn": "2026-12-30",
+  "calls": [
+    {
+      "request": {
+        "model": "claude-haiku-5-5",
+        "effort": "low",
+        "instructions": "8c1a952c2cc9fc81",
+        "answerFormat": "f1823c7fe0f5aead",
+        "accountAndQuestion": "4a54a81113324f9f",
+        "file": "55c05ddca9ed2534",
+        "otherSettings": "ed81934381b13eeb"
+      },
+      "answer": {
+        "model": "claude-haiku-5-5",
+        "id": "msg_011CiYMWHoaa9XUuh3w5aa8K",
+        "type": "message",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"documentType\":\"invoice\",\"type\":\"expense\",\"name\":\"GALP\",\"issuerTaxId\":\"500697370\",\"amount\":372.19,\"currency\":\"EUR\",\"issueDate\":\"2026-02-18\",\"dueDate\":\"2026-03-11\",\"paidDate\":null,\"description\":\"Fatura eletricidade e gás natural, período 15/01/2026 a 14/02/2026\",\"paymentMethodId\":\"39cebfa0-6020-1067-9122-eac95bd63a2e\",\"subCategoryId\":null,\"lines\":[{\"label\":\"Eletricidade (comercialização, tarifas de acesso, taxas e IVA)\",\"subCategoryId\":\"32edc896-60a9-1459-cc34-a78a277e8048\",\"amount\":310.21},{\"label\":\"Gás natural (comercialização, tarifas de acesso, taxas e IVA)\",\"subCategoryId\":\"666c753d-3542-96d5-800b-a5f61ab9144a\",\"amount\":61.98}],\"repeatMonthly\":true,\"withholdings\":null,\"netAmount\":null,\"discount\":null,\"installmentPlan\":[],\"payments\":[],\"oddItems\":[],\"confidence\":{\"amount\":0.97,\"name\":0.95,\"date\":0.95,\"category\":0.9,\"paymentMethod\":0.9}}"
+          }
+        ],
+        "container": null,
+        "stop_reason": "end_turn",
+        "stop_sequence": null,
+        "stop_details": null,
+        "usage": {
+          "input_tokens": 12293,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 2981,
+          "output_tokens_details": {
+            "thinking_tokens": 2553
+          },
+          "service_tier": "standard",
+          "inference_geo": "global",
+          "speed": "standard"
+        },
+        "diagnostics": null
+      }
+    }
+  ]
+}

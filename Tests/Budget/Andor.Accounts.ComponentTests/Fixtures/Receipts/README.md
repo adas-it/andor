@@ -6,6 +6,6 @@ of employees) and the files have no metadata. Never add an original here; origin
 git-ignored. The fiscal QR code of a Portuguese receipt holds the tax number of the buyer, so cover it too.
 
 Left visible on purpose: the last 4 digits of the card (they link the payment method) and the amounts of the loyalty card
-in the Galp receipt (store balance).
+in the Galp and Continente receipts (store balance).
 
 What each photo says is written in `ReceiptSamples.cs`.

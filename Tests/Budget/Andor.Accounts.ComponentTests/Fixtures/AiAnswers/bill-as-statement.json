@@ -1,0 +1,49 @@
+{
+  "recordedOn": "2026-12-30",
+  "calls": [
+    {
+      "request": {
+        "model": "claude-haiku-5-5",
+        "effort": "low",
+        "instructions": "3547c57152956040",
+        "answerFormat": "17d4b5144f3d213a",
+        "accountAndQuestion": "27b9c75e631f3a39",
+        "file": "94eb13c227de598f",
+        "otherSettings": "ed81934381b13eeb"
+      },
+      "answer": {
+        "model": "claude-haiku-5-5",
+        "id": "msg_011CiYMNVb2NXzLmVZ6H4hTz",
+        "type": "message",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"documentType\":\"other\",\"currency\":\"EUR\",\"paymentMethodId\":\"f7d6b0ee-ad43-64ae-ab17-9d1a5519db2b\",\"rows\":[{\"date\":\"2026-11-17\",\"name\":\"MEO\",\"description\":\"Fatura A900000004 novembro 2026. Débito direto a 10/12/2026. Total com IVA 75,65 EUR\",\"amount\":75.65,\"type\":\"expense\",\"subCategoryId\":\"31a4e857-ecde-700d-da0a-26ea3392e596\",\"paymentMethodId\":\"f7d6b0ee-ad43-64ae-ab17-9d1a5519db2b\"}]}"
+          }
+        ],
+        "container": null,
+        "stop_reason": "end_turn",
+        "stop_sequence": null,
+        "stop_details": null,
+        "usage": {
+          "input_tokens": 9467,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 567,
+          "output_tokens_details": {
+            "thinking_tokens": 347
+          },
+          "service_tier": "standard",
+          "inference_geo": "global",
+          "speed": "standard"
+        },
+        "diagnostics": null
+      }
+    }
+  ]
+}

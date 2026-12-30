@@ -1,0 +1,49 @@
+{
+  "recordedOn": "2026-12-30",
+  "calls": [
+    {
+      "request": {
+        "model": "claude-haiku-5-5",
+        "effort": "low",
+        "instructions": "fda9fb517257d52f",
+        "answerFormat": "c17c6575b8716d93",
+        "accountAndQuestion": "390c2961290ef058",
+        "file": "dbde89eb69f94e1b",
+        "otherSettings": "ed81934381b13eeb"
+      },
+      "answer": {
+        "model": "claude-haiku-5-5",
+        "id": "msg_011CiYMSzukE4aN4hJpkdiRY",
+        "type": "message",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"documentType\":\"payslip\",\"issuer\":{\"name\":\"EMPRESA EXEMPLO, S.A.\",\"taxId\":\"500000000\"},\"numbers\":[\"00000001\"],\"currency\":\"EUR\",\"issueDate\":\"\",\"dueDate\":\"\",\"paidDate\":\"2026-07-24\",\"period\":\"2026-07\",\"total\":1620,\"payment\":{\"method\":\"Banco\",\"last4\":\"\"},\"parts\":[],\"payslip\":{\"earnings\":[{\"label\":\"VENCIMENTO BASE\",\"amount\":1500},{\"label\":\"SUBSIDIO REF.LACARD\",\"amount\":120}],\"deductions\":[{\"label\":\"DESCONTO SEG.SOCIAL\",\"amount\":165},{\"label\":\"I.R.S.\",\"amount\":135},{\"label\":\"CARREG.CARTAO REF.\",\"amount\":120},{\"label\":\"SEGURO SAUDE\",\"amount\":40}],\"net\":1160},\"facts\":[{\"label\":\"Dias trabalho\",\"value\":\"30 DIAS\"},{\"label\":\"Data admissão\",\"value\":\"01-01-20\"},{\"label\":\"Categoria\",\"value\":\"TÉCNICO\"},{\"label\":\"Tipo contrato\",\"value\":\"010\"},{\"label\":\"Jornada (%)\",\"value\":\"100,00\"},{\"label\":\"Tipo horário\",\"value\":\"H40\"},{\"label\":\"Situação IRS\",\"value\":\"NC-ND-00\"},{\"label\":\"Base mensal Seg. Social\",\"value\":\"1500,00\"},{\"label\":\"Base mensal IRS\",\"value\":\"1500,00\"},{\"label\":\"Taxa desconto Seg. Social (%)\",\"value\":\"11,000\"},{\"label\":\"Taxa I.R.S. (%)\",\"value\":\"9,000\"},{\"label\":\"Taxa subsídio (%)\",\"value\":\"8,000\"},{\"label\":\"Acumulado rendimento IRS\",\"value\":\"10950,00\"},{\"label\":\"Acumulado retenção IRS\",\"value\":\"985,50\"},{\"label\":\"Acumulado Seg. Social\",\"value\":\"1204,50\"}]}"
+          }
+        ],
+        "container": null,
+        "stop_reason": "end_turn",
+        "stop_sequence": null,
+        "stop_details": null,
+        "usage": {
+          "input_tokens": 4760,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 1380,
+          "output_tokens_details": {
+            "thinking_tokens": 715
+          },
+          "service_tier": "standard",
+          "inference_geo": "global",
+          "speed": "standard"
+        },
+        "diagnostics": null
+      }
+    }
+  ]
+}

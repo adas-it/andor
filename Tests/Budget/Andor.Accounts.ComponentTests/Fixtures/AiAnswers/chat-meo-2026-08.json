@@ -1,0 +1,49 @@
+{
+  "recordedOn": "2026-12-30",
+  "calls": [
+    {
+      "request": {
+        "model": "claude-haiku-5-5",
+        "effort": "low",
+        "instructions": "fda9fb517257d52f",
+        "answerFormat": "c17c6575b8716d93",
+        "accountAndQuestion": "390c2961290ef058",
+        "file": "52aafa921b1f5301",
+        "otherSettings": "ed81934381b13eeb"
+      },
+      "answer": {
+        "model": "claude-haiku-5-5",
+        "id": "msg_011CiYMRxd4711zf4WApDmdL",
+        "type": "message",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"documentType\":\"invoice\",\"issuer\":{\"name\":\"MEO (Serviços de Comunicações e Multimédia, S.A.)\",\"taxId\":\"504615947\"},\"numbers\":[\"FT A/900000003\",\"A900000003\"],\"currency\":\"EUR\",\"issueDate\":\"2026-08-17\",\"dueDate\":\"2026-09-07\",\"paidDate\":\"\",\"period\":\"2026-08\",\"total\":81.49,\"payment\":{\"method\":\"Débito Direto\",\"last4\":\"\"},\"parts\":[{\"label\":\"Pacote M4e (TV+NET 1000+VOZ+MÓVEL 20GB) com desconto\",\"service\":\"internet\",\"net\":44.07,\"taxes\":10.14,\"amount\":54.21},{\"label\":\"Sport TV Total MS\",\"service\":\"tv\",\"net\":4.74,\"taxes\":1.09,\"amount\":5.83},{\"label\":\"Mensalidade de cartão adicional e consumos de conteúdos digitais\",\"service\":\"mobile\",\"net\":17.44,\"taxes\":4.01,\"amount\":21.45}],\"payslip\":{\"earnings\":[],\"deductions\":[],\"net\":0},\"facts\":[{\"label\":\"Pacote M4e mensalidade\",\"value\":\"55,203 EUR com IVA, desconto fatura eletrónica -1,000 EUR\"},{\"label\":\"Sport TV Total MS 05 a 31 ago\",\"value\":\"-29,161 EUR com IVA\"},{\"label\":\"Oferta mensalidade FiberGateway WiFi 6\",\"value\":\"-2,990 EUR com IVA\"},{\"label\":\"Oferta equipamento Extensor MEO Smart WiFi 6\",\"value\":\"-3,989 EUR com IVA\"},{\"label\":\"Consumos conteúdos digitais período\",\"value\":\"01 jul a 31 jul 2026, 9,951 EUR com IVA, 5 unidades\"},{\"label\":\"Data de emissão do débito bancário\",\"value\":\"07/09/2026\"},{\"label\":\"Período de fidelização até\",\"value\":\"2027-03-25\"},{\"label\":\"Valor de cessação antecipada do contrato\",\"value\":\"147,51 EUR\"},{\"label\":\"Taxa IVA\",\"value\":\"23%\"},{\"label\":\"Base de incidência IVA\",\"value\":\"66,246 EUR\"},{\"label\":\"Valor do IVA\",\"value\":\"15,24 EUR\"},{\"label\":\"Valor de faturas anteriores pago por débito direto a 05 ago 2026\",\"value\":\"108,66 EUR\"},{\"label\":\"Os seus MEOS em 17/08/2026\",\"value\":\"1099\"},{\"label\":\"Identificação do Credor SEPA\",\"value\":\"PT73101243\"},{\"label\":\"Entidade Multibanco para falhas de débito\",\"value\":\"21159\"},{\"label\":\"Prazo de reclamação\",\"value\":\"até à data de suspensão do serviço\"}]}"
+          }
+        ],
+        "container": null,
+        "stop_reason": "end_turn",
+        "stop_sequence": null,
+        "stop_details": null,
+        "usage": {
+          "input_tokens": 8706,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 3239,
+          "output_tokens_details": {
+            "thinking_tokens": 2302
+          },
+          "service_tier": "standard",
+          "inference_geo": "global",
+          "speed": "standard"
+        },
+        "diagnostics": null
+      }
+    }
+  ]
+}

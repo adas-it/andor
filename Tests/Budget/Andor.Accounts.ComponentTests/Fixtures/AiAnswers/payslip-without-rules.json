@@ -1,0 +1,49 @@
+{
+  "recordedOn": "2026-12-30",
+  "calls": [
+    {
+      "request": {
+        "model": "claude-haiku-5-5",
+        "effort": "low",
+        "instructions": "8c1a952c2cc9fc81",
+        "answerFormat": "f1823c7fe0f5aead",
+        "accountAndQuestion": "81d547330d05fa64",
+        "file": "dbde89eb69f94e1b",
+        "otherSettings": "ed81934381b13eeb"
+      },
+      "answer": {
+        "model": "claude-haiku-5-5",
+        "id": "msg_011CiYMM3z7sfFvNik45dkYs",
+        "type": "message",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"documentType\":\"payslip\",\"type\":\"income\",\"name\":\"Empresa Exemplo, S.A.\",\"issuerTaxId\":\"500000000\",\"amount\":1620.00,\"currency\":\"EUR\",\"issueDate\":null,\"dueDate\":null,\"paidDate\":\"2026-07-24\",\"description\":\"Remuneração julho 2026\",\"paymentMethodId\":\"e6ef3b9b-c6eb-2c78-c1b8-d154ffd40bdb\",\"subCategoryId\":\"061d8c1f-f2fc-9e70-5585-1a9ddd237a4f\",\"lines\":[{\"label\":\"Vencimento base\",\"subCategoryId\":\"061d8c1f-f2fc-9e70-5585-1a9ddd237a4f\",\"amount\":1500.00},{\"label\":\"Subsídio refeição\",\"subCategoryId\":\"a4300a7a-4f63-06eb-9bdb-c2283cf8189b\",\"amount\":120.00}],\"repeatMonthly\":true,\"withholdings\":[{\"label\":\"DESCONTO SEG.SOCIAL\",\"subCategoryId\":\"38f88458-5608-3c68-6dc7-d65939013944\",\"amount\":165.00},{\"label\":\"I.R.S.\",\"subCategoryId\":\"98e5f648-eeeb-ac7a-9838-d334484b3954\",\"amount\":135.00},{\"label\":\"CARREG.CARTAO REF.\",\"subCategoryId\":null,\"amount\":120.00},{\"label\":\"SEGURO SAUDE\",\"subCategoryId\":\"7295acc3-cbb3-2322-1669-222a298976b4\",\"amount\":40.00}],\"netAmount\":1160.00,\"discount\":null,\"installmentPlan\":[],\"payments\":[],\"oddItems\":[],\"confidence\":{\"amount\":0.97,\"name\":0.9,\"date\":0.9,\"category\":0.9,\"paymentMethod\":0.7}}"
+          }
+        ],
+        "container": null,
+        "stop_reason": "end_turn",
+        "stop_sequence": null,
+        "stop_details": null,
+        "usage": {
+          "input_tokens": 7493,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 1508,
+          "output_tokens_details": {
+            "thinking_tokens": 886
+          },
+          "service_tier": "standard",
+          "inference_geo": "global",
+          "speed": "standard"
+        },
+        "diagnostics": null
+      }
+    }
+  ]
+}

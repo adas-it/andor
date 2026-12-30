@@ -30,18 +30,22 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public AnthropicDocumentExtractor(IOptions<AiOptions> options, ILogger<AnthropicDocumentExtractor> logger)
+        : this(options, logger, null)
+    {
+    }
+
+    /// <summary>With the HTTP client of the tests (recorded answers of the API).</summary>
+    internal AnthropicDocumentExtractor(IOptions<AiOptions> options, ILogger<AnthropicDocumentExtractor> logger, HttpClient? httpClient)
     {
         _options = options.Value;
         _logger = logger;
         if (!string.IsNullOrWhiteSpace(_options.ApiKey))
         {
-            _client = new AnthropicClient
-            {
-                ApiKey = _options.ApiKey,
-                // each call has its own timeout (CancelAfter); this one only bounds the longest
-                Timeout = TimeSpan.FromSeconds(Math.Max(_options.TimeoutSeconds, _options.StatementTimeoutSeconds) + 15),
-                MaxRetries = 1,
-            };
+            // each call has its own timeout (CancelAfter); this one only bounds the longest
+            var timeout = TimeSpan.FromSeconds(Math.Max(_options.TimeoutSeconds, _options.StatementTimeoutSeconds) + 15);
+            _client = httpClient is null
+                ? new AnthropicClient { ApiKey = _options.ApiKey, Timeout = timeout, MaxRetries = 1 }
+                : new AnthropicClient { ApiKey = _options.ApiKey, Timeout = timeout, MaxRetries = 0, HttpClient = httpClient };
         }
     }
 

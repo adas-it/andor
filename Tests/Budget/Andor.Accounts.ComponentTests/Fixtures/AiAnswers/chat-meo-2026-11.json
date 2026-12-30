@@ -1,0 +1,49 @@
+{
+  "recordedOn": "2026-12-30",
+  "calls": [
+    {
+      "request": {
+        "model": "claude-haiku-5-5",
+        "effort": "low",
+        "instructions": "fda9fb517257d52f",
+        "answerFormat": "c17c6575b8716d93",
+        "accountAndQuestion": "390c2961290ef058",
+        "file": "94eb13c227de598f",
+        "otherSettings": "ed81934381b13eeb"
+      },
+      "answer": {
+        "model": "claude-haiku-5-5",
+        "id": "msg_011CiYMP9SLrje76Kc88fChD",
+        "type": "message",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"documentType\":\"invoice\",\"issuer\":{\"name\":\"MEO (Serviços de Comunicações e Multimédia, S.A.)\",\"taxId\":\"504615947\"},\"numbers\":[\"FT A/900000004\",\"A900000004\",\"AAAAAAAA-900000004\"],\"currency\":\"EUR\",\"issueDate\":\"2026-11-17\",\"dueDate\":\"2026-12-10\",\"paidDate\":\"\",\"period\":\"2026-11\",\"total\":75.65,\"payment\":{\"method\":\"Débito Direto\",\"last4\":\"\"},\"parts\":[{\"label\":\"M4 (TV+NET 1000+VOZ+MÓVEL 20GB) com desconto mensalidade fatura eletrónica\",\"service\":\"internet\",\"net\":44.068,\"taxes\":10.135,\"amount\":54.203},{\"label\":\"Mensalidade de cartão adicional\",\"service\":\"mobile\",\"net\":9.346,\"taxes\":2.149,\"amount\":11.495},{\"label\":\"Consumos Comunicações Móveis Nacionais - Conteúdos digitais especiais\",\"service\":\"mobile\",\"net\":8.09,\"taxes\":1.861,\"amount\":9.951}],\"payslip\":{\"earnings\":[],\"deductions\":[],\"net\":0},\"facts\":[{\"label\":\"Período de consumos\",\"value\":\"01 out a 31 out\"},{\"label\":\"Débito bancário a partir de\",\"value\":\"2026-12-10\"},{\"label\":\"Período de fidelização até\",\"value\":\"2027-03-25\"},{\"label\":\"Encargo por cessação antecipada\",\"value\":\"€ 85,82\"},{\"label\":\"Identificação do Credor\",\"value\":\"PT73101243\"},{\"label\":\"Entidade Multibanco para falha de débito\",\"value\":\"21159\"},{\"label\":\"Mensalidades sem IVA\",\"value\":\"53,414\"},{\"label\":\"Consumos sem IVA\",\"value\":\"8,090\"},{\"label\":\"Desconto mensalidade fatura eletrónica\",\"value\":\"-1,000\"},{\"label\":\"Oferta mensalidade FiberGateway WiFi 6\",\"value\":\"-2,990\"},{\"label\":\"Oferta equipamento\",\"value\":\"-3,989\"},{\"label\":\"Arredondamento\",\"value\":\"-0,004\"},{\"label\":\"Valor anterior pago por débito direto a 2026-11-05\",\"value\":\"73,66\"},{\"label\":\"Canal Conta Lá deixa de estar disponível\",\"value\":\"2027-01-25\"},{\"label\":\"Canais TVEi e TVE24 deixam de estar disponíveis\",\"value\":\"2026-12-31\"}]}"
+          }
+        ],
+        "container": null,
+        "stop_reason": "end_turn",
+        "stop_sequence": null,
+        "stop_details": null,
+        "usage": {
+          "input_tokens": 8706,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 2371,
+          "output_tokens_details": {
+            "thinking_tokens": 1538
+          },
+          "service_tier": "standard",
+          "inference_geo": "global",
+          "speed": "standard"
+        },
+        "diagnostics": null
+      }
+    }
+  ]
+}

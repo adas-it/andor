@@ -1,0 +1,49 @@
+{
+  "recordedOn": "2026-12-30",
+  "calls": [
+    {
+      "request": {
+        "model": "claude-haiku-5-5",
+        "effort": "low",
+        "instructions": "3547c57152956040",
+        "answerFormat": "17d4b5144f3d213a",
+        "accountAndQuestion": "27b9c75e631f3a39",
+        "file": "b8e966768cf0eb14",
+        "otherSettings": "ed81934381b13eeb"
+      },
+      "answer": {
+        "model": "claude-haiku-5-5",
+        "id": "msg_011CiYMMYjFyA3ZMdoJnRMKm",
+        "type": "message",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"documentType\":\"card_statement\",\"currency\":\"EUR\",\"paymentMethodId\":\"8f2b1900-eff0-1814-0286-4bdf8e72a58f\",\"rows\":[{\"date\":\"2026-10-12\",\"name\":\"STREAMING EXEMPLO\",\"description\":\"Valor 2026-10-10, Cork IRL\",\"amount\":9.99,\"type\":\"expense\",\"subCategoryId\":\"8eeefba0-a35d-8580-d62f-34a51dbee33d\",\"paymentMethodId\":\"8f2b1900-eff0-1814-0286-4bdf8e72a58f\"},{\"date\":\"2026-10-14\",\"name\":\"LIVRARIA EXEMPLO\",\"description\":\"Valor 2026-10-13, Lisboa\",\"amount\":23.40,\"type\":\"expense\",\"subCategoryId\":null,\"paymentMethodId\":\"8f2b1900-eff0-1814-0286-4bdf8e72a58f\"},{\"date\":\"2026-10-19\",\"name\":\"PRIMARK\",\"description\":\"Valor 2026-10-17, Porto\",\"amount\":64.50,\"type\":\"expense\",\"subCategoryId\":\"22266278-0c62-4a19-a9d0-c81459ec8407\",\"paymentMethodId\":\"8f2b1900-eff0-1814-0286-4bdf8e72a58f\"},{\"date\":\"2026-10-19\",\"name\":\"RESTAURANTE DA PRACA\",\"description\":\"Valor 2026-10-17, Porto\",\"amount\":31.80,\"type\":\"expense\",\"subCategoryId\":\"fff547c6-2642-bd4b-9f8f-bb4baf660f6d\",\"paymentMethodId\":\"8f2b1900-eff0-1814-0286-4bdf8e72a58f\"},{\"date\":\"2026-10-20\",\"name\":\"CLINICA VET EXEMPLO\",\"description\":\"Valor 2026-10-19\",\"amount\":87.15,\"type\":\"expense\",\"subCategoryId\":\"e46326ae-4684-be07-e5d2-93cb19e9ef6b\",\"paymentMethodId\":\"8f2b1900-eff0-1814-0286-4bdf8e72a58f\"},{\"date\":\"2026-10-21\",\"name\":\"SOFTWARE EXEMPLO.COM\",\"description\":\"Valor 2026-10-20, 20,00 USD a taxa 90,10000\",\"amount\":18.02,\"type\":\"expense\",\"subCategoryId\":null,\"paymentMethodId\":\"8f2b1900-eff0-1814-0286-4bdf8e72a58f\"},{\"date\":\"2026-10-21\",\"name\":\"COMISSAO ESTRANGEIRO\",\"description\":\"Valor 2026-10-20\",\"amount\":0.68,\"type\":\"expense\",\"subCategoryId\":\"331cd88b-ce36-ccb4-3b56-f135a92399e3\",\"paymentMethodId\":\"8f2b1900-eff0-1814-0286-4bdf8e72a58f\"},{\"date\":\"2026-10-21\",\"name\":\"IS-TGIS\",\"description\":\"Imposto do selo, valor 2026-10-20\",\"amount\":0.03,\"type\":\"expense\",\"subCategoryId\":\"331cd88b-ce36-ccb4-3b56-f135a92399e3\",\"paymentMethodId\":\"8f2b1900-eff0-1814-0286-4bdf8e72a58f\"},{\"date\":\"2026-10-24\",\"name\":\"CARTEIRA EXEMPLO\",\"description\":\"Valor 2026-10-23, Dublin IRL\",\"amount\":200.00,\"type\":\"expense\",\"subCategoryId\":null,\"paymentMethodId\":\"8f2b1900-eff0-1814-0286-4bdf8e72a58f\"},{\"date\":\"2026-10-24\",\"name\":\"Com. Quasi Cash\",\"description\":\"Valor 2026-10-23\",\"amount\":8.40,\"type\":\"expense\",\"subCategoryId\":\"331cd88b-ce36-ccb4-3b56-f135a92399e3\",\"paymentMethodId\":\"8f2b1900-eff0-1814-0286-4bdf8e72a58f\"},{\"date\":\"2026-10-24\",\"name\":\"IS-TGIS\",\"description\":\"Imposto do selo, valor 2026-10-23\",\"amount\":0.34,\"type\":\"expense\",\"subCategoryId\":\"331cd88b-ce36-ccb4-3b56-f135a92399e3\",\"paymentMethodId\":\"8f2b1900-eff0-1814-0286-4bdf8e72a58f\"},{\"date\":\"2026-10-26\",\"name\":\"CONTINENTE\",\"description\":\"Valor 2026-10-25, Lisboa\",\"amount\":118.27,\"type\":\"expense\",\"subCategoryId\":\"3ca32666-7234-8ffa-1743-87fe755d1b21\",\"paymentMethodId\":\"8f2b1900-eff0-1814-0286-4bdf8e72a58f\"},{\"date\":\"2026-10-28\",\"name\":\"LOJA EXEMPLO\",\"description\":\"Devolução, valor 2026-10-27\",\"amount\":25.90,\"type\":\"income\",\"subCategoryId\":\"7f2a498e-57e6-cc97-2d6a-01d6324608df\",\"paymentMethodId\":\"8f2b1900-eff0-1814-0286-4bdf8e72a58f\"},{\"date\":\"2026-10-31\",\"name\":\"WORTEN\",\"description\":\"Valor 2026-10-30, Porto\",\"amount\":149.99,\"type\":\"expense\",\"subCategoryId\":null,\"paymentMethodId\":\"8f2b1900-eff0-1814-0286-4bdf8e72a58f\"},{\"date\":\"2026-11-03\",\"name\":\"POSTO EXEMPLO N1\",\"description\":\"Valor 2026-11-02\",\"amount\":58.06,\"type\":\"expense\",\"subCategoryId\":\"f6291015-28c2-5d38-af36-096542162146\",\"paymentMethodId\":\"8f2b1900-eff0-1814-0286-4bdf8e72a58f\"},{\"date\":\"2026-11-05\",\"name\":\"BRICO EXEMPLO\",\"description\":\"Valor 2026-11-04\",\"amount\":19.54,\"type\":\"expense\",\"subCategoryId\":\"620a96f7-975b-c903-55fb-f90d6d8a9af3\",\"paymentMethodId\":\"8f2b1900-eff0-1814-0286-4bdf8e72a58f\"},{\"date\":\"2026-11-08\",\"name\":\"PINGO DOCE\",\"description\":\"Valor 2026-11-07, Vila\",\"amount\":45.71,\"type\":\"expense\",\"subCategoryId\":\"3ca32666-7234-8ffa-1743-87fe755d1b21\",\"paymentMethodId\":\"8f2b1900-eff0-1814-0286-4bdf8e72a58f\"},{\"date\":\"2026-10-30\",\"name\":\"C&A\",\"description\":\"Cartão 0002, valor 2026-10-29, Porto\",\"amount\":36.90,\"type\":\"expense\",\"subCategoryId\":\"22266278-0c62-4a19-a9d0-c81459ec8407\",\"paymentMethodId\":\"8f2b1900-eff0-1814-0286-4bdf8e72a58f\"},{\"date\":\"2026-11-04\",\"name\":\"MERCADONA\",\"description\":\"Cartão 0002, valor 2026-11-03, Lisboa\",\"amount\":41.12,\"type\":\"expense\",\"subCategoryId\":\"3ca32666-7234-8ffa-1743-87fe755d1b21\",\"paymentMethodId\":\"8f2b1900-eff0-1814-0286-4bdf8e72a58f\"},{\"date\":\"2026-11-07\",\"name\":\"MERCADO ONLINE EXEMPLO\",\"description\":\"Cartão 0002, valor 2026-11-06, Luxemburgo\",\"amount\":27.49,\"type\":\"expense\",\"subCategoryId\":\"f31a2ae0-8572-867b-208f-8c90e444d896\",\"paymentMethodId\":\"8f2b1900-eff0-1814-0286-4bdf8e72a58f\"}]}"
+          }
+        ],
+        "container": null,
+        "stop_reason": "end_turn",
+        "stop_sequence": null,
+        "stop_details": null,
+        "usage": {
+          "input_tokens": 11376,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 3883,
+          "output_tokens_details": {
+            "thinking_tokens": 1262
+          },
+          "service_tier": "standard",
+          "inference_geo": "global",
+          "speed": "standard"
+        },
+        "diagnostics": null
+      }
+    }
+  ]
+}
