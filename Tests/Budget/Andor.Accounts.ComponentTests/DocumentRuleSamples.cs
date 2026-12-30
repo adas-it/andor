@@ -26,7 +26,7 @@ public sealed record DocumentRuleSample(string FileName, DocumentRule Rule, Docu
     public ExtractionContext Context => DocumentRuleSamples.ContextOn(Date.AddDays(-10));
 }
 
-/// <summary>Rules as an account has them (supplier, words and tax number as saved): Galp split in two, MEO in up to three, Indaqua in one, no meal card debit.</summary>
+/// <summary>Rules as an account has them (supplier, words and tax number as saved): Galp split in two, an internet package in up to three, Indaqua in one, no meal card debit.</summary>
 public static class DocumentRuleSamples
 {
     public const string Power = "Eletricidade", Gas = "Gás", Water = "Água", Tv = "TV por cabo", Internet = "Internet", Mobile = "Celular", Salary = "Salário", Meal = "Vale-alimentação";
@@ -52,7 +52,7 @@ public static class DocumentRuleSamples
     private static readonly DocumentRule SplitGalp = Rule(DocumentRuleKinds.SplitByService, "GALP",
         new DocumentRuleParams { Parts = [new("electricity", IdOf(Power)), new("natural_gas", IdOf(Gas))] });
 
-    private static readonly DocumentRule SplitMeo = Rule(DocumentRuleKinds.SplitByService, "MEO",
+    private static readonly DocumentRule SplitInternetPackage = Rule(DocumentRuleKinds.SplitByService, "MEO",
         new DocumentRuleParams { Parts = [new("tv", IdOf(Tv)), new("internet", IdOf(Internet)), new("mobile", IdOf(Mobile))] });
 
     private static readonly DocumentRule SingleIndaqua = Rule(DocumentRuleKinds.SingleLine, "INDAQUA", new DocumentRuleParams { SubCategoryId = IdOf(Water) },
@@ -82,12 +82,12 @@ public static class DocumentRuleSamples
         // the last pages are a plan to pay this bill in 6 instalments: the value is still the whole bill
         Galp("galp-2026-04.pdf", new(2026, 4, 28), 149.53m, 67.94m),
         // the package (tv, internet, phone and mobile) has a single price: all of it is internet
-        Meo("meo-2026-01.pdf", new(2026, 2, 5), 63.99m, 52.99m, 11.00m),
+        InternetPackage("meo-2026-01.pdf", new(2026, 2, 5), 63.99m, 52.99m, 11.00m),
         // a sports channel, and digital contents charged in the usage of the mobile
-        Meo("meo-2026-06.pdf", new(2026, 7, 8), 102.83m, 54.21m, 19.46m, 29.16m),
+        InternetPackage("meo-2026-06.pdf", new(2026, 7, 8), 102.83m, 54.21m, 19.46m, 29.16m),
         // most of the sports channel is given back
-        Meo("meo-2026-08.pdf", new(2026, 9, 7), 81.49m, 54.20m, 21.45m, 5.83m),
-        Meo("meo-2026-11.pdf", new(2026, 12, 10), 75.65m, 54.20m, 21.45m),
+        InternetPackage("meo-2026-08.pdf", new(2026, 9, 7), 81.49m, 54.20m, 21.45m, 5.83m),
+        InternetPackage("meo-2026-11.pdf", new(2026, 12, 10), 75.65m, 54.20m, 21.45m),
         // one payment for two invoices, of the water company and of the municipality
         Indaqua("indaqua-2026-02.pdf", new(2026, 2, 25), 84.12m, 31.84m),
         Indaqua("indaqua-2026-12.pdf", new(2026, 12, 28), 86.19m, 32.31m),
@@ -181,7 +181,7 @@ public static class DocumentRuleSamples
             due, power + gas, new Dictionary<string, decimal> { [Power] = power, [Gas] = gas });
 
     /// <summary>The bill has 3 decimals: its parts in cents may miss one from the total.</summary>
-    private static DocumentRuleSample Meo(string file, DateOnly due, decimal total, decimal package, decimal mobile, decimal tv = 0)
+    private static DocumentRuleSample InternetPackage(string file, DateOnly due, decimal total, decimal package, decimal mobile, decimal tv = 0)
     {
         List<DocumentPart> parts =
             [new() { Label = "Internet (pacote)", Service = "internet", Amount = package }, new() { Label = "Telemóvel", Service = "mobile", Amount = mobile }];
@@ -191,7 +191,7 @@ public static class DocumentRuleSamples
             parts.Add(new() { Label = "Televisão", Service = "tv", Amount = tv });
         }
 
-        return new(file, SplitMeo, Bill("MEO", due, [.. parts]) with { Total = total }, due, total, lines);
+        return new(file, SplitInternetPackage, Bill("MEO", due, [.. parts]) with { Total = total }, due, total, lines);
     }
 
     private static DocumentRuleSample Indaqua(string file, DateOnly due, decimal company, decimal municipality)
