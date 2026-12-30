@@ -113,8 +113,10 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
           supermarket): the items printed that belong to one of these groups: cosmetics (perfume, make-up and beauty
           sets, never everyday hygiene such as shampoo, soap, toothpaste or deodorant), toys, clothing, medicine, pets,
           electronics. One entry per printed item, with its label as printed, the amount paid for it after its own
-          discount, and subCategoryId = the expense subcategory of the context for that item, "" when none fits. They do
-          not change amount, lines or the subCategoryId of the document. Food, drinks, cleaning and household goods are
+          discount, and subCategoryId = the expense subcategory of the context for that item, "" when none fits. Fill
+          amount, lines and the subCategoryId of the document as if this field did not exist: when no known merchant
+          decides it, the document still takes the subcategory of the items that make up most of the amount, even when
+          those are odd items (a supermarket receipt that is mostly make-up is beauty). Food, drinks, cleaning and household goods are
           never odd in a supermarket. When the store sells mainly that group (a perfumery, a toy shop, a pharmacy), when
           the receipt prints no items, or when in doubt, oddItems = [].
         - confidence: 0..1 for each field you filled (0 for a field you left null); lower it when you are guessing.
