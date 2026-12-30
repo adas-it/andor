@@ -175,7 +175,8 @@ public static class PlanSummaryCalculator
         decimal reservationSum,
         decimal linkedPartsValue,
         DateOnly today,
-        DateOnly? projectEnd)
+        DateOnly? projectEnd,
+        decimal paidOutsideTasks = 0m)
     {
         var horizon = AddMonthsClamped(today, 12);
         var periodEnd = subjectType == PlanSubjectType.Project && projectEnd.HasValue
@@ -184,7 +185,7 @@ public static class PlanSummaryCalculator
 
         var occurrences = GetScopeOccurrences(subjectType, subjectTasks, today, projectEnd);
         var toPay = decimal.Round(occurrences.Sum(o => o.Value), 2, MidpointRounding.AwayFromZero);
-        var paid = decimal.Round(subjectTasks.Sum(t => t.PaidAmount ?? 0m), 2, MidpointRounding.AwayFromZero);
+        var paid = decimal.Round(Math.Max(0m, subjectTasks.Sum(t => t.PaidAmount ?? 0m) + paidOutsideTasks), 2, MidpointRounding.AwayFromZero);
         var total = decimal.Round(paid + toPay, 2, MidpointRounding.AwayFromZero);
         var onAccount = decimal.Round(Math.Max(0m, reservationSum), 2, MidpointRounding.AwayFromZero);
         var linkedParts = decimal.Round(Math.Max(0m, linkedPartsValue), 2, MidpointRounding.AwayFromZero);
