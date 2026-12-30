@@ -89,7 +89,8 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
           amount minus the sum of withholdings must equal netAmount. paymentMethodId = how the net was paid.
           One withholding per printed deduction row, with the label as printed: never join rows. The subcategory is what
           the row is: base salary printed as a deduction (days or leave taken back, an adjustment) is not income tax, even
-          when a code like "IR-" comes before its name.
+          when a code like "IR-" comes before its name. A row that prints only its base, quantity or rate, with nothing in
+          the deductions column, is not a withholding.
         - For any other document: withholdings = null and netAmount = null.
         - discount: only when part of a purchase was settled with the balance the customer had in a store or loyalty card
           (e.g. "Cartao Cliente", "Saldo cartão", "Utilizou do seu Cartão") and the rest with another tender. Then amount =
@@ -104,6 +105,8 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
           interest plus taxes) as printed. Copy the printed amounts; never calculate them from the interest rate. Then
           the document is about that purchase: name = its merchant, amount = the purchase value, type "expense",
           paymentMethodId = the card, paidDate = null, lines = null. Without such a schedule installmentPlan = [].
+          A plan to pay a bill of services (energy, water, telecom) in installments is not this case: installmentPlan = [],
+          amount = the total of the bill, dueDate = the one of the bill, and its lines stay.
         - payments: only when a receipt shows that ONE purchase was paid with two or three different payment methods
           (e.g. "Cartão Refeição 165,00" and "Visa ····1234 35,00"): one item per method with the amount it paid, in the
           order printed, adding up to amount (the total paid with those methods); paymentMethodId = the first one. Use only
