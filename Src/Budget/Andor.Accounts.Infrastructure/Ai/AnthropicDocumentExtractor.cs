@@ -70,7 +70,8 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
           apart: add them back to the service they belong to, using the detail pages and the VAT table (each rate refers
           to the detail rows with the same mark). Never make a line for taxes, fees or VAT; share a charge that belongs to
           no single service in proportion to the services.
-        - Prefer the subcategory and payment method of a known merchant with the same name.
+        - Prefer the subcategory and payment method of a known merchant with the same name. When there is none, choose the
+          subcategory by the items bought, not by the kind of store (medicine bought in a supermarket is medicine).
         - repeatMonthly: true for monthly bills (telecom, energy, water, subscriptions, rent) and payslips.
         - Payslip (documentType "payslip", type "income"): amount = the GROSS pay; lines = the income items that make
           up the gross (base salary, meal allowance, bonus, overtime…), adding up to amount; withholdings = every
@@ -78,11 +79,12 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
           expense subCategoryId from the context when one fits; netAmount = the net pay printed on the payslip.
           amount minus the sum of withholdings must equal netAmount. paymentMethodId = how the net was paid.
         - For any other document: withholdings = null and netAmount = null.
-        - discount: only when the total of a purchase was settled with two tenders and one of them is the balance of a
-          store or loyalty card (e.g. "Cartao Cliente", "Saldo cartão"). Then amount = what the other tender(s) paid and
-          discount = { amount: the store balance used, kind: "store_balance" }. Promotions and savings already deducted
-          inside the printed total are NOT a discount, and neither is balance the purchase earned for later. Otherwise
-          discount = null.
+        - discount: only when part of a purchase was settled with the balance the customer had in a store or loyalty card
+          (e.g. "Cartao Cliente", "Saldo cartão", "Utilizou do seu Cartão") and the rest with another tender. Then amount =
+          what the other tender(s) paid and discount = { amount: the store balance used, kind: "store_balance" }. This
+          holds also when the receipt prints the balance used as a discount line already taken from the total: amount is
+          still what was paid. Other promotions and savings already deducted inside the printed total are NOT a discount,
+          and neither is balance the purchase earned for later, nor the balance left in the card. Otherwise discount = null.
         - installmentPlan: when the document shows the schedule of ONE purchase paid in installments (e.g. the section
           "Programas de parcelamento de compras" of a card statement; the first plan if there are several): one item
           per installment, in order, with its payment date and the whole amount of that installment (capital plus

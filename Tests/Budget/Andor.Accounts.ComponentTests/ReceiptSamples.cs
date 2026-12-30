@@ -20,7 +20,7 @@ public static class ReceiptSamples
 {
     public const string CreditLast4 = "3298", DebitLast4 = "5073", OtherDebitLast4 = "8043";
 
-    public const string Groceries = "Supermercado", Restaurant = "Restaurante", Fuel = "Combustível";
+    public const string Groceries = "Supermercado", Restaurant = "Restaurante", Fuel = "Combustível", PetFood = "Ração";
 
     private static readonly string[] Brico = ["Bricomarché", "Bricoliveira"];
 
@@ -29,7 +29,7 @@ public static class ReceiptSamples
         new("2026-12-19-brasa-rio.jpg", ["Brasa Rio"], new(2026, 12, 19), 28.60m, SubCategory: Restaurant),
         new("2026-12-19-mcdonalds.jpg", ["McDonald's", "Cool Food"], new(2026, 12, 19), 4.70m, CreditLast4, TaxId: "518606376", SubCategory: Restaurant),
         new("2026-12-20-bricomarche.jpg", Brico, new(2026, 12, 20), 46.66m, TaxId: "516341790"),
-        new("2026-12-20-bricomarche-2.jpg", Brico, new(2026, 12, 20), 39.99m, TaxId: "516341790"),
+        new("2026-12-20-bricomarche-2.jpg", Brico, new(2026, 12, 20), 39.99m, TaxId: "516341790", SubCategory: PetFood),
         new("2026-12-20-mercadona.jpg", ["Mercadona"], new(2026, 12, 20), 13.30m, CreditLast4, TaxId: "514038942", SubCategory: Groceries),
         new("2026-12-21-bricomarche.jpg", Brico, new(2026, 12, 21), 17.98m, TaxId: "516341790"),
         new("2026-12-22-aldi.jpg", ["Aldi"], new(2026, 12, 22), 9.99m, OtherDebitLast4, TaxId: "516245708"),

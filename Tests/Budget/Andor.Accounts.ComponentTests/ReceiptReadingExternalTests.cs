@@ -27,7 +27,7 @@ public sealed class ReceiptReadingExternalTests(ITestOutputHelper output)
         return new ExtractionContext("EUR", new DateOnly(2026, 12, 30),
             [
                 Sub(ReceiptSamples.Groceries, "Alimentação"), Sub(ReceiptSamples.Restaurant, "Alimentação"), Sub(ReceiptSamples.Fuel, "Transporte"),
-                Sub("Casa e construção", "Compras"), Sub("Beleza", "Compras"), Sub("Brinquedos", "Compras"), Sub("Ração", "Pets"),
+                Sub("Casa e construção", "Compras"), Sub("Beleza", "Compras"), Sub("Brinquedos", "Compras"), Sub(ReceiptSamples.PetFood, "Pets"),
             ],
             methods, []);
     }
