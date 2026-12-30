@@ -18,5 +18,5 @@ PowerShell: `$env:LAREO_AI_REAL = "1"`, then the same `dotnet test`, then `Remov
 An answer is kept only when its test passes. Without `LAREO_AI_REAL` the real AI is never called, even with the key.
 
 This repository is public: record only documents without personal data (`Fixtures/Receipts`, `Fixtures/Rules`,
-`Fixtures/Statements`). The tests with
-`Fixtures/Private/` never record; they run only with `LAREO_AI_REAL=1`.
+`Fixtures/Statements`). Never an
+original of `Fixtures/Private/`.

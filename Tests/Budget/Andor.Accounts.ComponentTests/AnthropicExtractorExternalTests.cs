@@ -3,25 +3,16 @@ using Andor.Accounts.Application.Ai;
 using Andor.Accounts.Infrastructure.Ai;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Options;
 
 namespace Andor.Accounts.ComponentTests;
 
 /// <summary>
-/// The reading of documents by the AI. The one generated here uses the recorded answer (<see cref="AiAnswers"/>); the ones of
-/// <c>Fixtures/Private/</c> call the real AI, only when <see cref="AiAnswers.Switch"/> is on and there is a key.
+/// The reading of documents by the AI, with its recorded answers or, when <see cref="AiAnswers.Switch"/> is on, with the real one.
 /// </summary>
 [Trait("Category", "External")]
 public sealed class AnthropicExtractorExternalTests(Xunit.ITestOutputHelper output)
 {
     internal const string NoKey = "Needs ANTHROPIC_API_KEY (environment variable or user secrets); never set in the pipeline.";
-
-    /// <summary>For the documents of <c>Fixtures/Private/</c>: their answers are never recorded, so they need the real AI.</summary>
-    private static string PrivateKey()
-    {
-        Assert.SkipUnless(AiAnswers.Real, $"A private document is only read by the real AI: {AiAnswers.Switch}=1.");
-        return AiAnswers.RealKey()!;
-    }
 
     /// <summary>The key from the environment or the user secrets; null (never an exception) when there is none.</summary>
     internal static string? ApiKey()
@@ -42,10 +33,6 @@ public sealed class AnthropicExtractorExternalTests(Xunit.ITestOutputHelper outp
             return null;
         }
     }
-
-    /// <summary><c>Fixtures/Private/</c> is git-ignored: real documents with personal data stay on this machine.</summary>
-    private static string PrivateFixture(string fileName, [System.Runtime.CompilerServices.CallerFilePath] string here = "")
-        => Path.Combine(Path.GetDirectoryName(here)!, "Fixtures", "Private", fileName);
 
     private static async Task<DocumentFile> FileOf(string folder, string fileName, [System.Runtime.CompilerServices.CallerFilePath] string here = "")
         => new(await File.ReadAllBytesAsync(Path.Combine(Path.GetDirectoryName(here)!, "Fixtures", folder, fileName), TestContext.Current.CancellationToken),
@@ -110,40 +97,35 @@ public sealed class AnthropicExtractorExternalTests(Xunit.ITestOutputHelper outp
             draft.Status.Should().Be("planned");
         });
 
-    /// <summary>A real supermarket receipt paid partly with the store's loyalty balance.</summary>
+    /// <summary>A supermarket receipt paid partly with the store's loyalty balance.</summary>
     [Fact]
-    public async Task RealApi_ReadsTheStoreBalanceOfAReceiptAsADiscount()
-    {
-        var key = PrivateKey();
-        var path = PrivateFixture("Fatura_Cartao_Continente_20261207_2008.pdf");
-        Assert.SkipUnless(File.Exists(path), $"Needs the private fixture {Path.GetFileName(path)} in Fixtures/Private/ (git-ignored).");
+    public Task RealApi_ReadsTheStoreBalanceOfAReceiptAsADiscount()
+        => AiAnswers.RunAsync("receipt-store-balance", async ai =>
+        {
+            var logger = new ListLogger();
+            var extractor = ai.Extractor(logger);
+            var market = StableId.Of("Supermercado");
+            var visa = StableId.Of("VISA");
+            var context = new ExtractionContext("EUR", new DateOnly(2026, 12, 8),
+                [new ContextSubCategory(market, "Supermercado", StableId.Of("Alimentação"), "Alimentação", "expense", null, null)],
+                [new ContextPaymentMethod(visa, "VISA", 3, "credit", 18, 25, null)],
+                []);
 
-        var logger = new ListLogger();
-        var extractor = new AnthropicDocumentExtractor(Options.Create(new AiOptions { ApiKey = key }), logger);
-        var market = Guid.NewGuid();
-        var visa = Guid.NewGuid();
-        var context = new ExtractionContext("EUR", new DateOnly(2026, 12, 8),
-            [new ContextSubCategory(market, "Supermercado", Guid.NewGuid(), "Alimentação", "expense", null, null)],
-            [new ContextPaymentMethod(visa, "VISA", 3, "credit", 18, 25, null)],
-            []);
+            var result = await extractor.ExtractAsync(await FileOf("Receipts", "2026-12-07-continente.pdf"), context, CancellationToken.None);
 
-        var result = await extractor.ExtractAsync(
-            new DocumentFile(await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken), "application/pdf", "receipt.pdf"),
-            context, CancellationToken.None);
-
-        result.Status.Should().Be(ExtractionStatus.Ok, string.Join(" | ", logger.Messages));
-        var built = MovementDraftBuilder.Build(result.Proposal!, context);
-        var draft = built.Draft;
-        draft.Value.Should().Be(23.09m);
-        // all that left the loyalty card: 0,88 taken before the total and 18,17 used to pay
-        draft.Discount.Should().Be(new Andor.Accounts.Contracts.FinancialMovements.Response.DraftDiscountOutput(19.05m, "store_balance"));
-        draft.GrossValue.Should().Be(42.14m);
-        DateOnly.FromDateTime(draft.Date!.Value).Should().Be(new DateOnly(2026, 12, 7));
-        draft.SubCategory!.Name.Should().Be("Supermercado");
-        built.WarningCodes.Should().NotContain(MovementDraftBuilder.Warnings.LowConfidencePaymentMethod);
-        draft.PaymentMethod.Should().NotBeNull();
-        draft.PaymentMethod!.Name.Should().Be("VISA");
-    }
+            result.Status.Should().Be(ExtractionStatus.Ok, string.Join(" | ", logger.Messages));
+            var built = MovementDraftBuilder.Build(result.Proposal!, context);
+            var draft = built.Draft;
+            draft.Value.Should().Be(23.09m);
+            // all that left the loyalty card: 0,88 taken before the total and 18,17 used to pay
+            draft.Discount.Should().Be(new Andor.Accounts.Contracts.FinancialMovements.Response.DraftDiscountOutput(19.05m, "store_balance"));
+            draft.GrossValue.Should().Be(42.14m);
+            DateOnly.FromDateTime(draft.Date!.Value).Should().Be(new DateOnly(2026, 12, 7));
+            draft.SubCategory!.Name.Should().Be("Supermercado");
+            built.WarningCodes.Should().NotContain(MovementDraftBuilder.Warnings.LowConfidencePaymentMethod);
+            draft.PaymentMethod.Should().NotBeNull();
+            draft.PaymentMethod!.Name.Should().Be("VISA");
+        });
 
     /// <summary>A payslip (income) in an account without rules: gross, deductions and net.</summary>
     [Fact]
