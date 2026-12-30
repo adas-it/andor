@@ -14,10 +14,10 @@ namespace Andor.Accounts.ComponentTests;
 [Trait("Category", "External")]
 public sealed class AnthropicExtractorExternalTests(Xunit.ITestOutputHelper output)
 {
-    private const string NoKey = "Needs ANTHROPIC_API_KEY (environment variable or user secrets); never set in the pipeline.";
+    internal const string NoKey = "Needs ANTHROPIC_API_KEY (environment variable or user secrets); never set in the pipeline.";
 
     /// <summary>The key from the environment or the user secrets; null (never an exception) when there is none.</summary>
-    private static string? ApiKey()
+    internal static string? ApiKey()
     {
         var fromEnvironment = Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY");
         if (!string.IsNullOrWhiteSpace(fromEnvironment))
@@ -125,12 +125,16 @@ public sealed class AnthropicExtractorExternalTests(Xunit.ITestOutputHelper outp
             context, CancellationToken.None);
 
         result.Status.Should().Be(ExtractionStatus.Ok, string.Join(" | ", logger.Messages));
-        var draft = MovementDraftBuilder.Build(result.Proposal!, context).Draft;
+        var built = MovementDraftBuilder.Build(result.Proposal!, context);
+        var draft = built.Draft;
         draft.Value.Should().Be(23.09m);
-        draft.Discount.Should().Be(new Andor.Accounts.Contracts.FinancialMovements.Response.DraftDiscountOutput(18.17m, "store_balance"));
-        draft.GrossValue.Should().Be(41.26m);
+        // all that left the loyalty card: 0,88 taken before the total and 18,17 used to pay
+        draft.Discount.Should().Be(new Andor.Accounts.Contracts.FinancialMovements.Response.DraftDiscountOutput(19.05m, "store_balance"));
+        draft.GrossValue.Should().Be(42.14m);
         DateOnly.FromDateTime(draft.Date!.Value).Should().Be(new DateOnly(2026, 12, 7));
         draft.SubCategory!.Name.Should().Be("Supermercado");
+        built.WarningCodes.Should().NotContain(MovementDraftBuilder.Warnings.LowConfidencePaymentMethod);
+        draft.PaymentMethod.Should().NotBeNull();
         draft.PaymentMethod!.Name.Should().Be("VISA");
     }
 
@@ -293,7 +297,7 @@ public sealed class AnthropicExtractorExternalTests(Xunit.ITestOutputHelper outp
         statement.Rows.Should().ContainSingle().Which.Amount.Should().Be(75.65m);
     }
 
-    private sealed class ListLogger : Microsoft.Extensions.Logging.ILogger<AnthropicDocumentExtractor>
+    internal sealed class ListLogger : Microsoft.Extensions.Logging.ILogger<AnthropicDocumentExtractor>
     {
         public List<string> Messages { get; } = [];
 

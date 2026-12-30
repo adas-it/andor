@@ -82,6 +82,7 @@ public sealed class FakeDocumentExtractor : IDocumentExtractor
                 Discount = new ProposedDiscount { Amount = 18.17m, Kind = "store_balance" }, Confidence = sure,
             },
             "usd" => meo with { Currency = "USD" },
+            "brl" => meo with { Currency = "R$" },
             "unsure" => meo with { Confidence = sure with { Category = 0.3 } },
             "blank" => new ProposedMovement { DocumentType = "other", Type = "expense" },
             "old" => meo with { IssueDate = "2019-01-01", DueDate = "2019-01-10" },
@@ -303,6 +304,25 @@ public sealed class AiDraftTests : IAsyncLifetime
         ruled.AppliedRules.Should().ContainSingle().Which.Kind.Should().Be("single_line");
         ignored.Draft.Lines.Should().HaveCount(2);
         _extractor.Calls.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task ADocumentInTheCurrencyOfTheAccount_IsNotSaidToBeInAnother()
+    {
+        var b = await CreateAsync();
+        var bytes = System.Text.Encoding.ASCII.GetBytes("%PDF-1.4 same currency /Type /Page");
+
+        var read = await ReadAsync<AiDraftOutput>(await DraftAsync(b, File("brl.pdf", bytes: bytes)));
+        var again = await ReadAsync<AiDraftOutput>(await DraftAsync(b, File("brl.pdf", bytes: bytes)));
+        var rebuilt = await ReadAsync<AiDraftOutput>(await b.Owner.PostAsJsonAsync(
+            $"v1/account/{b.AccountId}/financial-movement/ai-draft/{read.DraftId}/rebuild",
+            new AiDraftRebuildInput([]), ComponentTestJson.Options, TestContext.Current.CancellationToken));
+
+        foreach (var output in new[] { read, again, rebuilt })
+        {
+            output.Draft.Currency.Should().Be("BRL");
+            output.Warnings.Should().NotContain(MovementDraftBuilder.Warnings.CurrencyMismatch);
+        }
     }
 
     [Fact]
