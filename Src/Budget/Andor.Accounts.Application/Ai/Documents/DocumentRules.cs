@@ -72,7 +72,11 @@ public static class DocumentRules
             }
 
             splitMissing = shaped is null;
+            // the person already decided how this supplier goes, whatever it sold
+            proposal = proposal with { OddItems = null };
         }
+
+        proposal = OddItems.WithRules(proposal, active, context, applied);
 
         var ignoredDeductions = 0m;
         foreach (var rule in active.Where(r => payslip && r.Kind == DocumentRuleKinds.IgnoreItem))
@@ -91,12 +95,12 @@ public static class DocumentRules
         return new Result(proposal, applied, ignoredDeductions, splitMissing);
     }
 
-    private static decimal Cents(decimal amount) => Math.Round(amount, 2, MidpointRounding.AwayFromZero);
+    internal static decimal Cents(decimal amount) => Math.Round(amount, 2, MidpointRounding.AwayFromZero);
 
-    private static ContextSubCategory? SubCategory(ExtractionContext context, Guid? id, bool income)
+    internal static ContextSubCategory? SubCategory(ExtractionContext context, Guid? id, bool income)
         => context.SubCategories.FirstOrDefault(s => s.Id == id && s.Type == (income ? "income" : "expense"));
 
-    private static bool IsIncome(ProposedMovement proposal)
+    internal static bool IsIncome(ProposedMovement proposal)
         => string.Equals(proposal.Type, "income", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>What the person set is certain, whatever the model thought of its own answer.</summary>
@@ -170,6 +174,12 @@ public static class DocumentRules
                 Amount = g.Sum(r => Cents(r.Line.Amount)),
             })
             .ToList();
+        return InGroups(proposal, amount, groups);
+    }
+
+    /// <summary>One line per category, or just the category when there is one. Null when they do not add up to the total.</summary>
+    internal static ProposedMovement? InGroups(ProposedMovement proposal, decimal amount, List<ProposedLine> groups)
+    {
         var difference = Cents(amount) - groups.Sum(g => g.Amount);
         if (Math.Abs(difference) > DocumentContents.Rounding)
         {

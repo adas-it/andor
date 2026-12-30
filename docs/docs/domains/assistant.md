@@ -123,6 +123,7 @@ movements. The chat only proposes a rule (`propose_rule`, `rules` in the reply);
 | `ignore_item` | A deduction of the payslip is not recorded (the gross pay stays whole) |
 | `defaults` | The name, category or payment method to use |
 | `note` | Free text, only read by the chat |
+| `item_group` | Items of a group (`cosmetics`, `toys`, `clothing`, `medicine`, `pets`, `electronics`) in a purchase of any store go to a category of their own; without a category, Larito just does not ask about that group. Only in the import with AI |
 
 `DocumentRules` applies them in code, not in the prompt, so the same rule gives the same result in the chat, in the import with AI
 (`ai-draft`) and through [MCP](mcp.md). A supplier is matched by tax number or by name. A rule about the same matter of the same

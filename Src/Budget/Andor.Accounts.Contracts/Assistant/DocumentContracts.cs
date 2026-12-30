@@ -122,7 +122,7 @@ public record DocumentReadingOutput(
     IReadOnlyList<string> Warnings,
     IReadOnlyList<AppliedRuleOutput> Rules);
 
-/// <summary>A rule as the screens name it. <c>Kind</c>: single_line | split_by_service | ignore_item | defaults | note.</summary>
+/// <summary>A rule as the screens name it. <c>Kind</c>: single_line | split_by_service | ignore_item | defaults | note | item_group.</summary>
 public record AppliedRuleOutput(Guid Id, string Kind, string? Supplier, string? Match);
 
 /// <summary>
@@ -154,7 +154,8 @@ public record DocumentRulePart(string Match, Guid SubCategoryId);
 /// <summary>
 /// A rule to keep. <c>DocumentType</c>: <c>payslip</c> or empty (any other document). Which fields count depends on
 /// <c>Kind</c>: single_line (<c>SubCategoryId</c>, optional), split_by_service (<c>Parts</c>), ignore_item (<c>Match</c>),
-/// defaults (<c>Name</c>, <c>SubCategoryId</c>, <c>PaymentMethodId</c>), note (<c>Text</c>).
+/// defaults (<c>Name</c>, <c>SubCategoryId</c>, <c>PaymentMethodId</c>), note (<c>Text</c>), item_group (<c>Match</c> =
+/// cosmetics | toys | clothing | medicine | pets | electronics, and <c>SubCategoryId</c>; without it, Larito does not ask).
 /// </summary>
 public record DocumentRuleInput
 {

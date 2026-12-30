@@ -106,4 +106,18 @@ public sealed class ReceiptReadingExternalTests(ITestOutputHelper output)
         built.Draft.Value.Should().Be(sample.Amount);
         built.Draft.PaymentMethod.Should().BeNull();
     }
+
+    /// <summary>Beauty sets and toy figures in a supermarket are pointed at; plain groceries are not.</summary>
+    [Theory]
+    [InlineData("2026-12-23-mercadona.jpg", "cosmetics")]
+    [InlineData("2026-12-22-aldi.jpg", "toys")]
+    [InlineData("2026-12-20-mercadona.jpg", null)]
+    public async Task RealApi_PointsAtTheItemsOutOfPlace(string fileName, string? group)
+    {
+        var (proposal, _) = await ReadAsync(ReceiptSamples.Get(fileName), Context(Credit, Debit, OtherDebit));
+
+        var groups = proposal.OddItems!.Select(i => i.Group).Distinct();
+        output.WriteLine(string.Join(", ", proposal.OddItems!.Select(i => $"{i.Label} {i.Group} {i.Amount}")));
+        groups.Should().Equal(group is null ? [] : [group]);
+    }
 }

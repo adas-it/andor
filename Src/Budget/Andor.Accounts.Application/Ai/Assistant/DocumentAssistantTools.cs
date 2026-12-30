@@ -61,7 +61,8 @@ public sealed class DocumentAssistantTools(
             ["kind"] = Schema(new
             {
                 type = "string",
-                @enum = DocumentRuleKinds.All,
+                // a rule by group of items comes from the question of the import: the chat reads no items
+                @enum = DocumentRuleKinds.All.Where(k => k != DocumentRuleKinds.ItemGroup),
                 description = "single_line = the bill of a supplier is one movement with one category; split_by_service = its total is " +
                               "split by service (send parts); ignore_item = a deduction of the payslip is not recorded (send match); " +
                               "defaults = the name, category or payment method to use; note = anything else, in text, only for you to read.",

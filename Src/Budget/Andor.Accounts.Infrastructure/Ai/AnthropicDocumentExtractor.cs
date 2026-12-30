@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Andor.Accounts.Application.Ai;
+using Andor.Accounts.Domain.Ai;
 using Anthropic;
 using Anthropic.Models.Messages;
 using Microsoft.Extensions.Logging;
@@ -108,6 +109,14 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
           order printed, adding up to amount (the total paid with those methods); paymentMethodId = the first one. Use only
           methods of the context (match by name or last4). If a method does not match any, or the amounts do not add up,
           payments = []. A purchase paid with a single method, installments or a store balance (discount) is not this.
+        - oddItems: only in a receipt of a store that mainly sells other things (e.g. perfume, toys or clothes bought in a
+          supermarket): the items printed that belong to one of these groups: cosmetics (perfume, make-up and beauty
+          sets, never everyday hygiene such as shampoo, soap, toothpaste or deodorant), toys, clothing, medicine, pets,
+          electronics. One entry per printed item, with its label as printed, the amount paid for it after its own
+          discount, and subCategoryId = the expense subcategory of the context for that item, "" when none fits. They do
+          not change amount, lines or the subCategoryId of the document. Food, drinks, cleaning and household goods are
+          never odd in a supermarket. When the store sells mainly that group (a perfumery, a toy shop, a pharmacy), when
+          the receipt prints no items, or when in doubt, oddItems = [].
         - confidence: 0..1 for each field you filled (0 for a field you left null); lower it when you are guessing.
         """;
 
@@ -192,6 +201,19 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
                 [AmountField] = new { type = NumberType },
             },
         };
+        var oddItem = new
+        {
+            type = ObjectType,
+            additionalProperties = false,
+            required = new[] { LabelField, "group", SubCategoryField, AmountField },
+            properties = new Dictionary<string, object>
+            {
+                [LabelField] = new { type = StringType },
+                ["group"] = new { type = StringType, @enum = ItemGroups.All },
+                [SubCategoryField] = new { type = StringType },
+                [AmountField] = new { type = NumberType },
+            },
+        };
         var properties = new Dictionary<string, object>
         {
             ["documentType"] = new { type = StringType, @enum = new[] { "invoice", "receipt", "payment_proof", "payslip", "other" } },
@@ -214,6 +236,7 @@ public sealed class AnthropicDocumentExtractor : IDocumentExtractor, IStatementE
             // not nullable (empty when there is none): the API allows at most 16 union-typed parameters
             ["installmentPlan"] = new { type = "array", items = installment },
             ["payments"] = new { type = "array", items = payment },
+            ["oddItems"] = new { type = "array", items = oddItem },
             ["confidence"] = confidence,
         };
 

@@ -99,6 +99,20 @@ public sealed record ProposedMovement
 
     /// <summary>A receipt paid with more than one method (meal card + credit card…): each method and what it paid; empty otherwise.</summary>
     public List<ProposedPayment>? Payments { get; init; }
+
+    /// <summary>Items that are not what the store mainly sells (perfume in a supermarket); empty in most documents.</summary>
+    public List<ProposedOddItem>? OddItems { get; init; }
+}
+
+/// <summary><c>Group</c>: one of <see cref="Domain.Ai.ItemGroups"/>.</summary>
+public sealed record ProposedOddItem
+{
+    public string? Label { get; init; }
+    public string? Group { get; init; }
+
+    /// <summary>The category of the item itself; empty when none fits.</summary>
+    public string? SubCategoryId { get; init; }
+    public decimal Amount { get; init; }
 }
 
 public sealed record ProposedPayment

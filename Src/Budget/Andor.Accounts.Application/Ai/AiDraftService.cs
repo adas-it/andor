@@ -215,7 +215,11 @@ public partial class AiDraftService(
         await drafts.SaveChangesAsync(cancellationToken);
 
         return ApplicationResult<AiDraftOutput?>.Success().SetData(new AiDraftOutput(draftId.ToString(), Path.GetFileName(file.FileName),
-            file.Content.Length, built.Draft, built.WarningCodes, UsageOf(balance, 1), false) { AppliedRules = applied.Rules });
+            file.Content.Length, built.Draft, built.WarningCodes, UsageOf(balance, 1), false)
+        {
+            AppliedRules = applied.Rules,
+            Question = Documents.OddItems.Question(applied.Proposal, built.Draft, context),
+        });
     }
 
     private static IReadOnlyList<AiCall> CallsOf(string model, long input, long output)
@@ -252,6 +256,7 @@ public partial class AiDraftService(
         return new AiDraftOutput(draft.Id.ToString(), draft.FileName, draft.SizeBytes, built.Draft, built.WarningCodes, usage, true)
         {
             AppliedRules = applied.Rules,
+            Question = Documents.OddItems.Question(applied.Proposal, built.Draft, context),
         };
     }
 
