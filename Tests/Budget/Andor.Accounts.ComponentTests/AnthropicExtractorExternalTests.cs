@@ -14,10 +14,10 @@ namespace Andor.Accounts.ComponentTests;
 [Trait("Category", "External")]
 public sealed class AnthropicExtractorExternalTests(Xunit.ITestOutputHelper output)
 {
-    private const string NoKey = "Needs ANTHROPIC_API_KEY (environment variable or user secrets); never set in the pipeline.";
+    internal const string NoKey = "Needs ANTHROPIC_API_KEY (environment variable or user secrets); never set in the pipeline.";
 
     /// <summary>The key from the environment or the user secrets; null (never an exception) when there is none.</summary>
-    private static string? ApiKey()
+    internal static string? ApiKey()
     {
         var fromEnvironment = Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY");
         if (!string.IsNullOrWhiteSpace(fromEnvironment))
@@ -293,7 +293,7 @@ public sealed class AnthropicExtractorExternalTests(Xunit.ITestOutputHelper outp
         statement.Rows.Should().ContainSingle().Which.Amount.Should().Be(75.65m);
     }
 
-    private sealed class ListLogger : Microsoft.Extensions.Logging.ILogger<AnthropicDocumentExtractor>
+    internal sealed class ListLogger : Microsoft.Extensions.Logging.ILogger<AnthropicDocumentExtractor>
     {
         public List<string> Messages { get; } = [];
 
