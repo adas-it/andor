@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.WebUtilities;
 namespace Andor.Identity.Tests;
 
 /// <summary>
-/// Claude connected to Lareo (docs/docs/domains/mcp.md): it registers itself without a secret, the person allows it once,
+/// Claude connected to Lemven (docs/docs/domains/mcp.md): it registers itself without a secret, the person allows it once,
 /// and the token it gets reads accounts through MCP only.
 /// </summary>
 public sealed class McpConnectorTests(IdentityApiFactory factory) : IClassFixture<IdentityApiFactory>
@@ -157,7 +157,7 @@ public sealed class McpConnectorTests(IdentityApiFactory factory) : IClassFixtur
             grant_types = new[] { "authorization_code", "refresh_token", "client_credentials" },
             response_types = CodeResponse,
             token_endpoint_auth_method = "client_secret_post",
-            scope = "lareo.mcp",
+            scope = "lemven.mcp",
         }, Ct);
         registered.StatusCode.Should().Be(HttpStatusCode.Created, await registered.Content.ReadAsStringAsync(Ct));
         var client = await JsonAsync(registered);
@@ -228,9 +228,9 @@ public sealed class McpConnectorTests(IdentityApiFactory factory) : IClassFixtur
     }
 
     [Fact]
-    public async Task Connecting_Claude_signs_in_on_a_Lareo_page_and_the_admin_sign_in_stays_as_it_is()
+    public async Task Connecting_Claude_signs_in_on_a_Lemven_page_and_the_admin_sign_in_stays_as_it_is()
     {
-        await factory.CreateUserAsync("mcp-lareo-page");
+        await factory.CreateUserAsync("mcp-lemven-page");
         var clientId = await RegisterAsync();
         var authorize = Url(AuthorizeParameters(clientId));
         var login = "/account/login?returnUrl=" + Uri.EscapeDataString(authorize);
@@ -238,12 +238,12 @@ public sealed class McpConnectorTests(IdentityApiFactory factory) : IClassFixtur
 
         var page = await BrowserSession.BodyAsync(await browser.GetAsync(login));
         var wrong = await BrowserSession.BodyAsync(await browser.PostFormAsync(login, "/account/login",
-            ("username", "mcp-lareo-page"), ("password", "not-the-password"), ("returnUrl", authorize)));
+            ("username", "mcp-lemven-page"), ("password", "not-the-password"), ("returnUrl", authorize)));
         var admin = await BrowserSession.BodyAsync(await browser.GetAsync("/account/login"));
 
-        page.Should().Contain("LAREO").And.Contain("name=\"password\"");
-        wrong.Should().Contain("LAREO").And.Contain("role=\"alert\"");
-        admin.Should().NotContain("LAREO");
+        page.Should().Contain("LEMVEN").And.Contain("name=\"password\"");
+        wrong.Should().Contain("LEMVEN").And.Contain("role=\"alert\"");
+        admin.Should().NotContain("LEMVEN");
     }
 
     [Fact]

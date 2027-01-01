@@ -4,25 +4,32 @@ using Andor.Subscriptions.Domain.ValueObjects;
 
 namespace Andor.Subscriptions.Domain.Plans;
 
-/// <summary>A monthly price of a plan. Prices are never edited: a change closes the current one and opens a new one,
-/// because provider prices (Stripe) are immutable and existing subscriptions keep the price they signed up with.</summary>
+/// <summary>A price of a plan for a billing interval (<c>month</c> or <c>year</c>). Prices are never edited: a change closes
+/// the current one and opens a new one, because provider prices (Stripe) are immutable and existing subscriptions keep
+/// the price they signed up with.</summary>
 public sealed class PlanPrice
 {
+    public const string IntervalMonth = "month";
+    public const string IntervalYear = "year";
     public const int ProviderPriceIdMaxLength = 128;
+    public const int StoreProductIdMaxLength = 128;
 
     private PlanPrice()
     {
     }
 
-    internal PlanPrice(Guid planId, string currency, long amountMinor, DateTime validFrom, string? providerPriceId = null)
+    internal PlanPrice(Guid planId, string currency, long amountMinor, DateTime validFrom, string? providerPriceId = null,
+        string interval = IntervalMonth, string? appleProductId = null, string? googleProductId = null)
     {
         Id = Guid.NewGuid();
         PlanId = planId;
         Currency = currency;
         AmountMinor = amountMinor;
-        Interval = "month";
+        Interval = interval;
         ValidFrom = validFrom;
         ProviderPriceId = providerPriceId;
+        AppleProductId = appleProductId;
+        GoogleProductId = googleProductId;
     }
 
     public Guid Id { get; private set; }
@@ -44,6 +51,12 @@ public sealed class PlanPrice
     /// </summary>
     public string? ProviderPriceId { get; private set; }
 
+    /// <summary>Apple App Store auto-renewable subscription product id for this plan and interval (optional).</summary>
+    public string? AppleProductId { get; private set; }
+
+    /// <summary>Google Play product/base-plan id for this plan and interval (optional).</summary>
+    public string? GoogleProductId { get; private set; }
+
     public DateTime ValidFrom { get; private set; }
 
     public DateTime? ValidTo { get; private set; }
@@ -52,8 +65,8 @@ public sealed class PlanPrice
 }
 
 /// <summary>
-/// Values an administrator saves for one plan. <see cref="ProviderPriceId"/>: <c>null</c> keeps the current link,
-/// an empty string removes it, any other value links that Stripe price to the (new) current price.
+/// Values an administrator saves for one plan. <see cref="ProviderPriceId"/> and store product ids: <c>null</c> keeps
+/// the current link, an empty string removes it, any other value links that external id to the (new) current price.
 /// </summary>
 public sealed record PlanUpdate(
     string Code,
@@ -61,17 +74,53 @@ public sealed record PlanUpdate(
     bool IsActive,
     long MonthlyPriceMinor,
     IReadOnlyDictionary<string, EntitlementSetting> Entitlements,
-    string? ProviderPriceId = null)
+    string? ProviderPriceId = null,
+    long? YearlyPriceMinor = null,
+    string? YearlyProviderPriceId = null,
+    string? AppleProductId = null,
+    string? AppleYearlyProductId = null,
+    string? GoogleProductId = null,
+    string? GoogleYearlyProductId = null)
 {
-    /// <summary>The Stripe price the current price will have after the update.</summary>
+    /// <summary>The Stripe price the current monthly price will have after the update.</summary>
     public string? TargetProviderPriceId(PlanPrice current)
+        => ResolveId(ProviderPriceId, MonthlyPriceMinor, current.AmountMinor, current.ProviderPriceId);
+
+    /// <summary>The Stripe price the current yearly price will have after the update.</summary>
+    public string? TargetYearlyProviderPriceId(PlanPrice? current)
+        => ResolveId(YearlyProviderPriceId, YearlyPriceMinor ?? current?.AmountMinor ?? 0, current?.AmountMinor ?? 0, current?.ProviderPriceId);
+
+    public string? TargetAppleProductId(PlanPrice? current)
+        => NormalizeOptionalId(AppleProductId, current?.AppleProductId);
+
+    public string? TargetAppleYearlyProductId(PlanPrice? current)
+        => NormalizeOptionalId(AppleYearlyProductId, current?.AppleProductId);
+
+    public string? TargetGoogleProductId(PlanPrice? current)
+        => NormalizeOptionalId(GoogleProductId, current?.GoogleProductId);
+
+    public string? TargetGoogleYearlyProductId(PlanPrice? current)
+        => NormalizeOptionalId(GoogleYearlyProductId, current?.GoogleProductId);
+
+    private static string? ResolveId(string? requested, long nextAmount, long currentAmount, string? currentId)
     {
-        if (ProviderPriceId is null)
+        if (requested is null)
         {
-            return MonthlyPriceMinor == current.AmountMinor ? current.ProviderPriceId : null;
+            return nextAmount == currentAmount ? currentId : null;
         }
 
-        var trimmed = ProviderPriceId.Trim();
+        var trimmed = requested.Trim();
+        return trimmed.Length == 0 ? null : trimmed;
+    }
+
+    private static string? NormalizeOptionalId(string? requested, string? currentId)
+    {
+        if (requested is null)
+        {
+            return currentId;
+        }
+
+        var trimmed = requested.Trim();
         return trimmed.Length == 0 ? null : trimmed;
     }
 }
@@ -113,10 +162,20 @@ public sealed class Plan
 
     public IReadOnlyCollection<PlanEntitlement> Entitlements => _entitlements;
 
-    public PlanPrice CurrentPrice => _prices.Single(p => p.ValidTo is null);
+    public PlanPrice CurrentPrice => _prices.Single(p => p.ValidTo is null && p.Interval == PlanPrice.IntervalMonth);
 
-    /// <summary>The current price can be bought online: a paid plan, active, linked to a Stripe price.</summary>
+    public PlanPrice? CurrentYearlyPrice => _prices.FirstOrDefault(p => p.ValidTo is null && p.Interval == PlanPrice.IntervalYear);
+
+    public PlanPrice? CurrentPriceFor(string? interval)
+        => string.Equals(interval, PlanPrice.IntervalYear, StringComparison.OrdinalIgnoreCase)
+            ? CurrentYearlyPrice
+            : CurrentPrice;
+
+    /// <summary>The current monthly price can be bought online: a paid plan, active, linked to a Stripe price.</summary>
     public bool IsPurchasable => !IsDefault && IsActive && CurrentPrice.ProviderPriceId is not null;
+
+    /// <summary>The current yearly price can be bought online: a paid plan, active, linked to a yearly Stripe price.</summary>
+    public bool IsYearlyPurchasable => !IsDefault && IsActive && CurrentYearlyPrice?.ProviderPriceId is not null;
 
     public static Plan Create(Guid id, PlanCatalogId catalogId, string code, string name, int sortOrder, bool isDefault, string currency,
         long monthlyPriceMinor, IReadOnlyDictionary<string, EntitlementSetting> entitlements, DateTime utcNow)
@@ -172,10 +231,15 @@ public sealed class Plan
             IsActive = update.IsActive;
         }
 
-        // A price is never edited: a new amount or a different Stripe price closes it and opens a new one, so the
+        // A price is never edited: a new amount or a different Stripe/store id closes it and opens a new one, so the
         // history (and subscriptions still on an old Stripe price) is kept.
         var providerPriceId = update.TargetProviderPriceId(CurrentPrice);
-        if (update.MonthlyPriceMinor != CurrentPrice.AmountMinor || providerPriceId != CurrentPrice.ProviderPriceId)
+        var appleProductId = update.TargetAppleProductId(CurrentPrice);
+        var googleProductId = update.TargetGoogleProductId(CurrentPrice);
+        if (update.MonthlyPriceMinor != CurrentPrice.AmountMinor
+            || providerPriceId != CurrentPrice.ProviderPriceId
+            || appleProductId != CurrentPrice.AppleProductId
+            || googleProductId != CurrentPrice.GoogleProductId)
         {
             if (update.MonthlyPriceMinor != CurrentPrice.AmountMinor)
             {
@@ -187,8 +251,72 @@ public sealed class Plan
                 changes.Add($"{Code}: Stripe price {CurrentPrice.ProviderPriceId ?? "none"} → {providerPriceId ?? "none"}");
             }
 
+            if (appleProductId != CurrentPrice.AppleProductId)
+            {
+                changes.Add($"{Code}: Apple product {CurrentPrice.AppleProductId ?? "none"} → {appleProductId ?? "none"}");
+            }
+
+            if (googleProductId != CurrentPrice.GoogleProductId)
+            {
+                changes.Add($"{Code}: Google product {CurrentPrice.GoogleProductId ?? "none"} → {googleProductId ?? "none"}");
+            }
+
             CurrentPrice.Close(utcNow);
-            _prices.Add(new PlanPrice(Id, Currency, update.MonthlyPriceMinor, utcNow, providerPriceId));
+            _prices.Add(new PlanPrice(Id, Currency, update.MonthlyPriceMinor, utcNow, providerPriceId,
+                PlanPrice.IntervalMonth, appleProductId, googleProductId));
+        }
+
+        // Optional yearly price (created/updated only when a yearly amount or id is supplied, or one already exists).
+        var currentYearly = CurrentYearlyPrice;
+        if (update.YearlyPriceMinor is not null || update.YearlyProviderPriceId is not null
+            || update.AppleYearlyProductId is not null || update.GoogleYearlyProductId is not null)
+        {
+            var nextYearlyMinor = update.YearlyPriceMinor ?? currentYearly?.AmountMinor ?? 0;
+            var yearlyProviderPriceId = update.TargetYearlyProviderPriceId(currentYearly);
+            var appleYearlyProductId = update.TargetAppleYearlyProductId(currentYearly);
+            var googleYearlyProductId = update.TargetGoogleYearlyProductId(currentYearly);
+
+            if (currentYearly is null)
+            {
+                if (nextYearlyMinor > 0 || yearlyProviderPriceId is not null || appleYearlyProductId is not null || googleYearlyProductId is not null)
+                {
+                    changes.Add($"{Code}: yearly price {Format(nextYearlyMinor)} {Currency}");
+                    _prices.Add(new PlanPrice(Id, Currency, nextYearlyMinor, utcNow, yearlyProviderPriceId,
+                        PlanPrice.IntervalYear, appleYearlyProductId, googleYearlyProductId));
+                }
+            }
+            else if (nextYearlyMinor != currentYearly.AmountMinor
+                     || yearlyProviderPriceId != currentYearly.ProviderPriceId
+                     || appleYearlyProductId != currentYearly.AppleProductId
+                     || googleYearlyProductId != currentYearly.GoogleProductId)
+            {
+                if (nextYearlyMinor != currentYearly.AmountMinor)
+                {
+                    changes.Add($"{Code}: yearly price {Format(currentYearly.AmountMinor)} → {Format(nextYearlyMinor)} {Currency}");
+                }
+
+                if (yearlyProviderPriceId != currentYearly.ProviderPriceId)
+                {
+                    changes.Add($"{Code}: Stripe yearly price {currentYearly.ProviderPriceId ?? "none"} → {yearlyProviderPriceId ?? "none"}");
+                }
+
+                if (appleYearlyProductId != currentYearly.AppleProductId)
+                {
+                    changes.Add($"{Code}: Apple yearly product {currentYearly.AppleProductId ?? "none"} → {appleYearlyProductId ?? "none"}");
+                }
+
+                if (googleYearlyProductId != currentYearly.GoogleProductId)
+                {
+                    changes.Add($"{Code}: Google yearly product {currentYearly.GoogleProductId ?? "none"} → {googleYearlyProductId ?? "none"}");
+                }
+
+                currentYearly.Close(utcNow);
+                if (nextYearlyMinor > 0 || yearlyProviderPriceId is not null || appleYearlyProductId is not null || googleYearlyProductId is not null)
+                {
+                    _prices.Add(new PlanPrice(Id, Currency, nextYearlyMinor, utcNow, yearlyProviderPriceId,
+                        PlanPrice.IntervalYear, appleYearlyProductId, googleYearlyProductId));
+                }
+            }
         }
 
         foreach (var (key, raw) in update.Entitlements.OrderBy(e => e.Key, StringComparer.Ordinal))

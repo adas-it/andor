@@ -22,7 +22,7 @@ public sealed class McpClientOptions
     public const string SectionName = "Mcp";
 
     /// <summary>
-    /// The only redirect URIs a client may register: those of the MCP clients Lareo works with (Claude). A client that
+    /// The only redirect URIs a client may register: those of the MCP clients Lemven works with (Claude). A client that
     /// cannot send the code anywhere else cannot be used to steal one.
     /// </summary>
     public string[] RedirectUris { get; set; } =
@@ -40,7 +40,7 @@ public sealed class McpClientOptions
     public int RegistrationWindowMinutes { get; set; } = 60;
 }
 
-/// <summary>RFC 7591 registration request (the fields Lareo reads).</summary>
+/// <summary>RFC 7591 registration request (the fields Lemven reads).</summary>
 public sealed record McpClientRegistration(
     [property: JsonPropertyName("redirect_uris")] string[]? RedirectUris,
     [property: JsonPropertyName("client_name")] string? ClientName,
@@ -77,7 +77,7 @@ public sealed record McpRegistrationError(
 public sealed record McpConnection(string Id, string ClientName, DateTimeOffset? ConnectedAt);
 
 /// <summary>
-/// Dynamic client registration for MCP clients (RFC 7591): Claude registers itself when the person adds the Lareo
+/// Dynamic client registration for MCP clients (RFC 7591): Claude registers itself when the person adds the Lemven
 /// connector, so nobody copies a client id or secret. A registered client is public (PKCE only) or, when it asks for
 /// it, confidential with a secret of its own made here (never shared between clients). Either way it can only send codes
 /// to <see cref="McpClientOptions.RedirectUris"/>, must use PKCE and only gets the MCP scopes (reading, and changing

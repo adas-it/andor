@@ -21,8 +21,8 @@ using static Andor.Accounts.ComponentTests.AccountsTestApi;
 
 namespace Andor.Accounts.ComponentTests;
 
-/// <summary>Lareo's MCP server: what Claude reads with the token the person allowed.</summary>
-public sealed partial class LareoMcpTests : IAsyncDisposable
+/// <summary>Lemven's MCP server: what Claude reads with the token the person allowed.</summary>
+public sealed partial class LemvenMcpTests : IAsyncDisposable
 {
     private readonly AccountsApiFactory _factory = new();
 

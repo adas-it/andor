@@ -10,12 +10,12 @@ or `file`. A change in the rules of an account (`DocumentRules`) needs no record
 **How to record** (needs `ANTHROPIC_API_KEY`, in the environment or in the user secrets of this project):
 
 ```bash
-LAREO_AI_REAL=1 dotnet test Tests/Budget/Andor.Accounts.ComponentTests --filter Category=External
+LEMVEN_AI_REAL=1 dotnet test Tests/Budget/Andor.Accounts.ComponentTests --filter Category=External
 ```
 
-PowerShell: `$env:LAREO_AI_REAL = "1"`, then the same `dotnet test`, then `Remove-Item Env:LAREO_AI_REAL`.
+PowerShell: `$env:LEMVEN_AI_REAL = "1"`, then the same `dotnet test`, then `Remove-Item Env:LEMVEN_AI_REAL`.
 
-An answer is kept only when its test passes. Without `LAREO_AI_REAL` the real AI is never called, even with the key.
+An answer is kept only when its test passes. Without `LEMVEN_AI_REAL` the real AI is never called, even with the key.
 
 This repository is public: record only documents without personal data (`Fixtures/Receipts`, `Fixtures/Rules`,
 `Fixtures/Statements`). Never an

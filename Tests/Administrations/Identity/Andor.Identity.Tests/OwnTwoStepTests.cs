@@ -52,7 +52,7 @@ public sealed class OwnTwoStepTests(IdentityApiFactory factory) : IClassFixture<
 
         before.GetProperty("enabled").GetBoolean().Should().BeFalse();
         before.GetProperty("canDisable").GetBoolean().Should().BeTrue();
-        enrollment.GetProperty("provisioningUri").GetString().Should().StartWith("otpauth://totp/Lareo");
+        enrollment.GetProperty("provisioningUri").GetString().Should().StartWith("otpauth://totp/Lemven");
         wrong.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         failures.Should().Be(1);
         confirmed.GetProperty("recoveryCodes").GetArrayLength().Should().Be(10);

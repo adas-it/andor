@@ -189,7 +189,7 @@ public class MyBillingController(IBillingService billing, ICurrentUserService cu
 
         // The email only pre-fills Stripe's form and receipts; it is never used to identify the user.
         var email = User.FindFirst("email")?.Value;
-        return Result(await billing.CheckoutAsync(user, email, input.PlanCode, cancellationToken));
+        return Result(await billing.CheckoutAsync(user, email, input.PlanCode, cancellationToken, input.Interval));
     }
 
     /// <summary>Stripe's billing portal: change plan, payment method, invoices, cancel.</summary>
@@ -249,7 +249,7 @@ public class MySubscriptionController(IBillingService billing, ICurrentUserServi
             return Unauthorized();
         }
 
-        var result = await billing.StartTrialAsync(user, User.FindFirst("email")?.Value, input.PlanCode, cancellationToken);
+        var result = await billing.StartTrialAsync(user, User.FindFirst("email")?.Value, input.PlanCode, cancellationToken, input.Interval);
         if (result.IsFailure)
         {
             return Result(result);

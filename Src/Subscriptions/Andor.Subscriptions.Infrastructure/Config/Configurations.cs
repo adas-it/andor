@@ -53,6 +53,7 @@ public class PlanConfig : IEntityTypeConfiguration<Plan>
         _ = entity.Navigation(x => x.Entitlements).HasField("_entitlements").UsePropertyAccessMode(PropertyAccessMode.Field);
 
         _ = entity.Ignore(x => x.CurrentPrice);
+        _ = entity.Ignore(x => x.CurrentYearlyPrice);
 
         _ = entity.HasData(SeedData.Plans.Select(p => new
         {
@@ -78,7 +79,9 @@ public class PlanPriceConfig : IEntityTypeConfiguration<PlanPrice>
         _ = entity.Property(x => x.Currency).HasMaxLength(3).IsRequired();
         _ = entity.Property(x => x.Interval).HasMaxLength(16).IsRequired();
         _ = entity.Property(x => x.ProviderPriceId).HasMaxLength(PlanPrice.ProviderPriceIdMaxLength);
-        _ = entity.HasIndex(x => new { x.PlanId, x.ValidTo });
+        _ = entity.Property(x => x.AppleProductId).HasMaxLength(PlanPrice.StoreProductIdMaxLength);
+        _ = entity.Property(x => x.GoogleProductId).HasMaxLength(PlanPrice.StoreProductIdMaxLength);
+        _ = entity.HasIndex(x => new { x.PlanId, x.Interval, x.ValidTo });
 
         // A Stripe price sells exactly one local price (ADR-0010).
         _ = entity.HasIndex(x => x.ProviderPriceId).IsUnique().HasFilter("[ProviderPriceId] IS NOT NULL");

@@ -9,7 +9,7 @@ using static OpenIddict.Validation.OpenIddictValidationEvents;
 namespace Andor.Authentication.Jwt;
 
 /// <summary>
-/// Tokens issued to an MCP client (Claude connected to Lareo, docs/docs/domains/mcp.md). They carry the
+/// Tokens issued to an MCP client (Claude connected to Lemven, docs/docs/domains/mcp.md). They carry the
 /// <see cref="Audience"/>: every service refuses them outside <see cref="Path"/> and the few endpoints marked with
 /// <see cref="AllowMcpTokenAttribute"/>, so a token handed to a connector can never call the rest of the API. They read;
 /// changing something also needs <see cref="WriteScope"/>.
@@ -17,19 +17,19 @@ namespace Andor.Authentication.Jwt;
 public static class McpTokens
 {
     /// <summary>The resource (audience) of the MCP tokens.</summary>
-    public const string Audience = "lareo-mcp";
+    public const string Audience = "lemven-mcp";
 
     /// <summary>Reading the accounts the user is a member of: every MCP token has it.</summary>
-    public const string Scope = "lareo.mcp";
+    public const string Scope = "lemven.mcp";
 
     /// <summary>Changing movements (category, date, value, name); only when the person allowed it on the consent screen.</summary>
-    public const string WriteScope = "lareo.mcp.write";
+    public const string WriteScope = "lemven.mcp.write";
 
     /// <summary>
     /// Tasks, investments, assets, projects, repetition and budget: asked for apart, since the consent screen of the first
     /// connections did not name them. With <see cref="WriteScope"/> it also changes them.
     /// </summary>
-    public const string PlanningScope = "lareo.mcp.planning";
+    public const string PlanningScope = "lemven.mcp.planning";
 
     /// <summary>The MCP endpoint of the Accounts service.</summary>
     public const string Path = "/mcp";

@@ -15,16 +15,22 @@ public sealed record UpdatePlanInput(
     decimal MonthlyPrice,
     IReadOnlyDictionary<string, bool>? Features,
     IReadOnlyDictionary<string, LimitInput>? Limits,
-    string? ProviderPriceId = null);
+    string? ProviderPriceId = null,
+    decimal? YearlyPrice = null,
+    string? YearlyProviderPriceId = null,
+    string? AppleProductId = null,
+    string? AppleYearlyProductId = null,
+    string? GoogleProductId = null,
+    string? GoogleYearlyProductId = null);
 
 /// <summary>Batch save of the plans screen. <see cref="Version"/> is the version that was loaded (optimistic concurrency).</summary>
 public sealed record UpdatePlanCatalogInput(int Version, IReadOnlyList<UpdatePlanInput> Plans);
 
 /// <summary>The signed-in user buys <see cref="PlanCode"/> through the billing provider's hosted checkout.</summary>
-public sealed record CheckoutInput(string PlanCode);
+public sealed record CheckoutInput(string PlanCode, string? Interval = null);
 
 /// <summary>Starts the 14-day free trial of <see cref="PlanCode"/> (no card).</summary>
-public sealed record TrialInput(string PlanCode);
+public sealed record TrialInput(string PlanCode, string? Interval = null);
 
 /// <summary>Previews or applies a plan change of the running subscription. The default (free) plan ends it at the period end.</summary>
 public sealed record ChangePlanInput(string PlanCode);

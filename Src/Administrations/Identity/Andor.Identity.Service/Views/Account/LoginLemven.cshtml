@@ -2,18 +2,18 @@
 @inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
     Layout = null;
-    var t = Andor.Identity.RestApi.Controllers.LareoLoginTexts.For(Context.Request.Headers.AcceptLanguage.ToString());
-    var lareoClient = Configuration.GetSection("Identity:Lareo:ClientIds").Get<string[]>()?.FirstOrDefault()
+    var t = Andor.Identity.RestApi.Controllers.LemvenLoginTexts.For(Context.Request.Headers.AcceptLanguage.ToString());
+    var lemvenClient = Configuration.GetSection("Identity:Lemven:ClientIds").Get<string[]>()?.FirstOrDefault()
         ?? Configuration["OpenIddictClients:Kenobi:ClientId"] ?? "kenobi";
 }
 <!DOCTYPE html>
 <html lang="@t.Language">
 <head>
-    <partial name="_LareoHead" />
-    <title>@t.Title · Lareo</title>
+    <partial name="_LemvenHead" />
+    <title>@t.Title · Lemven</title>
 </head>
 <body>
-    <partial name="_LareoBrand" />
+    <partial name="_LemvenBrand" />
     <main>
         <h1>@t.Title</h1>
         <p class="muted">@t.Intro</p>
@@ -30,7 +30,7 @@
             <input type="password" id="password" name="password" autocomplete="current-password" required />
             @if (Model.CanResetPassword)
             {
-                <a class="forgot" href="@Url.Content("~/account/forgot-password")?client=@Uri.EscapeDataString(lareoClient)">@t.ForgotPassword</a>
+                <a class="forgot" href="@Url.Content("~/account/forgot-password")?client=@Uri.EscapeDataString(lemvenClient)">@t.ForgotPassword</a>
             }
             <button type="submit" class="wide">@t.Submit</button>
         </form>

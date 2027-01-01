@@ -40,13 +40,13 @@ public interface IBillingService
     /// running provider subscription that has no payment method yet (trial): a setup-mode checkout that adds the card.
     /// </summary>
     Task<ApplicationResult<BillingRedirectOutput?>> CheckoutAsync(ApplicationUser user, string? email, string planCode,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken, string? interval = null);
 
     Task<ApplicationResult<BillingRedirectOutput?>> PortalAsync(ApplicationUser user, CancellationToken cancellationToken);
 
     /// <summary>Starts the free trial (14 days, no card) at the provider. The local plan changes only by webhook.</summary>
     Task<ApplicationResult<TrialOutput?>> StartTrialAsync(ApplicationUser user, string? email, string planCode,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken, string? interval = null);
 
     /// <summary>The billing screens' view of the user's subscription; no data (204) without one.</summary>
     Task<ApplicationResult<MySubscriptionOutput?>> GetMySubscriptionAsync(ApplicationUser user, CancellationToken cancellationToken);
@@ -133,15 +133,15 @@ public sealed class BillingService(
     private DateTime UtcNow => clock.GetUtcNow().UtcDateTime;
 
     public async Task<ApplicationResult<BillingRedirectOutput?>> CheckoutAsync(ApplicationUser user, string? email,
-        string planCode, CancellationToken cancellationToken)
+        string planCode, CancellationToken cancellationToken, string? interval = null)
     {
         if (!provider.IsConfigured)
         {
             return Fail<BillingRedirectOutput>(SubscriptionErrors.BillingNotConfigured(), "Online payments are not available yet.");
         }
 
-        var (plan, planError) = await FindPurchasableAsync(planCode, cancellationToken);
-        if (plan is null)
+        var (plan, price, planError) = await FindPurchasableAsync(planCode, interval, cancellationToken);
+        if (plan is null || price is null)
         {
             return Fail<BillingRedirectOutput>(planError!.Value.Template, planError.Value.Detail);
         }
@@ -173,7 +173,7 @@ public sealed class BillingService(
 
         var customerId = await EnsureCustomerAsync(user, email, cancellationToken);
         var url = await provider.CreateCheckoutSessionAsync(
-            new CheckoutRequest(user.UserId, customerId, plan.CurrentPrice.ProviderPriceId!, plan.Code), cancellationToken);
+            new CheckoutRequest(user.UserId, customerId, price.ProviderPriceId!, plan.Code), cancellationToken);
         return ApplicationResult<BillingRedirectOutput?>.Success(Data: new BillingRedirectOutput(url));
     }
 
@@ -216,15 +216,15 @@ public sealed class BillingService(
     }
 
     public async Task<ApplicationResult<TrialOutput?>> StartTrialAsync(ApplicationUser user, string? email, string planCode,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, string? interval = null)
     {
         if (!provider.IsConfigured)
         {
             return Fail<TrialOutput>(SubscriptionErrors.BillingNotConfigured(), "Online payments are not available yet.");
         }
 
-        var (plan, planError) = await FindPurchasableAsync(planCode, cancellationToken);
-        if (plan is null)
+        var (plan, price, planError) = await FindPurchasableAsync(planCode, interval, cancellationToken);
+        if (plan is null || price is null)
         {
             return Fail<TrialOutput>(planError!.Value.Template, planError.Value.Detail);
         }
@@ -242,7 +242,7 @@ public sealed class BillingService(
 
         var customerId = await EnsureCustomerAsync(user, email, cancellationToken);
         _ = await provider.CreateTrialSubscriptionAsync(
-            new TrialRequest(user.UserId, customerId, plan.CurrentPrice.ProviderPriceId!, plan.Code, BillingValues.TrialDays),
+            new TrialRequest(user.UserId, customerId, price.ProviderPriceId!, plan.Code, BillingValues.TrialDays),
             cancellationToken);
         await store.MarkTrialStartedAsync(user.UserId, cancellationToken);
 
@@ -711,19 +711,20 @@ public sealed class BillingService(
 
     private static bool IsUpgrade(Plan current, Plan target) => target.CurrentPrice.AmountMinor > current.CurrentPrice.AmountMinor;
 
-    private async Task<(Plan? Plan, (ErrorModel Template, string Detail)? Error)> FindPurchasableAsync(string planCode,
-        CancellationToken cancellationToken)
+    private async Task<(Plan? Plan, PlanPrice? Price, (ErrorModel Template, string Detail)? Error)> FindPurchasableAsync(
+        string planCode, string? interval, CancellationToken cancellationToken)
     {
         var catalog = await catalogs.GetAsync(cancellationToken);
         var plan = catalog?.Find(planCode);
         if (plan is null)
         {
-            return (null, (SubscriptionErrors.PlanNotFound(), $"Plan '{planCode}' does not exist."));
+            return (null, null, (SubscriptionErrors.PlanNotFound(), $"Plan '{planCode}' does not exist."));
         }
 
-        return plan.IsPurchasable
-            ? (plan, null)
-            : (null, (SubscriptionErrors.PlanNotPurchasable(), $"Plan '{plan.Code}' cannot be bought online."));
+        var price = plan.CurrentPriceFor(interval);
+        return !plan.IsDefault && plan.IsActive && price?.ProviderPriceId is not null
+            ? (plan, price, null)
+            : (null, null, (SubscriptionErrors.PlanNotPurchasable(), $"Plan '{plan.Code}' cannot be bought online."));
     }
 
     private async Task<string> EnsureCustomerAsync(ApplicationUser user, string? email, CancellationToken cancellationToken)

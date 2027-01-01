@@ -15,7 +15,7 @@ using static Andor.Accounts.ComponentTests.AccountsTestApi;
 namespace Andor.Accounts.ComponentTests;
 
 /// <summary>Tasks, assets, projects, investments, repetition and budget through MCP. Tasks, Assets and Goals are a fake HTTP server.</summary>
-public sealed partial class LareoMcpTests
+public sealed partial class LemvenMcpTests
 {
     private const string NoAccessAnswer = """{"error":"not_found_or_no_access"}""";
 

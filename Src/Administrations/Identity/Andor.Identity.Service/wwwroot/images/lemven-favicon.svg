@@ -1,0 +1,13 @@
+<!-- The Lemven mark (Leme & Norte), matching kenobi/public/favicon.svg and BrandMark.tsx. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+    <rect width="32" height="32" rx="8" fill="#00897B" />
+    <path
+        d="M9.2 11.2L16 23.2L22.8 11.2"
+        fill="none"
+        stroke="#80CBC4"
+        stroke-width="3.4"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+    />
+    <circle cx="16" cy="11.2" r="2.2" fill="#FFFFFF" />
+</svg>

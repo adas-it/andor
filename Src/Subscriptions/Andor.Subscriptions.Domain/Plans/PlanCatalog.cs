@@ -190,9 +190,35 @@ public sealed class PlanCatalog : AggregateRoot<PlanCatalogId>
                     SubscriptionsErrorCodes.DefaultPlanRule));
             }
 
-            if (ProviderPriceProblem(plan, update) is { } priceProblem)
+            if (update.YearlyPriceMinor is < 0 or > Plan.MaxPriceMinor)
+            {
+                errors.Add(new Notification("yearlyPrice", $"{code}: the yearly price is out of range.", SubscriptionsErrorCodes.Validation));
+            }
+
+            if (plan.IsDefault && update.YearlyPriceMinor is > 0)
+            {
+                errors.Add(new Notification("yearlyPrice", $"{code}: the default plan is always free.",
+                    SubscriptionsErrorCodes.DefaultPlanRule));
+            }
+
+            if (plan.IsDefault && update.TargetYearlyProviderPriceId(plan.CurrentYearlyPrice) is not null)
+            {
+                errors.Add(new Notification("yearlyProviderPriceId", $"{code}: the default plan is not sold, so it has no Stripe price.",
+                    SubscriptionsErrorCodes.DefaultPlanRule));
+            }
+
+            if (ProviderPriceProblem(plan, update.TargetProviderPriceId(plan.CurrentPrice), plan.CurrentPrice, update.MonthlyPriceMinor) is { } priceProblem)
             {
                 errors.Add(new Notification("providerPriceId", $"{code}: {priceProblem}", SubscriptionsErrorCodes.Validation));
+            }
+
+            if (update.YearlyPriceMinor is not null || update.YearlyProviderPriceId is not null)
+            {
+                var nextYearlyMinor = update.YearlyPriceMinor ?? plan.CurrentYearlyPrice?.AmountMinor ?? 0;
+                if (ProviderPriceProblem(plan, update.TargetYearlyProviderPriceId(plan.CurrentYearlyPrice), plan.CurrentYearlyPrice, nextYearlyMinor) is { } yearlyPriceProblem)
+                {
+                    errors.Add(new Notification("yearlyProviderPriceId", $"{code}: {yearlyPriceProblem}", SubscriptionsErrorCodes.Validation));
+                }
             }
 
             foreach (var (key, setting) in update.Entitlements)
@@ -216,10 +242,9 @@ public sealed class PlanCatalog : AggregateRoot<PlanCatalogId>
     }
 
     /// <summary>A Stripe price belongs to one local price only: a new amount needs a new Stripe price.</summary>
-    private string? ProviderPriceProblem(Plan plan, PlanUpdate update)
+    private string? ProviderPriceProblem(Plan plan, string? target, PlanPrice? current, long nextAmountMinor)
     {
-        var target = update.TargetProviderPriceId(plan.CurrentPrice);
-        if (target is null || target == plan.CurrentPrice.ProviderPriceId && update.MonthlyPriceMinor == plan.CurrentPrice.AmountMinor)
+        if (target is null || current is not null && target == current.ProviderPriceId && nextAmountMinor == current.AmountMinor)
         {
             return null;
         }
@@ -236,7 +261,7 @@ public sealed class PlanCatalog : AggregateRoot<PlanCatalogId>
             return null;
         }
 
-        return used.Plan == plan && used.Price == plan.CurrentPrice
+        return used.Plan == plan && used.Price == current
             ? $"Stripe price {target} is sold at the current amount; create a new price in Stripe for the new amount."
             : $"Stripe price {target} is already linked to another price of plan '{used.Plan.Code}'.";
     }

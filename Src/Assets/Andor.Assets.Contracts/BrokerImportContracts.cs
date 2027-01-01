@@ -1,7 +1,7 @@
 namespace Andor.Assets.Contracts;
 
 /// <summary>
-/// One row of the Lareo template, whatever file it came from. <paramref name="Total"/> is what left or entered the broker
+/// One row of the Lemven template, whatever file it came from. <paramref name="Total"/> is what left or entered the broker
 /// account, fees included; <paramref name="Quantity"/> of a split is the number of shares held after it. Of a dividend:
 /// <paramref name="Gross"/> before the tax withheld abroad, <paramref name="Tax"/> that tax, and <paramref name="TaxNote"/> the
 /// tax as written when it is in a currency that the file does not convert.

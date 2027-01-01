@@ -7,7 +7,7 @@ public sealed record McpConsentViewModel(string ClientName, McpConsentTexts Text
     {
         var tag = (acceptLanguage ?? string.Empty).Split(',')[0].Trim().ToLowerInvariant();
         if (tag.StartsWith("en", StringComparison.Ordinal))
-            return new("en", "Connect {0} to Lareo",
+            return new("en", "Connect {0} to Lemven",
                 "{0} will be able to read the accounts you are a member of: movements, categories, cards and bills, balance and budget. "
                 + (planning ? "Also tasks, assets, projects, investments and the summary for the IRS. " : string.Empty)
                 + (canWrite
@@ -18,7 +18,7 @@ public sealed record McpConsentViewModel(string ClientName, McpConsentTexts Text
                 "You can end the connection at any time in the app, under Connections.",
                 "Allow", "Cancel");
         if (tag.StartsWith("es", StringComparison.Ordinal))
-            return new("es", "Conectar {0} a Lareo",
+            return new("es", "Conectar {0} a Lemven",
                 "{0} podrá leer las cuentas de las que eres miembro: movimientos, categorías, tarjetas y facturas, saldo y presupuesto. "
                 + (planning ? "También tareas, bienes, proyectos, inversiones y el resumen para el IRS. " : string.Empty)
                 + (canWrite
@@ -28,7 +28,7 @@ public sealed record McpConsentViewModel(string ClientName, McpConsentTexts Text
                 "En una cuenta compartida esto incluye lo que registraron los demás miembros. Los datos van a {0} solo cuando le preguntas algo.",
                 "Puedes terminar la conexión cuando quieras en la app, en Conexiones.",
                 "Permitir", "Cancelar");
-        return new("pt-BR", "Conectar {0} ao Lareo",
+        return new("pt-BR", "Conectar {0} ao Lemven",
             "{0} vai poder ler as contas de que você participa: movimentos, categorias, cartões e faturas, saldo e orçamento. "
             + (planning ? "Também tarefas, bens, projetos, investimentos e o resumo para o IRS. " : string.Empty)
             + (canWrite

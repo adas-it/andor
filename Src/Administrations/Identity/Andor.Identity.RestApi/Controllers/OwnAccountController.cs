@@ -35,7 +35,7 @@ public sealed record OwnPasswordError(string Error, IReadOnlyList<string>? Detai
 public sealed class OwnAccountController(AccountService accounts, TotpMfaService mfa, TimeProvider timeProvider) : ControllerBase
 {
     /// <summary>How the account appears in the authenticator app.</summary>
-    private const string AuthenticatorName = "Lareo";
+    private const string AuthenticatorName = "Lemven";
 
     [HttpGet("two-step")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]

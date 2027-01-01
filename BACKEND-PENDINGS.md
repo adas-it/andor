@@ -436,7 +436,7 @@ What's needed on the backend:
   front esconde "Importar de PDF". Modelo e parâmetros em `Ai:*` do `appsettings` do accounts-api (padrão
   `claude-haiku-5-5`, effort `low`, 4000 tokens, 45 s).
 - 🔵 **Teste com a API real:** os testes `Category=External` usam respostas gravadas; a API real só é chamada com
-  `LAREO_AI_REAL=1` e a chave (`Fixtures/AiAnswers/README.md`). Gravar de novo quando mudar o prompt, o formato ou o modelo.
+  `LEMVEN_AI_REAL=1` e a chave (`Fixtures/AiAnswers/README.md`). Gravar de novo quando mudar o prompt, o formato ou o modelo.
 - 🔵 **Contagem de páginas** do PDF é heurística (`/Type /Page`); PDFs com a árvore de páginas comprimida passam e a API
   é quem recusa o que for grande demais.
 - 🔵 **Transferência** entre contas/formas: fora do escopo do modal v3 (aba desabilitada "Em breve").

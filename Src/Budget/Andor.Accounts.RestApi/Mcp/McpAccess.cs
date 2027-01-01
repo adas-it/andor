@@ -17,10 +17,10 @@ public sealed class McpAccess(IMemberPermissions permissions, ICurrentUserServic
     public const string NoAccess = """{"error":"not_found_or_no_access"}""";
 
     public const string NoWrite =
-        """{"error":"read_only_connection","how_to_fix":"Remove the Lareo connector in Claude, add it again and allow changes."}""";
+        """{"error":"read_only_connection","how_to_fix":"Remove the Lemven connector in Claude, add it again and allow changes."}""";
 
     public const string NoPlanning =
-        """{"error":"connection_without_planning","how_to_fix":"This connection was allowed before these tools existed. Remove the Lareo connector in Claude, add it again and allow it."}""";
+        """{"error":"connection_without_planning","how_to_fix":"This connection was allowed before these tools existed. Remove the Lemven connector in Claude, add it again and allow it."}""";
 
     public ApplicationUser User => currentUser.GetCurrentUser();
 

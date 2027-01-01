@@ -18,7 +18,7 @@ public interface IBrokerImportService
 }
 
 /// <summary>
-/// "Importar arquivo" of a broker: any file becomes rows of the Lareo template, the person reviews them, and only then they are
+/// "Importar arquivo" of a broker: any file becomes rows of the Lemven template, the person reviews them, and only then they are
 /// saved. A filled template is read by code. There is no reader for any broker in particular: the AI says how the columns of
 /// its file fit the template, so a broker that changes its export needs no change here.
 /// </summary>

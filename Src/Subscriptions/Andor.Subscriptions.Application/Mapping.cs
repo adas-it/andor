@@ -36,7 +36,15 @@ public static class Mapping
 
         return new PlanOutput(plan.Code, plan.Name, plan.IsActive, plan.IsDefault,
             new PriceOutput(plan.CurrentPrice.AmountMinor / 100m, plan.CurrentPrice.Currency, plan.CurrentPrice.Interval),
-            features, limits, runningSubscriptions, plan.CurrentPrice.ProviderPriceId, plan.IsPurchasable);
+            features, limits, runningSubscriptions, plan.CurrentPrice.ProviderPriceId, plan.IsPurchasable,
+            plan.CurrentYearlyPrice is { } yearly
+                ? new PriceOutput(yearly.AmountMinor / 100m, yearly.Currency, yearly.Interval)
+                : null,
+            plan.CurrentYearlyPrice?.ProviderPriceId,
+            plan.CurrentPrice.AppleProductId,
+            plan.CurrentYearlyPrice?.AppleProductId,
+            plan.CurrentPrice.GoogleProductId,
+            plan.CurrentYearlyPrice?.GoogleProductId);
     }
 
     public static PlanChangeOutput ToOutput(this PlanChangeLogEntry entry)
@@ -67,7 +75,11 @@ public static class Mapping
             effective.Where(e => e.Value is FeatureValue)
                 .ToDictionary(e => e.Key, e => ((FeatureValue)e.Value).Enabled, StringComparer.Ordinal),
             effective.Where(e => e.Value is LimitValue)
-                .ToDictionary(e => e.Key, e => ((LimitValue)e.Value).Max, StringComparer.Ordinal));
+                .ToDictionary(e => e.Key, e => ((LimitValue)e.Value).Max, StringComparer.Ordinal),
+            plan.CurrentYearlyPrice is { } yearly
+                ? new PriceOutput(yearly.AmountMinor / 100m, yearly.Currency, yearly.Interval)
+                : null,
+            plan.IsYearlyPurchasable);
     }
 
     private static string Lower<T>(T value) where T : Enum

@@ -87,6 +87,19 @@ public sealed class PlanCatalogService(
                 continue;
             }
 
+            long? yearlyMinor = null;
+            if (plan.YearlyPrice is { } yearlyPrice)
+            {
+                if (!TryToMinor(yearlyPrice, out var parsedYearly))
+                {
+                    response.AddError(new ErrorModel(SubscriptionErrors.Validation().Code, SubscriptionErrors.Validation().Message,
+                        $"{plan.Code}: the yearly price must have at most two decimals."));
+                    continue;
+                }
+
+                yearlyMinor = parsedYearly;
+            }
+
             var settings = new Dictionary<string, EntitlementSetting>(StringComparer.Ordinal);
             foreach (var (key, enabled) in plan.Features ?? new Dictionary<string, bool>())
             {
@@ -98,7 +111,10 @@ public sealed class PlanCatalogService(
                 settings[key] = new EntitlementSetting(EntitlementKind.Limit, Limit: limit.Value, Unlimited: limit.Unlimited);
             }
 
-            updates.Add(new PlanUpdate(plan.Code, plan.Name, plan.IsActive, minor, settings, plan.ProviderPriceId));
+            updates.Add(new PlanUpdate(plan.Code, plan.Name, plan.IsActive, minor, settings, plan.ProviderPriceId,
+                yearlyMinor, plan.YearlyProviderPriceId,
+                plan.AppleProductId, plan.AppleYearlyProductId,
+                plan.GoogleProductId, plan.GoogleYearlyProductId));
         }
 
         if (response.IsFailure)
@@ -153,35 +169,51 @@ public sealed class PlanCatalogService(
                 continue;
             }
 
-            var target = update.TargetProviderPriceId(plan.CurrentPrice);
-            if (target is null || target == plan.CurrentPrice.ProviderPriceId && update.MonthlyPriceMinor == plan.CurrentPrice.AmountMinor)
-            {
-                continue;
-            }
+            await CheckSingleProviderPriceAsync(plan, plan.CurrentPrice, update.TargetProviderPriceId(plan.CurrentPrice),
+                update.MonthlyPriceMinor, PlanPrice.IntervalMonth, response, cancellationToken);
 
-            if (!provider.IsConfigured)
+            if (update.YearlyPriceMinor is not null || update.YearlyProviderPriceId is not null)
             {
-                AddMismatch(response, $"{plan.Code}: online payments are not configured, so Stripe prices cannot be checked.");
-                continue;
+                var currentYearly = plan.CurrentYearlyPrice;
+                var nextYearlyMinor = update.YearlyPriceMinor ?? currentYearly?.AmountMinor ?? 0;
+                await CheckSingleProviderPriceAsync(plan, currentYearly, update.TargetYearlyProviderPriceId(currentYearly),
+                    nextYearlyMinor, PlanPrice.IntervalYear, response, cancellationToken);
             }
+        }
+    }
 
-            var price = await provider.GetPriceAsync(target, cancellationToken);
-            var problem = price switch
-            {
-                null => $"Stripe price {target} does not exist.",
-                { Active: false } => $"Stripe price {target} is archived.",
-                _ when !string.Equals(price.Currency, plan.Currency, StringComparison.OrdinalIgnoreCase)
-                    => $"Stripe price {target} is in {price.Currency.ToUpperInvariant()}, the plan in {plan.Currency}.",
-                _ when price.Interval != "month" || price.IntervalCount != 1 => $"Stripe price {target} is not charged monthly.",
-                _ when price.AmountMinor != update.MonthlyPriceMinor
-                    => $"Stripe price {target} charges {(price.AmountMinor ?? 0) / 100m:0.00}, the plan {update.MonthlyPriceMinor / 100m:0.00}.",
-                _ => null,
-            };
+    private async Task CheckSingleProviderPriceAsync(Plan plan, PlanPrice? current, string? target, long expectedMinor,
+        string expectedInterval, ApplicationResult<PlanCatalogOutput?> response, CancellationToken cancellationToken)
+    {
+        if (target is null || current is not null && target == current.ProviderPriceId && expectedMinor == current.AmountMinor)
+        {
+            return;
+        }
 
-            if (problem is not null)
-            {
-                AddMismatch(response, $"{plan.Code}: {problem}");
-            }
+        if (!provider.IsConfigured)
+        {
+            AddMismatch(response, $"{plan.Code}: online payments are not configured, so Stripe prices cannot be checked.");
+            return;
+        }
+
+        var intervalLabel = expectedInterval == PlanPrice.IntervalYear ? "yearly" : "monthly";
+        var price = await provider.GetPriceAsync(target, cancellationToken);
+        var problem = price switch
+        {
+            null => $"Stripe price {target} does not exist.",
+            { Active: false } => $"Stripe price {target} is archived.",
+            _ when !string.Equals(price.Currency, plan.Currency, StringComparison.OrdinalIgnoreCase)
+                => $"Stripe price {target} is in {price.Currency.ToUpperInvariant()}, the plan in {plan.Currency}.",
+            _ when price.Interval != expectedInterval || price.IntervalCount != 1
+                => $"Stripe price {target} is not charged {intervalLabel}.",
+            _ when price.AmountMinor != expectedMinor
+                => $"Stripe price {target} charges {(price.AmountMinor ?? 0) / 100m:0.00}, the plan {expectedMinor / 100m:0.00}.",
+            _ => null,
+        };
+
+        if (problem is not null)
+        {
+            AddMismatch(response, $"{plan.Code}: {problem}");
         }
     }
 
