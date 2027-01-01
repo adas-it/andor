@@ -18,6 +18,7 @@ namespace Andor.Subscriptions.ComponentTests;
 public sealed class BillingApiTests : IAsyncLifetime
 {
     private const string ProPrice = "price_pro_499";
+    private const string ProYearlyPrice = "price_pro_1299_y";
 
     private readonly SubscriptionsApiFactory _factory = new();
     private static readonly Guid Payer = SubscriptionsApiFactory.EndUser.Id;
@@ -26,6 +27,8 @@ public sealed class BillingApiTests : IAsyncLifetime
     {
         _factory.Payments.Prices[ProPrice] = new ProviderPrice(ProPrice, true, "eur", 499, "month", 1);
         _factory.Payments.Prices["price_pro_wrong"] = new ProviderPrice("price_pro_wrong", true, "eur", 599, "month", 1);
+        _factory.Payments.Prices[ProYearlyPrice] = new ProviderPrice(ProYearlyPrice, true, "eur", 1299, "year", 1);
+        _factory.Payments.Prices["price_pro_yearly_wrong_interval"] = new ProviderPrice("price_pro_yearly_wrong_interval", true, "eur", 1299, "month", 1);
         return ValueTask.CompletedTask;
     }
 
@@ -155,6 +158,54 @@ public sealed class BillingApiTests : IAsyncLifetime
         Assert.Equal(15_112, await ErrorCodeAsync(noAccount));
         Assert.Equal(15_108, await ErrorCodeAsync(off));
         Assert.Equal(HttpStatusCode.ServiceUnavailable, webhookWhenOff.StatusCode);
+    }
+
+    [Fact]
+    public async Task YearlyPrice_ValidatesIntervalAndSupportsPublicOutputAndCheckout()
+    {
+        using var admin = _factory.CreateAdminClient();
+        using var anon = _factory.CreateClient();
+        using var user = _factory.CreateAuthenticatedClient(SubscriptionsApiFactory.EndUser);
+
+        var badDecimals = await LinkYearlyAsync(admin, 12.999m, ProYearlyPrice);
+        var wrongInterval = await LinkYearlyAsync(admin, 12.99m, "price_pro_yearly_wrong_interval");
+        var ok = await LinkYearlyAsync(admin, 12.99m, ProYearlyPrice, "lemven_pro_yearly", "lemven_pro:yearly");
+
+        Assert.Equal(HttpStatusCode.BadRequest, badDecimals.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, wrongInterval.StatusCode);
+        var updated = await ReadAsync<PlanCatalogOutput>(ok);
+        var pro = updated.Plans.Single(p => p.Code == "pro");
+        Assert.Equal(12.99m, pro.YearlyPrice!.Amount);
+        Assert.Equal("year", pro.YearlyPrice.Interval);
+        Assert.Equal(ProYearlyPrice, pro.YearlyProviderPriceId);
+        Assert.Equal("lemven_pro_yearly", pro.AppleYearlyProductId);
+        Assert.Equal("lemven_pro:yearly", pro.GoogleYearlyProductId);
+
+        var publicPlans = await ReadAsync<IReadOnlyList<PublicPlanOutput>>(await anon.GetAsync("v1/plans/public", TestContext.Current.CancellationToken));
+        var publicPro = publicPlans.Single(p => p.Code == "pro");
+        Assert.Equal(12.99m, publicPro.YearlyPrice!.Amount);
+        Assert.True(publicPro.IsYearlyPurchasable);
+
+        var checkout = await ReadAsync<BillingRedirectOutput>(
+            await user.PostAsJsonAsync("v1/me/billing/checkout", new CheckoutInput("pro", "year"), TestContext.Current.CancellationToken));
+        Assert.Equal($"https://checkout.stripe.test/{ProYearlyPrice}", checkout.Url);
+    }
+
+    private static async Task<HttpResponseMessage> LinkYearlyAsync(HttpClient admin, decimal yearlyPrice, string yearlyPriceId,
+        string? appleYearlyId = null, string? googleYearlyId = null)
+    {
+        var catalog = await ReadAsync<PlanCatalogOutput>(await admin.GetAsync("v1/plans"));
+        var input = new UpdatePlanCatalogInput(catalog.Version, catalog.Plans.Select(p =>
+            new UpdatePlanInput(p.Code, p.Name, p.IsActive, p.Price.Amount, p.Features,
+                p.Limits.ToDictionary(l => l.Key, l => new LimitInput(l.Value.Value, l.Value.Unlimited)),
+                p.ProviderPriceId,
+                p.Code == "pro" ? yearlyPrice : null,
+                p.Code == "pro" ? yearlyPriceId : null,
+                p.AppleProductId,
+                p.Code == "pro" ? appleYearlyId : null,
+                p.GoogleProductId,
+                p.Code == "pro" ? googleYearlyId : null)).ToList());
+        return await admin.PutAsJsonAsync("v1/plans", input);
     }
 
     private void SetSubscription(SubscriptionStatus status)

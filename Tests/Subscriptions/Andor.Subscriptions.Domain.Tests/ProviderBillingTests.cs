@@ -149,4 +149,77 @@ public class ProviderBillingTests
         Assert.True(subscription.ChangeManually(catalog.Find("plus")!, null, Admin, Now).IsFailure);
         Assert.Equal(SubscriptionStatus.Active, subscription.Status);
     }
+
+    [Fact]
+    public void YearlyPriceAndStoreProductIds_CanBeLinkedUpdatedAndCleared()
+    {
+        var catalog = Create();
+        var (first, _) = catalog.Update(1, [
+            Same(catalog, "pro") with
+            {
+                ProviderPriceId = "price_pro_m",
+                YearlyPriceMinor = 1299,
+                YearlyProviderPriceId = "price_pro_y",
+                AppleProductId = "lemven_pro_monthly",
+                AppleYearlyProductId = "lemven_pro_yearly",
+                GoogleProductId = "lemven_pro:monthly",
+                GoogleYearlyProductId = "lemven_pro:yearly"
+            }
+        ], Admin, "admin", Now);
+
+        Assert.True(first.IsSuccess);
+        var pro = catalog.Find("pro")!;
+        Assert.True(pro.IsPurchasable);
+        Assert.True(pro.IsYearlyPurchasable);
+        Assert.Equal(1299, pro.CurrentYearlyPrice!.AmountMinor);
+        Assert.Equal("price_pro_y", pro.CurrentPriceFor("year")!.ProviderPriceId);
+        Assert.Equal("price_pro_m", pro.CurrentPriceFor("month")!.ProviderPriceId);
+        Assert.Equal("lemven_pro_monthly", pro.CurrentPrice.AppleProductId);
+        Assert.Equal("lemven_pro_yearly", pro.CurrentYearlyPrice.AppleProductId);
+        Assert.Equal("lemven_pro:monthly", pro.CurrentPrice.GoogleProductId);
+        Assert.Equal("lemven_pro:yearly", pro.CurrentYearlyPrice.GoogleProductId);
+
+        // Updating yearly price & store ids closes the previous yearly price and logs changes.
+        var (second, changes) = catalog.Update(2, [
+            Same(catalog, "pro") with
+            {
+                ProviderPriceId = "price_pro_m",
+                YearlyPriceMinor = 1499,
+                YearlyProviderPriceId = "price_pro_y2",
+                AppleProductId = "",
+                AppleYearlyProductId = "lemven_pro_yearly_v2",
+                GoogleProductId = "",
+                GoogleYearlyProductId = "lemven_pro:yearly_v2"
+            }
+        ], Admin, "admin", Now.AddMinutes(5));
+
+        Assert.True(second.IsSuccess);
+        Assert.Equal(1499, pro.CurrentYearlyPrice!.AmountMinor);
+        Assert.Equal("price_pro_y2", pro.CurrentYearlyPrice.ProviderPriceId);
+        Assert.Null(pro.CurrentPrice.AppleProductId);
+        Assert.Null(pro.CurrentPrice.GoogleProductId);
+        Assert.Equal("lemven_pro_yearly_v2", pro.CurrentYearlyPrice.AppleProductId);
+        Assert.Equal("lemven_pro:yearly_v2", pro.CurrentYearlyPrice.GoogleProductId);
+        Assert.Contains(changes, c => c.Contains("yearly price"));
+        Assert.Contains(changes, c => c.Contains("Apple yearly product"));
+        Assert.Contains(changes, c => c.Contains("Google yearly product"));
+    }
+
+    [Fact]
+    public void YearlyPriceValidation_RejectsOutOfRangeDefaultAndDuplicateStripePrice()
+    {
+        var catalog = Create();
+        var (linked, _) = catalog.Update(1, [
+            Same(catalog, "pro") with { YearlyPriceMinor = 1299, YearlyProviderPriceId = "price_pro_y" }
+        ], Admin, "admin", Now);
+        Assert.True(linked.IsSuccess);
+
+        var (negative, _) = catalog.Update(2, [Same(catalog, "pro") with { YearlyPriceMinor = -1 }], Admin, "admin", Now);
+        var (freeYearly, _) = catalog.Update(2, [Same(catalog, "free") with { YearlyPriceMinor = 999, YearlyProviderPriceId = "price_free_y" }], Admin, "admin", Now);
+        var (dup, _) = catalog.Update(2, [Same(catalog, "plus") with { YearlyPriceMinor = 1999, YearlyProviderPriceId = "price_pro_y" }], Admin, "admin", Now);
+
+        Assert.True(negative.IsFailure);
+        Assert.Contains(freeYearly.Errors, e => e.Error == SubscriptionsErrorCodes.DefaultPlanRule);
+        Assert.Contains(dup.Errors, e => e.Message.Contains("already linked"));
+    }
 }
