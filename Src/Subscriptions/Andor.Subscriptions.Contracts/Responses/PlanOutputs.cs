@@ -14,7 +14,13 @@ public sealed record PlanOutput(
     IReadOnlyDictionary<string, LimitOutput> Limits,
     int RunningSubscriptions,
     string? ProviderPriceId = null,
-    bool IsPurchasable = false);
+    bool IsPurchasable = false,
+    PriceOutput? YearlyPrice = null,
+    string? YearlyProviderPriceId = null,
+    string? AppleProductId = null,
+    string? AppleYearlyProductId = null,
+    string? GoogleProductId = null,
+    string? GoogleYearlyProductId = null);
 
 /// <summary>
 /// A plan as the public pricing page shows it (anonymous). Leaves out what only administrators see: Stripe ids,
@@ -27,7 +33,9 @@ public sealed record PublicPlanOutput(
     bool IsPurchasable,
     PriceOutput Price,
     IReadOnlyDictionary<string, bool> Features,
-    IReadOnlyDictionary<string, long?> Limits);
+    IReadOnlyDictionary<string, long?> Limits,
+    PriceOutput? YearlyPrice = null,
+    bool IsYearlyPurchasable = false);
 
 public sealed record EntitlementDefinitionOutput(string Key, string Kind, string Scope, string Unit, string Window);
 
