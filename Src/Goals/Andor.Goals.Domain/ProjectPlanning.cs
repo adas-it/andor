@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Andor.Domain.Common.ValuesObjects;
 using Andor.Foundation.Domain.ValuesObjects;
 
 namespace Andor.Goals.Domain;
@@ -313,7 +314,7 @@ public sealed partial class TripItineraryItem
 
 internal static class PlanningValidation
 {
-    public static void AddIf(List<Notification> errors, bool invalid, string field, string message, int code)
+    public static void AddIf(List<Notification> errors, bool invalid, string field, string message, DomainErrorCode code)
     {
         if (invalid)
         {
