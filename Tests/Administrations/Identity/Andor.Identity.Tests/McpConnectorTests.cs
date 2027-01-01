@@ -333,6 +333,45 @@ public sealed class McpConnectorTests(IdentityApiFactory factory) : IClassFixtur
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
+    [Theory]
+    [InlineData("https://chatgpt.com/connector_platform_oauth_redirect", "ChatGPT")]
+    [InlineData("https://chatgpt.com/connector/oauth/conn_abc123", "ChatGPT")]
+    [InlineData("https://vscode.dev/redirect", "VS Code")]
+    [InlineData("https://www.cursor.com/agents/mcp/oauth/callback", "Cursor")]
+    [InlineData("cursor://anysphere.cursor-mcp/oauth/callback", "Cursor Desktop")]
+    [InlineData("http://127.0.0.1:43210/callback", "Claude Code")]
+    [InlineData("http://localhost:8787/callback", "Cursor Local")]
+    public async Task Supported_AI_providers_and_loopback_clients_can_register(string redirectUri, string clientName)
+    {
+        var response = await factory.CreateBrowser().PostAsJsonAsync("/connect/register", new
+        {
+            redirect_uris = new[] { redirectUri },
+            client_name = clientName,
+            grant_types = Grants,
+            response_types = CodeResponse,
+            token_endpoint_auth_method = "none",
+        }, Ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        var registered = await JsonAsync(response);
+        registered.GetProperty("client_name").GetString().Should().Be(clientName);
+        registered.GetProperty("redirect_uris")[0].GetString().Should().Be(redirectUri);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not-a-uri")]
+    [InlineData("https://evil.example/callback")]
+    [InlineData("http://evil.example:8787/callback")]
+    [InlineData("https://claude.ai/api/mcp/auth_callback#frag")]
+    [InlineData("https://user:pass@chatgpt.com/connector_platform_oauth_redirect")]
+    [InlineData("https://chatgpt.com/connector/oauth/../../evil")]
+    public void Untrusted_or_malformed_redirect_uris_are_rejected(string redirectUri)
+    {
+        var opts = new Andor.Identity.RestApi.Controllers.McpClientOptions();
+        Andor.Identity.RestApi.Controllers.McpClientsController.IsAllowedRedirectUri(redirectUri, opts).Should().BeFalse();
+    }
+
     private async Task<string> AppTokenAsync(string userName)
     {
         var response = await factory.CreateBrowser().PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
