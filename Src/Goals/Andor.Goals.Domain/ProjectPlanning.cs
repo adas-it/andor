@@ -148,7 +148,7 @@ public sealed class ProjectQuote
 
         if (bookingCode is not null)
         {
-            BookingCode = TrimOrNull(bookingCode, 80);
+            BookingCode = PlanningValidation.TrimOrNull(bookingCode, 80);
         }
 
         UpdatedAt = utcNow;
@@ -170,75 +170,28 @@ public sealed class ProjectQuote
         Currency = string.IsNullOrWhiteSpace(d.Currency) ? null : d.Currency.Trim().ToUpperInvariant();
         ConvertedAmount = d.ConvertedAmount;
         Status = d.Status;
-        Url = TrimOrNull(d.Url, 500);
+        Url = PlanningValidation.TrimOrNull(d.Url, 500);
         CancellationUntil = d.CancellationUntil;
-        Pros = TrimOrNull(d.Pros, 500);
-        Cons = TrimOrNull(d.Cons, 500);
-        BookingCode = TrimOrNull(d.BookingCode, 80);
-        MetadataJson = TrimOrNull(d.MetadataJson, 2000);
+        Pros = PlanningValidation.TrimOrNull(d.Pros, 500);
+        Cons = PlanningValidation.TrimOrNull(d.Cons, 500);
+        BookingCode = PlanningValidation.TrimOrNull(d.BookingCode, 80);
+        MetadataJson = PlanningValidation.TrimOrNull(d.MetadataJson, 2000);
         LinkedTaskId = d.LinkedTaskId == Guid.Empty ? null : d.LinkedTaskId;
     }
 
     private static DomainResult Validate(ProjectQuoteDetails d)
     {
         var errors = new List<Notification>();
-        if (string.IsNullOrWhiteSpace(d.GroupName) || d.GroupName.Trim().Length > 80)
-        {
-            errors.Add(new Notification("groupName", "Group name is required (<= 80 chars).", GoalErrorCode.InvalidQuote));
-        }
-
-        if (!Enum.IsDefined(d.Category))
-        {
-            errors.Add(new Notification("category", "Invalid quote category.", GoalErrorCode.InvalidQuote));
-        }
-
-        if (string.IsNullOrWhiteSpace(d.Provider) || d.Provider.Trim().Length > 120)
-        {
-            errors.Add(new Notification("provider", "Provider is required (<= 120 chars).", GoalErrorCode.InvalidQuote));
-        }
-
-        if (string.IsNullOrWhiteSpace(d.Title) || d.Title.Trim().Length > 160)
-        {
-            errors.Add(new Notification("title", "Title is required (<= 160 chars).", GoalErrorCode.InvalidQuote));
-        }
-
-        if (d.Amount < 0m)
-        {
-            errors.Add(new Notification("amount", "Amount cannot be negative.", GoalErrorCode.InvalidQuote));
-        }
-
-        if (d.ConvertedAmount is < 0m)
-        {
-            errors.Add(new Notification("convertedAmount", "Converted amount cannot be negative.", GoalErrorCode.InvalidQuote));
-        }
-
-        if (!string.IsNullOrWhiteSpace(d.Currency) && d.Currency.Trim().Length != 3)
-        {
-            errors.Add(new Notification("currency", "Currency must be a 3-letter ISO code.", GoalErrorCode.InvalidQuote));
-        }
-
-        if (!Enum.IsDefined(d.Status))
-        {
-            errors.Add(new Notification("status", "Invalid quote status.", GoalErrorCode.InvalidQuote));
-        }
-
-        if (!string.IsNullOrWhiteSpace(d.Url) && (!Uri.TryCreate(d.Url.Trim(), UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)))
-        {
-            errors.Add(new Notification("url", "URL must be a valid http(s) address.", GoalErrorCode.InvalidQuote));
-        }
-
+        PlanningValidation.AddIf(errors, PlanningValidation.IsRequiredTextInvalid(d.GroupName, 80), "groupName", "Group name is required (<= 80 chars).", GoalErrorCode.InvalidQuote);
+        PlanningValidation.AddIf(errors, !Enum.IsDefined(d.Category), "category", "Invalid quote category.", GoalErrorCode.InvalidQuote);
+        PlanningValidation.AddIf(errors, PlanningValidation.IsRequiredTextInvalid(d.Provider, 120), "provider", "Provider is required (<= 120 chars).", GoalErrorCode.InvalidQuote);
+        PlanningValidation.AddIf(errors, PlanningValidation.IsRequiredTextInvalid(d.Title, 160), "title", "Title is required (<= 160 chars).", GoalErrorCode.InvalidQuote);
+        PlanningValidation.AddIf(errors, d.Amount < 0m, "amount", "Amount cannot be negative.", GoalErrorCode.InvalidQuote);
+        PlanningValidation.AddIf(errors, d.ConvertedAmount is < 0m, "convertedAmount", "Converted amount cannot be negative.", GoalErrorCode.InvalidQuote);
+        PlanningValidation.AddIf(errors, PlanningValidation.IsOptionalCurrencyInvalid(d.Currency), "currency", "Currency must be a 3-letter ISO code.", GoalErrorCode.InvalidQuote);
+        PlanningValidation.AddIf(errors, !Enum.IsDefined(d.Status), "status", "Invalid quote status.", GoalErrorCode.InvalidQuote);
+        PlanningValidation.AddIf(errors, PlanningValidation.IsOptionalHttpUrlInvalid(d.Url), "url", "URL must be a valid http(s) address.", GoalErrorCode.InvalidQuote);
         return errors.Count > 0 ? DomainResult.Failure(errors: errors) : DomainResult.Success();
-    }
-
-    private static string? TrimOrNull(string? value, int maxLength)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return null;
-        }
-
-        var trimmed = value.Trim();
-        return trimmed.Length > maxLength ? trimmed[..maxLength] : trimmed;
     }
 }
 
@@ -331,13 +284,13 @@ public sealed partial class TripItineraryItem
         SortOrder = d.SortOrder;
         Kind = d.Kind;
         Title = d.Title.Trim();
-        LocationName = TrimOrNull(d.LocationName, 160);
-        MapUrl = TrimOrNull(d.MapUrl, 500);
-        Notes = TrimOrNull(d.Notes, 1000);
+        LocationName = PlanningValidation.TrimOrNull(d.LocationName, 160);
+        MapUrl = PlanningValidation.TrimOrNull(d.MapUrl, 500);
+        Notes = PlanningValidation.TrimOrNull(d.Notes, 1000);
         EstimatedAmount = d.EstimatedAmount;
         Currency = string.IsNullOrWhiteSpace(d.Currency) ? null : d.Currency.Trim().ToUpperInvariant();
         BookingStatus = d.BookingStatus;
-        BookingCode = TrimOrNull(d.BookingCode, 80);
+        BookingCode = PlanningValidation.TrimOrNull(d.BookingCode, 80);
         LinkedQuoteId = d.LinkedQuoteId == Guid.Empty ? null : d.LinkedQuoteId;
         LinkedTaskId = d.LinkedTaskId == Guid.Empty ? null : d.LinkedTaskId;
     }
@@ -345,55 +298,47 @@ public sealed partial class TripItineraryItem
     private static DomainResult Validate(TripItineraryItemDetails d)
     {
         var errors = new List<Notification>();
-        if (string.IsNullOrWhiteSpace(d.Title) || d.Title.Trim().Length > 160)
-        {
-            errors.Add(new Notification("title", "Title is required (<= 160 chars).", GoalErrorCode.InvalidItineraryItem));
-        }
-
-        if (d.DayNumber.HasValue && (d.DayNumber.Value < 1 || d.DayNumber.Value > 365))
-        {
-            errors.Add(new Notification("dayNumber", "Day number must be between 1 and 365.", GoalErrorCode.InvalidItineraryItem));
-        }
-
-        if (!Enum.IsDefined(d.TimeSlot))
-        {
-            errors.Add(new Notification("timeSlot", "Invalid time slot.", GoalErrorCode.InvalidItineraryItem));
-        }
-
-        if (!string.IsNullOrWhiteSpace(d.StartTime) && !TimeRegex().IsMatch(d.StartTime.Trim()))
-        {
-            errors.Add(new Notification("startTime", "Start time must use HH:mm format.", GoalErrorCode.InvalidItineraryItem));
-        }
-
-        if (!Enum.IsDefined(d.Kind))
-        {
-            errors.Add(new Notification("kind", "Invalid itinerary kind.", GoalErrorCode.InvalidItineraryItem));
-        }
-
-        if (!Enum.IsDefined(d.BookingStatus))
-        {
-            errors.Add(new Notification("bookingStatus", "Invalid booking status.", GoalErrorCode.InvalidItineraryItem));
-        }
-
-        if (d.EstimatedAmount is < 0m)
-        {
-            errors.Add(new Notification("estimatedAmount", "Estimated amount cannot be negative.", GoalErrorCode.InvalidItineraryItem));
-        }
-
-        if (!string.IsNullOrWhiteSpace(d.Currency) && d.Currency.Trim().Length != 3)
-        {
-            errors.Add(new Notification("currency", "Currency must be a 3-letter ISO code.", GoalErrorCode.InvalidItineraryItem));
-        }
-
-        if (!string.IsNullOrWhiteSpace(d.MapUrl) && (!Uri.TryCreate(d.MapUrl.Trim(), UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)))
-        {
-            errors.Add(new Notification("mapUrl", "Map URL must be a valid http(s) address.", GoalErrorCode.InvalidItineraryItem));
-        }
-
+        PlanningValidation.AddIf(errors, PlanningValidation.IsRequiredTextInvalid(d.Title, 160), "title", "Title is required (<= 160 chars).", GoalErrorCode.InvalidItineraryItem);
+        PlanningValidation.AddIf(errors, d.DayNumber is < 1 or > 365, "dayNumber", "Day number must be between 1 and 365.", GoalErrorCode.InvalidItineraryItem);
+        PlanningValidation.AddIf(errors, !Enum.IsDefined(d.TimeSlot), "timeSlot", "Invalid time slot.", GoalErrorCode.InvalidItineraryItem);
+        PlanningValidation.AddIf(errors, !string.IsNullOrWhiteSpace(d.StartTime) && !TimeRegex().IsMatch(d.StartTime.Trim()), "startTime", "Start time must use HH:mm format.", GoalErrorCode.InvalidItineraryItem);
+        PlanningValidation.AddIf(errors, !Enum.IsDefined(d.Kind), "kind", "Invalid itinerary kind.", GoalErrorCode.InvalidItineraryItem);
+        PlanningValidation.AddIf(errors, !Enum.IsDefined(d.BookingStatus), "bookingStatus", "Invalid booking status.", GoalErrorCode.InvalidItineraryItem);
+        PlanningValidation.AddIf(errors, d.EstimatedAmount is < 0m, "estimatedAmount", "Estimated amount cannot be negative.", GoalErrorCode.InvalidItineraryItem);
+        PlanningValidation.AddIf(errors, PlanningValidation.IsOptionalCurrencyInvalid(d.Currency), "currency", "Currency must be a 3-letter ISO code.", GoalErrorCode.InvalidItineraryItem);
+        PlanningValidation.AddIf(errors, PlanningValidation.IsOptionalHttpUrlInvalid(d.MapUrl), "mapUrl", "Map URL must be a valid http(s) address.", GoalErrorCode.InvalidItineraryItem);
         return errors.Count > 0 ? DomainResult.Failure(errors: errors) : DomainResult.Success();
     }
+}
 
-    private static string? TrimOrNull(string? value, int maxLength)
+internal static class PlanningValidation
+{
+    public static void AddIf(List<Notification> errors, bool invalid, string field, string message, int code)
+    {
+        if (invalid)
+        {
+            errors.Add(new Notification(field, message, code));
+        }
+    }
+
+    public static bool IsRequiredTextInvalid(string? value, int maxLength)
+        => string.IsNullOrWhiteSpace(value) || value.Trim().Length > maxLength;
+
+    public static bool IsOptionalCurrencyInvalid(string? currency)
+        => !string.IsNullOrWhiteSpace(currency) && currency.Trim().Length != 3;
+
+    public static bool IsOptionalHttpUrlInvalid(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return false;
+        }
+
+        return !Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps);
+    }
+
+    public static string? TrimOrNull(string? value, int maxLength)
     {
         if (string.IsNullOrWhiteSpace(value))
         {

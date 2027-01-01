@@ -71,7 +71,7 @@ public sealed class TravelProjectPlanningTests
     public async Task Quotes_CanBeCreatedUpdatedSelectedAndDeleted_AndSelectingRejectsSiblings()
     {
         var (context, service, controller) = CreateSut();
-        await using var _ = context;
+        await using var ctx = context;
         var accountId = Guid.NewGuid();
         var goalId = await CreateTripAsync(service, accountId);
 
@@ -120,7 +120,7 @@ public sealed class TravelProjectPlanningTests
     public async Task ItineraryAndChecklist_FullLifecycleAndValidationAndEraser()
     {
         var (context, service, controller) = CreateSut();
-        await using var _ = context;
+        await using var ctx = context;
         var accountId = Guid.NewGuid();
         var goalId = await CreateTripAsync(service, accountId);
 
@@ -186,7 +186,7 @@ public sealed class TravelProjectPlanningTests
     public async Task WorkspaceValidationAndPermissions_RejectInvalidInputsAndReadOnlyUsers()
     {
         var (context, service, _) = CreateSut();
-        await using var _ = context;
+        await using var ctx = context;
         var accountId = Guid.NewGuid();
         var goalId = await CreateTripAsync(service, accountId);
 
