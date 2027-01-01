@@ -22,16 +22,35 @@ public sealed class McpClientOptions
     public const string SectionName = "Mcp";
 
     /// <summary>
-    /// The only redirect URIs a client may register: those of the MCP clients Lemven works with (Claude). A client that
-    /// cannot send the code anywhere else cannot be used to steal one.
+    /// Exact redirect URIs a client may register: the hosted MCP clients Lemven works with (Claude, ChatGPT, VS Code
+    /// Web, Cursor). A client that cannot send the code anywhere else cannot be used to steal one.
     /// </summary>
     public string[] RedirectUris { get; set; } =
     [
         "https://claude.ai/api/mcp/auth_callback",
         "https://claude.com/api/mcp/auth_callback",
+        "https://chatgpt.com/connector_platform_oauth_redirect",
+        "https://vscode.dev/redirect",
+        "https://www.cursor.com/agents/mcp/oauth/callback",
+        "cursor://anysphere.cursor-mcp/oauth/callback",
     ];
 
-    /// <summary>The MCP URLs people paste in Claude (the public address of Accounts' /mcp through the proxy).</summary>
+    /// <summary>
+    /// HTTPS redirect URI prefixes allowed for providers that issue a per-connection callback path (e.g. ChatGPT's
+    /// fallback callback). Checked on the normalized absolute URI without userinfo, query traversal or fragments.
+    /// </summary>
+    public string[] RedirectUriPrefixes { get; set; } =
+    [
+        "https://chatgpt.com/connector/oauth/",
+    ];
+
+    /// <summary>
+    /// Allows RFC 8252 native/CLI loopback callbacks (<c>http://127.0.0.1:&lt;port&gt;/...</c> and
+    /// <c>http://localhost:&lt;port&gt;/...</c>) used by Claude Code, VS Code, Cursor Desktop, Gemini CLI and Windsurf.
+    /// </summary>
+    public bool AllowLoopbackRedirects { get; set; } = true;
+
+    /// <summary>The MCP URLs people paste in their AI assistant (e.g. https://api.lemven.com/accounts/mcp).</summary>
     public string[] Resources { get; set; } = [];
 
     /// <summary>Registrations per window, for all callers together.</summary>
@@ -108,7 +127,7 @@ public sealed class McpClientsController(
     {
         Response.Headers.CacheControl = "no-store";
         var redirects = registration?.RedirectUris ?? [];
-        if (redirects.Length == 0 || redirects.Any(uri => !options.Value.RedirectUris.Contains(uri, StringComparer.Ordinal)))
+        if (redirects.Length == 0 || redirects.Any(uri => !IsAllowedRedirectUri(uri, options.Value)))
             return Refuse(registration, "invalid_redirect_uri", "Only the redirect URIs of the supported MCP clients can be registered.");
 
         var method = registration!.TokenEndpointAuthMethod ?? ClientAuthenticationMethods.None;
@@ -239,6 +258,29 @@ public sealed class McpClientsController(
     }
 
     private static string? SubjectOf(ClaimsPrincipal user) => user.FindFirst(Claims.Subject)?.Value;
+
+    internal static bool IsAllowedRedirectUri(string? raw, McpClientOptions opts)
+    {
+        if (string.IsNullOrWhiteSpace(raw) || !Uri.TryCreate(raw, UriKind.Absolute, out var uri))
+            return false;
+
+        if (!string.IsNullOrEmpty(uri.Fragment) || !string.IsNullOrEmpty(uri.UserInfo))
+            return false;
+
+        if (opts.RedirectUris.Contains(raw, StringComparer.Ordinal))
+            return true;
+
+        if (uri.Scheme == Uri.UriSchemeHttps
+            && opts.RedirectUriPrefixes.Any(prefix => uri.AbsoluteUri.StartsWith(prefix, StringComparison.Ordinal)))
+            return true;
+
+        if (opts.AllowLoopbackRedirects
+            && uri.Scheme == Uri.UriSchemeHttp
+            && (uri.Host.Equals("127.0.0.1", StringComparison.Ordinal) || uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)))
+            return true;
+
+        return false;
+    }
 
     /// <summary>The name shown on the consent screen and in the connections: plain text, short.</summary>
     internal static string NameOf(string? clientName)

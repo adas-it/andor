@@ -1,14 +1,14 @@
-# Claude connector (MCP)
+# AI assistants connector (MCP)
 
 Lemven offers a remote [MCP](https://modelcontextprotocol.io) server so a person can add Lemven as a custom connector in
-Claude and ask about their budget accounts there, fix their movements, record documents and plan (tasks, assets, projects,
-investments, repetition and budget). It shows and changes only what the app
-already lets that person see and change.
+Claude, ChatGPT, VS Code, Cursor, Claude Code, Gemini CLI or any other OAuth 2.1 MCP client, and ask about their budget
+accounts, fix movements, record documents and plan (tasks, assets, projects, investments, repetition and budget). It shows
+and changes only what the app already lets that person see and change.
 
-## What Claude can do
+## What connected assistants can do
 
 The server lives in the Accounts service at `/mcp` (Streamable HTTP, stateless). Through the gateway it is
-`https://<gateway>/accounts/mcp`. Its tools reuse the queries of [Larito's chat](assistant.md):
+`https://api.lemven.com/accounts/mcp`. Its tools reuse the queries of [Larito's chat](assistant.md):
 
 | Tool | What it returns |
 |---|---|
@@ -93,8 +93,10 @@ Claude registers itself through Dynamic Client Registration (RFC 7591). Nobody h
      registration alone and returns it once. That is what Claude does, since the metadata advertises these methods.
 
    No secret is ever shared between clients or handed to people. Registration accepts only:
-   - redirect URIs on the allowlist (`Mcp:RedirectUris`, by default Claude's `https://claude.ai/api/mcp/auth_callback`
-     and `https://claude.com/api/mcp/auth_callback`);
+   - redirect URIs on the allowlist (`Mcp:RedirectUris`, by default Claude, ChatGPT, VS Code Web and Cursor),
+     ChatGPT's per-connection callback prefix (`Mcp:RedirectUriPrefixes`: `https://chatgpt.com/connector/oauth/`),
+     and RFC 8252 loopback callbacks (`http://127.0.0.1` / `http://localhost` when `Mcp:AllowLoopbackRedirects` is
+     enabled, for Claude Code, VS Code, Cursor Desktop, Gemini CLI and Windsurf);
    - clients that can use the authorization code. Identity registers the authorization code and refresh token grants
      whatever else is asked (RFC 7591 lets the server narrow the metadata) and returns them.
 
@@ -132,15 +134,16 @@ An access token already issued expires on its own.
 
 | Service | Setting | Value |
 |---|---|---|
-| Accounts | `Mcp__PublicUrl` | The URL people paste in Claude: `https://<gateway>/accounts/mcp` |
+| Accounts | `Mcp__PublicUrl` | The URL people paste in their AI assistant: `https://api.lemven.com/accounts/mcp` |
 | Accounts | `Tasks__BaseUrl`, `Assets__BaseUrl`, `Goals__BaseUrl` | Optional. Without them, the gateway of `Mcp__PublicUrl` (`/tasks`, `/assets`, `/goals`); locally, the names in Aspire. |
-| Identity | `Mcp__Resources__0` | The same URL. OpenIddict refuses resources it does not know (`invalid_target`). |
-| Identity | `Mcp__RedirectUris__N` | Optional; Claude's callbacks by default. |
+| Identity | `Mcp__Resources__0` | The same URL (`https://api.lemven.com/accounts/mcp`). OpenIddict refuses resources it does not know (`invalid_target`). |
+| Identity | `Mcp__RedirectUris__N` | Optional; Claude, ChatGPT, VS Code and Cursor callbacks by default (plus loopback when `Mcp__AllowLoopbackRedirects=true`). |
 
 The gateway routes `/.well-known/oauth-protected-resource/accounts/mcp` to Accounts, and `/accounts/mcp` reaches Accounts
 through the existing `/accounts` route.
 
-## Connecting in Claude
+## Connecting in an AI assistant
 
-In Claude, go to **Settings → Connectors → Add custom connector** and paste `https://<gateway>/accounts/mcp`. Leave the
-OAuth client id and secret empty. Then sign in to Lemven and allow the connection.
+- **Claude**: open **Settings → Connectors → Add custom connector**, paste `https://api.lemven.com/accounts/mcp`, leave client ID and secret empty, sign in to Lemven and allow the connection.
+- **ChatGPT**: open **Settings → Connectors / Apps → Add custom MCP**, paste `https://api.lemven.com/accounts/mcp`, sign in to Lemven and allow the connection.
+- **VS Code / Cursor / Claude Code / Gemini CLI**: add a remote HTTP MCP server pointing to `https://api.lemven.com/accounts/mcp`; OAuth 2.1 with PKCE and Dynamic Client Registration runs automatically.
