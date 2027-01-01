@@ -109,7 +109,7 @@ public sealed class TravelProjectPlanningTests
 
         Assert.IsType<OkObjectResult>(await controller.GetWorkspaceAsync(accountId, goalId, CancellationToken.None));
         Assert.IsType<OkObjectResult>(await controller.SelectQuoteAsync(accountId, goalId, q1.Data.Id, new SelectProjectQuoteRequest(Guid.Empty, ""), CancellationToken.None));
-        Assert.IsType<OkObjectResult>(await controller.DeleteQuoteAsync(accountId, goalId, q2.Data!.Id, CancellationToken.None));
+        Assert.IsType<NoContentResult>(await controller.DeleteQuoteAsync(accountId, goalId, q2.Data!.Id, CancellationToken.None));
         Assert.IsType<NotFoundObjectResult>(await controller.DeleteQuoteAsync(accountId, goalId, Guid.NewGuid(), CancellationToken.None));
         Assert.IsType<NotFoundObjectResult>(await controller.UpdateQuoteAsync(accountId, goalId, Guid.NewGuid(),
             new UpsertProjectQuoteRequest("G", 1, "P", "T", 10m), CancellationToken.None));
@@ -169,8 +169,8 @@ public sealed class TravelProjectPlanningTests
         Assert.True(ws.Data.Checklist[0].IsDone);
 
         // Delete endpoints
-        Assert.IsType<OkObjectResult>(await controller.DeleteItineraryItemAsync(accountId, goalId, idea.Data.Id, CancellationToken.None));
-        Assert.IsType<OkObjectResult>(await controller.DeleteChecklistItemAsync(accountId, goalId, addCl.Data.Id, CancellationToken.None));
+        Assert.IsType<NoContentResult>(await controller.DeleteItineraryItemAsync(accountId, goalId, idea.Data.Id, CancellationToken.None));
+        Assert.IsType<NoContentResult>(await controller.DeleteChecklistItemAsync(accountId, goalId, addCl.Data.Id, CancellationToken.None));
 
         // Re-add one of each and verify GoalsDataEraser removes them
         _ = await service.AddQuoteAsync(accountId, goalId, new UpsertProjectQuoteRequest("Voo", (int)QuoteCategory.Flight, "TAP", "Ida/Volta", 400m), CancellationToken.None);
