@@ -171,6 +171,118 @@ public sealed class GoalsController(IGoalsService service) : BaseController
         CancellationToken ct = default)
         => Answer(await service.GetUsageAsync(accountId, ct));
 
+    [HttpGet("{goalId:guid}/workspace")]
+    [ProducesResponseType(typeof(ProjectWorkspaceOutput), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetWorkspaceAsync(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid goalId,
+        CancellationToken ct = default)
+        => Answer(await service.GetWorkspaceAsync(accountId, goalId, ct));
+
+    [HttpPost("{goalId:guid}/quotes")]
+    [ProducesResponseType(typeof(ProjectQuoteOutput), StatusCodes.Status200OK)]
+    public async Task<IActionResult> AddQuoteAsync(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid goalId,
+        [FromBody] UpsertProjectQuoteRequest request,
+        CancellationToken ct = default)
+        => Answer(await service.AddQuoteAsync(accountId, goalId, request, ct));
+
+    [HttpPut("{goalId:guid}/quotes/{quoteId:guid}")]
+    [ProducesResponseType(typeof(ProjectQuoteOutput), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateQuoteAsync(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid goalId,
+        [FromRoute] Guid quoteId,
+        [FromBody] UpsertProjectQuoteRequest request,
+        CancellationToken ct = default)
+        => Answer(await service.UpdateQuoteAsync(accountId, goalId, quoteId, request, ct));
+
+    [HttpPost("{goalId:guid}/quotes/{quoteId:guid}/select")]
+    [ProducesResponseType(typeof(ProjectQuoteOutput), StatusCodes.Status200OK)]
+    public async Task<IActionResult> SelectQuoteAsync(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid goalId,
+        [FromRoute] Guid quoteId,
+        [FromBody] SelectProjectQuoteRequest? request = null,
+        CancellationToken ct = default)
+        => Answer(await service.SelectQuoteAsync(accountId, goalId, quoteId, request, ct));
+
+    [HttpDelete("{goalId:guid}/quotes/{quoteId:guid}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> DeleteQuoteAsync(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid goalId,
+        [FromRoute] Guid quoteId,
+        CancellationToken ct = default)
+        => Answer(await service.DeleteQuoteAsync(accountId, goalId, quoteId, ct));
+
+    [HttpPost("{goalId:guid}/itinerary")]
+    [ProducesResponseType(typeof(TripItineraryItemOutput), StatusCodes.Status200OK)]
+    public async Task<IActionResult> AddItineraryItemAsync(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid goalId,
+        [FromBody] UpsertTripItineraryItemRequest request,
+        CancellationToken ct = default)
+        => Answer(await service.AddItineraryItemAsync(accountId, goalId, request, ct));
+
+    [HttpPut("{goalId:guid}/itinerary/{itemId:guid}")]
+    [ProducesResponseType(typeof(TripItineraryItemOutput), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateItineraryItemAsync(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid goalId,
+        [FromRoute] Guid itemId,
+        [FromBody] UpsertTripItineraryItemRequest request,
+        CancellationToken ct = default)
+        => Answer(await service.UpdateItineraryItemAsync(accountId, goalId, itemId, request, ct));
+
+    [HttpDelete("{goalId:guid}/itinerary/{itemId:guid}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> DeleteItineraryItemAsync(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid goalId,
+        [FromRoute] Guid itemId,
+        CancellationToken ct = default)
+        => Answer(await service.DeleteItineraryItemAsync(accountId, goalId, itemId, ct));
+
+    [HttpPost("{goalId:guid}/checklist")]
+    [ProducesResponseType(typeof(ProjectChecklistItemOutput), StatusCodes.Status200OK)]
+    public async Task<IActionResult> AddChecklistItemAsync(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid goalId,
+        [FromBody] UpsertProjectChecklistItemRequest request,
+        CancellationToken ct = default)
+        => Answer(await service.AddChecklistItemAsync(accountId, goalId, request, ct));
+
+    [HttpPut("{goalId:guid}/checklist/{itemId:guid}")]
+    [ProducesResponseType(typeof(ProjectChecklistItemOutput), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateChecklistItemAsync(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid goalId,
+        [FromRoute] Guid itemId,
+        [FromBody] UpsertProjectChecklistItemRequest request,
+        CancellationToken ct = default)
+        => Answer(await service.UpdateChecklistItemAsync(accountId, goalId, itemId, request, ct));
+
+    [HttpPatch("{goalId:guid}/checklist/{itemId:guid}/toggle")]
+    [ProducesResponseType(typeof(ProjectChecklistItemOutput), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ToggleChecklistItemAsync(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid goalId,
+        [FromRoute] Guid itemId,
+        [FromBody] ToggleProjectChecklistItemRequest request,
+        CancellationToken ct = default)
+        => Answer(await service.ToggleChecklistItemAsync(accountId, goalId, itemId, request.IsDone, ct));
+
+    [HttpDelete("{goalId:guid}/checklist/{itemId:guid}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> DeleteChecklistItemAsync(
+        [FromRoute] Guid accountId,
+        [FromRoute] Guid goalId,
+        [FromRoute] Guid itemId,
+        CancellationToken ct = default)
+        => Answer(await service.DeleteChecklistItemAsync(accountId, goalId, itemId, ct));
+
     private IActionResult Answer<T>(ApplicationResult<T> result) where T : class?
     {
         if (result.Errors is { Count: > 0 } errors)
@@ -183,7 +295,10 @@ public sealed class GoalsController(IGoalsService service) : BaseController
 
             if (errors.Any(e => e.Code == (int)GoalErrorCode.NotFound
                 || e.Code == (int)GoalErrorCode.NoteNotFound
-                || e.Code == (int)GoalErrorCode.CoverNotFound))
+                || e.Code == (int)GoalErrorCode.CoverNotFound
+                || e.Code == (int)GoalErrorCode.QuoteNotFound
+                || e.Code == (int)GoalErrorCode.ItineraryItemNotFound
+                || e.Code == (int)GoalErrorCode.ChecklistItemNotFound))
             {
                 return NotFound(body);
             }

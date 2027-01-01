@@ -84,6 +84,59 @@ public sealed class GoalRepository(GoalsContext context) : IGoalRepository
         }, ct);
     }
 
+    public async Task<IReadOnlyList<ProjectQuote>> GetQuotesAsync(Guid accountId, Guid goalId, CancellationToken ct)
+        => await context.ProjectQuotes
+            .Where(q => q.AccountId == accountId && q.GoalId == goalId)
+            .OrderBy(q => q.GroupName)
+            .ThenBy(q => q.Status == QuoteStatus.Selected ? 0 : q.Status == QuoteStatus.Shortlisted ? 1 : q.Status == QuoteStatus.Researching ? 2 : 3)
+            .ThenBy(q => q.ConvertedAmount ?? q.Amount)
+            .ToListAsync(ct);
+
+    public Task<ProjectQuote?> GetQuoteAsync(Guid accountId, Guid goalId, Guid quoteId, CancellationToken ct)
+        => context.ProjectQuotes.FirstOrDefaultAsync(q => q.AccountId == accountId && q.GoalId == goalId && q.Id == quoteId, ct);
+
+    public Task AddQuoteAsync(ProjectQuote quote, CancellationToken ct)
+        => context.ProjectQuotes.AddAsync(quote, ct).AsTask();
+
+    public void RemoveQuote(ProjectQuote quote)
+        => context.ProjectQuotes.Remove(quote);
+
+    public async Task<IReadOnlyList<TripItineraryItem>> GetItineraryAsync(Guid accountId, Guid goalId, CancellationToken ct)
+        => await context.TripItineraryItems
+            .Where(i => i.AccountId == accountId && i.GoalId == goalId)
+            .OrderBy(i => i.DayNumber.HasValue ? 0 : 1)
+            .ThenBy(i => i.DayNumber)
+            .ThenBy(i => i.TimeSlot)
+            .ThenBy(i => i.StartTime)
+            .ThenBy(i => i.SortOrder)
+            .ToListAsync(ct);
+
+    public Task<TripItineraryItem?> GetItineraryItemAsync(Guid accountId, Guid goalId, Guid itemId, CancellationToken ct)
+        => context.TripItineraryItems.FirstOrDefaultAsync(i => i.AccountId == accountId && i.GoalId == goalId && i.Id == itemId, ct);
+
+    public Task AddItineraryItemAsync(TripItineraryItem item, CancellationToken ct)
+        => context.TripItineraryItems.AddAsync(item, ct).AsTask();
+
+    public void RemoveItineraryItem(TripItineraryItem item)
+        => context.TripItineraryItems.Remove(item);
+
+    public async Task<IReadOnlyList<ProjectChecklistItem>> GetChecklistAsync(Guid accountId, Guid goalId, CancellationToken ct)
+        => await context.ProjectChecklistItems
+            .Where(c => c.AccountId == accountId && c.GoalId == goalId)
+            .OrderBy(c => c.Category)
+            .ThenBy(c => c.SortOrder)
+            .ThenBy(c => c.CreatedAt)
+            .ToListAsync(ct);
+
+    public Task<ProjectChecklistItem?> GetChecklistItemAsync(Guid accountId, Guid goalId, Guid itemId, CancellationToken ct)
+        => context.ProjectChecklistItems.FirstOrDefaultAsync(c => c.AccountId == accountId && c.GoalId == goalId && c.Id == itemId, ct);
+
+    public Task AddChecklistItemAsync(ProjectChecklistItem item, CancellationToken ct)
+        => context.ProjectChecklistItems.AddAsync(item, ct).AsTask();
+
+    public void RemoveChecklistItem(ProjectChecklistItem item)
+        => context.ProjectChecklistItems.Remove(item);
+
     public Task SaveChangesAsync(CancellationToken ct)
         => context.SaveChangesAsync(ct);
 
