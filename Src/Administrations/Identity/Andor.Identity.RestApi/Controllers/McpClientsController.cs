@@ -259,7 +259,7 @@ public sealed class McpClientsController(
 
     private static string? SubjectOf(ClaimsPrincipal user) => user.FindFirst(Claims.Subject)?.Value;
 
-    internal static bool IsAllowedRedirectUri(string? raw, McpClientOptions opts)
+    public static bool IsAllowedRedirectUri(string? raw, McpClientOptions opts)
     {
         if (string.IsNullOrWhiteSpace(raw) || !Uri.TryCreate(raw, UriKind.Absolute, out var uri))
             return false;
