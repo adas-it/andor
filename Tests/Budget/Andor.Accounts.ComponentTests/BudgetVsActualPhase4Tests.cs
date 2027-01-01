@@ -454,7 +454,7 @@ public sealed class BudgetVsActualPhase4Tests : IAsyncLifetime
         var assistantSpec = assistantToolbox.Specs.Single(s => s.Name == AccountAssistantToolbox.BudgetVsActual);
         assistantSpec.Description.Should().Contain("fromSaved").And.Contain("planned + fromSaved");
 
-        var mcpMethod = typeof(LareoMcpTools).GetMethod(nameof(LareoMcpTools.BudgetVsActualAsync))!;
+        var mcpMethod = typeof(LemvenMcpTools).GetMethod(nameof(LemvenMcpTools.BudgetVsActualAsync))!;
         var mcpDescription = mcpMethod.GetCustomAttribute<DescriptionAttribute>()!.Description;
         mcpDescription.Should().Contain("fromSaved").And.Contain("planned + fromSaved");
     }

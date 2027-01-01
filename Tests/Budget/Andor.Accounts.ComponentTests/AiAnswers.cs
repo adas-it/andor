@@ -19,13 +19,13 @@ namespace Andor.Accounts.ComponentTests;
 /// <summary>
 /// The answers of the AI to the documents of the tests, recorded in <c>Fixtures/AiAnswers/</c>. By default a test gets the
 /// recorded answer, through all the code that would call the API: no key, no network, no cost. The real AI is called only with
-/// <c>LAREO_AI_REAL=1</c>, and the answer is recorded again when the test passes. A recording made with other instructions,
+/// <c>LEMVEN_AI_REAL=1</c>, and the answer is recorded again when the test passes. A recording made with other instructions,
 /// answer format, model, account data or file fails the test, saying what changed: that is when to record again.
 /// </summary>
 /// <remarks>This repository is public: only for documents without personal data, never for <c>Fixtures/Private/</c>.</remarks>
 internal sealed class AiAnswers : HttpMessageHandler
 {
-    public const string Switch = "LAREO_AI_REAL";
+    public const string Switch = "LEMVEN_AI_REAL";
 
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, NewLine = "\n", Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 

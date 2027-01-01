@@ -89,7 +89,7 @@ Modelo obrigatório para recursos de orçamento: `Allowed = Authenticated ∧ Me
 - **Escopo do parâmetro de rota/query:**
   - Endpoints protegidos por `AccountOperationHandler` devem expor `{accountId}` (ou `{id}` / query `accountId`) compatível com o handler, e **nunca** confiar em um `accountId` diferente vindo no body sem validar que corresponde ao da rota.
 - **SignalR Hubs e MCP Tools:**
-  - Métodos de Hub (ex.: `JoinAccount`, envio de mensagens) e tools MCP (`LareoMcpTools`) devem verificar `IMemberPermissions.HasAsync(...)` com a permissão específica do recurso consultado/mutado (ex.: listar categorias exige `Categories.View`, não `Transactions.View`).
+  - Métodos de Hub (ex.: `JoinAccount`, envio de mensagens) e tools MCP (`LemvenMcpTools`) devem verificar `IMemberPermissions.HasAsync(...)` com a permissão específica do recurso consultado/mutado (ex.: listar categorias exige `Categories.View`, não `Transactions.View`).
 - **Zero acesso implícito de Admin:**
   - Pertencer ao grupo `Admin` no Identity **nunca** concede acesso a dados de orçamentos de terceiros.
 - **Endpoints de teste:**

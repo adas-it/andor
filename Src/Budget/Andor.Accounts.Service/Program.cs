@@ -49,8 +49,8 @@ builder.Services.AddInviteRateLimits();
 // Larito's chat: questions per user (each one calls a paid model).
 builder.Services.AddAssistantRateLimits();
 
-// Lareo's MCP server: Claude reads the person's accounts with a read-only token (docs/docs/domains/mcp.md).
-builder.Services.AddLareoMcp(builder.Configuration);
+// Lemven's MCP server: Claude reads the person's accounts with a read-only token (docs/docs/domains/mcp.md).
+builder.Services.AddLemvenMcp(builder.Configuration);
 
 // Plans and subscriptions from the Subscriptions module (ADR-0010): keeps the local copies used by IEntitlementService.
 builder.Services.Configure<EntitlementsSyncSubscriptionOptions>(
@@ -191,7 +191,7 @@ app.MapDefaultEndpoints();
 
 app.UseAccountHubToken();
 
-app.UseLareoMcpChallenge();
+app.UseLemvenMcpChallenge();
 app.UseAuthentication();
 
 app.UseAuthorization();
@@ -202,7 +202,7 @@ app.UseRateLimiter();
 app.UseMiddleware<MemberProfileFromTokenMiddleware>();
 
 app.MapControllers();
-app.MapLareoMcp();
+app.MapLemvenMcp();
 
 // Real time of the accounts (AccountHub): movements, balance, categories, members as they are saved.
 app.MapAccountHub();

@@ -47,7 +47,7 @@ All endpoints require Bearer JWT (`[Authorize]`) and verify account access with 
 
 A help to organize the data, not an official document. Rules that are easy to break:
 
-- Sales are matched to the **oldest** purchases of the same broker (`SaleLots`, CIRS article 43). The rest of Lareo uses the
+- Sales are matched to the **oldest** purchases of the same broker (`SaleLots`, CIRS article 43). The rest of Lemven uses the
   average cost, so the two results differ on purpose.
 - Only brokers in euros take part. There is no official exchange rate yet.
 - `Security` is the only table shared by all accounts. It holds public data (ISIN, ticker, country and code), never a name typed

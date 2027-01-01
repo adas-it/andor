@@ -51,7 +51,7 @@ public sealed class ContactTests(CommunicationsApiFactory factory) : IClassFixtu
         await scope.ServiceProvider.GetRequiredService<INotificationDispatcher>().DispatchAsync(body!.Data!.NotificationId, Ct);
 
         var mail = factory.Smtp.SentTo(Inbox).Should().ContainSingle().Subject;
-        mail.Subject.Should().Be("[Lareo] Help me");
+        mail.Subject.Should().Be("[Lemven] Help me");
         mail.Body.Should().Be($"Ana|ana-{userId:N}@example.com|Line one<br>&lt;script&gt;alert(1)&lt;/script&gt;");
     }
 
@@ -90,7 +90,7 @@ public sealed class ContactTests(CommunicationsApiFactory factory) : IClassFixtu
             ComponentTestJson.Options, Ct);
         var type = (await created.Content.ReadFromJsonAsync<DefaultResponse<NotificationTypeOutput>>(ComponentTestJson.Options, Ct))!.Data!;
         await client.PostAsJsonAsync($"v1/notification-types/{type.Id}/templates",
-            new NotificationTemplateInput("email", "default", Language.Portuguese.ISO, "[Lareo] <subject_text>",
+            new NotificationTemplateInput("email", "default", Language.Portuguese.ISO, "[Lemven] <subject_text>",
                 "<name>|<email>|<message>", true), ComponentTestJson.Options, Ct);
     }
 }

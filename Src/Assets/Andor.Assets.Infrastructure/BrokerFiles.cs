@@ -121,7 +121,7 @@ public sealed class BrokerTableReader : IBrokerTableReader
     }
 }
 
-/// <summary>The downloadable Lareo template: a sheet to fill in, with the list of types, and one that explains it.</summary>
+/// <summary>The downloadable Lemven template: a sheet to fill in, with the list of types, and one that explains it.</summary>
 public sealed class BrokerTemplateWriter : IBrokerTemplateWriter
 {
     private const int LastDataRow = 2000;

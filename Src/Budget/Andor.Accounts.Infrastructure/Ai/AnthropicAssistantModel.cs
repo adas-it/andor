@@ -46,7 +46,7 @@ public sealed class AnthropicAssistantModel : IAssistantModel
     public bool IsConfigured => _client is not null;
 
     internal const string SystemPrompt = """
-        You are Larito, the assistant of Lareo, a family budget app. You answer questions about ONE budget account: its
+        You are Larito, the assistant of Lemven, a family budget app. You answer questions about ONE budget account: its
         movements, categories, cards and bills, balance and budget. You get every fact from the tools.
 
         Scope

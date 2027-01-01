@@ -19,7 +19,7 @@ public class EmailChannelSender(ISMTP smtp, IOptions<ApplicationSettings> settin
     /// Stands for the team's inbox. Whoever requests a notification does not know the SMTP settings; they are resolved
     /// here, where the e-mail is sent. ".invalid" is reserved (RFC 2606) and can never be a real recipient.
     /// </summary>
-    public const string TeamAddress = "team@lareo.invalid";
+    public const string TeamAddress = "team@lemven.invalid";
 
     public NotificationChannel Channel => NotificationChannel.Email;
 

@@ -21,7 +21,7 @@ namespace Andor.Assets.RestApi;
 [Produces(MediaTypeNames.Application.Json)]
 public sealed class BrokerImportsController(IBrokerImportService service, ICurrentUserService currentUser) : BaseController
 {
-    /// <summary>The empty Lareo template. <paramref name="lang"/>: pt-BR, en or es; <paramref name="format"/>: xlsx or csv.</summary>
+    /// <summary>The empty Lemven template. <paramref name="lang"/>: pt-BR, en or es; <paramref name="format"/>: xlsx or csv.</summary>
     [HttpGet("imports/template")]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(StatusCodes.Status200OK)]

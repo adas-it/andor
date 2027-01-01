@@ -1,7 +1,7 @@
 namespace Andor.Communications.Application.Channels;
 
 /// <summary>
-/// The key pair (VAPID, RFC 8292) that identifies Lareo to the push services of the browsers. The API needs only the
+/// The key pair (VAPID, RFC 8292) that identifies Lemven to the push services of the browsers. The API needs only the
 /// public key, which the web app uses to subscribe; the Function that delivers needs both. Changing the pair
 /// invalidates every device already registered.
 /// </summary>

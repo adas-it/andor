@@ -70,7 +70,7 @@ public sealed class AccountController(
     [HttpGet("forgot-password")]
     public IActionResult ForgotPassword([FromQuery] string? client)
         => passwordReset.IsAvailable
-            ? ForgotView(new ProviderForgotPasswordViewModel(AntiForgeryToken(), false) { Client = LareoClientOf(client) })
+            ? ForgotView(new ProviderForgotPasswordViewModel(AntiForgeryToken(), false) { Client = LemvenClientOf(client) })
             : RedirectToLogin();
 
     [HttpPost("forgot-password")]
@@ -82,19 +82,19 @@ public sealed class AccountController(
         if (!passwordReset.IsAvailable)
             return RedirectToLogin();
 
-        var lareo = LareoClientOf(client);
+        var lemven = LemvenClientOf(client);
         if (await accounts.CreatePasswordResetAsync(username, cancellationToken) is var (user, ticket))
-            passwordReset.Send(user.Id, user.Email!, user.FullName, ticket, Request.Headers.AcceptLanguage.ToString(), lareo);
+            passwordReset.Send(user.Id, user.Email!, user.FullName, ticket, Request.Headers.AcceptLanguage.ToString(), lemven);
 
         // The same answer whether or not the account exists.
-        return ForgotView(new ProviderForgotPasswordViewModel(AntiForgeryToken(), true) { Client = lareo });
+        return ForgotView(new ProviderForgotPasswordViewModel(AntiForgeryToken(), true) { Client = lemven });
     }
 
     [HttpGet("reset-password")]
     public IActionResult ResetPassword([FromQuery] Guid user, [FromQuery] string? ticket, [FromQuery] string? client)
     {
         PrivatePage();
-        return ResetView(CreateResetModel(user, ticket, null, LareoClientOf(client)));
+        return ResetView(CreateResetModel(user, ticket, null, LemvenClientOf(client)));
     }
 
     [HttpPost("reset-password")]
@@ -110,7 +110,7 @@ public sealed class AccountController(
         CancellationToken cancellationToken)
     {
         PrivatePage();
-        var lareo = LareoClientOf(client);
+        var lemven = LemvenClientOf(client);
         string? error = null;
         if (!string.Equals(newPassword, confirmPassword, StringComparison.Ordinal))
         {
@@ -125,13 +125,13 @@ public sealed class AccountController(
 
         if (error is null)
         {
-            // a Lareo person goes back to Lareo's landing page, not to the root of the identity service
-            var back = lareo is null ? null : LandingUrl();
-            return ResetView(CreateResetModel(user, null, null, lareo) with { Succeeded = true, ReturnUrl = back ?? Url.Content("~/account/login") });
+            // a Lemven person goes back to Lemven's landing page, not to the root of the identity service
+            var back = lemven is null ? null : LandingUrl();
+            return ResetView(CreateResetModel(user, null, null, lemven) with { Succeeded = true, ReturnUrl = back ?? Url.Content("~/account/login") });
         }
 
         Response.StatusCode = StatusCodes.Status400BadRequest;
-        return ResetView(CreateResetModel(user, ticket, error, lareo));
+        return ResetView(CreateResetModel(user, ticket, error, lemven));
     }
 
     [HttpGet("mfa")]
@@ -382,9 +382,9 @@ public sealed class AccountController(
             returnUrl, AntiForgeryToken(), signInFailed, username, externalSignInFailed, providers, passwordReset.IsAvailable);
     }
 
-    /// <summary>Someone connecting Claude is a Lareo user and sees Lareo; everyone else, the admin sign-in.</summary>
+    /// <summary>Someone connecting Claude is a Lemven user and sees Lemven; everyone else, the admin sign-in.</summary>
     private ViewResult LoginView(ProviderLoginViewModel model)
-        => View(IsMcpSignIn(model.ReturnUrl) ? "LoginLareo" : "Login", model);
+        => View(IsMcpSignIn(model.ReturnUrl) ? "LoginLemven" : "Login", model);
 
     private static bool IsMcpSignIn(string returnUrl)
     {
@@ -414,33 +414,33 @@ public sealed class AccountController(
     private ProviderChangePasswordViewModel CreateResetModel(Guid user, string? ticket, string? errorCode, string? client)
         => CreateChangePasswordModel(false, null, errorCode, false) with { ResetUser = user, ResetTicket = ticket ?? string.Empty, Client = client };
 
-    /// <summary>The ids of the Lareo clients: <c>Identity:Lareo:ClientIds</c>, or the Kenobi client of <c>OpenIddictClients</c> (<c>kenobi</c>).</summary>
-    private string[] LareoClientIds()
-        => configuration.GetSection("Identity:Lareo:ClientIds").Get<string[]>() is { Length: > 0 } ids
+    /// <summary>The ids of the Lemven clients: <c>Identity:Lemven:ClientIds</c>, or the Kenobi client of <c>OpenIddictClients</c> (<c>kenobi</c>).</summary>
+    private string[] LemvenClientIds()
+        => configuration.GetSection("Identity:Lemven:ClientIds").Get<string[]>() is { Length: > 0 } ids
             ? ids
             : [configuration["OpenIddictClients:Kenobi:ClientId"] ?? "kenobi"];
 
-    /// <summary>The app that asked, when it is a Lareo one; null otherwise.</summary>
-    private string? LareoClientOf(string? client)
-        => !string.IsNullOrWhiteSpace(client) && LareoClientIds().Contains(client, StringComparer.OrdinalIgnoreCase) ? client : null;
+    /// <summary>The app that asked, when it is a Lemven one; null otherwise.</summary>
+    private string? LemvenClientOf(string? client)
+        => !string.IsNullOrWhiteSpace(client) && LemvenClientIds().Contains(client, StringComparer.OrdinalIgnoreCase) ? client : null;
 
     /// <summary>
-    /// Lareo's landing page: <c>Identity:Lareo:LandingUrl</c> (https or loopback) or, when not set, the root of the address
+    /// Lemven's landing page: <c>Identity:Lemven:LandingUrl</c> (https or loopback) or, when not set, the root of the address
     /// Kenobi is served from (its first redirect URI); null when neither is known.
     /// </summary>
     private string? LandingUrl()
     {
         static bool Usable(Uri url) => url.Scheme == Uri.UriSchemeHttps || url.IsLoopback;
-        if (Uri.TryCreate(configuration["Identity:Lareo:LandingUrl"], UriKind.Absolute, out var configured) && Usable(configured))
+        if (Uri.TryCreate(configuration["Identity:Lemven:LandingUrl"], UriKind.Absolute, out var configured) && Usable(configured))
             return configured.AbsoluteUri;
 
         var redirect = configuration.GetSection("OpenIddictClients:Kenobi:RedirectUris").Get<string[]>()?.FirstOrDefault();
         return Uri.TryCreate(redirect, UriKind.Absolute, out var origin) && Usable(origin) ? new Uri(origin, "/").AbsoluteUri : null;
     }
 
-    private IActionResult ForgotView(ProviderForgotPasswordViewModel model) => View(model.Client is null ? "ForgotPassword" : "ForgotPasswordLareo", model);
+    private IActionResult ForgotView(ProviderForgotPasswordViewModel model) => View(model.Client is null ? "ForgotPassword" : "ForgotPasswordLemven", model);
 
-    private IActionResult ResetView(ProviderChangePasswordViewModel model) => View(model.Client is null ? "ChangePassword" : "ResetPasswordLareo", model);
+    private IActionResult ResetView(ProviderChangePasswordViewModel model) => View(model.Client is null ? "ChangePassword" : "ResetPasswordLemven", model);
 
     /// <summary>The address carries the ticket: nothing may cache the page or pass the address on.</summary>
     private void PrivatePage()
@@ -504,7 +504,7 @@ public sealed record ProviderLoginViewModel(
 
 public sealed record ProviderForgotPasswordViewModel(string AntiForgeryToken, bool Sent)
 {
-    /// <summary>The Lareo app the person came from (its look is kept); null for the admin pages.</summary>
+    /// <summary>The Lemven app the person came from (its look is kept); null for the admin pages.</summary>
     public string? Client { get; init; }
 }
 
@@ -529,7 +529,7 @@ public sealed record ProviderChangePasswordViewModel(
 
     public string? ResetTicket { get; init; }
 
-    /// <summary>The Lareo app the person came from (its look is kept); null for the admin pages.</summary>
+    /// <summary>The Lemven app the person came from (its look is kept); null for the admin pages.</summary>
     public string? Client { get; init; }
 }
 

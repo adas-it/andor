@@ -2,7 +2,7 @@ using Andor.Assets.Contracts;
 
 namespace Andor.Assets.Application.Import;
 
-/// <summary>A filled Lareo template, in any of the three languages and with its columns in any order.</summary>
+/// <summary>A filled Lemven template, in any of the three languages and with its columns in any order.</summary>
 public static class TemplateRowsReader
 {
     public const string Source = "template";

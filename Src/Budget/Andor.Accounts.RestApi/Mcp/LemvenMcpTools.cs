@@ -22,12 +22,12 @@ using ModelContextProtocol.Server;
 namespace Andor.Accounts.RestApi.Mcp;
 
 /// <summary>
-/// The tools of Lareo's MCP server (docs/docs/domains/mcp.md): reads over the same queries as Larito's chat, and changes
-/// to movements over the same commands as the app (documents and rules in LareoMcpTools.Documents.cs). The account is an argument here, so each tool first checks what the
+/// The tools of Lemven's MCP server (docs/docs/domains/mcp.md): reads over the same queries as Larito's chat, and changes
+/// to movements over the same commands as the app (documents and rules in LemvenMcpTools.Documents.cs). The account is an argument here, so each tool first checks what the
 /// person of the token may do in it.
 /// </summary>
 [McpServerToolType]
-public sealed partial class LareoMcpTools(
+public sealed partial class LemvenMcpTools(
     IAccountQueriesService accounts,
     IDashboardService dashboard,
     IAccountFinancialMovementsQueriesService movements,
@@ -48,7 +48,7 @@ public sealed partial class LareoMcpTools(
     private const int MaxMovements = 50;
 
     [McpServerTool(Name = "list_accounts", ReadOnly = true, Idempotent = true, OpenWorld = false, Title = "List my accounts")]
-    [Description("The Lareo budget accounts the person is a member of, with their id, name, currency and the person's role. " +
+    [Description("The Lemven budget accounts the person is a member of, with their id, name, currency and the person's role. " +
                  "Call it first: the other tools take an account_id from here.")]
     public async Task<string> ListAccountsAsync(CancellationToken cancellationToken)
     {

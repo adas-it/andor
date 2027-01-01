@@ -64,53 +64,53 @@ public sealed class PasswordResetPagesTests(IdentityApiFactory factory) : IClass
     }
 
     [Fact]
-    public async Task A_Lareo_client_keeps_the_Lareo_look_and_goes_back_to_the_landing_page()
+    public async Task A_Lemven_client_keeps_the_Lemven_look_and_goes_back_to_the_landing_page()
     {
-        await factory.CreateUserAsync("pages-lareo");
+        await factory.CreateUserAsync("pages-lemven");
         var mailbox = new Mailbox();
         using var host = factory.WithWebHostBuilder(b =>
         {
-            _ = b.UseSetting("Identity:Lareo:LandingUrl", "https://lareo.example.test/");
+            _ = b.UseSetting("Identity:Lemven:LandingUrl", "https://lemven.example.test/");
             _ = b.ConfigureTestServices(s => s.AddSingleton<IPasswordResetSender>(mailbox));
         });
         var browser = new BrowserSession(host.CreateClient(new() { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") }));
 
         var form = await browser.GetAsync("/account/forgot-password?client=kenobi");
         var html = await form.Content.ReadAsStringAsync(Ct);
-        html.Should().Contain("LAREO").And.Contain("name=\"client\" value=\"kenobi\"");
+        html.Should().Contain("LEMVEN").And.Contain("name=\"client\" value=\"kenobi\"");
 
         var asked = await browser.PostFormAsync("/account/forgot-password?client=kenobi", "/account/forgot-password",
-            ("username", "pages-lareo"), ("client", "kenobi"));
-        (await asked.Content.ReadAsStringAsync(Ct)).Should().Contain("LAREO");
+            ("username", "pages-lemven"), ("client", "kenobi"));
+        (await asked.Content.ReadAsStringAsync(Ct)).Should().Contain("LEMVEN");
         var (userId, ticket) = mailbox.Sent.Should().ContainSingle().Subject;
         mailbox.Clients.Should().Equal("kenobi");
 
         var page = $"/account/reset-password?user={userId:D}&ticket={ticket}&client=kenobi";
-        (await (await browser.GetAsync(page)).Content.ReadAsStringAsync(Ct)).Should().Contain("LAREO");
+        (await (await browser.GetAsync(page)).Content.ReadAsStringAsync(Ct)).Should().Contain("LEMVEN");
         var done = await browser.PostFormAsync(page, "/account/reset-password",
             ("user", userId.ToString()), ("ticket", ticket), ("newPassword", NewPassword), ("confirmPassword", NewPassword), ("client", "kenobi"));
         var body = await done.Content.ReadAsStringAsync(Ct);
-        body.Should().Contain("LAREO").And.Contain("https://lareo.example.test/");
+        body.Should().Contain("LEMVEN").And.Contain("https://lemven.example.test/");
     }
 
     [Fact]
-    public async Task The_Lareo_pages_show_the_errors_and_fall_back_to_the_address_of_Kenobi()
+    public async Task The_Lemven_pages_show_the_errors_and_fall_back_to_the_address_of_Kenobi()
     {
-        await factory.CreateUserAsync("pages-lareo-errors");
+        await factory.CreateUserAsync("pages-lemven-errors");
         var mailbox = new Mailbox();
         using var host = factory.WithWebHostBuilder(b =>
         {
             _ = b.ConfigureTestServices(s => s.AddSingleton<IPasswordResetSender>(mailbox));
         });
         var browser = new BrowserSession(host.CreateClient(new() { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") }));
-        await browser.PostFormAsync("/account/forgot-password?client=kenobi", "/account/forgot-password", ("username", "pages-lareo-errors"), ("client", "kenobi"));
+        await browser.PostFormAsync("/account/forgot-password?client=kenobi", "/account/forgot-password", ("username", "pages-lemven-errors"), ("client", "kenobi"));
         var (userId, ticket) = mailbox.Sent.Should().ContainSingle().Subject;
         var page = $"/account/reset-password?user={userId:D}&ticket={ticket}&client=kenobi";
 
         var weak = await browser.PostFormAsync(page, "/account/reset-password",
             ("user", userId.ToString()), ("ticket", ticket), ("newPassword", "weak"), ("confirmPassword", "weak"), ("client", "kenobi"));
         weak.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await weak.Content.ReadAsStringAsync(Ct)).Should().Contain("LAREO");
+        (await weak.Content.ReadAsStringAsync(Ct)).Should().Contain("LEMVEN");
 
         var mismatch = await browser.PostFormAsync(page, "/account/reset-password",
             ("user", userId.ToString()), ("ticket", ticket), ("newPassword", NewPassword), ("confirmPassword", "other"), ("client", "kenobi"));
@@ -123,7 +123,7 @@ public sealed class PasswordResetPagesTests(IdentityApiFactory factory) : IClass
         var again = await browser.PostFormAsync(page, "/account/reset-password",
             ("user", userId.ToString()), ("ticket", ticket), ("newPassword", NewPassword), ("confirmPassword", NewPassword), ("client", "kenobi"));
         again.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await again.Content.ReadAsStringAsync(Ct)).Should().Contain("LAREO");
+        (await again.Content.ReadAsStringAsync(Ct)).Should().Contain("LEMVEN");
     }
 
     [Theory]
@@ -131,9 +131,9 @@ public sealed class PasswordResetPagesTests(IdentityApiFactory factory) : IClass
     [InlineData("es-ES", "es")]
     [InlineData("pt-BR", "pt-BR")]
     [InlineData(null, "pt-BR")]
-    public void The_Lareo_texts_follow_the_browser_language_and_explain_each_error(string? header, string language)
+    public void The_Lemven_texts_follow_the_browser_language_and_explain_each_error(string? header, string language)
     {
-        var texts = Andor.Identity.RestApi.Controllers.LareoPasswordTexts.For(header);
+        var texts = Andor.Identity.RestApi.Controllers.LemvenPasswordTexts.For(header);
 
         texts.Language.Should().Be(language);
         foreach (var code in new[] { "PasswordMismatch", "PasswordReused", "InvalidLink", "AccountLocked", "PasswordRequired", "Policy", "other", null })
@@ -149,7 +149,7 @@ public sealed class PasswordResetPagesTests(IdentityApiFactory factory) : IClass
 
         var form = await browser.GetAsync("/account/forgot-password?client=other");
 
-        (await form.Content.ReadAsStringAsync(Ct)).Should().NotContain("LAREO");
+        (await form.Content.ReadAsStringAsync(Ct)).Should().NotContain("LEMVEN");
     }
 
     [Fact]

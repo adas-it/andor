@@ -1,6 +1,6 @@
 namespace Andor.Assets.Application.Import;
 
-/// <summary>The Lareo template of investments in one language. A filled template is recognized in any of the three.</summary>
+/// <summary>The Lemven template of investments in one language. A filled template is recognized in any of the three.</summary>
 public sealed record BrokerTemplateTexts(
     string Lang,
     string FileName,
@@ -112,9 +112,9 @@ public sealed record BrokerTemplateTexts(
             "Optional. The part of the total that was a fee or a tax.",
             "Opcional. La parte del total que fue comisión o impuesto.")),
         (ColResult, new(
-            "Opcional. O lucro da venda que a corretora informa, antes das taxas. Em branco, o Lareo calcula pelo preço médio.",
-            "Optional. The profit the broker states for the sale, before fees. When empty, Lareo uses the average price.",
-            "Opcional. La ganancia que indica el bróker, antes de comisiones. En blanco, Lareo la calcula con el precio medio.")),
+            "Opcional. O lucro da venda que a corretora informa, antes das taxas. Em branco, o Lemven calcula pelo preço médio.",
+            "Optional. The profit the broker states for the sale, before fees. When empty, Lemven uses the average price.",
+            "Opcional. La ganancia que indica el bróker, antes de comisiones. En blanco, Lemven la calcula con el precio medio.")),
         (ColGross, new(
             "Opcional, só em dividendos. O valor antes do imposto retido no estrangeiro.",
             "Optional, dividends only. The amount before the tax withheld abroad.",
@@ -141,15 +141,15 @@ public sealed record BrokerTemplateTexts(
             "Corrección del bróker. Usa un valor negativo cuando salió dinero.")),
     ];
 
-    public static readonly BrokerTemplateTexts Portuguese = Of(t => t.Pt, "pt-BR", "lareo-modelo-investimentos-pt-BR", "Investimentos", "Instruções", ";",
+    public static readonly BrokerTemplateTexts Portuguese = Of(t => t.Pt, "pt-BR", "lemven-modelo-investimentos-pt-BR", "Investimentos", "Instruções", ";",
         "Como preencher", "Todos os valores em {0}, a moeda desta corretora.",
         "Exemplos inventados (não são importados)", "Escolha um tipo da lista.");
 
-    public static readonly BrokerTemplateTexts English = Of(t => t.En, "en", "lareo-template-investments-en", "Investments", "Instructions", ",",
+    public static readonly BrokerTemplateTexts English = Of(t => t.En, "en", "lemven-template-investments-en", "Investments", "Instructions", ",",
         "How to fill it in", "All amounts in {0}, the currency of this broker.",
         "Invented examples (not imported)", "Pick a type from the list.");
 
-    public static readonly BrokerTemplateTexts Spanish = Of(t => t.Es, "es", "lareo-plantilla-inversiones-es", "Inversiones", "Instrucciones", ";",
+    public static readonly BrokerTemplateTexts Spanish = Of(t => t.Es, "es", "lemven-plantilla-inversiones-es", "Inversiones", "Instrucciones", ";",
         "Cómo rellenarla", "Todos los valores en {0}, la moneda de este bróker.",
         "Ejemplos inventados (no se importan)", "Elige un tipo de la lista.");
 

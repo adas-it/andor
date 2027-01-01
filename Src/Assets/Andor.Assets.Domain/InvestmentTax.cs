@@ -172,7 +172,7 @@ public sealed record SaleLot(
 
 /// <summary>
 /// The sales as the Portuguese tax counts them: the oldest shares of the same institution are sold first (CIRS, article 43).
-/// The rest of Lareo uses the average cost, so the two results differ.
+/// The rest of Lemven uses the average cost, so the two results differ.
 /// </summary>
 public static class SaleLots
 {

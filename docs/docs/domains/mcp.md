@@ -1,6 +1,6 @@
 # Claude connector (MCP)
 
-Lareo offers a remote [MCP](https://modelcontextprotocol.io) server so a person can add Lareo as a custom connector in
+Lemven offers a remote [MCP](https://modelcontextprotocol.io) server so a person can add Lemven as a custom connector in
 Claude and ask about their budget accounts there, fix their movements, record documents and plan (tasks, assets, projects,
 investments, repetition and budget). It shows and changes only what the app
 already lets that person see and change.
@@ -41,7 +41,7 @@ movements (`transactions.view`). An account that doesn't exist and one the perso
 
 ### Changes
 
-`set_movement_category` and `update_movement` need the `lareo.mcp.write` scope and `transactions.edit` in the account.
+`set_movement_category` and `update_movement` need the `lemven.mcp.write` scope and `transactions.edit` in the account.
 They go through the same command as an edit in the app (card bills, cashback, installments and the history window follow
 the same rules) and the history says they came from Claude. Refused: transfers, fees, purchases paid with more than one
 method, the value or categories of a movement split in categories, and a category of another type. No movement is deleted,
@@ -49,7 +49,7 @@ and attachments and the category list are managed in the app.
 
 ### What is planned
 
-The tools from `list_tasks` on need the `lareo.mcp.planning` scope, which the consent screen names. A connection made before
+The tools from `list_tasks` on need the `lemven.mcp.planning` scope, which the consent screen names. A connection made before
 it existed gets `connection_without_planning`: the person removes the connector and adds it again. Reading needs
 `budgets.view`, and changing needs `budgets.edit` and the write scope, as in the app; `list_repeating_payments` also needs
 `transactions.view`, and `set_movement_repeat` needs `transactions.edit` instead.
@@ -70,7 +70,7 @@ check the access to the account themselves. For that, the endpoints that the too
 ### Documents
 
 The person gives the file to Claude, which reads it once and sends only its content (`DocumentContent`). The file never
-reaches Lareo, no AI call is made here and no credits are used. The account's rules and history build the proposal, exactly as
+reaches Lemven, no AI call is made here and no credits are used. The account's rules and history build the proposal, exactly as
 in Larito's chat, and Claude calls `create_movements` after the person confirms. Creating needs `transactions.create`; the
 rules need `transactions.edit`; both need the write scope. The proposal id is the idempotency key, so a repeated call
 creates nothing new.
@@ -102,7 +102,7 @@ Claude registers itself through Dynamic Client Registration (RFC 7591). Nobody h
 
    Registration is anonymous, so it is rate limited for all callers together (`Mcp:RegistrationPermitLimit` per
    `Mcp:RegistrationWindowMinutes`).
-5. The person signs in to Lareo as usual and sees a **consent screen**. It names the client and says what it can read,
+5. The person signs in to Lemven as usual and sees a **consent screen**. It names the client and says what it can read,
    that the data goes to it, and how to end the connection. The screen is in Portuguese, English or Spanish, following
    the browser's language. A client registered by someone else can therefore never get a token without the person
    seeing who is asking. The authorization is kept, so the person is asked only once per client.
@@ -113,12 +113,12 @@ The MCP token is narrower than the app's token:
 
 - It carries only `sub`, `name`, `email` and `tenant_id`. It has no groups or roles, so an administrator's connection has
   no administration rights. Groups are not added when the code is redeemed or when the token is refreshed.
-- Its audience is `lareo-mcp`, plus the resource Claude asked for (RFC 8707, the MCP URL). Its scopes are `lareo.mcp`
-  and `offline_access`, plus `lareo.mcp.write` when the person allowed changes and `lareo.mcp.planning` when they allowed
+- Its audience is `lemven-mcp`, plus the resource Claude asked for (RFC 8707, the MCP URL). Its scopes are `lemven.mcp`
+  and `offline_access`, plus `lemven.mcp.write` when the person allowed changes and `lemven.mcp.planning` when they allowed
   what is planned.
 - A shared OpenIddict validation handler (`McpTokens.RejectMcpTokensOutsideMcp`, used by every service and by Identity)
-  refuses a token with the `lareo-mcp` audience on any path but `/mcp` and the few endpoints marked `[AllowMcpToken]`.
-  These also ask for `lareo.mcp.planning`, and for `lareo.mcp.write` when they change something. Whoever holds the token can
+  refuses a token with the `lemven-mcp` audience on any path but `/mcp` and the few endpoints marked `[AllowMcpToken]`.
+  These also ask for `lemven.mcp.planning`, and for `lemven.mcp.write` when they change something. Whoever holds the token can
   call them directly, so mark only what a tool uses, never a delete. `McpTokenTests` of each service lists them.
 - In turn, `/mcp` accepts only tokens that have both the audience and the scope. The app's own token gets a 403 there.
 
@@ -143,4 +143,4 @@ through the existing `/accounts` route.
 ## Connecting in Claude
 
 In Claude, go to **Settings → Connectors → Add custom connector** and paste `https://<gateway>/accounts/mcp`. Leave the
-OAuth client id and secret empty. Then sign in to Lareo and allow the connection.
+OAuth client id and secret empty. Then sign in to Lemven and allow the connection.

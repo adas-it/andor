@@ -7,6 +7,6 @@ public interface IPasswordResetSender
     bool IsAvailable { get; }
 
     /// <summary>Queues the e-mail without making the caller wait, so the answer takes the same time for any address.</summary>
-    /// <param name="client">The app the person asked from (a Lareo one keeps its look on the pages of the link).</param>
+    /// <param name="client">The app the person asked from (a Lemven one keeps its look on the pages of the link).</param>
     void Send(Guid userId, string email, string? name, string ticket, string? acceptLanguage, string? client = null);
 }
