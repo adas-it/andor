@@ -200,6 +200,58 @@ public sealed class AssistantTests : IAsyncLifetime
         history.Should().Contain("larito_chat");
     }
 
+    private const string Reminder = """{"title":"Colocar crédito no cartão refeição","date":"2027-01-10","repeat":"monthly"}""";
+
+    [Fact]
+    public async Task AReminderAskedInTheChat_IsProposed_ForThePersonToConfirm()
+    {
+        var (accountId, owner) = await BudgetWithAsync("PADARIA");
+        _model.Script.Add((ReminderAssistantTools.ProposeReminder, Reminder));
+        _model.Script.Add((ReminderAssistantTools.ProposeReminder,
+            """{"title":"Pagar a escola","date":"2027-02-01","time":"18:30","days_before":2,"text":"Falta a mensalidade"}"""));
+
+        var reply = await ReadAsync<AssistantReplyOutput>(await AskAsync(owner, accountId,
+            "Olá, consigo criar um lembrete para colocar credito no cartao refeiçao do meu filho para escola?"));
+
+        reply.Status.Should().Be("ok");
+        reply.Reminders.Should().Equal(
+            new AssistantReminderProposalOutput("Colocar crédito no cartão refeição", "2027-01-10", "monthly", "09:00", 0, null),
+            new AssistantReminderProposalOutput("Pagar a escola", "2027-02-01", "none", "18:30", 2, "Falta a mensalidade"));
+        _model.ToolResults.Should().OnlyContain(r => r.Contains("the person's confirmation") || r.Contains("the person\\u0027s confirmation"));
+    }
+
+    [Theory]
+    [InlineData("""{"date":"2027-01-10"}""", "invalid_title")]
+    [InlineData("""{"title":"x"}""", "invalid_date")]
+    [InlineData("""{"title":"x","date":"10/01/2027"}""", "invalid_date")]
+    [InlineData("""{"title":"x","date":"2027-01-10","repeat":"weekly"}""", "invalid_repeat")]
+    [InlineData("""{"title":"x","date":"2027-01-10","time":"9h"}""", "invalid_time")]
+    [InlineData("""{"title":"x","date":"2027-01-10","days_before":61}""", "invalid_days_before")]
+    public async Task AReminderThatIsNotValid_IsNotProposed(string input, string error)
+    {
+        var (accountId, owner) = await BudgetWithAsync("PADARIA");
+        _model.Script.Add((ReminderAssistantTools.ProposeReminder, input));
+
+        var reply = await ReadAsync<AssistantReplyOutput>(await AskAsync(owner, accountId, "Crie um lembrete"));
+
+        _model.ToolResults.Should().ContainSingle().Which.Should().Contain(error);
+        reply.Reminders.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task AViewer_HasNoReminderTool()
+    {
+        var (accountId, owner) = await BudgetWithAsync("PADARIA");
+        var (viewer, _) = await new AccountsTestApi(_factory).AddMemberAsync(owner, accountId, PermissionType.Viewer);
+        _model.Script.Add((ReminderAssistantTools.ProposeReminder, Reminder));
+
+        var reply = await ReadAsync<AssistantReplyOutput>(await AskAsync(viewer, accountId, "Crie um lembrete"));
+
+        _model.Specs.Should().NotContain(s => s.Name == ReminderAssistantTools.ProposeReminder);
+        _model.ToolResults.Should().ContainSingle().Which.Should().Contain("unknown_tool");
+        reply.Reminders.Should().BeNull();
+    }
+
     private static readonly AssistantAttachmentInput File = new("f1", "recibo.pdf", "application/pdf", 2048);
 
     private static Task<HttpResponseMessage> AskWithFileAsync(HttpClient client, Guid accountId, string text, AssistantAttachmentInput? file)

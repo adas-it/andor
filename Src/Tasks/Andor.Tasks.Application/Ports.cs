@@ -49,6 +49,15 @@ public record RevertExpectedMovementCommand(
     decimal? ExpectedAmount,
     DateOnly? ExpectedDate);
 
+/// <summary>A realized movement linked to a project. <c>Type</c> is the Accounts movement type key.</summary>
+public record ProjectMovementDto(Guid Id, decimal Value, int Type)
+{
+    private const int MoneyDeposit = 1;
+
+    /// <summary>What it adds to the cost of the project: money that comes back (a refund) lowers it.</summary>
+    public decimal Cost => Type == MoneyDeposit ? -Math.Abs(Value) : Math.Abs(Value);
+}
+
 public interface ITaskRepository
 {
     Task<IReadOnlyCollection<PlanningTask>> GetByAccountAsync(Guid accountId, string? status, Guid? assetId, Guid? goalId, CancellationToken ct);
@@ -95,6 +104,9 @@ public interface IAccountsGateway
     /// <summary>True when the user is a member of the account, asked with the caller's token.</summary>
     Task<bool> IsMemberAsync(Guid accountId, Guid userId, CancellationToken ct);
     Task<bool> MovementExistsAsync(Guid accountId, Guid movementId, CancellationToken ct);
+
+    /// <summary>The realized movements linked to a project; null when Accounts does not answer.</summary>
+    Task<IReadOnlyCollection<ProjectMovementDto>?> GetProjectMovementsAsync(Guid accountId, Guid goalId, CancellationToken ct);
 }
 
 public interface IAssetsGateway

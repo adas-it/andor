@@ -199,6 +199,33 @@ public sealed class AccountsGateway(HttpClient httpClient, IHttpContextAccessor 
         }
     }
 
+    public async Task<IReadOnlyCollection<ProjectMovementDto>?> GetProjectMovementsAsync(Guid accountId, Guid goalId, CancellationToken ct)
+    {
+        try
+        {
+            using var request = CreateRequest(HttpMethod.Get, $"v1/account/{accountId}/planning/goal-movements/{goalId}");
+            using var response = await httpClient.SendAsync(request, ct);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            var envelope = await response.Content.ReadFromJsonAsync<DataEnvelope<GoalMovementsResponse>>(ct);
+            return (envelope?.Data?.Movements ?? [])
+                .Where(m => m.StatusCode == RealizedStatus)
+                .Select(m => new ProjectMovementDto(m.Id, m.Value, m.Type?.Key ?? 0))
+                .ToList();
+        }
+        catch (HttpRequestException)
+        {
+            return null;
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
+
     private HttpRequestMessage CreateRequest(HttpMethod method, string uri)
     {
         var req = new HttpRequestMessage(method, uri);
@@ -211,7 +238,12 @@ public sealed class AccountsGateway(HttpClient httpClient, IHttpContextAccessor 
         return req;
     }
 
+    private const string RealizedStatus = "realized";
+
     private sealed record DataEnvelope<T>(T? Data);
+    private sealed record GoalMovementsResponse(IReadOnlyCollection<LinkedMovementResponse>? Movements);
+    private sealed record LinkedMovementResponse(Guid Id, decimal Value, string? StatusCode, KeyedResponse? Type);
+    private sealed record KeyedResponse(int Key);
     private sealed record MemberResponse(bool IsMember);
     private sealed record ExpectedMovementResponse(Guid MovementId);
 }
