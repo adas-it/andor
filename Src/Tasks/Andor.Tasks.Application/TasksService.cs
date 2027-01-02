@@ -835,14 +835,21 @@ public sealed class TasksService(
             ? await assetsGateway.GetLinkedPartTotalsBySubjectAsync(accountId, ct)
             : new Dictionary<(PlanSubjectType SubjectType, Guid SubjectId), decimal>();
 
+        var projectIds = subjects.Where(s => s.Type == PlanSubjectType.Project).Select(s => s.Id).ToList();
+        var paidOutsideTasks = projectIds
+            .Zip(await Task.WhenAll(projectIds.Select(id => GetPaidOutsideTasksAsync(accountId, id, allTasks, ct))))
+            .ToDictionary(x => x.First, x => x.Second);
+
         var results = new List<PlanSummaryOutput>(subjects.Count);
         foreach (var (type, id) in subjects)
         {
             var subjectTasks = allTasks.Where(t => BelongsToSubject(t, type, id)).ToList();
             var reserve = reserves.GetValueOrDefault((type, id), 0m);
             var linkedValue = linkedParts.GetValueOrDefault((type, id), 0m);
-            var calc = PlanSummaryCalculator.ComputeSummary(type, id, subjectTasks, reserve, linkedPartsValue: linkedValue, today, projectEnd: null);
-            results.Add(MapPlanSummary(calc));
+            var calc = PlanSummaryCalculator.ComputeSummary(type, id, subjectTasks, reserve, linkedPartsValue: linkedValue, today, projectEnd: null,
+                paidOutsideTasks: type == PlanSubjectType.Project ? paidOutsideTasks[id] ?? 0m : 0m);
+            var movementsUnavailable = type == PlanSubjectType.Project && paidOutsideTasks[id] is null;
+            results.Add(MapPlanSummary(calc, movementsUnavailable));
         }
 
         return ApplicationResult<IReadOnlyList<PlanSummaryOutput>>.Success(Data: results);
@@ -960,9 +967,13 @@ public sealed class TasksService(
             ? await assetsGateway.GetLinkedPartTotalsBySubjectAsync(accountId, ct)
             : new Dictionary<(PlanSubjectType SubjectType, Guid SubjectId), decimal>();
         var linkedValue = linkedParts.GetValueOrDefault((st, subjectId), 0m);
-        var calc = PlanSummaryCalculator.ComputeSummary(st, subjectId, subjectTasks, updatedBalance, linkedPartsValue: linkedValue, today, projectEnd: null);
+        var paidOutsideTasks = st == PlanSubjectType.Project
+            ? await GetPaidOutsideTasksAsync(accountId, subjectId, allTasks, ct)
+            : 0m;
+        var calc = PlanSummaryCalculator.ComputeSummary(st, subjectId, subjectTasks, updatedBalance, linkedPartsValue: linkedValue, today, projectEnd: null, paidOutsideTasks ?? 0m);
 
-        return ApplicationResult<PlanSummaryOutput>.Success(Data: MapPlanSummary(calc), Warnings: warnings);
+        return ApplicationResult<PlanSummaryOutput>.Success(
+            Data: MapPlanSummary(calc, movementsUnavailable: paidOutsideTasks is null), Warnings: warnings);
     }
 
     public async Task<ApplicationResult<IReadOnlyList<PlanTemplateOutput>>> ListTemplatesAsync(Guid accountId, CancellationToken ct)
@@ -1279,7 +1290,19 @@ public sealed class TasksService(
             task.ReminderUserId,
             task.RemindAtUtc is { } remindAt ? DateTime.SpecifyKind(remindAt, DateTimeKind.Utc) : null);
 
-    private static PlanSummaryOutput MapPlanSummary(PlanSummaryCalculation calc)
+    /// <summary>
+    /// What was paid for a project with movements linked straight to it. The movement of a task is left out: its task already
+    /// counts it. Null when Accounts does not answer.
+    /// </summary>
+    private async Task<decimal?> GetPaidOutsideTasksAsync(
+        Guid accountId, Guid goalId, IReadOnlyCollection<PlanningTask> accountTasks, CancellationToken ct)
+    {
+        var movements = await accountsGateway.GetProjectMovementsAsync(accountId, goalId, ct);
+        var taskMovementIds = accountTasks.Where(t => t.ExpectedMovementId.HasValue).Select(t => t.ExpectedMovementId!.Value).ToHashSet();
+        return movements?.Where(m => !taskMovementIds.Contains(m.Id)).Sum(m => m.Cost);
+    }
+
+    private static PlanSummaryOutput MapPlanSummary(PlanSummaryCalculation calc, bool movementsUnavailable)
         => new(
             (int)calc.SubjectType,
             calc.SubjectId,
@@ -1295,7 +1318,7 @@ public sealed class TasksService(
             calc.NextTaskId,
             calc.NextBillId,
             calc.Status,
-            []);
+            movementsUnavailable ? ["movements-unavailable"] : []);
 
     private static PlanTemplateOutput MapTemplate(PlanTemplate template)
     {

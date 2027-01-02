@@ -127,3 +127,106 @@ public record GoalBatchItemOutput(
     string? TemplateKey = null);
 
 public record GoalsUsageOutput(Guid AccountId, int ActiveCount, int? Limit);
+
+public record ProjectQuoteOutput(
+    Guid Id,
+    Guid GoalId,
+    string GroupName,
+    int Category,
+    string Provider,
+    string Title,
+    decimal Amount,
+    string? Currency,
+    decimal? ConvertedAmount,
+    int Status,
+    string? Url,
+    DateOnly? CancellationUntil,
+    string? Pros,
+    string? Cons,
+    string? BookingCode,
+    string? MetadataJson,
+    Guid? LinkedTaskId,
+    DateTime CreatedAt,
+    DateTime UpdatedAt);
+
+public record UpsertProjectQuoteRequest(
+    string GroupName,
+    int Category,
+    string Provider,
+    string Title,
+    decimal Amount,
+    string? Currency = null,
+    decimal? ConvertedAmount = null,
+    int Status = 1,
+    string? Url = null,
+    DateOnly? CancellationUntil = null,
+    string? Pros = null,
+    string? Cons = null,
+    string? BookingCode = null,
+    string? MetadataJson = null,
+    Guid? LinkedTaskId = null);
+
+public record SelectProjectQuoteRequest(Guid? LinkedTaskId = null, string? BookingCode = null);
+
+public record TripItineraryItemOutput(
+    Guid Id,
+    Guid GoalId,
+    int? DayNumber,
+    int TimeSlot,
+    string? StartTime,
+    int SortOrder,
+    int Kind,
+    string Title,
+    string? LocationName,
+    string? MapUrl,
+    string? Notes,
+    decimal? EstimatedAmount,
+    string? Currency,
+    int BookingStatus,
+    string? BookingCode,
+    Guid? LinkedQuoteId,
+    Guid? LinkedTaskId,
+    DateTime CreatedAt,
+    DateTime UpdatedAt);
+
+public record UpsertTripItineraryItemRequest(
+    int? DayNumber,
+    int TimeSlot,
+    string? StartTime,
+    int SortOrder,
+    int Kind,
+    string Title,
+    string? LocationName = null,
+    string? MapUrl = null,
+    string? Notes = null,
+    decimal? EstimatedAmount = null,
+    string? Currency = null,
+    int BookingStatus = 2,
+    string? BookingCode = null,
+    Guid? LinkedQuoteId = null,
+    Guid? LinkedTaskId = null);
+
+public record ProjectChecklistItemOutput(
+    Guid Id,
+    Guid GoalId,
+    int Category,
+    string Title,
+    string? AssigneeName,
+    bool IsDone,
+    int SortOrder,
+    DateTime CreatedAt,
+    DateTime UpdatedAt);
+
+public record UpsertProjectChecklistItemRequest(
+    int Category,
+    string Title,
+    string? AssigneeName = null,
+    bool IsDone = false,
+    int SortOrder = 0);
+
+public record ToggleProjectChecklistItemRequest(bool IsDone);
+
+public record ProjectWorkspaceOutput(
+    IReadOnlyList<ProjectQuoteOutput> Quotes,
+    IReadOnlyList<TripItineraryItemOutput> Itinerary,
+    IReadOnlyList<ProjectChecklistItemOutput> Checklist);

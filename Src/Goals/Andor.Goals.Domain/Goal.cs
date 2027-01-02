@@ -40,6 +40,12 @@ public static class GoalErrorCode
     public static readonly DomainErrorCode ConcurrencyConflict = DomainErrorCode.New(6_116);
     public static readonly DomainErrorCode InvalidDates = DomainErrorCode.New(6_117);
     public static readonly DomainErrorCode InvalidPeople = DomainErrorCode.New(6_118);
+    public static readonly DomainErrorCode InvalidQuote = DomainErrorCode.New(6_119);
+    public static readonly DomainErrorCode QuoteNotFound = DomainErrorCode.New(6_120);
+    public static readonly DomainErrorCode InvalidItineraryItem = DomainErrorCode.New(6_121);
+    public static readonly DomainErrorCode ItineraryItemNotFound = DomainErrorCode.New(6_122);
+    public static readonly DomainErrorCode InvalidChecklistItem = DomainErrorCode.New(6_123);
+    public static readonly DomainErrorCode ChecklistItemNotFound = DomainErrorCode.New(6_124);
 }
 
 public sealed record GoalDetailField(string Label, string Value);

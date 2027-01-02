@@ -13,6 +13,9 @@ public sealed class GoalsContext(DbContextOptions<GoalsContext> options) : Princ
     public DbSet<Goal> Goals => Set<Goal>();
     public DbSet<GoalFunding> GoalFundings => Set<GoalFunding>();
     public DbSet<GoalNote> GoalNotes => Set<GoalNote>();
+    public DbSet<ProjectQuote> ProjectQuotes => Set<ProjectQuote>();
+    public DbSet<TripItineraryItem> TripItineraryItems => Set<TripItineraryItem>();
+    public DbSet<ProjectChecklistItem> ProjectChecklistItems => Set<ProjectChecklistItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -77,6 +80,60 @@ public sealed class GoalsContext(DbContextOptions<GoalsContext> options) : Princ
                 .HasConversion(FieldEncryption.Converter("Goals.GoalNotes.Text"));
             entity.Property(x => x.CreatedAt).IsRequired();
             entity.HasIndex(x => new { x.GoalId, x.Date });
+        });
+
+        modelBuilder.Entity<ProjectQuote>(entity =>
+        {
+            entity.ToTable("ProjectQuotes");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.AccountId).IsRequired();
+            entity.Property(x => x.GoalId).IsRequired();
+            entity.Property(x => x.GroupName).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.Provider).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Title).HasMaxLength(160).IsRequired();
+            entity.Property(x => x.Amount).HasPrecision(18, 2).IsRequired();
+            entity.Property(x => x.Currency).HasMaxLength(3);
+            entity.Property(x => x.ConvertedAmount).HasPrecision(18, 2);
+            entity.Property(x => x.Url).HasMaxLength(500);
+            entity.Property(x => x.Pros).HasMaxLength(500);
+            entity.Property(x => x.Cons).HasMaxLength(500);
+            entity.Property(x => x.BookingCode).HasMaxLength(80);
+            entity.Property(x => x.MetadataJson).HasMaxLength(2000);
+            entity.HasOne<Goal>().WithMany().HasForeignKey(x => x.GoalId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(x => new { x.AccountId, x.GoalId, x.GroupName });
+        });
+
+        modelBuilder.Entity<TripItineraryItem>(entity =>
+        {
+            entity.ToTable("TripItineraryItems");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.AccountId).IsRequired();
+            entity.Property(x => x.GoalId).IsRequired();
+            entity.Property(x => x.StartTime).HasMaxLength(5);
+            entity.Property(x => x.Title).HasMaxLength(160).IsRequired();
+            entity.Property(x => x.LocationName).HasMaxLength(160);
+            entity.Property(x => x.MapUrl).HasMaxLength(500);
+            entity.Property(x => x.Notes).HasMaxLength(1000);
+            entity.Property(x => x.EstimatedAmount).HasPrecision(18, 2);
+            entity.Property(x => x.Currency).HasMaxLength(3);
+            entity.Property(x => x.BookingCode).HasMaxLength(80);
+            entity.HasOne<Goal>().WithMany().HasForeignKey(x => x.GoalId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(x => new { x.AccountId, x.GoalId, x.DayNumber, x.SortOrder });
+        });
+
+        modelBuilder.Entity<ProjectChecklistItem>(entity =>
+        {
+            entity.ToTable("ProjectChecklistItems");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.AccountId).IsRequired();
+            entity.Property(x => x.GoalId).IsRequired();
+            entity.Property(x => x.Title).HasMaxLength(160).IsRequired();
+            entity.Property(x => x.AssigneeName).HasMaxLength(80);
+            entity.HasOne<Goal>().WithMany().HasForeignKey(x => x.GoalId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(x => new { x.AccountId, x.GoalId, x.Category, x.SortOrder });
         });
     }
 }

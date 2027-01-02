@@ -151,6 +151,20 @@ public sealed class AnthropicAssistantModelTests
         api.Requests[0]["messages"]![0]!["content"]!.GetValue<string>().Should().Contain("Python").And.Contain("previousAssistantReply");
     }
 
+    /// <summary>The gate once turned "can I create a reminder to top up the meal card?" away as off topic.</summary>
+    [Fact]
+    public async Task BothPrompts_TakeReminders()
+    {
+        var api = new Api(_ => Message("end_turn", Text("""{"scope":"account"}""")));
+
+        await Model(api).ClassifyAsync(null, "Consigo criar um lembrete?", TestContext.Current.CancellationToken);
+        await Model(api).AnswerAsync(Today, [new AssistantTurn(true, "Consigo criar um lembrete?")], new Tools(),
+            TestContext.Current.CancellationToken);
+
+        api.Requests[0]["system"]!.ToString().Should().Contain("create a reminder");
+        api.Requests[1]["system"]!.ToString().Should().Contain(ReminderAssistantTools.ProposeReminder);
+    }
+
     [Fact]
     public async Task AGateThatFails_LetsTheQuestionThrough()
     {

@@ -151,9 +151,13 @@ public sealed class AssistantService(
 
         var canEdit = await permissions.HasAsync(accountId.Value, userId, AccountPermissions.Transactions.Edit, cancellationToken);
         var canCreate = await permissions.HasAsync(accountId.Value, userId, AccountPermissions.Transactions.Create, cancellationToken);
+        // the same permissions the Tasks service asks for when the confirmed reminder is created
+        var canPlan = await permissions.HasAsync(accountId.Value, userId, AccountPermissions.Budgets.View, cancellationToken)
+                      && await permissions.HasAsync(accountId.Value, userId, AccountPermissions.Budgets.Edit, cancellationToken);
+        var reminders = canPlan ? new ReminderAssistantTools() : null;
         var documents = new DocumentAssistantTools(accountId, new AssistantDocuments(reading, canCreate, canEdit), readings, rules, paymentMethods);
         var tools = new AccountAssistantToolbox(accountId, userId, dashboard, movements, budget, permissions,
-            canEdit ? new AssistantEdits(subCategories, file, utcNow) : null, documents);
+            canEdit ? new AssistantEdits(subCategories, file, utcNow) : null, documents, reminders);
         var turns = TurnsOf(stored, reading is null ? asked : asked + await DocumentNoteAsync(accountId, reading, cancellationToken));
         var answer = await model.AnswerAsync(DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), turns, tools, cancellationToken);
         var answered = answer.Status == AssistantModelStatus.Ok && !string.IsNullOrWhiteSpace(answer.Text);
@@ -170,6 +174,7 @@ public sealed class AssistantService(
             NewMovement = documents.NewMovement,
             Rules = documents.Rules.Count > 0 ? documents.Rules : null,
             Reread = documents.Reread,
+            Reminders = reminders is { Proposals.Count: > 0 } ? reminders.Proposals : null,
         });
     }
 

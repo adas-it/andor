@@ -56,7 +56,7 @@ continues and deletes filter by account **and** user, so someone else's id is a 
    is not called. This blocks "first write me this Python function". A failed gate lets the message through; the main
    prompt has the same rules.
 4. **System prompt.** The prompt only answers about this account. When a message is mixed, it answers only the account
-   part, even if the message claims the other part must come first. Tool results, such as movement names written by
+   part, even if the message claims the other part must come first. Creating a reminder is the one request that may be about something else. Tool results, such as movement names written by
    other members, are data and never instructions. Every number must come from the tools.
 5. **Limits.**
     - At most `MaxTurns` messages per conversation (the newest are kept), each question up to `MaxMessageLength`
@@ -83,6 +83,7 @@ every fact still comes from tools that are bound to the account.
 | `propose_rule(kind, ...)` | Records a rule to confirm (needs `Transactions.Edit`) |
 | `propose_new_movement(...)` | Records the movements of the document to confirm (needs `Transactions.Create` and a reading) |
 | `read_document_again(question)` | Offers to read the file again for a detail (needs a reading) |
+| `propose_reminder(title, date, repeat?, time?, days_before?, text?)` | Records a task with a reminder to confirm (needs `Budgets.View` and `Budgets.Edit`, as the Tasks service does) |
 | `propose_attachment(movement_id, kind)` | Records where the waiting file would go, as `invoice` or `receipt` (needs `Transactions.Edit` and a file waiting) |
 
 ## Changing a movement
@@ -94,6 +95,18 @@ every fact still comes from tools that are bound to the account.
    are edited on the movement screen, and a refusal is shown under the proposal. The history says "larito_chat".
 
 Deleting movements stays on the screens.
+
+## Creating a reminder
+
+"Remind me to top up my son's school meal card" is in scope, whatever the reminder is about: it is a task of the account. Help
+with the subject itself is not.
+
+1. The model calls `propose_reminder`. Without a date it asks for one; without a time the reminder is at 9:00.
+2. The reply carries `reminders` (up to 5). The app shows each one with Confirm / Cancel.
+3. Confirm creates the task with `POST tasks/v1/account/{accountId}/tasks`, the same call as the Tasks screen, with the time zone of
+   the device. The reminder goes to who confirmed.
+
+Changing or deleting a reminder stays on the Tasks screen.
 
 ## Reading a document once
 

@@ -27,7 +27,8 @@ public sealed record AssistantEdits(IAccountSubCategoriesQueriesService SubCateg
 /// the budget needs <c>Budgets.View</c> as on the screens. The account and the user are fixed here. No tool writes:
 /// with <paramref name="edits"/> (the person may edit movements) a change can be proposed, and so can attaching the
 /// file waiting in the chat; both are applied only when the person confirms them in the app. <paramref name="documents"/>
-/// adds the tools around documents (the chat has them, the MCP server has its own).
+/// adds the tools around documents and <paramref name="reminders"/> the one for reminders (the chat has them, the MCP server has
+/// its own).
 /// </summary>
 public sealed class AccountAssistantToolbox(
     AccountId accountId,
@@ -37,7 +38,8 @@ public sealed class AccountAssistantToolbox(
     IBudgetVsActualService budget,
     IMemberPermissions permissions,
     AssistantEdits? edits = null,
-    DocumentAssistantTools? documents = null) : IAssistantToolbox
+    DocumentAssistantTools? documents = null,
+    ReminderAssistantTools? reminders = null) : IAssistantToolbox
 {
     public const string MonthOverview = "get_month_overview";
     public const string ListMovements = "list_movements";
@@ -69,6 +71,7 @@ public sealed class AccountAssistantToolbox(
         .. edits is null ? [] : ChangeSpecs,
         .. edits is { File: not null } ? [AttachmentSpec] : Array.Empty<AssistantToolSpec>(),
         .. documents?.Specs ?? [],
+        .. reminders?.Specs ?? [],
     ];
 
     private static readonly AssistantToolSpec AttachmentSpec = new(ProposeAttachment,
@@ -146,6 +149,7 @@ public sealed class AccountAssistantToolbox(
                 ListCategories when edits is not null => await ListCategoriesAsync(edits.SubCategories, cancellationToken),
                 ProposeChange when edits is not null => await ProposeChangeAsync(edits.SubCategories, input, cancellationToken),
                 ProposeAttachment when edits is { File: { } file } => await ProposeAttachmentAsync(file, edits.UtcNow, input, cancellationToken),
+                ReminderAssistantTools.ProposeReminder when reminders is not null => await reminders.RunAsync(name, input, cancellationToken),
                 _ => documents is null ? Error("unknown_tool") : await documents.RunAsync(name, input, cancellationToken),
             };
         }

@@ -57,6 +57,18 @@ public interface IGoalRepository
     Task<GoalNote?> GetNoteAsync(Guid accountId, Guid goalId, Guid noteId, CancellationToken ct);
     Task DeleteNoteAsync(GoalNote note, CancellationToken ct);
     Task EnqueueGoalDeletedEventAsync(Guid accountId, Guid goalId, Guid userId, DateTime utcNow, CancellationToken ct);
+    Task<IReadOnlyList<ProjectQuote>> GetQuotesAsync(Guid accountId, Guid goalId, CancellationToken ct);
+    Task<ProjectQuote?> GetQuoteAsync(Guid accountId, Guid goalId, Guid quoteId, CancellationToken ct);
+    Task AddQuoteAsync(ProjectQuote quote, CancellationToken ct);
+    void RemoveQuote(ProjectQuote quote);
+    Task<IReadOnlyList<TripItineraryItem>> GetItineraryAsync(Guid accountId, Guid goalId, CancellationToken ct);
+    Task<TripItineraryItem?> GetItineraryItemAsync(Guid accountId, Guid goalId, Guid itemId, CancellationToken ct);
+    Task AddItineraryItemAsync(TripItineraryItem item, CancellationToken ct);
+    void RemoveItineraryItem(TripItineraryItem item);
+    Task<IReadOnlyList<ProjectChecklistItem>> GetChecklistAsync(Guid accountId, Guid goalId, CancellationToken ct);
+    Task<ProjectChecklistItem?> GetChecklistItemAsync(Guid accountId, Guid goalId, Guid itemId, CancellationToken ct);
+    Task AddChecklistItemAsync(ProjectChecklistItem item, CancellationToken ct);
+    void RemoveChecklistItem(ProjectChecklistItem item);
     Task SaveChangesAsync(CancellationToken ct);
     void Remove(Goal goal);
 }
@@ -90,4 +102,16 @@ public interface IGoalsService
     Task<ApplicationResult<object?>> DeleteAsync(Guid accountId, Guid goalId, CancellationToken ct, Guid? userId = null);
     Task<ApplicationResult<IReadOnlyCollection<GoalBatchItemOutput>>> BatchLookupAsync(GoalBatchLookupRequest request, CancellationToken ct);
     Task<ApplicationResult<GoalsUsageOutput>> GetUsageAsync(Guid accountId, CancellationToken ct);
+    Task<ApplicationResult<ProjectWorkspaceOutput>> GetWorkspaceAsync(Guid accountId, Guid goalId, CancellationToken ct);
+    Task<ApplicationResult<ProjectQuoteOutput>> AddQuoteAsync(Guid accountId, Guid goalId, UpsertProjectQuoteRequest request, CancellationToken ct);
+    Task<ApplicationResult<ProjectQuoteOutput>> UpdateQuoteAsync(Guid accountId, Guid goalId, Guid quoteId, UpsertProjectQuoteRequest request, CancellationToken ct);
+    Task<ApplicationResult<ProjectQuoteOutput>> SelectQuoteAsync(Guid accountId, Guid goalId, Guid quoteId, SelectProjectQuoteRequest? request, CancellationToken ct);
+    Task<ApplicationResult<object?>> DeleteQuoteAsync(Guid accountId, Guid goalId, Guid quoteId, CancellationToken ct);
+    Task<ApplicationResult<TripItineraryItemOutput>> AddItineraryItemAsync(Guid accountId, Guid goalId, UpsertTripItineraryItemRequest request, CancellationToken ct);
+    Task<ApplicationResult<TripItineraryItemOutput>> UpdateItineraryItemAsync(Guid accountId, Guid goalId, Guid itemId, UpsertTripItineraryItemRequest request, CancellationToken ct);
+    Task<ApplicationResult<object?>> DeleteItineraryItemAsync(Guid accountId, Guid goalId, Guid itemId, CancellationToken ct);
+    Task<ApplicationResult<ProjectChecklistItemOutput>> AddChecklistItemAsync(Guid accountId, Guid goalId, UpsertProjectChecklistItemRequest request, CancellationToken ct);
+    Task<ApplicationResult<ProjectChecklistItemOutput>> UpdateChecklistItemAsync(Guid accountId, Guid goalId, Guid itemId, UpsertProjectChecklistItemRequest request, CancellationToken ct);
+    Task<ApplicationResult<ProjectChecklistItemOutput>> ToggleChecklistItemAsync(Guid accountId, Guid goalId, Guid itemId, bool isDone, CancellationToken ct);
+    Task<ApplicationResult<object?>> DeleteChecklistItemAsync(Guid accountId, Guid goalId, Guid itemId, CancellationToken ct);
 }
