@@ -128,6 +128,10 @@ public sealed class McpConnectorTests(IdentityApiFactory factory) : IClassFixtur
         oauth.GetProperty("registration_endpoint").GetString().Should().Be("https://localhost/connect/register");
         oidc.GetProperty("registration_endpoint").GetString().Should().Be("https://localhost/connect/register");
         oauth.GetProperty("code_challenge_methods_supported").EnumerateArray().Select(m => m.GetString()).Should().Contain("S256");
+        oauth.GetProperty("token_endpoint_auth_methods_supported").EnumerateArray().Select(m => m.GetString())
+            .Should().Contain(["none", "client_secret_post", "client_secret_basic"]);
+        oidc.GetProperty("token_endpoint_auth_methods_supported").EnumerateArray().Select(m => m.GetString())
+            .Should().Contain(["none", "client_secret_post", "client_secret_basic"]);
     }
 
     [Theory]
@@ -339,6 +343,8 @@ public sealed class McpConnectorTests(IdentityApiFactory factory) : IClassFixtur
     [InlineData("https://vscode.dev/redirect", "VS Code")]
     [InlineData("https://www.cursor.com/agents/mcp/oauth/callback", "Cursor")]
     [InlineData("cursor://anysphere.cursor-mcp/oauth/callback", "Cursor Desktop")]
+    [InlineData("https://antigravity.google/oauth-callback", "Google Antigravity")]
+    [InlineData("https://antigravity.google.com/oauth/callback", "Google Antigravity Remote")]
     [InlineData("http://127.0.0.1:43210/callback", "Claude Code")]
     [InlineData("http://localhost:8787/callback", "Cursor Local")]
     public async Task Supported_AI_providers_and_loopback_clients_can_register(string redirectUri, string clientName)

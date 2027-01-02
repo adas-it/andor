@@ -55,7 +55,7 @@ flowchart TB
 
 | Building block | Responsibility | Notes |
 |---|---|---|
-| **Reverse Proxy** (`reverse-proxy`) | Single entry point; path-prefix routing; CORS; edge rate limiting. | `PathRemovePrefix` transform; `/.well-known/oauth-protected-resource/accounts/mcp` passthrough; destinations via Aspire service discovery. |
+| **Reverse Proxy** (`reverse-proxy`) | Single entry point; path-prefix routing; CORS; edge rate limiting. | `PathRemovePrefix` transform; `/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/accounts/mcp` passthrough; destinations via Aspire service discovery. |
 | **ConfigVault** (`configvault-service`) | Encrypted secret & certificate store; startup configuration bootstrap (`AddConfigVaultAsync`). | Starts first; serves `GET /v1/vault/bootstrap`; publishes `VaultAuditEvent` to `andor-audit`; alerts expiring certs/tokens via `request-notification`. |
 | **Identity** (`user-identity`) | OpenIddict OAuth 2.0 / OIDC server, RFC 7591 MCP dynamic client registration, external providers, admin groups, audit trail. | Consumes `request-identity-user`; sends password reset e-mails to `request-notification`. |
 | **Users** (`user-service`) | User profiles, preferred currency/language, avatars/thumbnails, and signup provisioning orchestrator. | Consumes `request-user-provisioning`; orchestrates Identity & Accounts creation; publishes `andor-users-events`. |

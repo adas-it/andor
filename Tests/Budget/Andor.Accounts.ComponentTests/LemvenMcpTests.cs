@@ -17,6 +17,7 @@ using Andor.Accounts.Domain.PermissionTypes;
 using Andor.Authorizations.Domain.Permissions;
 using Andor.ComponentTests.Common;
 using FluentAssertions;
+using Microsoft.Extensions.Configuration;
 using static Andor.Accounts.ComponentTests.AccountsTestApi;
 
 namespace Andor.Accounts.ComponentTests;
@@ -256,7 +257,8 @@ public sealed partial class LemvenMcpTests : IAsyncDisposable
 
         var appToken = await RpcAsync(owner, "tools/list");
         var none = await RpcAsync(anonymous, "tools/list");
-        var metadata = JsonNode.Parse(await anonymous.GetStringAsync(".well-known/oauth-protected-resource/accounts/mcp"))!;
+        var metadata = JsonNode.Parse(await anonymous.GetStringAsync(".well-known/oauth-protected-resource/accounts/mcp", TestContext.Current.CancellationToken))!;
+        var rootMetadata = JsonNode.Parse(await anonymous.GetStringAsync(".well-known/oauth-protected-resource", TestContext.Current.CancellationToken))!;
 
         appToken.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         none.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
@@ -265,5 +267,22 @@ public sealed partial class LemvenMcpTests : IAsyncDisposable
         metadata["scopes_supported"]![0]!.GetValue<string>().Should().Be(McpTokens.Scope);
         metadata["scopes_supported"]!.AsArray().Select(x => x!.GetValue<string>()).Should().Contain(McpTokens.PlanningScope);
         metadata["authorization_servers"]!.AsArray().Should().HaveCount(1);
+        metadata["authorization_servers"]![0]!.GetValue<string>().Should().EndWith("/");
+        rootMetadata.ToJsonString().Should().Be(metadata.ToJsonString());
+    }
+
+    [Theory]
+    [InlineData("https://identity.lemven.com", "https://identity.lemven.com/")]
+    [InlineData("https://identity.lemven.com/", "https://identity.lemven.com/")]
+    [InlineData("https://identity.lemven.com/tenant", "https://identity.lemven.com/tenant/")]
+    [InlineData("", "")]
+    [InlineData(null, "")]
+    public void AuthorizationServerUrl_NormalizesTrailingSlashToMatchOpenIddictIssuer(string? authority, string expected)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["IdentityProvider:Authority"] = authority })
+            .Build();
+
+        Andor.Accounts.RestApi.Mcp.LemvenMcp.AuthorizationServerUrl(configuration).Should().Be(expected);
     }
 }
