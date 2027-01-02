@@ -17,6 +17,7 @@ public interface IFinancialMovementCommandsService
 {
     Task<ApplicationResult<FinancialMovementOutput?>> AddAsync(AddFinancialMovementCommand command);
     Task<ApplicationResult<FinancialMovementOutput?>> EditAsync(EditFinancialMovementCommand command);
+    Task<ApplicationResult<FinancialMovementOutput?>> EditPayslipAsync(EditPayslipCommand command);
     Task<ApplicationResult<FinancialMovementOutput?>> PatchAsync(PatchFinancialMovementCommand command);
     Task<ApplicationResult<FinancialMovementOutput?>> DeleteAsync(DeleteFinancialMovementCommand command);
     Task<ApplicationResult<FinancialMovementOutput?>> RestoreAsync(RestoreFinancialMovementCommand command);
@@ -68,6 +69,9 @@ public class FinancialMovementCommandsService(
 
     public async Task<ApplicationResult<FinancialMovementOutput?>> EditAsync(EditFinancialMovementCommand command)
         => await LockedAsync(command.Id, command.Data.Date, command.FinancialMovementId, command.CancellationToken) ?? await RunAsync(command);
+
+    public async Task<ApplicationResult<FinancialMovementOutput?>> EditPayslipAsync(EditPayslipCommand command)
+        => await LockedAsync(command.Id, command.Date, command.FinancialMovementId, command.CancellationToken) ?? await RunAsync(command);
 
     public async Task<ApplicationResult<FinancialMovementOutput?>> PatchAsync(PatchFinancialMovementCommand command)
         => await LockedAsync(command.Id, command.Date?.ToDateTime(TimeOnly.MinValue), command.FinancialMovementId,

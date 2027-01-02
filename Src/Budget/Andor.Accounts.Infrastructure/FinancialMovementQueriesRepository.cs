@@ -94,6 +94,11 @@ public class FinancialMovementQueriesRepository :
             .OrderBy(x => x.Date)
             .ToListAsync(cancellationToken);
 
+    public Task<List<FinancialMovement>> PayslipAsync(AccountId accountId, Guid payslipId, CancellationToken cancellationToken)
+        => Full(includeDeleted: false)
+            .Where(x => x.AccountId == accountId && x.PayslipId == payslipId && !x.IsDeleted)
+            .ToListAsync(cancellationToken);
+
     public Task<List<FinancialMovement>> InstallmentSeriesAsync(AccountId accountId, Guid groupId, CancellationToken cancellationToken)
         => Scoped().AsNoTracking()
             .Include(x => x.Lines)

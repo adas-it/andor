@@ -85,6 +85,9 @@ public partial class AccountActor
             Type = movement.IsTransfer ? movement.Type : null,
             TransferKind = movement.TransferKind,
             Discount = state.Discount(),
+            AssetId = movement.AssetId,
+            AssetRole = movement.AssetRole,
+            GoalId = movement.GoalId,
         };
 
     /// <summary>The recurrence itself and, for a payslip, the ones of its other movements.</summary>

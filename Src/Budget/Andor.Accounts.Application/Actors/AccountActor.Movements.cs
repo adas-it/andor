@@ -705,12 +705,15 @@ public partial class AccountActor
         var now = DateTime.UtcNow;
         var parent = movement.ParentMovementId is { } parentId ? await repo.GetFinancialMovementByIdAsync(parentId, cmd.CancellationToken) : null;
         var children = await repo.GetChildMovementsAsync(movement.Id, cmd.CancellationToken);
+        var deletedAt = movement.DeletedAt;
         var (result, restoredChildren) = _account!.RestoreFinancialMovementWithChildren(movement, cmd.CurrentUser.UserId, now, parent, children);
 
         if (result.IsSuccess)
         {
             var all = restoredChildren.Prepend(movement).ToList();
-            foreach (var sibling in await PayslipSiblingsAsync(repo, movement, deleted: true, cmd.CancellationToken))
+            // a line taken out of the payslip earlier, in an edit, stays in the trash
+            foreach (var sibling in (await PayslipSiblingsAsync(repo, movement, deleted: true, cmd.CancellationToken))
+                     .Where(s => DeletedTogether(s.DeletedAt, deletedAt)))
             {
                 var (siblingResult, siblingChildren) = _account.RestoreFinancialMovementWithChildren(sibling, cmd.CurrentUser.UserId, now,
                     null, await repo.GetChildMovementsAsync(sibling.Id, cmd.CancellationToken));

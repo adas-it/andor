@@ -82,6 +82,7 @@ public class AccountManagerActor : ReceiveActor
         });
 
         Receive<RestoreFinancialMovementCommand>(cmd => Handler(serviceProvider, cmd));
+        Receive<EditPayslipCommand>(cmd => Handler(serviceProvider, cmd));
         Receive<GenerateRecurringMovementsCommand>(cmd => Handler(serviceProvider, cmd));
         Receive<RealizeDueMovementsCommand>(cmd => Handler(serviceProvider, cmd));
         Receive<Andor.Accounts.Application.Import.ImportFinancialMovementsCommand>(cmd => Handler(serviceProvider, cmd));

@@ -52,6 +52,7 @@ public static class FinancialMovementErrorMessages
     public const string InvalidSplitPayment = "A split payment is a single realized expense of 2 or 3 different methods whose values add up to the total, with no installments, lines or repetition.";
     public const string RepeatRuleInvalid = "Invalid repetition rule.";
     public const string RepeatPayslipMonthlyOnly = "A payslip can only repeat every month on the same day.";
+    public const string PayslipNeedsIncome = "A payslip needs at least one income.";
 }
 
 /// <summary>
@@ -101,4 +102,5 @@ public sealed record FinancialMovementErrorCode
     public static readonly DomainErrorCode CategoryTypeMismatch = DomainErrorCode.New(5_036);
     public static readonly DomainErrorCode RepeatRuleInvalid = DomainErrorCode.New(5_037);
     public static readonly DomainErrorCode RepeatPayslipMonthlyOnly = DomainErrorCode.New(5_038);
+    public static readonly DomainErrorCode PayslipNeedsIncome = DomainErrorCode.New(5_039);
 }

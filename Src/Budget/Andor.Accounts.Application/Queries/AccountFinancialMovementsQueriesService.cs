@@ -249,6 +249,28 @@ public class AccountFinancialMovementsQueriesService(
         return ApplicationResult<FinancialMovementOutput?>.Success().SetData(output);
     }
 
+    public async Task<ApplicationResult<List<FinancialMovementOutput>?>> GetPayslipAsync(AccountId accountId,
+        FinancialMovementId financialMovementId, CancellationToken cancellationToken)
+    {
+        var account = await AccountOfMemberAsync(accountId, AccountParts.Classification, cancellationToken);
+        if (account == null)
+        {
+            return ApplicationResult<List<FinancialMovementOutput>?>.Failure([NoAccess(accountId)]);
+        }
+
+        var movement = await movements.GetAnyAsync(accountId, financialMovementId, cancellationToken);
+        if (movement is null)
+        {
+            return ApplicationResult<List<FinancialMovementOutput>?>.Failure([NotFound(financialMovementId)]);
+        }
+
+        var lines = movement.PayslipId is { } payslip ? await movements.PayslipAsync(accountId, payslip, cancellationToken) : [];
+        var ordered = lines.OrderByDescending(x => x.Type == MovementType.MoneyDeposit).ThenByDescending(x => x.Value).ToList();
+        var files = await attachments.ListAsync(ordered.Select(x => x.Id.Value).ToList(), cancellationToken);
+        return ApplicationResult<List<FinancialMovementOutput>?>.Success()
+            .SetData([.. await builder.BuildAsync(account, ordered, files, cancellationToken)]);
+    }
+
     public async Task<ApplicationResult<List<MovementInvoiceOutput>?>> GetPaidInvoicesAsync(AccountId accountId,
         Domain.PaymentMethods.ValueObjects.PaymentMethodId cardId, CancellationToken cancellationToken)
     {

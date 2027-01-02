@@ -205,6 +205,47 @@ public class AccountFinancialMovementsController(IAccountFinancialMovementsQueri
         }));
     }
 
+    /// <summary>The movements of a payslip, from any of them: the incomes and then the deductions. Empty for any other movement.</summary>
+    [HttpGet("{accountId:guid}/financial-movement/{id:guid}/payslip")]
+    [Authorize(Policy = AccountOperations.TransactionsView)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<List<FinancialMovementOutput>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Payslip([FromRoute] Guid accountId, [FromRoute] Guid id, CancellationToken cancellationToken)
+        => Result(await service.GetPayslipAsync(AccountId.Load(accountId), FinancialMovementId.Load(id), cancellationToken));
+
+    /// <summary>Edits a payslip as one thing (day, status, repetition, incomes and deductions), all or nothing.</summary>
+    [HttpPut("{accountId:guid}/financial-movement/{id:guid}/payslip")]
+    [Authorize(Policy = AccountOperations.TransactionsEdit)]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<FinancialMovementOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> UpdatePayslip([FromRoute] Guid accountId, [FromRoute] Guid id, [FromBody] ModifyPayslipInput input,
+        CancellationToken cancellationToken)
+    {
+        // a line added or taken out is a movement created or deleted
+        if ((input.RemovedIds.Count > 0 && !await CanAsync(AccountPermissions.Transactions.Delete, cancellationToken)) ||
+            (input.Movements.Exists(m => m.Id is null) && !await CanAsync(AccountPermissions.Transactions.Create, cancellationToken)))
+        {
+            return Forbid();
+        }
+
+        return Result(await movements.EditPayslipAsync(new EditPayslipCommand(AccountId.Load(accountId), FinancialMovementId.Load(id), input.Date,
+            input.StatusId == 0 ? null : MovementStatus.GetByKey<MovementStatus>(input.StatusId),
+            input.Movements.Select(m => new PayslipMovementData(m.Id is { } line ? FinancialMovementId.Load(line) : null, m.Name, m.Description, m.Value,
+                m.SubCategoryId is { } sub && sub != Guid.Empty ? SubCategoryId.Load(sub) : null,
+                m.Lines is { Count: > 0 } lines
+                    ? lines.Select(l => new MovementLineData(SubCategoryId.Load(l.SubCategoryId), l.Value, l.Description)).ToList()
+                    : null,
+                PaymentMethodId.Load(m.PaymentMethodId))).ToList(),
+            input.RemovedIds.Select(FinancialMovementId.Load).ToList(), currentUserService.GetCurrentUser(), cancellationToken)
+        {
+            Mobile = FromMobile,
+            RepeatMonthly = input.RepeatMonthly,
+            AutoRealize = input.AutoRealize,
+            ApplyToFuture = input.ApplyToFuture,
+        }));
+    }
+
     /// <summary>A change Larito proposed in the chat, applied when the person confirms it.</summary>
     [HttpPatch("{accountId:guid}/financial-movement/{id:guid}")]
     [Authorize(Policy = AccountOperations.TransactionsEdit)]

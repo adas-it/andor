@@ -190,6 +190,34 @@ public record EditFinancialMovementCommand(
     public string FeeName { get; init; } = string.Empty;
 }
 
+/// <summary>One income or deduction of an edited payslip; a null id is a new one.</summary>
+public sealed record PayslipMovementData(FinancialMovementId? FinancialMovementId, string? Name, string? Description, decimal Value,
+    SubCategoryId? SubCategoryId, IReadOnlyList<MovementLineData>? Lines, PaymentMethodId PaymentMethodId);
+
+/// <summary>A payslip edited as one thing, from any of its movements: all or nothing.</summary>
+public record EditPayslipCommand(
+    AccountId Id,
+    FinancialMovementId FinancialMovementId,
+    DateTime Date,
+    MovementStatus? Status,
+    IReadOnlyList<PayslipMovementData> Movements,
+    IReadOnlyList<FinancialMovementId> Removed,
+    ApplicationUser CurrentUser,
+    CancellationToken CancellationToken) : ICommands<AccountId>
+{
+    /// <summary>The <c>X-Client: mobile</c> header (history origin).</summary>
+    public bool Mobile { get; init; }
+
+    /// <summary>True starts repeating, false stops (from this month), null keeps it as it is.</summary>
+    public bool? RepeatMonthly { get; init; }
+
+    /// <summary>It marks itself as realized on its date; null keeps it as it is.</summary>
+    public bool? AutoRealize { get; init; }
+
+    /// <summary>"Este e os próximos": the recurrences and their future planned movements follow this edit.</summary>
+    public bool ApplyToFuture { get; init; }
+}
+
 /// <summary>Keeps the planned movements of the next months of each active recurrence (daily job, idempotent).</summary>
 public record GenerateRecurringMovementsCommand(AccountId Id, CancellationToken CancellationToken) : ICommands<AccountId>
 {
