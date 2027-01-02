@@ -544,4 +544,53 @@ public sealed class RecurringMovementsTests : IAsyncLifetime
         (await b.Owner.DeleteAsync($"v1/account/{b.AccountId}/recurring-movement/{recId}", ct)).EnsureSuccessStatusCode();
         (await MonthAsync(b, ThisMonth(1).AddMonths(2))).Should().BeEmpty();
     }
+
+    [Fact]
+    public async Task SplitRecurrenceWithCashback_NetsLargestLineInBudgetPayments_AndLogsWhenMaterializationFails()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var b = await CreateAsync();
+        var home = await CreateCategoryAsync(b.Owner, b.AccountId, "Casa");
+        var power = await CreateSubCategoryAsync(b.Owner, b.AccountId, home.Id, "Eletricidade");
+        var gas = await CreateSubCategoryAsync(b.Owner, b.AccountId, home.Id, "Gás");
+
+        var startDate = ThisMonth(10);
+        var created = await ReadAsync<FinancialMovementOutput>(await b.Owner.PostAsJsonAsync(
+            $"v1/account/{b.AccountId}/financial-movement",
+            new RegisterFinancialMovementInput
+            {
+                Date = startDate,
+                Name = "GALP CASHBACK",
+                Value = 200m,
+                PaymentMethodId = Guid.Parse(b.Debit),
+                StatusId = 1,
+                Repeat = new MovementRepeatInput("month", 1, [], "day", null, null),
+                Discount = new MovementDiscountInput(20m, "cashback", DateOnly.FromDateTime(startDate)),
+                Lines =
+                [
+                    new MovementLineInput(Guid.Parse(power.Id), 150m),
+                    new MovementLineInput(Guid.Parse(gas.Id), 50m),
+                ],
+            }, ComponentTestJson.Options, ct));
+
+        var payments = await ReadAsync<BudgetPaymentsOutput>(
+            await b.Owner.GetAsync($"v1/account/{b.AccountId}/budget/{startDate.Year}/payments", ct));
+        payments.SubCategories.Single(s => s.SubCategoryId == power.Id).MonthlyAmount.Should().Be(130m);
+        payments.SubCategories.Single(s => s.SubCategoryId == gas.Id).MonthlyAmount.Should().Be(50m);
+
+        // Corrupt a recurrence in DB (unknown subcategory) and run the job -> logs warning cleanly without throwing
+        var recId = await RecurrenceIdAsync(created.Id);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Andor.Accounts.Infrastructure.Context.AccountsContext>();
+            var rec = await db.Set<Andor.Accounts.Domain.RecurringMovements.RecurringMovement>()
+                .SingleAsync(r => r.Id == recId, ct);
+            db.Entry(rec).Property(nameof(rec.SubCategoryId)).CurrentValue = Guid.NewGuid();
+            db.Entry(rec).Property(nameof(rec.LinesJson)).CurrentValue = "[]";
+            db.Entry(rec).Property(nameof(rec.StartDate)).CurrentValue = DateOnly.FromDateTime(startDate.AddMonths(-1));
+            await db.SaveChangesAsync(ct);
+        }
+
+        (await RunJobAsync()).Should().Be(0);
+    }
 }

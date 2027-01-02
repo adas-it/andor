@@ -482,4 +482,92 @@ public sealed partial class LemvenMcpTests : IAsyncDisposable
         nextAfterRemove.Should().ContainSingle();
         nextAfterRemove.Single()!["discount"].Should().BeNull();
     }
+
+    [Fact]
+    public async Task Mcp_UpdateMovement_ValidatesLinesAndDiscountArguments_AndListsCardCredit()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (accountId, owner, _) = await new AccountsTestApi(_factory).CreateBudgetAsync();
+        var home = await CreateCategoryAsync(owner, accountId, "Home");
+        var power = await CreateSubCategoryAsync(owner, accountId, home.Id, "Power");
+        var work = await CreateCategoryAsync(owner, accountId, "Work", MovementType.MoneyDeposit);
+        var salary = await CreateSubCategoryAsync(owner, accountId, work.Id, "Salary");
+        var card = await CreatePaymentMethodAsync(owner, accountId,
+            new CreatePaymentMethodInput { Name = "Card", Kind = (int)PaymentMethodKind.Credit, ClosingDay = 25, DueDay = 5 });
+
+        var now = DateTime.UtcNow;
+        var today = new DateTime(now.Year, now.Month, Math.Min(10, DateTime.DaysInMonth(now.Year, now.Month)), 12, 0, 0, DateTimeKind.Utc);
+        var purchase = await ReadAsync<FinancialMovementOutput>(await owner.PostAsJsonAsync(
+            $"v1/account/{accountId}/financial-movement",
+            new Andor.Accounts.Contracts.FinancialMovements.Resquests.RegisterFinancialMovementInput
+            {
+                Date = today,
+                Name = "STORE",
+                Value = 200m,
+                SubCategoryId = Guid.Parse(power.Id),
+                PaymentMethodId = Guid.Parse(card.Id),
+                StatusId = 1,
+            }, ComponentTestJson.Options, ct));
+        var credit = await ReadAsync<FinancialMovementOutput>(await owner.PostAsJsonAsync(
+            $"v1/account/{accountId}/financial-movement",
+            new Andor.Accounts.Contracts.FinancialMovements.Resquests.RegisterFinancialMovementInput
+            {
+                Date = today,
+                Name = "REFUND",
+                Value = 25m,
+                SubCategoryId = Guid.Parse(power.Id),
+                PaymentMethodId = Guid.Parse(card.Id),
+                StatusId = 1,
+                CardCredit = new Andor.Accounts.Contracts.FinancialMovements.Resquests.MovementCardCreditInput("refund", purchase.Id),
+            }, ComponentTestJson.Options, ct));
+
+        AsPlanner(owner, canWrite: true);
+        var account_id = accountId.ToString();
+        var movement_id = purchase.Id.ToString();
+
+        // Argument validation branches in update_movement
+        (await CallAsync(owner, "update_movement", new { account_id, movement_id, lines = Array.Empty<object>() }))
+            .Should().Contain("invalid_arguments");
+        (await CallAsync(owner, "update_movement", new { account_id, movement_id, lines = new[] { new { subcategoryId = "not-a-guid", value = 10m } } }))
+            .Should().Contain("invalid_arguments");
+        (await CallAsync(owner, "update_movement", new { account_id, movement_id, discount = new { kind = "unknown", value = 10m } }))
+            .Should().Contain("invalid_discount");
+        (await CallAsync(owner, "update_movement", new { account_id, movement_id, discount = new { kind = "cashback", value = 10m, expectedAt = "bad-date" } }))
+            .Should().Contain("invalid_date");
+        (await CallAsync(owner, "update_movement", new { account_id, movement_id, discount = new { kind = "cashback", value = 10m, expectedAt = today.ToString("yyyy-MM-dd"), destination = "mars" } }))
+            .Should().Contain("invalid_discount");
+
+        // Mismatched subcategory type in lines is refused by PatchRefusal
+        var wrongLineType = await CallAsync(owner, "update_movement", new
+        {
+            account_id,
+            movement_id,
+            lines = new[]
+            {
+                new { subcategoryId = power.Id, value = 100m },
+                new { subcategoryId = salary.Id, value = 100m },
+            },
+        });
+        wrongLineType.Should().Contain("\"ok\":false");
+
+        // Valid card cashback to invoice succeeds
+        var invoiceCashback = await CallAsync(owner, "update_movement", new
+        {
+            account_id,
+            movement_id,
+            discount = new { kind = "cashback", value = 20m, expectedAt = today.ToString("yyyy-MM-dd"), destination = "invoice" },
+        });
+        invoiceCashback.Should().Contain("\"ok\":true");
+
+        // Card credit cannot repeat via MCP and is exposed in list_movements
+        var repeatCardCredit = await CallAsync(owner, "set_movement_repeat",
+            new { account_id, movement_id = credit.Id.ToString(), unit = "month" });
+        repeatCardCredit.Should().Contain("error");
+
+        var listed = JsonNode.Parse(await CallAsync(owner, "list_movements",
+            new { account_id, year = today.Year, month = today.Month }))!["items"]!.AsArray();
+        var listedCredit = listed.Single(i => i!["id"]!.GetValue<string>() == credit.Id.ToString())!;
+        listedCredit["cardCredit"]!["kind"]!.GetValue<string>().Should().Be("refund");
+        listedCredit["cardCredit"]!["offsetsExpense"]!.GetValue<bool>().Should().BeTrue();
+    }
 }
