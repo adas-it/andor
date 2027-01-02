@@ -12,7 +12,7 @@ flowchart TB
 
     subgraph Core["Core & Planning Services"]
       direction LR
-      ACC["accounts-api<br/><i>Budget · Larito AI · MCP</i>"]
+      ACC["accounts-api<br/><i>Budget · Lemi AI · MCP</i>"]
       AST["assets-service<br/><i>Assets · Brokers · Holdings</i>"]
       GOL["goals-service<br/><i>Goals · Projects</i>"]
       TSK["tasks-service<br/><i>Tasks · Plan Calendar</i>"]
@@ -59,7 +59,7 @@ flowchart TB
 | **ConfigVault** (`configvault-service`) | Encrypted secret & certificate store; startup configuration bootstrap (`AddConfigVaultAsync`). | Starts first; serves `GET /v1/vault/bootstrap`; publishes `VaultAuditEvent` to `andor-audit`; alerts expiring certs/tokens via `request-notification`. |
 | **Identity** (`user-identity`) | OpenIddict OAuth 2.0 / OIDC server, RFC 7591 MCP dynamic client registration, external providers, admin groups, audit trail. | Consumes `request-identity-user`; sends password reset e-mails to `request-notification`. |
 | **Users** (`user-service`) | User profiles, preferred currency/language, avatars/thumbnails, and signup provisioning orchestrator. | Consumes `request-user-provisioning`; orchestrates Identity & Accounts creation; publishes `andor-users-events`. |
-| **Budget / Accounts** (`accounts-api`) | Shared current accounts, financial movements, categories, payment methods, invites, recurring/planned jobs, CashFlow projection, Larito AI assistant, and MCP server. | Consumes `request-account-creation`, `andor-accounts-events`, `andor-subscriptions-events`, `andor-users-events`; exposes `/ws` WebSocket and MCP endpoints. |
+| **Budget / Accounts** (`accounts-api`) | Shared current accounts, financial movements, categories, payment methods, invites, recurring/planned jobs, CashFlow projection, Lemi AI assistant, and MCP server. | Consumes `request-account-creation`, `andor-accounts-events`, `andor-subscriptions-events`, `andor-users-events`; exposes `/ws` WebSocket and MCP endpoints. |
 | **Assets & Brokers** (`assets-service`) | Personal assets (`Investment`, `RealEstate`, `Vehicle`, `Business`, `Person`, `Pet`, `Other`), valuations, covers, notes, AI-extracted attachments, brokers & holdings. | Calls `accounts-api` synchronously; consumes `andor-accounts-events`. |
 | **Goals & Projects** (`goals-service`) | Financial goals (`Save`, `PayOffDebt`, `Project`), funding asset links, pace status, covers, and notes. | Calls `accounts-api` and `assets-service` synchronously; consumes `andor-accounts-events`. |
 | **Tasks & Planning** (`tasks-service`) | Financial tasks, recurring obligations, movement matching/payment, plan summaries, reserves, 12-month calendar, and templates. | Calls `accounts-api` synchronously to create/settle movements; consumes `andor-accounts-events`. |
@@ -72,7 +72,7 @@ flowchart TB
 Per-domain references: [Domains index](../domains/index.md) · [Budget](../domains/budget.md) ·
 [Personal Assets](../domains/personal-assets.md) · [Investing](../domains/investing.md) ·
 [Goals](../domains/goals.md) · [Tasks](../domains/tasks.md) · [Chat](../domains/chat.md) ·
-[Assistant (Larito)](../domains/assistant.md) · [MCP](../domains/mcp.md) ·
+[Assistant (Lemi)](../domains/assistant.md) · [MCP](../domains/mcp.md) ·
 [Subscriptions](../domains/subscriptions.md) · [Onboarding](../domains/onboarding.md) ·
 [Communications](../domains/communications.md) · [Users](../domains/users.md) ·
 [Identity](../domains/identity.md) · [ConfigVault](../domains/configvault.md) ·

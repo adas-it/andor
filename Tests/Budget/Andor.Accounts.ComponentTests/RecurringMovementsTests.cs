@@ -60,7 +60,7 @@ public sealed class RecurringMovementsTests : IAsyncLifetime
             .RunAsync(CancellationToken.None);
 
     [Fact]
-    public async Task RepeatMonthly_CreatesThePlannedMovementsOfTheNext3Months_Idempotently()
+    public async Task RepeatMonthly_CreatesThePlannedMovementsThroughYearEnd_Idempotently()
     {
         var b = await CreateAsync();
 
@@ -68,18 +68,22 @@ public sealed class RecurringMovementsTests : IAsyncLifetime
             $"v1/account/{b.AccountId}/financial-movement", Input(b, "MEO", 95, ThisMonth(8)), ComponentTestJson.Options, TestContext.Current.CancellationToken));
         created.IsRecurring.Should().BeTrue();
 
-        for (var i = 1; i <= 3; i++)
+        var startMonth = ThisMonth(1);
+        var remainingInYear = 12 - startMonth.Month;
+        var expectedAhead = Math.Max(remainingInYear, Andor.Accounts.Domain.RecurringMovements.RecurringMovement.MonthsAhead);
+
+        for (var i = 1; i <= expectedAhead; i++)
         {
-            var next = (await MonthAsync(b, ThisMonth(1).AddMonths(i))).Should().ContainSingle().Subject;
+            var next = (await MonthAsync(b, startMonth.AddMonths(i))).Should().ContainSingle().Subject;
             next.Name.Should().Be("MEO");
             next.StatusCode.Should().Be("planned");
             next.Origin.Should().Be("recurrence");
             next.Date.Day.Should().Be(Math.Min(8, DateTime.DaysInMonth(next.Date.Year, next.Date.Month)));
         }
 
-        (await MonthAsync(b, ThisMonth(1).AddMonths(4))).Should().BeEmpty();
+        (await MonthAsync(b, startMonth.AddMonths(expectedAhead + 1))).Should().BeEmpty();
         (await RunJobAsync()).Should().Be(0);
-        (await MonthAsync(b, ThisMonth(1).AddMonths(1))).Should().ContainSingle();
+        (await MonthAsync(b, startMonth.AddMonths(1))).Should().ContainSingle();
     }
 
     [Fact]

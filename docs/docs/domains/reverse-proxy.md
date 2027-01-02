@@ -27,7 +27,7 @@ before forwarding to the downstream cluster.
 | `/users/{**catch-all}` | All | `user-service` | User profile, preferences, avatars |
 | `/accounts/v1/invites/preview` | `POST` | `accounts-api` | Policy `edge-invite-preview` (anonymous invite preview) |
 | `/.well-known/oauth-protected-resource/accounts/mcp` | `GET` | `accounts-api` | No prefix stripped — RFC 9728 OAuth protected resource metadata for MCP |
-| `/accounts/{**catch-all}` | All | `accounts-api` | Budget, movements, categories, Assistant (Larito), MCP (`ActivityTimeout = 3m30s`) |
+| `/accounts/{**catch-all}` | All | `accounts-api` | Budget, movements, categories, Assistant (Lemi), MCP (`ActivityTimeout = 3m30s`) |
 | `/assets/{**catch-all}` | All | `assets-service` | Personal assets, valuations, attachments, brokers/holdings |
 | `/goals/{**catch-all}` | All | `goals-service` | Financial goals and projects |
 | `/tasks/{**catch-all}` | All | `tasks-service` | Financial tasks, plan summaries, calendar, templates |

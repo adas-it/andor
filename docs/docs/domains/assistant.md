@@ -1,6 +1,6 @@
-# Assistant (Larito)
+# Assistant (Lemi)
 
-Larito answers questions about **one budget account** in a chat: "how much did we spend on food in March?", "which
+Lemi answers questions about **one budget account** in a chat: "how much did we spend on food in March?", "which
 bills are still open?", "are we over budget?". It can also propose changes to movements ("move this one to
 groceries") and attaching a bill or receipt picked in the chat, creating the movements of a document and keeping rules about documents;
 the person confirms each one. It lives in the Accounts module (`Andor.Accounts.Application/Ai/Assistant`).
@@ -111,7 +111,7 @@ the payslip items, facts), and every later question carries that JSON, never the
 4. When the reading lacks what was asked, the model calls `read_document_again` and the app offers it. `details` takes the
    same file and the question, and adds what it finds to the reading.
 
-## Rules about documents (Larito's memory)
+## Rules about documents (Lemi's memory)
 
 `Accounts.DocumentRule`, up to 50 per account, encrypted, shared by every member of the account and changed by who can edit
 movements. The chat only proposes a rule (`propose_rule`, `rules` in the reply); the app saves it on Confirm.
@@ -123,7 +123,7 @@ movements. The chat only proposes a rule (`propose_rule`, `rules` in the reply);
 | `ignore_item` | A deduction of the payslip is not recorded (the gross pay stays whole) |
 | `defaults` | The name, category or payment method to use |
 | `note` | Free text, only read by the chat |
-| `item_group` | Items of a group (`cosmetics`, `toys`, `clothing`, `medicine`, `pets`, `electronics`) in a purchase of any store go to a category of their own; without a category, Larito just does not ask about that group. Only in the import with AI |
+| `item_group` | Items of a group (`cosmetics`, `toys`, `clothing`, `medicine`, `pets`, `electronics`) in a purchase of any store go to a category of their own; without a category, Lemi just does not ask about that group. Only in the import with AI |
 
 `DocumentRules` applies them in code, not in the prompt, so the same rule gives the same result in the chat, in the import with AI
 (`ai-draft`) and through [MCP](mcp.md). A supplier is matched by tax number or by name. A rule about the same matter of the same
@@ -155,7 +155,7 @@ elsewhere, with the renewal date); a use that starts with some left is finished.
    the movement attachments (error 16061 otherwise). `fileId` is the app's own id and is never shown to the model.
 2. Both models see the name, type and size in a one-line note after the question. Neither this note nor the reading is saved
    in the session or logged; attaching is a separate upload.
-3. HEIC, a longer PDF, or a file that cannot be read (a password, damaged) has no reading: Larito then goes by the name of the
+3. HEIC, a longer PDF, or a file that cannot be read (a password, damaged) has no reading: Lemi then goes by the name of the
    file, as a clue, and says it could not read it.
 4. The model finds the movement, compares it with the document and, when asked, calls `propose_attachment`. The files listed
    in each movement tell whether this one is already attached (same name and size). The reply carries `attachment`: the
@@ -168,7 +168,7 @@ elsewhere, with the renewal date); a use that starts with some left is finished.
 ## Configuration
 
 Section `Assistant` in appsettings. The key is the `Ai:ApiKey` from the ConfigVault secret `anthropic-api-key`. Without
-it, `status.enabled` is false and the app hides Larito's chat.
+it, `status.enabled` is false and the app hides Lemi's chat.
 
 | Key | Default |
 |---|---|
@@ -186,6 +186,6 @@ it, `status.enabled` is false and the app hides Larito's chat.
 - What a document says is kept for 30 days, encrypted, private to who sent it. The rules are seen by every member.
 - The service logs only token counts and stop reasons, never the conversation. The conversation itself is kept in the
   sessions above: the last 10 per user and account, 30 days, encrypted, and only its owner can read them. The app says
-  so under Larito's title.
+  so under Lemi's title.
 - Refusals by the model, truncated answers and API errors are all reported as `unavailable`. Server-side refusal
   fallbacks (beta) are not enabled.

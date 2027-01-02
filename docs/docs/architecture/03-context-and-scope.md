@@ -14,11 +14,11 @@ flowchart LR
 
     subgraph Andor["Andor platform"]
       RP["Reverse Proxy (YARP)"]
-      Svc["Microservices<br/>Budget (+ Larito AI, MCP) · Assets · Goals · Tasks<br/>Chat (SignalR) · Subscriptions · Users · Identity<br/>Onboarding · Communications · ConfigVault"]
+      Svc["Microservices<br/>Budget (+ Lemi AI, MCP) · Assets · Goals · Tasks<br/>Chat (SignalR) · Subscriptions · Users · Identity<br/>Onboarding · Communications · ConfigVault"]
     end
 
     SMTP["SMTP / e-mail provider<br/>(via Azure Function)"]
-    LLM["LLM Provider<br/>(Larito AI & Document Extraction)"]
+    LLM["LLM Provider<br/>(Lemi AI & Document Extraction)"]
     SB["Azure Service Bus"]
     BLOB["Azure Blob Storage<br/>(covers, attachments, avatars)"]
     Otel["OpenTelemetry /<br/>Aspire Dashboard / Grafana"]

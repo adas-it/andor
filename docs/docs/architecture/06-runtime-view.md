@@ -17,7 +17,7 @@ Andor combines **three communication styles**, each chosen for a specific role:
   (`request-user-provisioning`, `request-identity-user`, `request-account-creation`,
   `request-notification`, `send-communication`).
 - **Real-time push (WebSocket / SignalR)** — live account updates (`/ws` on `accounts-api`),
-  real-time account messaging (`chat-api` SignalR hub), and streaming responses from Larito AI.
+  real-time account messaging (`chat-api` SignalR hub), and streaming responses from Lemi AI.
 
 ```mermaid
 flowchart LR
@@ -268,7 +268,7 @@ sequenceDiagram
     end
 ```
 
-## 6.7 Real-time account chat & Larito AI assistant
+## 6.7 Real-time account chat & Lemi AI assistant
 
 ```mermaid
 sequenceDiagram
@@ -277,7 +277,7 @@ sequenceDiagram
     participant U2 as Member B (Kenobi)
     participant RP as reverse-proxy (YARP)
     participant CHT as chat-api (REST + SignalR)
-    participant ACC as accounts-api (+ Larito AI)
+    participant ACC as accounts-api (+ Lemi AI)
     participant LLM as LLM Provider
 
     Note over U1,CHT: Real-time account chat
@@ -288,7 +288,7 @@ sequenceDiagram
     CHT-->>U1: 200 OK
     CHT-->>U2: SignalR push (new message)
 
-    Note over U1,LLM: Conversational AI assistant (Larito)
+    Note over U1,LLM: Conversational AI assistant (Lemi)
     U1->>RP: POST /accounts/v1/.../assistant/chat
     RP->>ACC: forward (ActivityTimeout = 3m30s)
     ACC->>LLM: prompt + account financial context

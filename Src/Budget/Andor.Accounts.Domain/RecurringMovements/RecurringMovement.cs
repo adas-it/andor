@@ -187,8 +187,35 @@ public class RecurringMovement
     }
 
     /// <summary>
+    /// Inclusive end date of the generation horizon on <paramref name="today"/>:
+    /// open-ended monthly/weekly rules generate through the end of <paramref name="today"/>'s year (at least
+    /// <see cref="MonthsAhead"/> months ahead), while rules with longer intervals (yearly, bi-monthly, quarterly,
+    /// semi-annual, etc.), weekday-of-month, or explicit bounds generate through the end of the following year
+    /// (and multi-year rules advance by up to 5 years so the next occurrence is always created).
+    /// </summary>
+    public DateOnly HorizonEnd(DateOnly today)
+    {
+        var currentMonthStart = new DateOnly(today.Year, today.Month, 1);
+        var minAheadMonth = currentMonthStart.AddMonths(MonthsAhead);
+        var minAheadEnd = new DateOnly(minAheadMonth.Year, minAheadMonth.Month, DateTime.DaysInMonth(minAheadMonth.Year, minAheadMonth.Month));
+
+        var targetYear = UsesNextYearHorizon()
+            ? today.Year + (Rule.Unit == RecurrenceUnit.Year ? Math.Min(Math.Max(1, Rule.Every), 5) : 1)
+            : today.Year;
+
+        var yearEnd = new DateOnly(targetYear, 12, 31);
+        return yearEnd > minAheadEnd ? yearEnd : minAheadEnd;
+    }
+
+    private bool UsesNextYearHorizon()
+        => Rule.IsLongInterval
+           || Rule.MonthBy == RecurrenceMonthBy.Weekday
+           || Rule.EndDate is not null
+           || Rule.Count is not null;
+
+    /// <summary>
     /// Occurrence dates that must exist on <paramref name="today"/>: from after the first occurrence (the person's
-    /// original movement) and never before the first day of the current month, up to the end of month <c>today + MonthsAhead</c>.
+    /// original movement) and never before the first day of the current month, up to <see cref="HorizonEnd"/>.
     /// </summary>
     public IReadOnlyList<DateOnly> DatesDue(DateOnly today)
     {
@@ -198,8 +225,7 @@ public class RecurringMovement
         }
 
         var currentMonthStart = new DateOnly(today.Year, today.Month, 1);
-        var horizonMonth = currentMonthStart.AddMonths(MonthsAhead);
-        var horizonEnd = new DateOnly(horizonMonth.Year, horizonMonth.Month, DateTime.DaysInMonth(horizonMonth.Year, horizonMonth.Month));
+        var horizonEnd = HorizonEnd(today);
         var start = EffectiveStartDate;
         var all = Rule.DatesUntil(start, horizonEnd);
         if (all.Count <= 1)
@@ -222,7 +248,8 @@ public class RecurringMovement
 
     /// <summary>
     /// Months that must have a movement on <paramref name="today"/>: from the month after the start (the start month is
-    /// the original movement) and never before the current month, up to <see cref="MonthsAhead"/> months ahead.
+    /// the original movement) and never before the current month, through the end of the year (or at least
+    /// <see cref="MonthsAhead"/> months ahead).
     /// </summary>
     public IReadOnlyList<DateOnly> MonthsDue(DateOnly today)
     {
@@ -238,7 +265,9 @@ public class RecurringMovement
             first = current;
         }
 
-        var last = current.AddMonths(MonthsAhead);
+        var yearEndMonth = new DateOnly(today.Year, 12, 1);
+        var minAhead = current.AddMonths(MonthsAhead);
+        var last = yearEndMonth > minAhead ? yearEndMonth : minAhead;
         if (EndMonth is { } end && end < last)
         {
             last = end;

@@ -8,7 +8,7 @@ and changes only what the app already lets that person see and change.
 ## What connected assistants can do
 
 The server lives in the Accounts service at `/mcp` (Streamable HTTP, stateless). Through the gateway it is
-`https://api.lemven.com/accounts/mcp`. Its tools reuse the queries of [Larito's chat](assistant.md):
+`https://api.lemven.com/accounts/mcp`. Its tools reuse the queries of [Lemi's chat](assistant.md):
 
 | Tool | What it returns |
 |---|---|
@@ -21,7 +21,7 @@ The server lives in the Accounts service at `/mcp` (Streamable HTTP, stateless).
 | `update_movement` | Changes the date, value, name or description of one movement. |
 | `submit_document_reading` | Takes what a bill, receipt or payslip says, as JSON, and answers with the movements it would create, or what is missing. |
 | `create_movements` | Saves the movements of that proposal, once. |
-| `list_document_rules` | The account's [rules about documents](assistant.md#rules-about-documents-laritos-memory). |
+| `list_document_rules` | The account's [rules about documents](assistant.md#rules-about-documents-lemis-memory). |
 | `save_document_rule` / `delete_document_rule` | Keeps or forgets one of those rules, for every member. |
 | `list_tasks` | Tasks with due date, expected cost, repetition, reminder, subject and the state of their movement; up to 200. |
 | `list_investments` / `get_investment` | The broker accounts (balance, yield, parts by purpose); one of them with its holdings and yearly results. |
@@ -71,7 +71,7 @@ check the access to the account themselves. For that, the endpoints that the too
 
 The person gives the file to Claude, which reads it once and sends only its content (`DocumentContent`). The file never
 reaches Lemven, no AI call is made here and no credits are used. The account's rules and history build the proposal, exactly as
-in Larito's chat, and Claude calls `create_movements` after the person confirms. Creating needs `transactions.create`; the
+in Lemi's chat, and Claude calls `create_movements` after the person confirms. Creating needs `transactions.create`; the
 rules need `transactions.edit`; both need the write scope. The proposal id is the idempotency key, so a repeated call
 creates nothing new.
 

@@ -183,7 +183,7 @@ public sealed class BudgetPaymentsPhase2Tests : IAsyncLifetime
     public async Task CA25_ProjectedOccurrencesAreCalculatedWithoutCreatingMovements()
     {
         var b = await CreateFixtureAsync();
-        var nextYear = DateTime.UtcNow.Year + 1;
+        var nextYear = DateTime.UtcNow.Year + 2;
 
         var created = await AddMovementAsync(b, "Condominium", 120m, On(nextYear, 3, 15), b.Condo, statusId: 2,
             repeat: new MovementRepeatInput("month", 3, [], "day", null, null));

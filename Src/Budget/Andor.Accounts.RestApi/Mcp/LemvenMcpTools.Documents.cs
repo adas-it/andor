@@ -161,7 +161,7 @@ public sealed partial class LemvenMcpTools
         [Description("Account id from list_accounts.")] string account_id,
         [Description("single_line = the bill is one movement with one category (subcategory_id optional); split_by_service = its total is " +
                      "split (parts); ignore_item = a payslip deduction is not recorded (match); defaults = name, subcategory_id or " +
-                     "payment_method_id to use; note = free text for Larito.")] string kind,
+                     "payment_method_id to use; note = free text for Lemi.")] string kind,
         [Description("The supplier as the document prints it, short. Not needed for payslips.")] string? supplier = null,
         [Description("Its tax number.")] string? supplier_tax_id = null,
         [Description("The rule is for payslips.")] bool payslip = false,

@@ -20,7 +20,7 @@ nav:
       - Goals & Projects: domains/goals.md
       - Tasks & Planning: domains/tasks.md
       - Chat: domains/chat.md
-      - Assistant (Larito): domains/assistant.md
+      - Assistant (Lemi): domains/assistant.md
       - Claude connector (MCP): domains/mcp.md
       - Subscriptions: domains/subscriptions.md
       - Onboarding: domains/onboarding.md
