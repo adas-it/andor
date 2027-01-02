@@ -52,6 +52,10 @@ public sealed class RecurringMovementsTests : IAsyncLifetime
             ComponentTestJson.Options)!;
     }
 
+    /// <summary>How many months after this one a monthly recurrence fills: through December, and never less than the minimum.</summary>
+    private static int MonthsCreatedAhead()
+        => Math.Max(12 - ThisMonth(1).Month, Andor.Accounts.Domain.RecurringMovements.RecurringMovement.MonthsAhead);
+
     private Task<int> RunJobAsync()
         => new Andor.Accounts.Service.Jobs.RecurringMovementJob(
                 Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<
@@ -69,8 +73,7 @@ public sealed class RecurringMovementsTests : IAsyncLifetime
         created.IsRecurring.Should().BeTrue();
 
         var startMonth = ThisMonth(1);
-        var remainingInYear = 12 - startMonth.Month;
-        var expectedAhead = Math.Max(remainingInYear, Andor.Accounts.Domain.RecurringMovements.RecurringMovement.MonthsAhead);
+        var expectedAhead = MonthsCreatedAhead();
 
         for (var i = 1; i <= expectedAhead; i++)
         {
@@ -188,7 +191,9 @@ public sealed class RecurringMovementsTests : IAsyncLifetime
         var b = await CreateAsync();
         (await b.Owner.PostAsJsonAsync($"v1/account/{b.AccountId}/financial-movement", Input(b, "MEO", 95, ThisMonth(8)),
             ComponentTestJson.Options, ct)).EnsureSuccessStatusCode();
-        for (var i = 0; i <= 3; i++)
+        // the original movement and every planned one: a movement left would keep the subcategory in use
+        var ahead = MonthsCreatedAhead();
+        for (var i = 0; i <= ahead; i++)
         {
             var movement = (await MonthAsync(b, ThisMonth(1).AddMonths(i))).Single();
             (await b.Owner.DeleteAsync($"v1/account/{b.AccountId}/financial-movement/{movement.Id}", ct)).EnsureSuccessStatusCode();
@@ -197,7 +202,7 @@ public sealed class RecurringMovementsTests : IAsyncLifetime
         (await b.Owner.DeleteAsync($"v1/account/{b.AccountId}/sub-category/{b.Internet}?discardTrashed=true", ct)).StatusCode
             .Should().Be(HttpStatusCode.NoContent);
 
-        (await PurgeAsync()).Should().Be(4);
+        (await PurgeAsync()).Should().Be(ahead + 1);
         (await RunJobAsync()).Should().Be(0);
         (await MonthAsync(b, ThisMonth(1).AddMonths(1))).Should().BeEmpty();
         (await MonthAsync(b, ThisMonth(1).AddMonths(1), "&audit=deleted")).Should().BeEmpty();
