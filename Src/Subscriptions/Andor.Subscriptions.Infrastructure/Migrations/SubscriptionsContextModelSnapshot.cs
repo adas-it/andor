@@ -598,10 +598,18 @@ namespace Andor.Subscriptions.Infrastructure.Migrations
                     b.Property<long>("AmountMinor")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("AppleProductId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
                     b.Property<string>("Currency")
                         .IsRequired()
                         .HasMaxLength(3)
                         .HasColumnType("nvarchar(3)");
+
+                    b.Property<string>("GoogleProductId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
 
                     b.Property<string>("Interval")
                         .IsRequired()
@@ -627,7 +635,7 @@ namespace Andor.Subscriptions.Infrastructure.Migrations
                         .IsUnique()
                         .HasFilter("[ProviderPriceId] IS NOT NULL");
 
-                    b.HasIndex("PlanId", "ValidTo");
+                    b.HasIndex("PlanId", "Interval", "ValidTo");
 
                     b.ToTable("PlanPrice", "Subscriptions");
 
