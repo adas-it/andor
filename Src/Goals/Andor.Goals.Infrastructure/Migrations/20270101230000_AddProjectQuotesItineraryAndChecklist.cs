@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -9,8 +8,6 @@ namespace Andor.Goals.Infrastructure.Migrations
     /// Adds project quotes (e.g. car rental / hotel / flight comparisons), day-by-day trip itinerary items,
     /// and pre-trip / packing checklist items linked to <c>Goals</c>.
     /// </summary>
-    [DbContext(typeof(GoalsContext))]
-    [Migration("20270101230000_AddProjectQuotesItineraryAndChecklist")]
     public partial class AddProjectQuotesItineraryAndChecklist : Migration
     {
         /// <inheritdoc />
