@@ -39,6 +39,9 @@ public record AssistantReplyOutput(string Status, string? Reply, IReadOnlyList<A
     /// <summary>The app may offer to read the file again for a detail the kept reading does not have.</summary>
     public AssistantRereadOutput? Reread { get; init; }
 
+    /// <summary>Tasks with a reminder, created only if the person confirms.</summary>
+    public IReadOnlyList<AssistantReminderProposalOutput>? Reminders { get; init; }
+
     public string? RenewsOn { get; init; }
 }
 
@@ -56,6 +59,12 @@ public record AssistantAttachmentProposalOutput(
     string Kind,
     bool ReceiptRealizes,
     IReadOnlyList<string> ExistingKinds);
+
+/// <summary>
+/// A task with a reminder to create. <c>Date</c>: the due date (yyyy-MM-dd). <c>Repeat</c>: none | monthly | yearly.
+/// <c>Time</c> (HH:mm) is in the time zone of the device that confirms. <c>Text</c> null: the reminder says the title.
+/// </summary>
+public record AssistantReminderProposalOutput(string Title, string Date, string Repeat, string Time, int DaysBefore, string? Text);
 
 public record AssistantStatusOutput(bool Enabled);
 
