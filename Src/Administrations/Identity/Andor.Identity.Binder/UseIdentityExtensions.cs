@@ -132,8 +132,11 @@ public static class UseIdentityExtensions
         builder.Services.Configure<McpClientOptions>(
             builder.Configuration.GetSection(McpClientOptions.SectionName));
         builder.Services.AddOptions<OpenIddict.Server.OpenIddictServerOptions>()
-            .Configure<Microsoft.Extensions.Options.IOptions<McpClientOptions>>((server, mcp) =>
+            .Configure<IConfiguration, Microsoft.Extensions.Options.IOptions<McpClientOptions>>((server, configuration, mcp) =>
             {
+                if (ConfiguredIssuer(configuration) is { } issuer)
+                    server.Issuer = issuer;
+
                 foreach (var resource in mcp.Value.Resources)
                 {
                     if (Uri.TryCreate(resource.TrimEnd('/'), UriKind.Absolute, out var uri))
@@ -465,6 +468,28 @@ public static class UseIdentityExtensions
 
     private static bool IsConfigured(string? value)
         => !string.IsNullOrWhiteSpace(value) && !value.Contains("REPLACE_WITH", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Fixed OpenIddict issuer, when configured: <c>IdentityProvider:Authority</c> first, falling back to
+    /// <c>Identity:PublicUrl</c>. Keeps token issuance and local validation aligned even when a reverse proxy forwards
+    /// requests under an internal host name (e.g. <c>*.azurewebsites.net</c>) instead of the public custom domain.
+    /// </summary>
+    public static Uri? ConfiguredIssuer(IConfiguration configuration)
+    {
+        foreach (var candidate in new[] { configuration["IdentityProvider:Authority"], configuration["Identity:PublicUrl"] })
+        {
+            if (string.IsNullOrWhiteSpace(candidate) || candidate.Contains("REPLACE", StringComparison.Ordinal))
+                continue;
+
+            if (Uri.TryCreate(candidate.Trim(), UriKind.Absolute, out var uri)
+                && (uri.Scheme == Uri.UriSchemeHttps || uri.IsLoopback))
+            {
+                return uri;
+            }
+        }
+
+        return null;
+    }
 
     private const string ConsoleClientId = "console";
 
