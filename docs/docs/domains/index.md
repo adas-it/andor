@@ -23,7 +23,7 @@ the shape and [ADR-0011](../architecture/adr/0011-microservices-monorepo.md) for
 | [Goals & Projects](goals.md) | Financial goals (`Save`, `PayOffDebt`, `Project`), funding asset links, pace tracking, custom covers, and notes. | `goals-service` (`Andor.Goals.Service`) |
 | [Tasks & Planning](tasks.md) | Financial tasks, recurring obligations, movement matching/payment, plan summaries, reserves, 12-month calendar, and templates. | `tasks-service` (`Andor.Tasks.Service`) |
 | [Chat](chat.md) | Account-scoped real-time messaging (REST + SignalR hub) with movement references and member sync. | `chat-api` (`Andor.Chat.Service`) |
-| [Assistant (Larito)](assistant.md) | Conversational financial AI assistant with streaming sessions and AI-generated drafts. | Hosted in `accounts-api` |
+| [Assistant (Lemi)](assistant.md) | Conversational financial AI assistant with streaming sessions and AI-generated drafts. | Hosted in `accounts-api` |
 | [Claude connector (MCP)](mcp.md) | Model Context Protocol endpoint allowing external AI clients to query/act on accounts via OAuth 2.0. | Hosted in `accounts-api` (`/.well-known` + `/mcp`) |
 | [Subscriptions](subscriptions.md) | Plans, subscriptions, and typed feature/limit entitlements enforced across Budget and Planning slices. | `subscriptions-api` (`Andor.Subscriptions.Service`) |
 | [Onboarding](onboarding.md) | Public signup flow (`start` → verification code → `verify` / `from-invite`), the only anonymous signup surface. | `onboarding-api` (`Andor.Onboarding.Service`) |
@@ -48,7 +48,7 @@ flowchart TB
     SB[("Azure Service Bus<br/>Topics & Queues")]
 
     subgraph Core["Core & Planning"]
-      ACC["Budget (accounts-api)<br/>+ Larito AI + MCP"]
+      ACC["Budget (accounts-api)<br/>+ Lemi AI + MCP"]
       AST["Assets & Brokers<br/>(assets-service)"]
       GOL["Goals & Projects<br/>(goals-service)"]
       TSK["Tasks & Planning<br/>(tasks-service)"]

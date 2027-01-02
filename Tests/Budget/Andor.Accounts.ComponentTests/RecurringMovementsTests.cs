@@ -52,6 +52,10 @@ public sealed class RecurringMovementsTests : IAsyncLifetime
             ComponentTestJson.Options)!;
     }
 
+    /// <summary>How many months after this one a monthly recurrence fills: through December, and never less than the minimum.</summary>
+    private static int MonthsCreatedAhead()
+        => Math.Max(12 - ThisMonth(1).Month, Andor.Accounts.Domain.RecurringMovements.RecurringMovement.MonthsAhead);
+
     private Task<int> RunJobAsync()
         => new Andor.Accounts.Service.Jobs.RecurringMovementJob(
                 Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<
@@ -60,7 +64,7 @@ public sealed class RecurringMovementsTests : IAsyncLifetime
             .RunAsync(CancellationToken.None);
 
     [Fact]
-    public async Task RepeatMonthly_CreatesThePlannedMovementsOfTheNext3Months_Idempotently()
+    public async Task RepeatMonthly_CreatesThePlannedMovementsThroughYearEnd_Idempotently()
     {
         var b = await CreateAsync();
 
@@ -68,18 +72,21 @@ public sealed class RecurringMovementsTests : IAsyncLifetime
             $"v1/account/{b.AccountId}/financial-movement", Input(b, "MEO", 95, ThisMonth(8)), ComponentTestJson.Options, TestContext.Current.CancellationToken));
         created.IsRecurring.Should().BeTrue();
 
-        for (var i = 1; i <= 3; i++)
+        var startMonth = ThisMonth(1);
+        var expectedAhead = MonthsCreatedAhead();
+
+        for (var i = 1; i <= expectedAhead; i++)
         {
-            var next = (await MonthAsync(b, ThisMonth(1).AddMonths(i))).Should().ContainSingle().Subject;
+            var next = (await MonthAsync(b, startMonth.AddMonths(i))).Should().ContainSingle().Subject;
             next.Name.Should().Be("MEO");
             next.StatusCode.Should().Be("planned");
             next.Origin.Should().Be("recurrence");
             next.Date.Day.Should().Be(Math.Min(8, DateTime.DaysInMonth(next.Date.Year, next.Date.Month)));
         }
 
-        (await MonthAsync(b, ThisMonth(1).AddMonths(4))).Should().BeEmpty();
+        (await MonthAsync(b, startMonth.AddMonths(expectedAhead + 1))).Should().BeEmpty();
         (await RunJobAsync()).Should().Be(0);
-        (await MonthAsync(b, ThisMonth(1).AddMonths(1))).Should().ContainSingle();
+        (await MonthAsync(b, startMonth.AddMonths(1))).Should().ContainSingle();
     }
 
     [Fact]
@@ -184,7 +191,9 @@ public sealed class RecurringMovementsTests : IAsyncLifetime
         var b = await CreateAsync();
         (await b.Owner.PostAsJsonAsync($"v1/account/{b.AccountId}/financial-movement", Input(b, "MEO", 95, ThisMonth(8)),
             ComponentTestJson.Options, ct)).EnsureSuccessStatusCode();
-        for (var i = 0; i <= 3; i++)
+        // the original movement and every planned one: a movement left would keep the subcategory in use
+        var ahead = MonthsCreatedAhead();
+        for (var i = 0; i <= ahead; i++)
         {
             var movement = (await MonthAsync(b, ThisMonth(1).AddMonths(i))).Single();
             (await b.Owner.DeleteAsync($"v1/account/{b.AccountId}/financial-movement/{movement.Id}", ct)).EnsureSuccessStatusCode();
@@ -193,7 +202,7 @@ public sealed class RecurringMovementsTests : IAsyncLifetime
         (await b.Owner.DeleteAsync($"v1/account/{b.AccountId}/sub-category/{b.Internet}?discardTrashed=true", ct)).StatusCode
             .Should().Be(HttpStatusCode.NoContent);
 
-        (await PurgeAsync()).Should().Be(4);
+        (await PurgeAsync()).Should().Be(ahead + 1);
         (await RunJobAsync()).Should().Be(0);
         (await MonthAsync(b, ThisMonth(1).AddMonths(1))).Should().BeEmpty();
         (await MonthAsync(b, ThisMonth(1).AddMonths(1), "&audit=deleted")).Should().BeEmpty();

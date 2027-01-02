@@ -30,12 +30,47 @@ public class RecurringMovementTests
     }
 
     [Fact]
-    public async Task MonthsDue_TheNext3_NeverTheStartNorThePast()
+    public async Task MonthsDue_ThroughEndOfYear_AndAtLeastMonthsAhead_NeverTheStartNorThePast()
     {
         var recurrence = await FromAsync(new DateTime(2026, 9, 8, 12, 0, 0, DateTimeKind.Utc));
 
         Assert.Equal([new(2026, 10, 1), new(2026, 11, 1), new(2026, 12, 1)], recurrence.MonthsDue(new DateOnly(2026, 9, 20)));
-        Assert.Equal([new(2027, 1, 1), new(2027, 2, 1), new(2027, 3, 1), new(2027, 4, 1)], recurrence.MonthsDue(new DateOnly(2027, 1, 5)));
+        Assert.Equal(
+            Enumerable.Range(1, 12).Select(m => new DateOnly(2027, m, 1)).ToArray(),
+            recurrence.MonthsDue(new DateOnly(2027, 1, 5)));
+        Assert.Equal(
+            [new(2026, 11, 1), new(2026, 12, 1), new(2027, 1, 1), new(2027, 2, 1)],
+            recurrence.MonthsDue(new DateOnly(2026, 11, 10)));
+    }
+
+    [Fact]
+    public async Task DatesDue_MonthlyGeneratesUntilYearEnd_AndRulesGenerateThroughNextYear()
+    {
+        var f = await MovementFixture.CreateAsync();
+
+        // Monthly starting Jan 10 -> creates Feb..Dec of the same year
+        var (_, monthlyMov) = f.Create(f.Simple(date: new DateTime(2027, 1, 10, 12, 0, 0, DateTimeKind.Utc)));
+        var monthly = RecurringMovement.FromMovement(Guid.NewGuid(), monthlyMov!, f.OwnerId, MovementFixture.Now);
+        Assert.Equal(
+            Enumerable.Range(2, 11).Select(m => new DateOnly(2027, m, 10)).ToArray(),
+            monthly.DatesDue(new DateOnly(2027, 1, 10)));
+
+        // Yearly starting Jan 10 -> creates next year's occurrence
+        Assert.True(RecurrenceRule.TryCreate("year", 1, null, null, null, null, out var yearlyRule));
+        var yearly = RecurringMovement.FromMovement(Guid.NewGuid(), monthlyMov!, f.OwnerId, MovementFixture.Now, yearlyRule);
+        Assert.Equal([new DateOnly(2028, 1, 10)], yearly.DatesDue(new DateOnly(2027, 1, 10)));
+
+        // Semi-annual starting Jan 10 -> creates Jul 2027, Jan 2028, Jul 2028
+        Assert.True(RecurrenceRule.TryCreate("month", 6, null, "day", null, null, out var semiAnnualRule));
+        var semiAnnual = RecurringMovement.FromMovement(Guid.NewGuid(), monthlyMov!, f.OwnerId, MovementFixture.Now, semiAnnualRule);
+        Assert.Equal(
+            [new DateOnly(2027, 7, 10), new DateOnly(2028, 1, 10), new DateOnly(2028, 7, 10)],
+            semiAnnual.DatesDue(new DateOnly(2027, 1, 10)));
+
+        // Every 2 years -> creates occurrence 2 years ahead
+        Assert.True(RecurrenceRule.TryCreate("year", 2, null, null, null, null, out var biennialRule));
+        var biennial = RecurringMovement.FromMovement(Guid.NewGuid(), monthlyMov!, f.OwnerId, MovementFixture.Now, biennialRule);
+        Assert.Equal([new DateOnly(2029, 1, 10)], biennial.DatesDue(new DateOnly(2027, 1, 10)));
     }
 
     [Fact]

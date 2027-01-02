@@ -2,7 +2,7 @@
 
 Andor is a **microservices monorepo** personal-finance, wealth, and planning platform: shared
 budget accounts, personal assets & investment brokers, financial goals & projects, recurring tasks
-& planning calendars, real-time account chat, an AI assistant (Larito) & MCP connector,
+& planning calendars, real-time account chat, an AI assistant (Lemi) & MCP connector,
 subscriptions & entitlements, user identity & access, encrypted secret management (ConfigVault),
 onboarding, and outbound communications — delivered as independently testable and deployable
 **vertical-slice** .NET 10 services sharing a single repository.

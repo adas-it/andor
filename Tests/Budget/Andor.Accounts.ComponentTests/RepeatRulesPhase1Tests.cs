@@ -309,13 +309,17 @@ public sealed class RepeatRulesPhase1Tests : IAsyncLifetime
         var nextCleaning = (await ListMonthAsync(b.Owner, b.AccountId, MonthDay(1, 1))).Single(m => m.Name == "Cleaning");
         nextCleaning.Date.DayOfWeek.Should().Be(start.DayOfWeek);
 
-        // Yearly -> no occurrences in +1..+3 months
+        // Yearly -> no occurrences in +1 month, and next year's planned occurrence IS generated
         var yearly = await ReadAsync<FinancialMovementOutput>(await b.Owner.PostAsJsonAsync(
             $"v1/account/{b.AccountId}/financial-movement",
             NewInput(b, "Insurance", 1200, start, new MovementRepeatInput("year", 1)),
             ComponentTestJson.Options, TestContext.Current.CancellationToken));
         yearly.Repeat!.Unit.Should().Be("year");
         (await ListMonthAsync(b.Owner, b.AccountId, MonthDay(1, 1))).Where(m => m.Name == "Insurance").Should().BeEmpty();
+        var nextYearInsurance = (await ListMonthAsync(b.Owner, b.AccountId, MonthDay(12, 1)))
+            .Single(m => m.Name == "Insurance");
+        nextYearInsurance.StatusCode.Should().Be("planned");
+        nextYearInsurance.Date.Year.Should().Be(start.Year + 1);
     }
 
     [Fact]

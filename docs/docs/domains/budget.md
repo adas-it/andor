@@ -499,7 +499,7 @@ Spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`. All under `v1/account/{acco
   Cota `ai.imports.monthly` (escopo responsável pela cobrança; Free 15, Pro 300, Plus ilimitado) contada em `AiUsage`
   só quando a chamada dá certo, com tokens e modelo para acompanhar o custo. Com `ai.credits.monthly` definido no plano, os
   créditos substituem essa cota (ver [assistant.md](assistant.md#credits)).
-- As regras de documentos da conta ([assistant.md](assistant.md#rules-about-documents-laritos-memory)) são aplicadas ao rascunho
+- As regras de documentos da conta ([assistant.md](assistant.md#rules-about-documents-lemis-memory)) são aplicadas ao rascunho
   em código, também quando ele vem do cache. A resposta traz `appliedRules`, e `POST /ai-draft/{draftId}/rebuild` com
   `ignoreRuleIds` refaz o rascunho sem elas, sem chamar a IA.
 - **Pergunta sobre itens fora do comum** (`question`): a mesma leitura devolve `oddItems`, os itens que não são o que a loja
@@ -674,16 +674,16 @@ gained a `ToString()` override (it was missing, unlike `AccountId`/`UserId`), si
   for a pending `Invite` for that e-mail and calls `LinkUserToInvite` automatically.
 - Document `FinancialSummariesOutput` / `CategorySummariesOutput` and the `/ws` protocol.
 
-## Larito: planned movements that realize themselves
+## Lemi: planned movements that realize themselves
 
 - A movement has `autoRealize` (planned only). Default on creation: `true` for an automatic debit method, `false` for the others
   (the dialog then reminds the person to schedule it); an edit without the field keeps it. A recurrence copies it to every
   month it generates.
 - `PlannedMovementsJob` (accounts-api, once a day at `PlannedMovements:RunAtUtc`, default 10:00 UTC) calls the account's actor
   (`RealizeDueMovementsCommand`), never the database: each movement becomes realized with the normal status event and a
-  history entry with origin `system` and `originDetail: larito`, shown as "Assistente Pessoal: Larito".
+  history entry with origin `system` and `originDetail: larito`, shown as "Assistente Pessoal: Lemi".
 - Then two notices go to the Communications queue, to every member: `movements-auto-realized` (bell + e-mail) and
-  `movements-due-soon` (e-mail, what falls in the next 3 days, ⏰ = schedule it, 🤖 = Larito marks it). Idempotency keys carry the
+  `movements-due-soon` (e-mail, what falls in the next 3 days, ⏰ = schedule it, 🤖 = Lemi marks it). Idempotency keys carry the
   day and a digest of the movements, so replicas and re-runs do not repeat them. Types and templates (br/en/es) are seeded by the
   Communications migration `SeedPlannedMovementNotices`.
 - `movements-auto-realized` also carries `<account_id>` and `<movement_ids>` (comma separated, in the order of `<list>`), so the
