@@ -42,6 +42,15 @@ public static class SubscriptionsExtensions
         services.TryAddSingleton<IPaymentProvider, StripePaymentProvider>();
         services.AddScoped<IBillingStore, BillingStore>();
 
+        // App Store and Google Play: without their keys in ConfigVault the app gets no products to sell.
+        services.Configure<AppleStoreOptions>(configuration.GetSection(AppleStoreOptions.SectionName));
+        services.Configure<GoogleStoreOptions>(configuration.GetSection(GoogleStoreOptions.SectionName));
+        services.AddHttpClient(AppleAppStore.HttpClientName);
+        services.AddHttpClient(GooglePlayStore.HttpClientName);
+        services.AddSingleton<IAppStore, AppleAppStore>();
+        services.AddSingleton<IAppStore, GooglePlayStore>();
+        services.AddScoped<IStoreBillingService, StoreBillingService>();
+
         services.AddDbContext<SubscriptionsContext>(options =>
         {
             // Component tests blank this key and use the EF Core InMemory provider instead.

@@ -154,7 +154,7 @@ public class SubscriptionConfig : IEntityTypeConfiguration<Subscription>
 
         _ = entity.Property(x => x.PlanCode).HasMaxLength(Plan.CodeMaxLength).IsRequired();
         _ = entity.Property(x => x.ProviderCustomerId).HasMaxLength(Subscription.ProviderIdMaxLength);
-        _ = entity.Property(x => x.ProviderSubscriptionId).HasMaxLength(Subscription.ProviderIdMaxLength);
+        _ = entity.Property(x => x.ProviderSubscriptionId).HasMaxLength(Subscription.ProviderSubscriptionIdMaxLength);
         _ = entity.Property(x => x.ProviderPriceId).HasMaxLength(Subscription.ProviderIdMaxLength);
         _ = entity.Property(x => x.UpdatedAt).IsConcurrencyToken();
 

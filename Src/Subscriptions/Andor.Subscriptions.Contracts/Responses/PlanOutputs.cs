@@ -72,7 +72,8 @@ public sealed record NextInvoiceOutput(decimal Amount, string Currency, DateTime
 /// <summary>
 /// The signed-in user's subscription for the billing screens, combined from the local subscription (plan, status) and the
 /// provider (card, next invoice; cached briefly). <see cref="Status"/>: <c>trialing</c>, <c>active</c>, <c>past_due</c>,
-/// <c>canceled</c>, <c>expired</c> or <c>incomplete</c>. <see cref="RetentionOffers"/> lists the offers the cancel screen
+/// <c>canceled</c>, <c>expired</c> or <c>incomplete</c>. <see cref="Provider"/>: <c>stripe</c>, <c>apple</c>,
+/// <c>google</c> or <c>manual</c>; a store subscription is changed and canceled only at that store. <see cref="RetentionOffers"/> lists the offers the cancel screen
 /// may show.
 /// </summary>
 public sealed record MySubscriptionOutput(
@@ -85,7 +86,19 @@ public sealed record MySubscriptionOutput(
     PaymentMethodOutput? PaymentMethod,
     NextInvoiceOutput? NextInvoice,
     string? ScheduledPlanCode,
-    IReadOnlyList<string> RetentionOffers);
+    IReadOnlyList<string> RetentionOffers,
+    string Provider = "stripe");
+
+/// <summary>A store product the app may sell. Name and price shown to the user come from the store itself.</summary>
+public sealed record StoreProductOutput(string PlanCode, string PlanName, string Interval, string ProductId);
+
+/// <summary>
+/// What the mobile app needs to sell plans. <see cref="AccountToken"/> goes with the purchase (Apple
+/// <c>appAccountToken</c>, Google obfuscated account id) and ties it to this user. <see cref="BlockedBy"/>: the provider
+/// (<c>stripe</c>, <c>apple</c>, <c>google</c>) the user already pays at, in which case the app must not sell; null when
+/// it may. <see cref="Products"/> is empty until the store is configured and products are linked to the plans.
+/// </summary>
+public sealed record StoreCatalogOutput(Guid AccountToken, string? BlockedBy, IReadOnlyList<StoreProductOutput> Products);
 
 /// <summary>
 /// What a plan change costs. <see cref="Kind"/>: <c>upgrade</c> (charged now, prorated), <c>downgrade</c> (at the period

@@ -27,17 +27,28 @@ public enum BillingProvider
     /// <summary>Granted by an administrator (support, tests, partners). No payment involved.</summary>
     Manual = 1,
     Stripe = 2,
+
+    /// <summary>Bought in the iOS app (App Store in-app purchase). Only Apple or the user can change or cancel it.</summary>
+    Apple = 3,
+
+    /// <summary>Bought in the Android app (Google Play Billing). Only Google or the user can change or cancel it.</summary>
+    Google = 4,
 }
 
-/// <summary>State of a subscription at the billing provider, as read from it (never from a webhook payload alone).</summary>
+/// <summary>
+/// State of a subscription at the billing provider, as read from it (never from a webhook payload alone).
+/// <see cref="SubscriptionId"/> is the Stripe subscription id, Apple's original transaction id or Google's purchase
+/// token; <see cref="PriceId"/> the Stripe price or the store product. The stores have no customer id.
+/// </summary>
 public sealed record ProviderSubscriptionState(
     string SubscriptionId,
-    string CustomerId,
+    string? CustomerId,
     string PriceId,
     SubscriptionStatus Status,
     DateTime? CurrentPeriodEnd,
     bool CancelAtPeriodEnd,
-    DateTime? TrialEnd = null);
+    DateTime? TrialEnd = null,
+    BillingProvider Provider = BillingProvider.Stripe);
 
 /// <summary>
 /// The plan a paying user (billing owner) has bought (ADR-0010). There is at most one per user; a user without a
@@ -46,6 +57,9 @@ public sealed record ProviderSubscriptionState(
 public sealed class Subscription : AggregateRoot<SubscriptionId>
 {
     public const int ProviderIdMaxLength = 128;
+
+    /// <summary>Google Play purchase tokens are longer than the ids of the other providers.</summary>
+    public const int ProviderSubscriptionIdMaxLength = 512;
 
     /// <summary>
     /// How long after the period end the plan still applies, so a renewal that the provider reports late does not
@@ -149,7 +163,7 @@ public sealed class Subscription : AggregateRoot<SubscriptionId>
         {
             Id = SubscriptionId.New(),
             UserId = userId,
-            Provider = BillingProvider.Stripe,
+            Provider = state.Provider,
             StartedAt = utcNow,
         };
 
@@ -161,14 +175,15 @@ public sealed class Subscription : AggregateRoot<SubscriptionId>
     /// Applies the provider's current state. Returns false (and changes nothing) when the state is already applied,
     /// or when it is about another provider subscription that no longer runs while the current one does: an event
     /// about an old, canceled subscription must not end the one the user pays for now. A running paid subscription
-    /// replaces a manual grant.
+    /// replaces a manual grant. Between two paying providers the running one stays (see <see cref="BlocksPurchaseFrom"/>):
+    /// swapping them on every event would make the plan jump between both.
     /// </summary>
     public bool SyncFromProvider(ProviderSubscriptionState state, string planCode, DateTime utcNow)
     {
-        var sameSubscription = Provider == BillingProvider.Stripe && ProviderSubscriptionId == state.SubscriptionId;
+        var sameSubscription = Provider == state.Provider && ProviderSubscriptionId == state.SubscriptionId;
         var incomingRuns = BillingRules.IsRunning(state.Status.ToString(), state.CurrentPeriodEnd, utcNow);
 
-        if (!sameSubscription && IsRunning(utcNow) && !incomingRuns)
+        if (!sameSubscription && IsRunning(utcNow) && (!incomingRuns || BlocksPurchaseFrom(state.Provider, utcNow)))
         {
             return false;
         }
@@ -189,9 +204,33 @@ public sealed class Subscription : AggregateRoot<SubscriptionId>
         return true;
     }
 
+    /// <summary>
+    /// True when this running subscription is paid at another provider, so a purchase at <paramref name="provider"/>
+    /// would charge the user twice. Manual grants and the card-free trial at Stripe give way to a store purchase.
+    /// </summary>
+    public bool BlocksPurchaseFrom(BillingProvider provider, DateTime utcNow)
+        => IsRunning(utcNow) && Provider != provider && Provider != BillingProvider.Manual
+           && !(Provider == BillingProvider.Stripe && Status == SubscriptionStatus.Trialing);
+
+    /// <summary>
+    /// Forgets the provider's ids of a subscription that ended, so the same store account can subscribe for another
+    /// user of this platform (the store reuses the id). A running subscription keeps them.
+    /// </summary>
+    public DomainResult ReleaseProviderSubscription(DateTime utcNow)
+    {
+        if (IsRunning(utcNow))
+        {
+            return Failure("provider", "The subscription is still running.", SubscriptionsErrorCodes.AlreadySubscribed);
+        }
+
+        ProviderSubscriptionId = null;
+        UpdatedAt = utcNow;
+        return DomainResult.Success();
+    }
+
     private void ApplyProvider(ProviderSubscriptionState state, string planCode, DateTime utcNow)
     {
-        Provider = BillingProvider.Stripe;
+        Provider = state.Provider;
         ProviderCustomerId = state.CustomerId;
         ProviderSubscriptionId = state.SubscriptionId;
         ProviderPriceId = state.PriceId;

@@ -1,5 +1,6 @@
 using System.Globalization;
 using Andor.Authorizations.Domain.Entitlements;
+using Andor.Subscriptions.Domain.Subscriptions;
 using Andor.Subscriptions.Domain.ValueObjects;
 
 namespace Andor.Subscriptions.Domain.Plans;
@@ -54,12 +55,23 @@ public sealed class PlanPrice
     /// <summary>Apple App Store auto-renewable subscription product id for this plan and interval (optional).</summary>
     public string? AppleProductId { get; private set; }
 
-    /// <summary>Google Play product/base-plan id for this plan and interval (optional).</summary>
+    /// <summary>
+    /// Google Play subscription for this plan and interval (optional): <c>productId:basePlanId</c> (one product with a
+    /// monthly and a yearly base plan), or only <c>productId</c> when it has a single base plan.
+    /// </summary>
     public string? GoogleProductId { get; private set; }
 
     public DateTime ValidFrom { get; private set; }
 
     public DateTime? ValidTo { get; private set; }
+
+    /// <summary>The product id at an app store; null for the other providers.</summary>
+    public string? StoreProductId(BillingProvider store) => store switch
+    {
+        BillingProvider.Apple => AppleProductId,
+        BillingProvider.Google => GoogleProductId,
+        _ => null,
+    };
 
     internal void Close(DateTime utcNow) => ValidTo = utcNow;
 }

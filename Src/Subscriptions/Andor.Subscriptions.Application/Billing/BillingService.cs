@@ -106,6 +106,14 @@ public static class BillingValues
         _ => "expired",
     };
 
+    public static string NameOf(BillingProvider provider) => provider switch
+    {
+        BillingProvider.Stripe => "stripe",
+        BillingProvider.Apple => "apple",
+        BillingProvider.Google => "google",
+        _ => "manual",
+    };
+
     public static decimal Major(long amountMinor) => amountMinor / 100m;
 }
 
@@ -689,7 +697,8 @@ public sealed class BillingService(
                 ? new NextInvoiceOutput(BillingValues.Major(invoice.AmountMinor), invoice.Currency.ToUpperInvariant(), invoice.Date)
                 : null,
             scheduled,
-            running && details is not null ? RetentionOffers(details) : []);
+            running && details is not null ? RetentionOffers(details) : [],
+            BillingValues.NameOf(local.Provider));
     }
 
     /// <summary>Discount only with a configured coupon; pause only for a paying (not trialing) subscription that is not paused.</summary>

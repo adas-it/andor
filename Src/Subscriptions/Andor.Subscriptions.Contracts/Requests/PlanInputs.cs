@@ -44,5 +44,11 @@ public sealed record CancelSubscriptionInput(string Reason, string? Comment);
 /// <summary>Retention offer accepted on the cancel screen: <c>discount</c> or <c>pause</c>.</summary>
 public sealed record RetentionInput(string Offer);
 
+/// <summary>
+/// A purchase made in the mobile app: the signed transaction (or its id) from the App Store, or the purchase token from
+/// Google Play. It is only used to ask the store; nothing in it is trusted.
+/// </summary>
+public sealed record StorePurchaseInput(string Token);
+
 /// <summary>Administrator grant of a plan to a paying user, without payment.</summary>
 public sealed record GrantSubscriptionInput(string PlanCode, DateTime? CurrentPeriodEnd);

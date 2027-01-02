@@ -21,4 +21,6 @@ public record SubscriptionsErrorCodes
     public static readonly DomainErrorCode RetentionUnavailable = DomainErrorCode.New(15_014);
     public static readonly DomainErrorCode SamePlan = DomainErrorCode.New(15_015);
     public static readonly DomainErrorCode InvalidCancellationReason = DomainErrorCode.New(15_016);
+    public static readonly DomainErrorCode StorePurchaseInvalid = DomainErrorCode.New(15_017);
+    public static readonly DomainErrorCode StorePurchaseOfAnotherUser = DomainErrorCode.New(15_018);
 }

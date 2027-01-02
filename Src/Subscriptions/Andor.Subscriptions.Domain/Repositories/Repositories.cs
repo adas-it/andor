@@ -22,6 +22,10 @@ public interface ISubscriptionRepository
 
     Task<Subscription?> GetByUserForUpdateAsync(Guid userId, CancellationToken cancellationToken);
 
+    /// <summary>Who has the subscription with this provider id (Apple original transaction, Google purchase token).</summary>
+    Task<Guid?> FindUserByProviderSubscriptionAsync(BillingProvider provider, string providerSubscriptionId,
+        CancellationToken cancellationToken);
+
     /// <summary>Running subscriptions per plan code, for the plans screen.</summary>
     Task<IReadOnlyDictionary<string, int>> CountRunningByPlanAsync(DateTime utcNow, CancellationToken cancellationToken);
 

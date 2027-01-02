@@ -697,8 +697,8 @@ namespace Andor.Subscriptions.Infrastructure.Migrations
                         .HasColumnType("nvarchar(128)");
 
                     b.Property<string>("ProviderSubscriptionId")
-                        .HasMaxLength(128)
-                        .HasColumnType("nvarchar(128)");
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
 
                     b.Property<DateTime>("StartedAt")
                         .HasColumnType("datetime2");

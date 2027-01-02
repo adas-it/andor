@@ -50,6 +50,12 @@ public sealed record SyncProviderSubscriptionCommand(
     ApplicationUser CurrentUser,
     CancellationToken CancellationToken) : ISubscriptionCommand;
 
+/// <summary>Frees the store id of a user's ended subscription, before another user subscribes with the same store account.</summary>
+public sealed record ReleaseProviderSubscriptionCommand(
+    Guid Id,
+    ApplicationUser CurrentUser,
+    CancellationToken CancellationToken) : ISubscriptionCommand;
+
 public sealed record CancelSubscriptionCommand(
     Guid Id,
     ApplicationUser CurrentUser,

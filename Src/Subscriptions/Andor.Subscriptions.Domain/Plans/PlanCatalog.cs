@@ -3,6 +3,7 @@ using Andor.Foundation.Domain.SeedWork;
 using Andor.Foundation.Domain.ValuesObjects;
 using Andor.Subscriptions.Domain.Errors;
 using Andor.Subscriptions.Domain.Events;
+using Andor.Subscriptions.Domain.Subscriptions;
 using Andor.Subscriptions.Domain.ValueObjects;
 
 namespace Andor.Subscriptions.Domain.Plans;
@@ -93,6 +94,20 @@ public sealed class PlanCatalog : AggregateRoot<PlanCatalogId>
         => string.IsNullOrWhiteSpace(providerPriceId)
             ? null
             : _plans.FirstOrDefault(p => p.Prices.Any(price => price.ProviderPriceId == providerPriceId));
+
+    /// <summary>The plan sold with an app store product, current or closed (old subscribers keep theirs). A Google
+    /// <c>productId:basePlanId</c> also matches a price linked to the whole product.</summary>
+    public Plan? FindByStoreProduct(BillingProvider store, string? productId)
+    {
+        if (string.IsNullOrWhiteSpace(productId))
+        {
+            return null;
+        }
+
+        return new[] { productId, productId.Split(':')[0] }
+            .Select(id => _plans.FirstOrDefault(p => p.Prices.Any(price => price.StoreProductId(store) == id)))
+            .FirstOrDefault(plan => plan is not null);
+    }
 
     /// <summary>
     /// Validates every update first and applies nothing if one is wrong. A save with no real change keeps the version
@@ -221,6 +236,9 @@ public sealed class PlanCatalog : AggregateRoot<PlanCatalogId>
                 }
             }
 
+            errors.AddRange(StoreProductProblems(plan, update)
+                .Select(problem => new Notification("storeProductId", $"{code}: {problem}", SubscriptionsErrorCodes.Validation)));
+
             foreach (var (key, setting) in update.Entitlements)
             {
                 if (setting.Problem(key) is { } problem)
@@ -238,7 +256,57 @@ public sealed class PlanCatalog : AggregateRoot<PlanCatalogId>
             }
         }
 
+        errors.AddRange(RepeatedStoreProducts(updates)
+            .Select(id => new Notification("storeProductId", $"Store product '{id}' is linked more than once.", SubscriptionsErrorCodes.Validation)));
         return errors;
+    }
+
+    /// <summary>
+    /// A store product sells one plan for one interval: linked to two, a purchase could give the wrong plan. Closed
+    /// prices count, because their subscribers still renew with that product.
+    /// </summary>
+    private IEnumerable<string> StoreProductProblems(Plan plan, PlanUpdate update)
+    {
+        foreach (var (store, interval, target) in StoreTargets(plan, update))
+        {
+            if (target is null)
+            {
+                continue;
+            }
+
+            if (plan.IsDefault)
+            {
+                yield return "the default plan is not sold, so it has no store product.";
+            }
+
+            if (target.Length > PlanPrice.StoreProductIdMaxLength)
+            {
+                yield return "the store product id is too long.";
+            }
+
+            if (_plans.Any(p => p.Prices.Any(price => price.StoreProductId(store) == target && (p != plan || price.Interval != interval))))
+            {
+                yield return $"store product '{target}' is already linked to another plan or interval.";
+            }
+        }
+    }
+
+    private IEnumerable<string> RepeatedStoreProducts(IReadOnlyList<PlanUpdate> updates)
+        => updates
+            .Select(u => (Plan: Find(u.Code), Update: u))
+            .Where(x => x.Plan is not null)
+            .SelectMany(x => StoreTargets(x.Plan!, x.Update))
+            .Where(x => x.Target is not null)
+            .GroupBy(x => (x.Store, x.Target))
+            .Where(g => g.Count() > 1)
+            .Select(g => g.Key.Target!);
+
+    private static IEnumerable<(BillingProvider Store, string Interval, string? Target)> StoreTargets(Plan plan, PlanUpdate update)
+    {
+        yield return (BillingProvider.Apple, PlanPrice.IntervalMonth, update.TargetAppleProductId(plan.CurrentPrice));
+        yield return (BillingProvider.Apple, PlanPrice.IntervalYear, update.TargetAppleYearlyProductId(plan.CurrentYearlyPrice));
+        yield return (BillingProvider.Google, PlanPrice.IntervalMonth, update.TargetGoogleProductId(plan.CurrentPrice));
+        yield return (BillingProvider.Google, PlanPrice.IntervalYear, update.TargetGoogleYearlyProductId(plan.CurrentYearlyPrice));
     }
 
     /// <summary>A Stripe price belongs to one local price only: a new amount needs a new Stripe price.</summary>

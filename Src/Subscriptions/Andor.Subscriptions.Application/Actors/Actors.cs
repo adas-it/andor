@@ -164,6 +164,25 @@ public sealed class SubscriptionActor : ScopedCommandActor
             return new ActorReply(result, subscription);
         });
 
+        Handle<ReleaseProviderSubscriptionCommand>(async (command, services) =>
+        {
+            var repository = services.GetRequiredService<ISubscriptionRepository>();
+            var subscription = await repository.GetByUserForUpdateAsync(command.Id, command.CancellationToken);
+            if (subscription is null)
+            {
+                return new ActorReply(DomainResult.Success(), null);
+            }
+
+            var now = services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
+            var result = subscription.ReleaseProviderSubscription(now);
+            if (result.IsSuccess)
+            {
+                await repository.PersistAsync(subscription, command.CancellationToken);
+            }
+
+            return new ActorReply(result, subscription);
+        });
+
         Handle<CancelSubscriptionCommand>(async (command, services) =>
         {
             var repository = services.GetRequiredService<ISubscriptionRepository>();

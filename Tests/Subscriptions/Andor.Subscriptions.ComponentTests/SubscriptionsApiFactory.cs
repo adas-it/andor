@@ -1,5 +1,6 @@
 using Andor.ComponentTests.Common;
 using Andor.Subscriptions.Application.Billing;
+using Andor.Subscriptions.Domain.Subscriptions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Andor.Subscriptions.Infrastructure.Context;
@@ -18,8 +19,17 @@ public sealed class SubscriptionsApiFactory : ComponentTestWebApplicationFactory
     /// <summary>Stripe stand-in shared by every request of this factory.</summary>
     public FakePaymentProvider Payments { get; } = new();
 
+    public FakeAppStore Apple { get; } = new(BillingProvider.Apple);
+
+    public FakeAppStore Google { get; } = new(BillingProvider.Google);
+
     protected override void ConfigureAdditionalTestServices(IServiceCollection services)
-        => services.Replace(ServiceDescriptor.Singleton<IPaymentProvider>(Payments));
+    {
+        services.Replace(ServiceDescriptor.Singleton<IPaymentProvider>(Payments));
+        services.RemoveAll<IAppStore>();
+        services.AddSingleton<IAppStore>(Apple);
+        services.AddSingleton<IAppStore>(Google);
+    }
 
     /// <summary>An Admin Portal client: administrator group and the admin scope.</summary>
     public HttpClient CreateAdminClient()

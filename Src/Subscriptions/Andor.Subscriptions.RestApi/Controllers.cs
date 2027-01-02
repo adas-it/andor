@@ -6,6 +6,7 @@ using Andor.Subscriptions.Application.Billing;
 using Andor.Subscriptions.Application.Services;
 using Andor.Subscriptions.Contracts.Requests;
 using Andor.Subscriptions.Contracts.Responses;
+using Andor.Subscriptions.Domain.Subscriptions;
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -345,14 +346,87 @@ public class StripeWebhookController(IBillingService billing) : ControllerBase
         var payload = await reader.ReadToEndAsync(cancellationToken);
         var outcome = await billing.HandleWebhookAsync(payload, Request.Headers["Stripe-Signature"].ToString(), cancellationToken);
 
-        return outcome switch
-        {
-            WebhookOutcome.Invalid => BadRequest(),
-            WebhookOutcome.NotConfigured => StatusCode(StatusCodes.Status503ServiceUnavailable),
-            WebhookOutcome.Retry => StatusCode(StatusCodes.Status500InternalServerError),
-            _ => Ok(new { received = true, outcome = outcome.ToString() }),
-        };
+        return WebhookAnswer.From(outcome);
     }
+}
+
+/// <summary>
+/// Plans bought inside the mobile app, at the App Store (<c>apple</c>) or Google Play (<c>google</c>). The user always comes
+/// from the token; the plan comes from what the store answers about the purchase.
+/// </summary>
+[ApiController]
+[ApiVersion("1.0")]
+[Authorize]
+[Route("v{version:apiVersion}/me/billing/store/{store:regex(^(apple|google)$)}")]
+[Produces(MediaTypeNames.Application.Json)]
+public class MyStoreBillingController(IStoreBillingService billing, ICurrentUserService currentUser) : BaseController
+{
+    /// <summary>Products the app may sell to this user.</summary>
+    [HttpGet("products")]
+    [MapToApiVersion("1.0")]
+    [ProducesResponseType(typeof(DefaultResponse<StoreCatalogOutput>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ProductsAsync(string store, CancellationToken cancellationToken)
+    {
+        var user = currentUser.GetCurrentUser();
+        return user.IsAuthenticated
+            ? Result(await billing.GetCatalogAsync(user, StoreRoute.Parse(store), cancellationToken))
+            : Unauthorized();
+    }
+
+    /// <summary>Applies a new or restored purchase. The app finishes it at the store only after a 200.</summary>
+    [HttpPost("purchases")]
+    [MapToApiVersion("1.0")]
+    [Consumes(MediaTypeNames.Application.Json)]
+    [ProducesResponseType(typeof(DefaultResponse<MySubscriptionOutput>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DefaultResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> PurchaseAsync(string store, [FromBody] StorePurchaseInput input, CancellationToken cancellationToken)
+    {
+        var user = currentUser.GetCurrentUser();
+        return user.IsAuthenticated
+            ? Result(await billing.SubmitPurchaseAsync(user, StoreRoute.Parse(store), input.Token, cancellationToken))
+            : Unauthorized();
+    }
+}
+
+internal static class StoreRoute
+{
+    public static BillingProvider Parse(string store) => store == "apple" ? BillingProvider.Apple : BillingProvider.Google;
+}
+
+/// <summary>
+/// App Store Server Notifications (version 2) and Google Play notifications (Pub/Sub push). Google's are authenticated by
+/// the push token; Apple's only make the service read a subscription it already knows from Apple again.
+/// </summary>
+[ApiController]
+[ApiVersion("1.0")]
+[AllowAnonymous]
+[Route("v{version:apiVersion}/webhooks/{store:regex(^(apple|google)$)}")]
+public class StoreWebhookController(IStoreBillingService billing) : ControllerBase
+{
+    private const int MaxBodyBytes = 512 * 1024;
+
+    [HttpPost]
+    [MapToApiVersion("1.0")]
+    [RequestSizeLimit(MaxBodyBytes)]
+    public async Task<IActionResult> ReceiveAsync(string store, CancellationToken cancellationToken)
+    {
+        using var reader = new StreamReader(Request.Body);
+        var payload = await reader.ReadToEndAsync(cancellationToken);
+        return WebhookAnswer.From(await billing.HandleNotificationAsync(StoreRoute.Parse(store), payload,
+            Request.Headers.Authorization.ToString(), cancellationToken));
+    }
+}
+
+/// <summary>2xx: done, nothing to send again. Anything else makes the provider retry, except 400.</summary>
+internal static class WebhookAnswer
+{
+    public static IActionResult From(WebhookOutcome outcome) => outcome switch
+    {
+        WebhookOutcome.Invalid => new BadRequestResult(),
+        WebhookOutcome.NotConfigured => new StatusCodeResult(StatusCodes.Status503ServiceUnavailable),
+        WebhookOutcome.Retry => new StatusCodeResult(StatusCodes.Status500InternalServerError),
+        _ => new OkObjectResult(new { received = true, outcome = outcome.ToString() }),
+    };
 }
 
 /// <summary>

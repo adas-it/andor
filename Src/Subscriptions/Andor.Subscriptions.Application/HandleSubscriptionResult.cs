@@ -30,6 +30,8 @@ public static class HandleSubscriptionResult
         { SubscriptionsErrorCodes.RetentionUnavailable, SubscriptionErrors.RetentionUnavailable },
         { SubscriptionsErrorCodes.SamePlan, SubscriptionErrors.SamePlan },
         { SubscriptionsErrorCodes.InvalidCancellationReason, SubscriptionErrors.InvalidCancellationReason },
+        { SubscriptionsErrorCodes.StorePurchaseInvalid, SubscriptionErrors.StorePurchaseInvalid },
+        { SubscriptionsErrorCodes.StorePurchaseOfAnotherUser, SubscriptionErrors.StorePurchaseOfAnotherUser },
     };
 
     public static ApplicationResult<T> Handle<T>(DomainResult result, ApplicationResult<T> response) where T : class?

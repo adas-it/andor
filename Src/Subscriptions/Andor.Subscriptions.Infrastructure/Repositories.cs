@@ -72,6 +72,13 @@ public sealed class SubscriptionRepository(SubscriptionsContext context) : ISubs
     public Task<Subscription?> GetByUserForUpdateAsync(Guid userId, CancellationToken cancellationToken)
         => context.Subscriptions.FirstOrDefaultAsync(x => x.UserId == userId, cancellationToken);
 
+    public async Task<Guid?> FindUserByProviderSubscriptionAsync(BillingProvider provider, string providerSubscriptionId,
+        CancellationToken cancellationToken)
+        => await context.Subscriptions.AsNoTracking()
+            .Where(x => x.Provider == provider && x.ProviderSubscriptionId == providerSubscriptionId)
+            .Select(x => (Guid?)x.UserId)
+            .FirstOrDefaultAsync(cancellationToken);
+
     public async Task<IReadOnlyDictionary<string, int>> CountRunningByPlanAsync(DateTime utcNow, CancellationToken cancellationToken)
     {
         // Same rule as Subscription.IsRunning, translated to SQL.

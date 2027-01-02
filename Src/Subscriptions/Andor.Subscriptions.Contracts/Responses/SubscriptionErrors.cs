@@ -25,6 +25,8 @@ internal sealed record SubscriptionErrorCodes : ApplicationErrorCode
     public static readonly SubscriptionErrorCodes RetentionUnavailable = new(15_114);
     public static readonly SubscriptionErrorCodes SamePlan = new(15_115);
     public static readonly SubscriptionErrorCodes InvalidCancellationReason = new(15_116);
+    public static readonly SubscriptionErrorCodes StorePurchaseInvalid = new(15_117);
+    public static readonly SubscriptionErrorCodes StorePurchaseOfAnotherUser = new(15_118);
 }
 
 public record SubscriptionErrors
@@ -46,4 +48,6 @@ public record SubscriptionErrors
     public static ErrorModel RetentionUnavailable() => new(SubscriptionErrorCodes.RetentionUnavailable, "This offer is not available.");
     public static ErrorModel SamePlan() => new(SubscriptionErrorCodes.SamePlan, "This is already the current plan.");
     public static ErrorModel InvalidCancellationReason() => new(SubscriptionErrorCodes.InvalidCancellationReason, "Unknown cancellation reason.");
+    public static ErrorModel StorePurchaseInvalid() => new(SubscriptionErrorCodes.StorePurchaseInvalid, "The store does not recognize this purchase.");
+    public static ErrorModel StorePurchaseOfAnotherUser() => new(SubscriptionErrorCodes.StorePurchaseOfAnotherUser, "This store subscription belongs to another user.");
 }
