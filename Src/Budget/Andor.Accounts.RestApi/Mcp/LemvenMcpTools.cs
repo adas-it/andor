@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Text.Json;
 using Andor.Accounts.Application.Ai.Assistant;
 using Andor.Accounts.Application.Ai.Documents;
@@ -20,6 +21,17 @@ using Andor.Foundation.Application.Queries;
 using ModelContextProtocol.Server;
 
 namespace Andor.Accounts.RestApi.Mcp;
+
+public sealed record McpMovementLineInput(
+    [property: Description("Subcategory id from list_categories, of the same type as the movement.")] string SubcategoryId,
+    [property: Description("Positive amount for this line.")] decimal Value,
+    [property: Description("Optional note for this line.")] string? Description = null);
+
+public sealed record McpDiscountInput(
+    [property: Description("promotion, coupon, store_balance or cashback.")] string Kind,
+    [property: Description("Discount or cashback value, positive (monetary amount; for cashback, at most the movement value).")] decimal Value,
+    [property: Description("Cashback only: expected arrival date, yyyy-MM-dd (on or after the movement date). Omit for other kinds.")] string? ExpectedAt = null,
+    [property: Description("Cashback on a credit card only: invoice (lowers the card bill) or balance (default, enters the account).")] string? Destination = null);
 
 /// <summary>
 /// The tools of Lemven's MCP server (docs/docs/domains/mcp.md): reads over the same queries as Larito's chat, and changes
@@ -159,15 +171,21 @@ public sealed partial class LemvenMcpTools(
 
     [McpServerTool(Name = "update_movement", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false,
         Title = "Edit a movement")]
-    [Description("Changes the date, value, name or description of one movement; what is left out stays. Confirm with the " +
-                 "person first. A new date moves a card purchase to the bill of that date.")]
+    [Description("Changes the date, value, name, description, split lines, or discount/cashback of one movement; what is left out stays. " +
+                 "Pass remove_discount=true to clear an existing discount or cashback. Set apply_to_future=true on a recurring movement " +
+                 "to also update the template and future planned occurrences. Confirm with the person first. A new date moves a card " +
+                 "purchase to the bill of that date.")]
     public async Task<string> UpdateMovementAsync(
         [Description("Account id from list_accounts.")] string account_id,
         [Description("Movement id from list_movements.")] string movement_id,
         [Description("New date, yyyy-MM-dd.")] string? date = null,
-        [Description("New value, positive.")] decimal? value = null,
+        [Description("New value, positive. Optional when lines is provided (defaults to the sum of lines).")] decimal? value = null,
         [Description("New name.")] string? name = null,
         [Description("New description.")] string? description = null,
+        [Description("Split lines (2–20 items, same type as the movement). Replaces existing lines.")] McpMovementLineInput[]? lines = null,
+        [Description("Adds or replaces a discount or cashback on an expense movement. Omit to keep current discount.")] McpDiscountInput? discount = null,
+        [Description("True to remove an existing discount or cashback (and its cashback credit child). Cannot be combined with discount.")] bool remove_discount = false,
+        [Description("True to also apply this edit to future planned occurrences of a recurring movement.")] bool apply_to_future = false,
         CancellationToken cancellationToken = default)
     {
         var allowed = await WritableAsync(account_id, cancellationToken);
@@ -179,7 +197,7 @@ public sealed partial class LemvenMcpTools(
         DateOnly? day = null;
         if (date is not null)
         {
-            if (!DateOnly.TryParseExact(date, "yyyy-MM-dd", out var parsed))
+            if (!DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
             {
                 return Error("invalid_date");
             }
@@ -187,7 +205,64 @@ public sealed partial class LemvenMcpTools(
             day = parsed;
         }
 
-        if (day is null && value is null && string.IsNullOrWhiteSpace(name) && description is null)
+        if (discount is not null && remove_discount)
+        {
+            return Error("invalid_arguments");
+        }
+
+        List<MovementLineData>? parsedLines = null;
+        if (lines is not null)
+        {
+            if (lines.Length == 0)
+            {
+                return Error("invalid_arguments");
+            }
+
+            parsedLines = new List<MovementLineData>(lines.Length);
+            foreach (var line in lines)
+            {
+                if (!Guid.TryParse(line.SubcategoryId, out var lineSubId))
+                {
+                    return Error("invalid_arguments");
+                }
+
+                parsedLines.Add(new MovementLineData(SubCategoryId.Load(lineSubId), line.Value, line.Description));
+            }
+        }
+
+        MovementDiscount? parsedDiscount = null;
+        if (discount is not null)
+        {
+            if (MovementDiscount.KindOf(discount.Kind) is not { } kind)
+            {
+                return Error("invalid_discount");
+            }
+
+            DateOnly? expectedAt = null;
+            if (!string.IsNullOrWhiteSpace(discount.ExpectedAt))
+            {
+                if (!DateOnly.TryParseExact(discount.ExpectedAt, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedExpected))
+                {
+                    return Error("invalid_date");
+                }
+
+                expectedAt = parsedExpected;
+            }
+
+            var destination = discount.Destination?.Trim();
+            if (!string.IsNullOrEmpty(destination) &&
+                !string.Equals(destination, "invoice", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(destination, "balance", StringComparison.OrdinalIgnoreCase))
+            {
+                return Error("invalid_discount");
+            }
+
+            var onInvoice = string.Equals(destination, "invoice", StringComparison.OrdinalIgnoreCase);
+            parsedDiscount = new MovementDiscount(discount.Value, kind, expectedAt, onInvoice);
+        }
+
+        if (day is null && value is null && string.IsNullOrWhiteSpace(name) && description is null &&
+            parsedLines is null && parsedDiscount is null && !remove_discount)
         {
             return Error("nothing_to_change");
         }
@@ -198,6 +273,10 @@ public sealed partial class LemvenMcpTools(
             Value = value,
             Name = string.IsNullOrWhiteSpace(name) ? null : name.Trim(),
             Description = description,
+            Lines = parsedLines,
+            Discount = parsedDiscount,
+            ClearDiscount = remove_discount,
+            ApplyToFuture = apply_to_future,
         }, cancellationToken), Json);
     }
 

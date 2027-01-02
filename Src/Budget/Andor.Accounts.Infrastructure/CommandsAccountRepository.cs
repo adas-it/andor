@@ -336,13 +336,12 @@ public class CommandsAccountRepository(AccountsContext context) : ICommandsAccou
                 context.Entry(line).State = stale.Contains(line.Id) ? EntityState.Unchanged : EntityState.Added;
             }
 
-            // Delete the replaced lines only after the new ones are tracked: tracking a new line runs EF's fixup on the
-            // movement's lines, which brought the already-Deleted old lines back to Unchanged, so every edit of a split
-            // movement kept the old lines and added the new ones (the lines doubled on each save).
+            // Delete the replaced lines without a tracked query: loading them tracked triggers EF Core relationship fixup
+            // that appends the old rows back into entity._lines in memory (doubling Lines for RecurringMovement/history).
             foreach (var id in stale.Where(id => !current.Contains(id)))
             {
                 var row = context.Set<FinancialMovementLine>().Local.FirstOrDefault(x => x.Id == id)
-                          ?? await context.Set<FinancialMovementLine>().FirstAsync(x => x.Id == id, cancellationToken);
+                          ?? FinancialMovementLine.ForDeletion(id);
                 context.Entry(row).State = EntityState.Deleted;
             }
         }

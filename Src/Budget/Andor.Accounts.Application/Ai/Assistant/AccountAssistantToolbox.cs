@@ -230,8 +230,25 @@ public sealed class AccountAssistantToolbox(
                 member = m.CreatedBy?.Name,
                 installment = m.Installment is { } i ? $"{i.Number}/{i.Total}" : null,
                 bill = m.Invoice is { } b ? $"{b.Year:0000}-{b.Month:00}" : null,
+                isRecurring = m.IsRecurring,
+                discount = m.Discount is { } d
+                    ? new
+                    {
+                        d.Value,
+                        d.Kind,
+                        expectedAt = d.ExpectedAt?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                        d.Destination,
+                        d.Status,
+                        d.CreditMovementId,
+                    }
+                    : null,
+                grossValue = m.GrossValue,
+                cashbackOf = m.CashbackOf,
+                cardCredit = m.CardCredit is { } cc
+                    ? new { cc.Kind, cc.OriginalPurchaseId, cc.OffsetsExpense }
+                    : null,
                 attachments = m.Attachments.Select(a => new { a.Kind, name = a.FileName, bytes = a.SizeBytes }),
-                split = m.Split?.Lines.Select(l => new { l.Category, l.SubCategory, l.Value }),
+                split = m.Split?.Lines.Select(l => new { l.Category, l.SubCategory, l.SubCategoryId, l.Value, l.Description }),
             }),
         });
     }

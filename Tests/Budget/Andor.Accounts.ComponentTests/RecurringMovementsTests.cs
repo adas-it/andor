@@ -1,11 +1,15 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Andor.Accounts.Contracts.Budgets;
 using Andor.Accounts.Contracts.FinancialMovements.Response;
 using Andor.Accounts.Contracts.FinancialMovements.Resquests;
 using Andor.Accounts.Contracts.PaymentMethods;
+using Andor.Accounts.Domain.MovementTypes;
 using Andor.ComponentTests.Common;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using static Andor.Accounts.ComponentTests.AccountsTestApi;
 
 namespace Andor.Accounts.ComponentTests;
@@ -267,5 +271,326 @@ public sealed class RecurringMovementsTests : IAsyncLifetime
         suggestions[0].Template.PaymentMethod.Id.Should().Be(b.Debit);
         (await ReadAsync<List<NameSuggestionOutput>>(
             await b.Owner.GetAsync($"v1/account/{b.AccountId}/financial-movement/name-suggestions?q=", TestContext.Current.CancellationToken))).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task SplitMovement_EnableRepeatOnExisting_MaterializesFutureMonthsWithoutDuplicatingLines()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var b = await CreateAsync();
+        var home = await CreateCategoryAsync(b.Owner, b.AccountId, "Casa");
+        var electricity = await CreateSubCategoryAsync(b.Owner, b.AccountId, home.Id, "Eletricidade");
+        var gas = await CreateSubCategoryAsync(b.Owner, b.AccountId, home.Id, "Gás");
+
+        var startDate = ThisMonth(10);
+        var created = await ReadAsync<FinancialMovementOutput>(await b.Owner.PostAsJsonAsync(
+            $"v1/account/{b.AccountId}/financial-movement",
+            new RegisterFinancialMovementInput
+            {
+                Date = startDate,
+                Name = "GALP",
+                Value = 191.49m,
+                PaymentMethodId = Guid.Parse(b.Debit),
+                StatusId = 1,
+                Lines =
+                [
+                    new MovementLineInput(Guid.Parse(electricity.Id), 163.98m),
+                    new MovementLineInput(Guid.Parse(gas.Id), 27.51m),
+                ],
+            }, ComponentTestJson.Options, ct));
+
+        var repeated = await ReadAsync<FinancialMovementOutput>(await b.Owner.PutAsJsonAsync(
+            $"v1/account/{b.AccountId}/financial-movement/{created.Id}",
+            new ModifyFinancialMovementInput
+            {
+                Date = startDate,
+                Name = "GALP",
+                Value = 191.49m,
+                PaymentMethodId = Guid.Parse(b.Debit),
+                StatusId = 1,
+                Repeat = new MovementRepeatInput("month", 1, [], "day", null, null),
+                Lines =
+                [
+                    new MovementLineInput(Guid.Parse(electricity.Id), 163.98m),
+                    new MovementLineInput(Guid.Parse(gas.Id), 27.51m),
+                ],
+            }, ComponentTestJson.Options, ct));
+
+        repeated.IsRecurring.Should().BeTrue();
+        repeated.Split!.Lines.Should().HaveCount(2);
+
+        var recId = await RecurrenceIdAsync(created.Id);
+        var recurrence = await ReadAsync<RecurringMovementOutput>(
+            await b.Owner.GetAsync($"v1/account/{b.AccountId}/recurring-movement/{recId}", ct));
+        recurrence.Lines.Should().HaveCount(2);
+
+        var startMonth = ThisMonth(1);
+        for (var i = 1; i <= 3; i++)
+        {
+            var next = (await MonthAsync(b, startMonth.AddMonths(i))).Should().ContainSingle().Subject;
+            next.Name.Should().Be("GALP");
+            next.Value.Should().Be(191.49m);
+            next.StatusCode.Should().Be("planned");
+            next.Split!.Lines.Should().HaveCount(2);
+            next.Split.Lines.Select(l => l.Value).Should().Equal(163.98m, 27.51m);
+        }
+
+        var payments = await ReadAsync<BudgetPaymentsOutput>(
+            await b.Owner.GetAsync($"v1/account/{b.AccountId}/budget/{startDate.Year}/payments", ct));
+        var elecSub = payments.SubCategories.Single(s => s.SubCategoryId == electricity.Id);
+        var gasSub = payments.SubCategories.Single(s => s.SubCategoryId == gas.Id);
+        elecSub.Series.Should().ContainSingle().Which.MonthlyAmount.Should().Be(163.98m);
+        gasSub.Series.Should().ContainSingle().Which.MonthlyAmount.Should().Be(27.51m);
+        elecSub.MonthlyAmount.Should().Be(163.98m);
+        gasSub.MonthlyAmount.Should().Be(27.51m);
+    }
+
+    [Fact]
+    public async Task SplitPayslip_EnableRepeatOnExisting_MaterializesSplitIncomeAndDeduction()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var b = await CreateAsync();
+        var incomeCat = await CreateCategoryAsync(b.Owner, b.AccountId, "Rendimentos", MovementType.MoneyDeposit);
+        var salary = await CreateSubCategoryAsync(b.Owner, b.AccountId, incomeCat.Id, "Salário");
+        var food = await CreateSubCategoryAsync(b.Owner, b.AccountId, incomeCat.Id, "Alimentação");
+        var taxCat = await CreateCategoryAsync(b.Owner, b.AccountId, "Impostos");
+        var irs = await CreateSubCategoryAsync(b.Owner, b.AccountId, taxCat.Id, "IRS");
+
+        var startDate = ThisMonth(10);
+        var main = await ReadAsync<FinancialMovementOutput>(await b.Owner.PostAsJsonAsync(
+            $"v1/account/{b.AccountId}/financial-movement",
+            new RegisterFinancialMovementInput
+            {
+                Date = startDate,
+                Name = "KEENFINITY, S.A.",
+                Value = 3800.50m,
+                PaymentMethodId = Guid.Parse(b.Debit),
+                StatusId = 1,
+                Lines =
+                [
+                    new MovementLineInput(Guid.Parse(salary.Id), 3690.00m),
+                    new MovementLineInput(Guid.Parse(food.Id), 110.50m),
+                ],
+            }, ComponentTestJson.Options, ct));
+        var deduction = await ReadAsync<FinancialMovementOutput>(await b.Owner.PostAsJsonAsync(
+            $"v1/account/{b.AccountId}/financial-movement",
+            new RegisterFinancialMovementInput
+            {
+                Date = startDate,
+                Name = "I.R.S.",
+                Value = 800.00m,
+                SubCategoryId = Guid.Parse(irs.Id),
+                PaymentMethodId = Guid.Parse(b.Debit),
+                StatusId = 1,
+            }, ComponentTestJson.Options, ct));
+
+        var payslipId = Guid.NewGuid();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Andor.Accounts.Infrastructure.Context.AccountsContext>();
+            var ids = new[]
+            {
+                Andor.Accounts.Domain.FinancialMovements.ValueObjects.FinancialMovementId.Load(main.Id),
+                Andor.Accounts.Domain.FinancialMovements.ValueObjects.FinancialMovementId.Load(deduction.Id),
+            };
+            var rows = await db.Set<Andor.Accounts.Domain.FinancialMovements.FinancialMovement>()
+                .Where(m => ids.Contains(m.Id)).ToListAsync(ct);
+            foreach (var row in rows)
+            {
+                db.Entry(row).Property(nameof(row.PayslipId)).CurrentValue = payslipId;
+            }
+
+            await db.SaveChangesAsync(ct);
+        }
+
+        var repeated = await ReadAsync<FinancialMovementOutput>(await b.Owner.PutAsJsonAsync(
+            $"v1/account/{b.AccountId}/financial-movement/{main.Id}",
+            new ModifyFinancialMovementInput
+            {
+                Date = startDate,
+                Name = "KEENFINITY, S.A.",
+                Value = 3800.50m,
+                PaymentMethodId = Guid.Parse(b.Debit),
+                StatusId = 1,
+                Repeat = new MovementRepeatInput("month", 1, [], "day", null, null),
+                Lines =
+                [
+                    new MovementLineInput(Guid.Parse(salary.Id), 3690.00m),
+                    new MovementLineInput(Guid.Parse(food.Id), 110.50m),
+                ],
+            }, ComponentTestJson.Options, ct));
+
+        repeated.IsRecurring.Should().BeTrue();
+        repeated.Split!.Lines.Should().HaveCount(2);
+
+        var nextMonth = await MonthAsync(b, ThisMonth(1).AddMonths(1));
+        var nextMain = nextMonth.Should().ContainSingle(m => m.Name == "KEENFINITY, S.A.").Subject;
+        nextMain.Value.Should().Be(3800.50m);
+        nextMain.Split!.Lines.Should().HaveCount(2);
+        nextMain.Payslip!.Deductions.Should().ContainSingle(d => d.Name == "I.R.S." && d.Value == 800.00m);
+    }
+
+    [Fact]
+    public async Task CashbackCredit_CannotRepeatDirectly_AndRepeatingParentPropagatesAndCleansUpCashback()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var b = await CreateAsync();
+        var debts = await CreateCategoryAsync(b.Owner, b.AccountId, "Dívidas");
+        var financing = await CreateSubCategoryAsync(b.Owner, b.AccountId, debts.Id, "Financiamento");
+
+        var startDate = ThisMonth(12);
+        var purchase = await ReadAsync<FinancialMovementOutput>(await b.Owner.PostAsJsonAsync(
+            $"v1/account/{b.AccountId}/financial-movement",
+            new RegisterFinancialMovementInput
+            {
+                Date = startDate,
+                Name = "COBR.EMPRÉST.",
+                Value = 524.00m,
+                SubCategoryId = Guid.Parse(financing.Id),
+                PaymentMethodId = Guid.Parse(b.Debit),
+                StatusId = 1,
+                Discount = new MovementDiscountInput(84.62m, "cashback", DateOnly.FromDateTime(startDate).AddDays(1)),
+            }, ComponentTestJson.Options, ct));
+
+        var creditId = Guid.Parse(purchase.Discount!.CreditMovementId!);
+
+        // Cashback credit child cannot repeat directly
+        var refusedRepeat = await b.Owner.PutAsJsonAsync(
+            $"v1/account/{b.AccountId}/financial-movement/{creditId}",
+            new ModifyFinancialMovementInput
+            {
+                Date = startDate.AddDays(1),
+                Name = "COBR.EMPRÉST.",
+                Value = 84.62m,
+                SubCategoryId = Guid.Parse(financing.Id),
+                PaymentMethodId = Guid.Parse(b.Debit),
+                StatusId = 1,
+                Repeat = new MovementRepeatInput("month", 1, [], "day", null, null),
+            }, ComponentTestJson.Options, ct);
+        refusedRepeat.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // Repeat the parent purchase -> future months get both expense and cashback credit child
+        var repeated = await ReadAsync<FinancialMovementOutput>(await b.Owner.PutAsJsonAsync(
+            $"v1/account/{b.AccountId}/financial-movement/{purchase.Id}",
+            new ModifyFinancialMovementInput
+            {
+                Date = startDate,
+                Name = "COBR.EMPRÉST.",
+                Value = 524.00m,
+                SubCategoryId = Guid.Parse(financing.Id),
+                PaymentMethodId = Guid.Parse(b.Debit),
+                StatusId = 1,
+                Repeat = new MovementRepeatInput("month", 1, [], "day", null, null),
+                Discount = new MovementDiscountInput(84.62m, "cashback", DateOnly.FromDateTime(startDate).AddDays(1)),
+            }, ComponentTestJson.Options, ct));
+        repeated.IsRecurring.Should().BeTrue();
+
+        var nextMonthItems = await MonthAsync(b, ThisMonth(1).AddMonths(1));
+        var nextParent = nextMonthItems.Should().ContainSingle(m => m.CashbackOf == null).Subject;
+        var nextCredit = nextMonthItems.Should().ContainSingle(m => m.CashbackOf == nextParent.Id.ToString()).Subject;
+        nextParent.Value.Should().Be(524.00m);
+        nextParent.Discount!.Value.Should().Be(84.62m);
+        nextCredit.Value.Should().Be(84.62m);
+        nextCredit.Kind.Should().Be("income");
+        nextCredit.Date.Date.Should().Be(nextParent.Date.Date.AddDays(1));
+
+        // BudgetPaymentsService reflects net monthly amount (524 - 84.62 = 439.38)
+        var payments = await ReadAsync<BudgetPaymentsOutput>(
+            await b.Owner.GetAsync($"v1/account/{b.AccountId}/budget/{startDate.Year}/payments", ct));
+        var finSub = payments.SubCategories.Single(s => s.SubCategoryId == financing.Id);
+        finSub.MonthlyAmount.Should().Be(439.38m);
+        finSub.Totals[nextParent.Date.Month - 1].Should().Be(439.38m);
+
+        // ApplyToFuture updates cashback on future occurrences
+        (await b.Owner.PutAsJsonAsync(
+            $"v1/account/{b.AccountId}/financial-movement/{purchase.Id}",
+            new ModifyFinancialMovementInput
+            {
+                Date = startDate,
+                Name = "COBR.EMPRÉST.",
+                Value = 524.00m,
+                SubCategoryId = Guid.Parse(financing.Id),
+                PaymentMethodId = Guid.Parse(b.Debit),
+                StatusId = 1,
+                ApplyToFuture = true,
+                Discount = new MovementDiscountInput(50.00m, "cashback", DateOnly.FromDateTime(startDate).AddDays(2)),
+            }, ComponentTestJson.Options, ct)).EnsureSuccessStatusCode();
+
+        var updatedNext = await MonthAsync(b, ThisMonth(1).AddMonths(1));
+        updatedNext.Single(m => m.CashbackOf == nextParent.Id.ToString()).Value.Should().Be(50.00m);
+
+        // Changing rule (ReplaceWithNewSeries) removes previous planned parents AND their cashback children (no orphans)
+        (await b.Owner.PutAsJsonAsync(
+            $"v1/account/{b.AccountId}/financial-movement/{purchase.Id}",
+            new ModifyFinancialMovementInput
+            {
+                Date = startDate,
+                Name = "COBR.EMPRÉST.",
+                Value = 524.00m,
+                SubCategoryId = Guid.Parse(financing.Id),
+                PaymentMethodId = Guid.Parse(b.Debit),
+                StatusId = 1,
+                Repeat = new MovementRepeatInput("month", 2, [], "day", null, null),
+                Discount = new MovementDiscountInput(50.00m, "cashback", DateOnly.FromDateTime(startDate).AddDays(2)),
+            }, ComponentTestJson.Options, ct)).EnsureSuccessStatusCode();
+
+        (await MonthAsync(b, ThisMonth(1).AddMonths(1))).Should().BeEmpty("bi-monthly series skips next month and removed old cashback child");
+        var inTwoMonths = await MonthAsync(b, ThisMonth(1).AddMonths(2));
+        var twoMonthParent = inTwoMonths.Should().ContainSingle(m => m.CashbackOf == null).Subject;
+        inTwoMonths.Should().ContainSingle(m => m.CashbackOf == twoMonthParent.Id.ToString()).Which.Value.Should().Be(50.00m);
+
+        // Stopping recurrence removes unedited future planned parents AND their cashback credit children (no orphans)
+        var recId = await RecurrenceIdAsync(purchase.Id);
+        (await b.Owner.DeleteAsync($"v1/account/{b.AccountId}/recurring-movement/{recId}", ct)).EnsureSuccessStatusCode();
+        (await MonthAsync(b, ThisMonth(1).AddMonths(2))).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task SplitRecurrenceWithCashback_NetsLargestLineInBudgetPayments_AndLogsWhenMaterializationFails()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var b = await CreateAsync();
+        var home = await CreateCategoryAsync(b.Owner, b.AccountId, "Casa");
+        var power = await CreateSubCategoryAsync(b.Owner, b.AccountId, home.Id, "Eletricidade");
+        var gas = await CreateSubCategoryAsync(b.Owner, b.AccountId, home.Id, "Gás");
+
+        var startDate = ThisMonth(10);
+        var created = await ReadAsync<FinancialMovementOutput>(await b.Owner.PostAsJsonAsync(
+            $"v1/account/{b.AccountId}/financial-movement",
+            new RegisterFinancialMovementInput
+            {
+                Date = startDate,
+                Name = "GALP CASHBACK",
+                Value = 200m,
+                PaymentMethodId = Guid.Parse(b.Debit),
+                StatusId = 1,
+                Repeat = new MovementRepeatInput("month", 1, [], "day", null, null),
+                Discount = new MovementDiscountInput(20m, "cashback", DateOnly.FromDateTime(startDate)),
+                Lines =
+                [
+                    new MovementLineInput(Guid.Parse(power.Id), 150m),
+                    new MovementLineInput(Guid.Parse(gas.Id), 50m),
+                ],
+            }, ComponentTestJson.Options, ct));
+
+        var payments = await ReadAsync<BudgetPaymentsOutput>(
+            await b.Owner.GetAsync($"v1/account/{b.AccountId}/budget/{startDate.Year}/payments", ct));
+        payments.SubCategories.Single(s => s.SubCategoryId == power.Id).MonthlyAmount.Should().Be(130m);
+        payments.SubCategories.Single(s => s.SubCategoryId == gas.Id).MonthlyAmount.Should().Be(50m);
+
+        // Corrupt a recurrence in DB (unknown subcategory) and run the job -> logs warning cleanly without throwing
+        var recId = await RecurrenceIdAsync(created.Id);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Andor.Accounts.Infrastructure.Context.AccountsContext>();
+            var rec = await db.Set<Andor.Accounts.Domain.RecurringMovements.RecurringMovement>()
+                .SingleAsync(r => r.Id == recId, ct);
+            db.Entry(rec).Property(nameof(rec.SubCategoryId)).CurrentValue = Guid.NewGuid();
+            db.Entry(rec).Property(nameof(rec.LinesJson)).CurrentValue = "[]";
+            db.Entry(rec).Property(nameof(rec.StartDate)).CurrentValue = DateOnly.FromDateTime(startDate.AddMonths(-1));
+            await db.SaveChangesAsync(ct);
+        }
+
+        (await RunJobAsync()).Should().Be(0);
     }
 }

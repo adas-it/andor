@@ -29,6 +29,15 @@ public class RecurringMovement
     /// <summary>Each planned movement of the recurrence is realized by itself on its date.</summary>
     public bool AutoRealize { get; private set; }
 
+    public decimal? DiscountValue { get; private set; }
+    public DiscountKind? DiscountKind { get; private set; }
+
+    /// <summary>Cashback only: days after the occurrence date when the cashback arrives.</summary>
+    public int? DiscountOffsetDays { get; private set; }
+
+    /// <summary>Cashback only: lands on the card invoice instead of the account balance.</summary>
+    public bool CashbackOnInvoice { get; private set; }
+
     /// <summary>The payslip that started to repeat; the same for the recurrences of its income and deductions.</summary>
     public Guid? PayslipId { get; private set; }
 
@@ -136,11 +145,38 @@ public class RecurringMovement
         PaymentMethodId = movement.PaymentMethodId.Value;
         InvoiceCardId = movement.InvoiceCardId?.Value;
         AutoRealize = movement.AutoRealize;
+        if (movement.Discount is { } discount)
+        {
+            DiscountValue = discount.Value;
+            DiscountKind = discount.Kind;
+            DiscountOffsetDays = discount.Kind == FinancialMovements.DiscountKind.Cashback && discount.ExpectedAt is { } expectedAt
+                ? Math.Max(0, expectedAt.DayNumber - DateOnly.FromDateTime(movement.Date).DayNumber)
+                : null;
+            CashbackOnInvoice = discount.Kind == FinancialMovements.DiscountKind.Cashback && discount.OnInvoice;
+        }
+        else
+        {
+            DiscountValue = null;
+            DiscountKind = null;
+            DiscountOffsetDays = null;
+            CashbackOnInvoice = false;
+        }
+
         if (!keepDayAnchor)
         {
             DayOfMonth = movement.Date.Day;
         }
     }
+
+    /// <summary>The discount of an occurrence on <paramref name="occurrenceDate"/>; null when this recurrence has none.</summary>
+    public MovementDiscount? DiscountFor(DateOnly occurrenceDate)
+        => DiscountValue is { } value && DiscountKind is { } kind
+            ? new MovementDiscount(
+                value,
+                kind,
+                kind == FinancialMovements.DiscountKind.Cashback ? occurrenceDate.AddDays(Math.Max(0, DiscountOffsetDays ?? 0)) : null,
+                kind == FinancialMovements.DiscountKind.Cashback && CashbackOnInvoice)
+            : null;
 
     /// <summary>
     /// The payslip of a month: derived, so the recurrences of one payslip generate movements linked to each other.
