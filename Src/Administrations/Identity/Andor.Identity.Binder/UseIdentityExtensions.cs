@@ -102,13 +102,16 @@ public static class UseIdentityExtensions
                 // (the list itself is added from McpClientOptions when the options are built, see below)
                 _ = opt.IgnoreResourcePermissions();
 
-                // MCP clients (Claude) look for the OAuth metadata first and register themselves (RFC 7591).
+                // MCP clients (Claude, Antigravity, etc.) look for OAuth metadata first and register themselves (RFC 7591).
+                // Public MCP clients authenticate with PKCE only (token_endpoint_auth_method = "none"), so advertise "none"
+                // alongside the confidential client authentication methods.
                 _ = opt.SetConfigurationEndpointUris("/.well-known/openid-configuration", "/.well-known/oauth-authorization-server");
                 _ = opt.AddEventHandler<OpenIddict.Server.OpenIddictServerEvents.HandleConfigurationRequestContext>(handler =>
                     handler.UseInlineHandler(context =>
                     {
                         context.Metadata["registration_endpoint"] =
                             new Uri(context.BaseUri!, McpClientsController.RegistrationPath).AbsoluteUri;
+                        context.TokenEndpointAuthenticationMethods.Add(OpenIddictConstants.ClientAuthenticationMethods.None);
                         return default;
                     }));
 

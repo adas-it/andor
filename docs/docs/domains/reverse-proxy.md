@@ -26,6 +26,7 @@ before forwarding to the downstream cluster.
 | `/identity/{**catch-all}` | All | `user-identity` | OAuth 2.0 / OIDC / RFC 7591 endpoints |
 | `/users/{**catch-all}` | All | `user-service` | User profile, preferences, avatars |
 | `/accounts/v1/invites/preview` | `POST` | `accounts-api` | Policy `edge-invite-preview` (anonymous invite preview) |
+| `/.well-known/oauth-protected-resource` | `GET` | `accounts-api` | No prefix stripped — RFC 9728 root OAuth protected resource metadata for MCP |
 | `/.well-known/oauth-protected-resource/accounts/mcp` | `GET` | `accounts-api` | No prefix stripped — RFC 9728 OAuth protected resource metadata for MCP |
 | `/accounts/{**catch-all}` | All | `accounts-api` | Budget, movements, categories, Assistant (Lemi), MCP (`ActivityTimeout = 3m30s`) |
 | `/assets/{**catch-all}` | All | `assets-service` | Personal assets, valuations, attachments, brokers/holdings |

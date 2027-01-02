@@ -23,7 +23,7 @@ public sealed class McpClientOptions
 
     /// <summary>
     /// Exact redirect URIs a client may register: the hosted MCP clients Lemven works with (Claude, ChatGPT, VS Code
-    /// Web, Cursor). A client that cannot send the code anywhere else cannot be used to steal one.
+    /// Web, Cursor, Google Antigravity). A client that cannot send the code anywhere else cannot be used to steal one.
     /// </summary>
     public string[] RedirectUris { get; set; } =
     [
@@ -33,6 +33,8 @@ public sealed class McpClientOptions
         "https://vscode.dev/redirect",
         "https://www.cursor.com/agents/mcp/oauth/callback",
         "cursor://anysphere.cursor-mcp/oauth/callback",
+        "https://antigravity.google/oauth-callback",
+        "https://antigravity.google.com/oauth/callback",
     ];
 
     /// <summary>

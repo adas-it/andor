@@ -91,7 +91,7 @@ public static class LemvenMcp
             endpoints.MapGet(path, (HttpContext context, IConfiguration configuration) => Results.Json(new Dictionary<string, object>
             {
                 ["resource"] = ResourceUrl(context),
-                ["authorization_servers"] = new[] { configuration["IdentityProvider:Authority"]?.TrimEnd('/') ?? string.Empty },
+                ["authorization_servers"] = new[] { AuthorizationServerUrl(configuration) },
                 ["scopes_supported"] = new[] { McpTokens.Scope, McpTokens.WriteScope, McpTokens.PlanningScope },
                 ["bearer_methods_supported"] = new[] { "header" },
                 ["resource_name"] = "Lemven",
@@ -99,6 +99,21 @@ public static class LemvenMcp
         }
 
         return endpoints;
+    }
+
+    /// <summary>
+    /// The authorization server issuer identifier (RFC 8414 §3.3): normalized with a trailing slash so it matches
+    /// OpenIddict's <c>issuer</c> metadata value verbatim.
+    /// </summary>
+    public static string AuthorizationServerUrl(IConfiguration configuration)
+    {
+        var authority = configuration["IdentityProvider:Authority"]?.Trim();
+        if (string.IsNullOrWhiteSpace(authority))
+            return string.Empty;
+
+        return Uri.TryCreate(authority, UriKind.Absolute, out var uri)
+            ? uri.AbsoluteUri.TrimEnd('/') + "/"
+            : authority.TrimEnd('/') + "/";
     }
 
     /// <summary>The MCP URL as people see it: the configured one, else the one of this request.</summary>
