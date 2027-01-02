@@ -1660,6 +1660,11 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.Property<bool>("AutoRealize")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("CashbackOnInvoice")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -1672,6 +1677,16 @@ namespace Andor.Accounts.Infrastructure.Migrations
                     b.Property<string>("Description")
                         .HasMaxLength(2047)
                         .HasColumnType("nvarchar(2047)");
+
+                    b.Property<int?>("DiscountKind")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("DiscountOffsetDays")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("DiscountValue")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<DateOnly?>("EndDate")
                         .HasColumnType("date");

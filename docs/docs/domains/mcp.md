@@ -14,11 +14,11 @@ The server lives in the Accounts service at `/mcp` (Streamable HTTP, stateless).
 |---|---|
 | `list_accounts` | The accounts the person is a member of: id, name, currency, member count and the person's role. |
 | `get_month_overview` | Balance, spending, key figures, spending by category, the month's budget (when the person may see budgets, including `fromSaved` so actual is compared against `planned + fromSaved`) and the open card bills. |
-| `list_movements` | A month's movements, newest first, 50 per page, filtered by type, category, status or name. |
+| `list_movements` | A month's movements, newest first, 50 per page, filtered by type, category, status or name (including split lines, discount/cashback, card credit and recurrence info). |
 | `get_budget_vs_actual` | A year's budget against what was realized, including `openingReserve` and `fromSaved` (for long-interval / opening-reserve expense lines, compare actual against `planned + fromSaved`; in the year total only `openingReserve` adds). Needs the permission to see budgets. |
 | `list_categories` | The subcategories in use, with their category, type and id. |
 | `set_movement_category` | Moves up to 50 movements to another subcategory of the same type. |
-| `update_movement` | Changes the date, value, name or description of one movement. |
+| `update_movement` | Changes the date, value, name, description, split lines, or discount/cashback of one movement (optionally applying to future occurrences of a recurring movement). |
 | `submit_document_reading` | Takes what a bill, receipt or payslip says, as JSON, and answers with the movements it would create, or what is missing. |
 | `create_movements` | Saves the movements of that proposal, once. |
 | `list_document_rules` | The account's [rules about documents](assistant.md#rules-about-documents-lemis-memory). |
@@ -42,10 +42,13 @@ movements (`transactions.view`). An account that doesn't exist and one the perso
 ### Changes
 
 `set_movement_category` and `update_movement` need the `lemven.mcp.write` scope and `transactions.edit` in the account.
-They go through the same command as an edit in the app (card bills, cashback, installments and the history window follow
-the same rules) and the history says they came from Claude. Refused: transfers, fees, purchases paid with more than one
-method, the value or categories of a movement split in categories, and a category of another type. No movement is deleted,
-and attachments and the category list are managed in the app.
+They go through the same command as an edit in the app (card bills, cashback, installments, recurrences and the history
+window follow the same rules) and the history says they came from Claude. `update_movement` can also edit the `lines` of
+a split movement, add/update/remove a `discount` or `cashback` (`remove_discount: true`), and set `apply_to_future: true`
+to propagate changes (including cashback) to future planned occurrences of a recurring movement. Refused: transfers, fees,
+cashback credit children, purchases paid with more than one method, changing only `value` or `subcategory_id` on a split
+movement without `lines`, and a category of another type. No movement is deleted, and attachments and the category list
+are managed in the app.
 
 ### What is planned
 

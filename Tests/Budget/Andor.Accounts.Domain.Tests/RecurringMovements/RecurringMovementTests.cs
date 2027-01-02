@@ -1,3 +1,5 @@
+using Andor.Accounts.Domain.FinancialMovements;
+using Andor.Accounts.Domain.FinancialMovements.Errors;
 using Andor.Accounts.Domain.FinancialMovements.ValueObjects;
 using Andor.Accounts.Domain.RecurringMovements;
 using Andor.Accounts.Domain.Tests.FinancialMovements;
@@ -181,5 +183,49 @@ public class RecurringMovementTests
         var state = Andor.Accounts.Domain.FinancialMovements.MovementState.Of(movement);
         Assert.Equal(recId, state.RecurrenceId);
         Assert.Equal(new DateOnly(2026, 4, 10), state.RecurrenceDate);
+    }
+
+    [Fact]
+    public async Task Template_CopiesAndShiftsCashbackDiscount_AndClearsWhenRemoved()
+    {
+        var f = await MovementFixture.CreateAsync();
+        var start = new DateTime(2027, 1, 12, 12, 0, 0, DateTimeKind.Utc);
+        var cashback = new MovementDiscount(84.62m, DiscountKind.Cashback, new DateOnly(2027, 1, 15), OnInvoice: true);
+        var movement = f.Created(f.Simple(524m, f.Card, date: start) with { Discount = cashback });
+
+        var recurrence = RecurringMovement.FromMovement(Guid.NewGuid(), movement, f.OwnerId, MovementFixture.Now);
+
+        Assert.Equal(84.62m, recurrence.DiscountValue);
+        Assert.Equal(DiscountKind.Cashback, recurrence.DiscountKind);
+        Assert.Equal(3, recurrence.DiscountOffsetDays);
+        Assert.True(recurrence.CashbackOnInvoice);
+        var febDiscount = recurrence.DiscountFor(new DateOnly(2027, 2, 12));
+        Assert.Equal(new MovementDiscount(84.62m, DiscountKind.Cashback, new DateOnly(2027, 2, 15), OnInvoice: true), febDiscount);
+
+        _ = movement.Update(f.Simple(524m, f.Card, date: start) with { Discount = null }, f.OwnerId, MovementFixture.Now);
+        recurrence.UpdateFrom(movement, f.OwnerId, MovementFixture.Now);
+
+        Assert.Null(recurrence.DiscountValue);
+        Assert.Null(recurrence.DiscountKind);
+        Assert.Null(recurrence.DiscountOffsetDays);
+        Assert.False(recurrence.CashbackOnInvoice);
+        Assert.Null(recurrence.DiscountFor(new DateOnly(2027, 2, 12)));
+    }
+
+    [Fact]
+    public async Task CashbackCredit_CannotBeMarkedRecurring()
+    {
+        var f = await MovementFixture.CreateAsync();
+        var start = MovementFixture.Now;
+        var purchase = f.Created(f.Simple(524m, date: start) with
+        {
+            Discount = new MovementDiscount(84.62m, DiscountKind.Cashback, DateOnly.FromDateTime(start)),
+        });
+        var credit = f.Account.SyncCashbackCredit(purchase, null, f.OwnerId, start).Credit!;
+
+        var result = credit.Update(f.Simple(84.62m, date: start) with { RecurrenceId = Guid.NewGuid() }, f.OwnerId, start);
+
+        Assert.True(result.IsFailure);
+        Assert.Contains(result.Errors, e => e.Error == FinancialMovementErrorCode.RepeatRuleInvalid);
     }
 }

@@ -6,6 +6,7 @@ using Andor.Accounts.Domain.Accounts;
 using Andor.Accounts.Domain.Accounts.ValueObjects;
 using Andor.Accounts.Domain.AnnualBudgets;
 using Andor.Accounts.Domain.AnnualBudgets.Repositories;
+using Andor.Accounts.Domain.FinancialMovements;
 using Andor.Accounts.Domain.MovementTypes;
 using Andor.Accounts.Domain.RecurringMovements;
 using Andor.Foundation.Contracts.Results;
@@ -195,9 +196,25 @@ public sealed class BudgetPaymentsService(
                 continue;
             }
 
-            var targets = r.SubCategoryId is { } singleSub
-                ? expenseSubCategories.Contains(singleSub) ? [(singleSub, r.Value)] : Array.Empty<(Guid SubCategoryId, decimal Value)>()
-                : r.Lines.Where(l => expenseSubCategories.Contains(l.SubCategoryId)).Select(l => (l.SubCategoryId, l.Value)).ToArray();
+            var cashbackOffset = r.DiscountKind == DiscountKind.Cashback && r.DiscountValue is > 0m
+                ? r.DiscountValue.Value
+                : 0m;
+            (Guid SubCategoryId, decimal Value)[] targets;
+            if (r.SubCategoryId is { } singleSub)
+            {
+                targets = expenseSubCategories.Contains(singleSub) ? [(singleSub, r.Value - cashbackOffset)] : [];
+            }
+            else
+            {
+                var lines = r.Lines;
+                var cashbackLineIdx = cashbackOffset > 0m && lines.Count > 0
+                    ? lines.Select((l, i) => (l.Value, i)).OrderByDescending(x => x.Value).First().i
+                    : -1;
+                targets = lines
+                    .Select((l, i) => (l.SubCategoryId, Value: i == cashbackLineIdx ? l.Value - cashbackOffset : l.Value))
+                    .Where(x => expenseSubCategories.Contains(x.SubCategoryId))
+                    .ToArray();
+            }
 
             if (targets.Length == 0)
             {

@@ -132,6 +132,9 @@ public class FinancialMovementLine
     {
     }
 
+    /// <summary>Key-only stub for deleting a replaced line without tracking its FK (which would trigger EF fixup into the movement).</summary>
+    public static FinancialMovementLine ForDeletion(Guid id) => new() { Id = id };
+
     internal static FinancialMovementLine New(FinancialMovementId movementId, MovementLineValues values, int order)
         => new()
         {

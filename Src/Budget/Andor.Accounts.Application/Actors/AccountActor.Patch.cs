@@ -40,25 +40,46 @@ public partial class AccountActor
             OriginDetail = cmd.OriginDetail,
             Repeat = cmd.Repeat,
             RepeatMonthly = cmd.StopRepeating ? false : null,
+            ApplyToFuture = cmd.ApplyToFuture,
         });
     }
 
     private Notification? PatchRefusal(FinancialMovement movement, PatchFinancialMovementCommand cmd)
     {
         if (movement.IsTransfer || movement.IsMultiPayment || movement.IsAdvanceFee || movement.IsAdvanceRepayment ||
-            (movement.Lines.Count > 0 && (cmd.Value is not null || cmd.SubCategoryId is not null)))
+            movement.IsCashbackCredit ||
+            (movement.Lines.Count > 0 && ((cmd.Value is not null && cmd.Lines is null) || cmd.SubCategoryId is not null)) ||
+            (cmd.Lines is not null && cmd.SubCategoryId is not null))
         {
             return new("movement", FinancialMovementErrorMessages.EditedInApp, FinancialMovementErrorCode.EditedInApp);
         }
 
-        if (cmd.Scope != InstallmentScope.This && (cmd.Value is not null || cmd.Date is not null))
+        if (cmd.Scope != InstallmentScope.This &&
+            (cmd.Value is not null || cmd.Date is not null || cmd.Lines is not null || cmd.Discount is not null || cmd.ClearDiscount))
         {
             return new("scope", FinancialMovementErrorMessages.OneInstallmentAtATime, FinancialMovementErrorCode.OneInstallmentAtATime);
         }
 
-        if (cmd.Repeat is not null && (movement.Installment is not null || movement.IsInvoicePayment))
+        if (cmd.Repeat is not null && (movement.Installment is not null || movement.IsInvoicePayment || movement.CardCreditKind is not null))
         {
             return new("repeat", FinancialMovementErrorMessages.EditedInApp, FinancialMovementErrorCode.EditedInApp);
+        }
+
+        if (cmd.Lines is not null)
+        {
+            if (movement.IsInvoicePayment)
+            {
+                return new("lines", FinancialMovementErrorMessages.InvoicePaymentShape, FinancialMovementErrorCode.InvoicePaymentShape);
+            }
+
+            foreach (var line in cmd.Lines)
+            {
+                var lineSub = _account!.SubCategories.FirstOrDefault(x => x.SubCategoryId == line.SubCategoryId)?.SubCategory;
+                if (lineSub is not null && lineSub.Type != movement.Type)
+                {
+                    return new("lines", FinancialMovementErrorMessages.CategoryTypeMismatch, FinancialMovementErrorCode.CategoryTypeMismatch);
+                }
+            }
         }
 
         if (cmd.SubCategoryId is not { } subCategoryId)
@@ -83,13 +104,19 @@ public partial class AccountActor
     {
         var current = DataOf(movement, MovementState.Of(movement));
         var date = cmd.Date is { } day ? day.ToDateTime(TimeOnly.FromDateTime(movement.Date), movement.Date.Kind) : current.Date;
+        var lines = cmd.Lines ?? current.Lines;
+        var subCategoryId = cmd.Lines is not null ? null : cmd.SubCategoryId ?? current.SubCategoryId;
+        var value = cmd.Value ?? (cmd.Lines is not null ? cmd.Lines.Sum(l => l.Value) : current.Value);
+        var discount = cmd.ClearDiscount ? null : cmd.Discount ?? current.Discount;
         return current with
         {
             Name = cmd.Name ?? current.Name,
             Description = cmd.Description ?? current.Description,
-            Value = cmd.Value ?? current.Value,
+            Value = value,
             Date = date,
-            SubCategoryId = cmd.SubCategoryId ?? current.SubCategoryId,
+            SubCategoryId = subCategoryId,
+            Lines = lines,
+            Discount = discount,
             // a new date moves a purchase to its bill, unless the bill was chosen by hand
             Invoice = date.Date != movement.Date.Date && movement.IsOnCardInvoice && !movement.InvoiceIsManual ? null : current.Invoice,
         };
