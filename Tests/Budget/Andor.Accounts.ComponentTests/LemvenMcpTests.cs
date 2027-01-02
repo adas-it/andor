@@ -285,4 +285,201 @@ public sealed partial class LemvenMcpTests : IAsyncDisposable
 
         Andor.Accounts.RestApi.Mcp.LemvenMcp.AuthorizationServerUrl(configuration).Should().Be(expected);
     }
+
+    [Fact]
+    public async Task Mcp_SetMovementRepeat_OnSplitMovement_AndUpdateLines_WithApplyToFuture()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (accountId, owner, _) = await new AccountsTestApi(_factory).CreateBudgetAsync();
+        var home = await CreateCategoryAsync(owner, accountId, "Home");
+        var electricity = await CreateSubCategoryAsync(owner, accountId, home.Id, "Electricity");
+        var gas = await CreateSubCategoryAsync(owner, accountId, home.Id, "Gas");
+        var debit = await CreatePaymentMethodAsync(owner, accountId, new CreatePaymentMethodInput { Name = "Direct debit", Kind = 6 });
+
+        var now = DateTime.UtcNow;
+        var startDate = new DateTime(now.Year, now.Month, Math.Min(10, DateTime.DaysInMonth(now.Year, now.Month)), 12, 0, 0, DateTimeKind.Utc);
+        var created = await ReadAsync<FinancialMovementOutput>(await owner.PostAsJsonAsync(
+            $"v1/account/{accountId}/financial-movement",
+            new Andor.Accounts.Contracts.FinancialMovements.Resquests.RegisterFinancialMovementInput
+            {
+                Date = startDate,
+                Name = "GALP",
+                Value = 191.49m,
+                PaymentMethodId = Guid.Parse(debit.Id),
+                StatusId = 1,
+                Lines =
+                [
+                    new Andor.Accounts.Contracts.FinancialMovements.Resquests.MovementLineInput(Guid.Parse(electricity.Id), 163.98m),
+                    new Andor.Accounts.Contracts.FinancialMovements.Resquests.MovementLineInput(Guid.Parse(gas.Id), 27.51m),
+                ],
+            }, ComponentTestJson.Options, ct));
+
+        AsPlanner(owner, canWrite: true);
+        var account_id = accountId.ToString();
+
+        var repeated = await CallAsync(owner, "set_movement_repeat", new { account_id, movement_id = created.Id.ToString(), unit = "month" });
+        repeated.Should().Contain("\"ok\":true");
+
+        var nextMonth = startDate.AddMonths(1);
+        var listedNext = JsonNode.Parse(await CallAsync(owner, "list_movements",
+            new { account_id, year = nextMonth.Year, month = nextMonth.Month }))!;
+        var nextItem = listedNext["items"]!.AsArray().Should().ContainSingle().Subject!;
+        nextItem["value"]!.GetValue<decimal>().Should().Be(191.49m);
+        nextItem["isRecurring"]!.GetValue<bool>().Should().BeTrue();
+        nextItem["split"]!.AsArray().Should().HaveCount(2);
+        nextItem["split"]![0]!["subCategoryId"]!.GetValue<string>().Should().Be(electricity.Id);
+
+        var repeating = JsonNode.Parse(await CallAsync(owner, "list_repeating_payments",
+            new { account_id, year = startDate.Year }))!;
+        var subs = repeating["subcategories"]!.AsArray();
+        subs.Single(s => s!["subcategoryId"]!.GetValue<string>() == electricity.Id)!["monthlyAmount"]!.GetValue<decimal>().Should().Be(163.98m);
+        subs.Single(s => s!["subcategoryId"]!.GetValue<string>() == gas.Id)!["monthlyAmount"]!.GetValue<decimal>().Should().Be(27.51m);
+
+        // Changing value alone on a split movement is still refused
+        var valueOnly = await CallAsync(owner, "update_movement",
+            new { account_id, movement_id = nextItem["id"]!.GetValue<string>(), value = 130m });
+        valueOnly.Should().Contain("\"ok\":false");
+
+        // Updating split lines with apply_to_future updates this and following months
+        var updatedLines = await CallAsync(owner, "update_movement", new
+        {
+            account_id,
+            movement_id = nextItem["id"]!.GetValue<string>(),
+            lines = new[]
+            {
+                new { subcategoryId = electricity.Id, value = 100m, description = "Est. power" },
+                new { subcategoryId = gas.Id, value = 30m, description = "Est. gas" },
+            },
+            apply_to_future = true,
+        });
+        updatedLines.Should().Contain("\"ok\":true");
+
+        var monthAfter = startDate.AddMonths(2);
+        var listedAfter = JsonNode.Parse(await CallAsync(owner, "list_movements",
+            new { account_id, year = monthAfter.Year, month = monthAfter.Month }))!;
+        var afterItem = listedAfter["items"]!.AsArray().Should().ContainSingle().Subject!;
+        afterItem["value"]!.GetValue<decimal>().Should().Be(130m);
+        afterItem["split"]!.AsArray().Select(l => l!["value"]!.GetValue<decimal>()).Should().Equal(100m, 30m);
+    }
+
+    [Fact]
+    public async Task Mcp_UpdateMovement_DiscountAndCashback_AddEditRemove_AndApplyToFuture()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (accountId, owner, _) = await new AccountsTestApi(_factory).CreateBudgetAsync();
+        var debts = await CreateCategoryAsync(owner, accountId, "Debts");
+        var financing = await CreateSubCategoryAsync(owner, accountId, debts.Id, "Financing");
+        var debit = await CreatePaymentMethodAsync(owner, accountId, new CreatePaymentMethodInput { Name = "Direct debit", Kind = 6 });
+
+        var now = DateTime.UtcNow;
+        var startDate = new DateTime(now.Year, now.Month, Math.Min(12, DateTime.DaysInMonth(now.Year, now.Month)), 12, 0, 0, DateTimeKind.Utc);
+        var created = await ReadAsync<FinancialMovementOutput>(await owner.PostAsJsonAsync(
+            $"v1/account/{accountId}/financial-movement",
+            new Andor.Accounts.Contracts.FinancialMovements.Resquests.RegisterFinancialMovementInput
+            {
+                Date = startDate,
+                Name = "COBR.EMPREST.",
+                Value = 524m,
+                SubCategoryId = Guid.Parse(financing.Id),
+                PaymentMethodId = Guid.Parse(debit.Id),
+                StatusId = 1,
+                RepeatMonthly = true,
+            }, ComponentTestJson.Options, ct));
+
+        AsPlanner(owner, canWrite: true);
+        var account_id = accountId.ToString();
+        var movement_id = created.Id.ToString();
+
+        // Contradictory discount + remove_discount refused
+        var badCombo = await CallAsync(owner, "update_movement", new
+        {
+            account_id,
+            movement_id,
+            discount = new { kind = "promotion", value = 10m },
+            remove_discount = true,
+        });
+        badCombo.Should().Contain("invalid_arguments");
+
+        // Add promotion discount
+        var addPromo = await CallAsync(owner, "update_movement", new
+        {
+            account_id,
+            movement_id,
+            discount = new { kind = "promotion", value = 20m },
+        });
+        addPromo.Should().Contain("\"ok\":true");
+
+        var afterPromo = JsonNode.Parse(await CallAsync(owner, "list_movements",
+            new { account_id, year = startDate.Year, month = startDate.Month }))!;
+        var promoItem = afterPromo["items"]!.AsArray().Single(i => i!["id"]!.GetValue<string>() == movement_id)!;
+        promoItem["discount"]!["kind"]!.GetValue<string>().Should().Be("promotion");
+        promoItem["discount"]!["value"]!.GetValue<decimal>().Should().Be(20m);
+        promoItem["grossValue"]!.GetValue<decimal>().Should().Be(544m);
+
+        // Replace with cashback and apply_to_future -> generates cashback credit in this and future months
+        var arrival = startDate.ToString("yyyy-MM-dd");
+        var addCashback = await CallAsync(owner, "update_movement", new
+        {
+            account_id,
+            movement_id,
+            discount = new { kind = "cashback", value = 84.62m, expectedAt = arrival },
+            apply_to_future = true,
+        });
+        addCashback.Should().Contain("\"ok\":true");
+
+        var thisMonth = JsonNode.Parse(await CallAsync(owner, "list_movements",
+            new { account_id, year = startDate.Year, month = startDate.Month }))!["items"]!.AsArray();
+        var thisCredit = thisMonth.Should().ContainSingle(i => i!["cashbackOf"] != null && i["cashbackOf"]!.GetValue<string>() == movement_id).Subject!;
+        thisCredit["value"]!.GetValue<decimal>().Should().Be(84.62m);
+
+        // Repeating the cashback credit child directly via MCP is refused
+        var repeatChild = await CallAsync(owner, "set_movement_repeat",
+            new { account_id, movement_id = thisCredit["id"]!.GetValue<string>(), unit = "month" });
+        repeatChild.Should().Contain("error");
+
+        var nextMonth = startDate.AddMonths(1);
+        var nextItems = JsonNode.Parse(await CallAsync(owner, "list_movements",
+            new { account_id, year = nextMonth.Year, month = nextMonth.Month }))!["items"]!.AsArray();
+        var nextParent = nextItems.Should().ContainSingle(i => i!["cashbackOf"] == null).Subject!;
+        var nextParentId = nextParent["id"]!.GetValue<string>();
+        var nextCredit = nextItems.Should().ContainSingle(i => i!["cashbackOf"] != null && i["cashbackOf"]!.GetValue<string>() == nextParentId).Subject!;
+        nextParent["discount"]!["kind"]!.GetValue<string>().Should().Be("cashback");
+        nextParent["discount"]!["value"]!.GetValue<decimal>().Should().Be(84.62m);
+        nextCredit["value"]!.GetValue<decimal>().Should().Be(84.62m);
+
+        // Update cashback amount with apply_to_future
+        var editCashback = await CallAsync(owner, "update_movement", new
+        {
+            account_id,
+            movement_id,
+            discount = new { kind = "cashback", value = 50m, expectedAt = arrival },
+            apply_to_future = true,
+        });
+        editCashback.Should().Contain("\"ok\":true");
+
+        var nextAfterEdit = JsonNode.Parse(await CallAsync(owner, "list_movements",
+            new { account_id, year = nextMonth.Year, month = nextMonth.Month }))!["items"]!.AsArray();
+        nextAfterEdit.Single(i => i!["cashbackOf"]?.GetValue<string>() == nextParent["id"]!.GetValue<string>())!["value"]!
+            .GetValue<decimal>().Should().Be(50m);
+
+        // Remove discount with apply_to_future -> clears discount and removes cashback children in this and future months
+        var removed = await CallAsync(owner, "update_movement", new
+        {
+            account_id,
+            movement_id,
+            remove_discount = true,
+            apply_to_future = true,
+        });
+        removed.Should().Contain("\"ok\":true");
+
+        var thisAfterRemove = JsonNode.Parse(await CallAsync(owner, "list_movements",
+            new { account_id, year = startDate.Year, month = startDate.Month }))!["items"]!.AsArray();
+        thisAfterRemove.Should().ContainSingle(i => i!["id"]!.GetValue<string>() == movement_id);
+        thisAfterRemove.Single()!["discount"].Should().BeNull();
+
+        var nextAfterRemove = JsonNode.Parse(await CallAsync(owner, "list_movements",
+            new { account_id, year = nextMonth.Year, month = nextMonth.Month }))!["items"]!.AsArray();
+        nextAfterRemove.Should().ContainSingle();
+        nextAfterRemove.Single()!["discount"].Should().BeNull();
+    }
 }

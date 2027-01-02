@@ -133,6 +133,18 @@ public record PatchFinancialMovementCommand(
 
     public Domain.SubCategories.ValueObjects.SubCategoryId? SubCategoryId { get; init; }
 
+    /// <summary>Replaces the split lines of a movement; when Value is null, derives Value from the sum of Lines.</summary>
+    public IReadOnlyList<MovementLineData>? Lines { get; init; }
+
+    /// <summary>Sets or replaces the discount/cashback of an expense movement; null keeps the existing one unless <see cref="ClearDiscount"/> is true.</summary>
+    public MovementDiscount? Discount { get; init; }
+
+    /// <summary>Removes any existing discount/cashback (and its cashback credit child).</summary>
+    public bool ClearDiscount { get; init; }
+
+    /// <summary>Edit of a recurring movement: applies to the template and later non-realized occurrences.</summary>
+    public bool ApplyToFuture { get; init; }
+
     /// <summary>Starts repeating with this rule, or changes the rule from this movement on.</summary>
     public Andor.Accounts.Contracts.FinancialMovements.Resquests.MovementRepeatInput? Repeat { get; init; }
 

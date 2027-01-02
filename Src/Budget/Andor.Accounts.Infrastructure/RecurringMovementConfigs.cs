@@ -22,6 +22,10 @@ public class RecurringMovementConfig : IEntityTypeConfiguration<RecurringMovemen
             .HasConversion(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.Converter("Accounts.RecurringMovement.Description"))
             .HasMaxLength(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.EncryptedLength(500));
         _ = entity.Property(x => x.Value).HasPrecision(18, 2);
+        _ = entity.Property(x => x.DiscountValue).HasPrecision(18, 2);
+        _ = entity.Property(x => x.DiscountKind).HasConversion<int?>();
+        _ = entity.Property(x => x.DiscountOffsetDays);
+        _ = entity.Property(x => x.CashbackOnInvoice).HasDefaultValue(false);
         _ = entity.Property(x => x.LinesJson).HasConversion(Andor.Foundation.Infrastructure.Encryption.FieldEncryption.Converter("Accounts.RecurringMovement.LinesJson")).IsRequired();
         _ = entity.Property(x => x.RepeatUnit).HasDefaultValue(RecurrenceUnit.Month);
         _ = entity.Property(x => x.RepeatEvery).HasDefaultValue(1);

@@ -832,6 +832,11 @@ public class FinancialMovement : Entity<FinancialMovementId>, ISoftDeletableEnti
         ValidateDiscount();
         ValidateCardCredit();
 
+        if (IsCashbackCredit && RecurrenceId is not null)
+        {
+            AddNotification(nameof(RecurrenceId), FinancialMovementErrorMessages.RepeatRuleInvalid, FinancialMovementErrorCode.RepeatRuleInvalid);
+        }
+
         return base.Validate();
     }
 

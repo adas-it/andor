@@ -10,6 +10,7 @@ using Andor.Accounts.Domain.RecurringMovements;
 using Andor.Accounts.Domain.SubCategories.ValueObjects;
 using Andor.Foundation.Domain.ValuesObjects;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Andor.Accounts.Application.Actors;
 
@@ -113,25 +114,58 @@ public partial class AccountActor
         {
             PayslipId = recurrence.PayslipIn(MonthOf(date)),
             AutoRealize = recurrence.AutoRealize,
+            Discount = recurrence.DiscountFor(recurrenceDate),
             RecurrenceDate = recurrenceDate,
         };
-        var (_, details) = Resolve(data);
+        var (resolved, details) = Resolve(data);
         if (details == null)
         {
+            LogRecurrenceMaterializationFailure(recurrence, recurrenceDate, "resolve", resolved);
             return false; // a subcategory or method left the account
         }
 
-        var (_, movement) = FinancialMovement.Create(FinancialMovementId.New(), details, _account!, recurrence.CreatedByUserId, now,
+        var (created, movement) = FinancialMovement.Create(FinancialMovementId.New(), details, _account!, recurrence.CreatedByUserId, now,
             MovementOrigin.Recurrence);
-        if (movement == null || _account!.AddFinancialMovement(movement, recurrence.CreatedByUserId).IsFailure)
+        if (movement == null)
         {
+            LogRecurrenceMaterializationFailure(recurrence, recurrenceDate, "create", created);
+            return false;
+        }
+
+        var added = _account!.AddFinancialMovement(movement, recurrence.CreatedByUserId);
+        if (added.IsFailure)
+        {
+            LogRecurrenceMaterializationFailure(recurrence, recurrenceDate, "add", added);
+            _account.ResetNotifications();
             return false;
         }
 
         await repo.UpsertFinancialMovement(movement, cancellationToken);
         _account.RecordMovementHistory(movement, Entry(MovementEventAction.Created, recurrence.CreatedByUserId,
             MovementEventOrigin.Recurrence, now, MovementState.Diff(null, MovementState.Of(movement))));
+        var cashback = await SyncCashbackAsync(repo, movement, null, recurrence.CreatedByUserId, now,
+            MovementOrigin.Recurrence, cancellationToken);
+        if (cashback.IsFailure)
+        {
+            LogRecurrenceMaterializationFailure(recurrence, recurrenceDate, "cashback", cashback);
+            _account.ResetNotifications();
+        }
+
         return true;
+    }
+
+    private void LogRecurrenceMaterializationFailure(RecurringMovement recurrence, DateOnly recurrenceDate, string stage, DomainResult failure)
+    {
+        var logger = _serviceProvider.GetService<ILogger<AccountActor>>();
+        if (logger is null)
+        {
+            return;
+        }
+
+        var errors = string.Join("; ", failure.Errors.Select(e => $"{e.FieldName}({e.Error}): {e.Message}"));
+        logger.LogWarning(
+            "Failed to materialize recurring movement {RecurrenceId} for account {AccountId} on {RecurrenceDate} at stage {Stage}: {Errors}",
+            recurrence.Id, _account!.Id.Value, recurrenceDate, stage, errors);
     }
 
     private async Task RealizeAsync(ICommandsAccountRepository repo, FinancialMovement due, Guid userId, DateTime now,
@@ -190,11 +224,20 @@ public partial class AccountActor
             .Where(m => !m.IsDeleted && m.EffectiveRecurrenceDate > cutoff && m.Status != MovementStatus.Accomplished && m.UpdatedByUserId == null);
         foreach (var movement in future)
         {
-            if (_account.RemoveFinancialMovement(movement, userId).IsSuccess)
+            var children = await repo.GetChildMovementsAsync(movement.Id, cancellationToken);
+            var (removed, deletedChildren) = _account.RemoveFinancialMovementWithChildren(movement, userId, children);
+            if (removed.IsSuccess)
             {
-                await repo.UpsertFinancialMovement(movement, cancellationToken);
-                _account.RecordMovementHistory(movement, Entry(MovementEventAction.Deleted, userId, MovementEventOrigin.System,
-                    now, originDetail: "recurrence_stopped", before: MovementState.Of(movement)));
+                foreach (var deleted in deletedChildren.Prepend(movement))
+                {
+                    await repo.UpsertFinancialMovement(deleted, cancellationToken);
+                    _account.RecordMovementHistory(deleted, Entry(MovementEventAction.Deleted, userId, MovementEventOrigin.System,
+                        now, originDetail: "recurrence_stopped", before: MovementState.Of(deleted)));
+                }
+            }
+            else
+            {
+                _account.ResetNotifications();
             }
         }
     }
@@ -225,12 +268,23 @@ public partial class AccountActor
                 Status = MovementStatus.Expected,
                 Invoice = null,
                 RecurrenceDate = nextRecDate,
+                Discount = recurrence.DiscountFor(DateOnly.FromDateTime(nextDate)),
             };
             if (_account.ReviseFinancialMovement(movement, next, userId, now).IsSuccess)
             {
                 await repo.UpsertFinancialMovement(movement, cancellationToken);
                 _account.RecordMovementHistory(movement, Entry(MovementEventAction.Edited, userId, MovementEventOrigin.Web, now,
                     MovementState.Diff(before, MovementState.Of(movement)), "apply_to_future", before: before));
+                var cashback = await SyncCashbackAsync(repo, movement, await CashbackCreditOfAsync(repo, movement, cancellationToken),
+                    userId, now, MovementOrigin.System, cancellationToken);
+                if (cashback.IsFailure)
+                {
+                    _account.ResetNotifications();
+                }
+            }
+            else
+            {
+                _account.ResetNotifications();
             }
         }
     }
@@ -268,11 +322,20 @@ public partial class AccountActor
                     continue;
                 }
 
-                if (_account.RemoveFinancialMovement(later, userId).IsSuccess)
+                var children = await repo.GetChildMovementsAsync(later.Id, cancellationToken);
+                var (removed, deletedChildren) = _account.RemoveFinancialMovementWithChildren(later, userId, children);
+                if (removed.IsSuccess)
                 {
-                    await repo.UpsertFinancialMovement(later, cancellationToken);
-                    _account.RecordMovementHistory(later, Entry(MovementEventAction.Deleted, userId, MovementEventOrigin.System,
-                        now, originDetail: FinancialMovementOriginDetails.RecurrenceChanged, before: MovementState.Of(later)));
+                    foreach (var deleted in deletedChildren.Prepend(later))
+                    {
+                        await repo.UpsertFinancialMovement(deleted, cancellationToken);
+                        _account.RecordMovementHistory(deleted, Entry(MovementEventAction.Deleted, userId, MovementEventOrigin.System,
+                            now, originDetail: FinancialMovementOriginDetails.RecurrenceChanged, before: MovementState.Of(deleted)));
+                    }
+                }
+                else
+                {
+                    _account.ResetNotifications();
                 }
             }
         }
