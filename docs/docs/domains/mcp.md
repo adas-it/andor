@@ -1,7 +1,7 @@
 # AI assistants connector (MCP)
 
 Lemven offers a remote [MCP](https://modelcontextprotocol.io) server so a person can add Lemven as a custom connector in
-Claude, ChatGPT, VS Code, Cursor, Claude Code, Gemini CLI or any other OAuth 2.1 MCP client, and ask about their budget
+Claude, ChatGPT, Google Antigravity, VS Code, Cursor, Claude Code, Gemini CLI or any other OAuth 2.1 MCP client, and ask about their budget
 accounts, fix movements, record documents and plan (tasks, assets, projects, investments, repetition and budget). It shows
 and changes only what the app already lets that person see and change.
 
@@ -93,7 +93,7 @@ Claude registers itself through Dynamic Client Registration (RFC 7591). Nobody h
      registration alone and returns it once. That is what Claude does, since the metadata advertises these methods.
 
    No secret is ever shared between clients or handed to people. Registration accepts only:
-   - redirect URIs on the allowlist (`Mcp:RedirectUris`, by default Claude, ChatGPT, VS Code Web and Cursor),
+   - redirect URIs on the allowlist (`Mcp:RedirectUris`, by default Claude, ChatGPT, VS Code Web, Cursor and Google Antigravity),
      ChatGPT's per-connection callback prefix (`Mcp:RedirectUriPrefixes`: `https://chatgpt.com/connector/oauth/`),
      and RFC 8252 loopback callbacks (`http://127.0.0.1` / `http://localhost` when `Mcp:AllowLoopbackRedirects` is
      enabled, for Claude Code, VS Code, Cursor Desktop, Gemini CLI and Windsurf);
@@ -137,13 +137,13 @@ An access token already issued expires on its own.
 | Accounts | `Mcp__PublicUrl` | The URL people paste in their AI assistant: `https://api.lemven.com/accounts/mcp` |
 | Accounts | `Tasks__BaseUrl`, `Assets__BaseUrl`, `Goals__BaseUrl` | Optional. Without them, the gateway of `Mcp__PublicUrl` (`/tasks`, `/assets`, `/goals`); locally, the names in Aspire. |
 | Identity | `Mcp__Resources__0` | The same URL (`https://api.lemven.com/accounts/mcp`). OpenIddict refuses resources it does not know (`invalid_target`). |
-| Identity | `Mcp__RedirectUris__N` | Optional; Claude, ChatGPT, VS Code and Cursor callbacks by default (plus loopback when `Mcp__AllowLoopbackRedirects=true`). |
+| Identity | `Mcp__RedirectUris__N` | Optional; Claude, ChatGPT, VS Code, Cursor and Google Antigravity callbacks by default (plus loopback when `Mcp__AllowLoopbackRedirects=true`). |
 
-The gateway routes `/.well-known/oauth-protected-resource/accounts/mcp` to Accounts, and `/accounts/mcp` reaches Accounts
-through the existing `/accounts` route.
+The gateway routes both `/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/accounts/mcp`
+to Accounts, and `/accounts/mcp` reaches Accounts through the existing `/accounts` route.
 
 ## Connecting in an AI assistant
 
 - **Claude**: open **Settings → Connectors → Add custom connector**, paste `https://api.lemven.com/accounts/mcp`, leave client ID and secret empty, sign in to Lemven and allow the connection.
 - **ChatGPT**: open **Settings → Connectors / Apps → Add custom MCP**, paste `https://api.lemven.com/accounts/mcp`, sign in to Lemven and allow the connection.
-- **VS Code / Cursor / Claude Code / Gemini CLI**: add a remote HTTP MCP server pointing to `https://api.lemven.com/accounts/mcp`; OAuth 2.1 with PKCE and Dynamic Client Registration runs automatically.
+- **Google Antigravity / VS Code / Cursor / Claude Code / Gemini CLI**: add a remote HTTP MCP server pointing to `https://api.lemven.com/accounts/mcp`; OAuth 2.1 with PKCE and Dynamic Client Registration runs automatically.
