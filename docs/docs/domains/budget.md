@@ -519,6 +519,11 @@ Spec `specs/categorias-pagamentos/IMPLEMENTACAO.md`. All under `v1/account/{acco
   date or status and starting or stopping to repeat one of them applies to all. The movement list shows one row: the
   main (largest) income with `payslip.net` and `payslip.deductions`; another income (a meal card) keeps its own row, and a
   filter that leaves part of a payslip out shows the matching movements one by one. Totals are unchanged.
+  The app edits it as one thing: `GET /financial-movement/{id}/payslip` lists its movements (from any of them) and
+  `PUT /financial-movement/{id}/payslip` takes the date, status and repetition of the payslip, the lines changed or added
+  (`movements`, without `id` = new) and the ones taken out (`removedIds`), all or nothing. With `applyToFuture` the next
+  planned months get the same lines. An income must remain (`16218`). A line taken out does not come back when the whole
+  payslip is deleted and restored.
 - Erros da API 16066–16072 (arquivo, páginas, cota, não configurada, indisponível, ilegível, rascunho expirado).
 
 ## Repetição (regras de recorrência) e autocompletar do nome

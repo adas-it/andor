@@ -11,6 +11,9 @@ public interface IAccountFinancialMovementsQueriesService
     Task<ApplicationResult<ListFinancialMovementsOutput?>> GetByAccountIdAndFinancialMovementAsync(ListFinancialMovementsQuery query, CancellationToken cancellationToken);
     Task<ApplicationResult<FinancialMovementOutput?>> GetByAccountIdAndFinancialMovementIdAsync(AccountId accountId, FinancialMovementId financialMovementId, CancellationToken cancellationToken);
 
+    /// <summary>The incomes (largest first) and then the deductions of the payslip of a movement; empty for any other movement.</summary>
+    Task<ApplicationResult<List<FinancialMovementOutput>?>> GetPayslipAsync(AccountId accountId, FinancialMovementId financialMovementId, CancellationToken cancellationToken);
+
     /// <summary>The purchases of the invoice an invoice payment pays.</summary>
     Task<ApplicationResult<List<MovementInvoiceOutput>?>> GetPaidInvoicesAsync(AccountId accountId,
         Domain.PaymentMethods.ValueObjects.PaymentMethodId cardId, CancellationToken cancellationToken);

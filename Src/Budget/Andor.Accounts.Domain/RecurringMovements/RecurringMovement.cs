@@ -84,7 +84,12 @@ public class RecurringMovement
 
     private static DateOnly MonthOf(DateTime date) => new(date.Year, date.Month, 1);
 
-    public static RecurringMovement FromMovement(Guid id, FinancialMovement movement, Guid userId, DateTime utcNow, RecurrenceRule? rule = null)
+    /// <param name="payslipSeries">
+    /// A line that joins a payslip that already repeats: the <see cref="PayslipId"/> of its other recurrences, so the next
+    /// months stay one payslip.
+    /// </param>
+    public static RecurringMovement FromMovement(Guid id, FinancialMovement movement, Guid userId, DateTime utcNow, RecurrenceRule? rule = null,
+        Guid? payslipSeries = null)
     {
         var startDate = DateOnly.FromDateTime(movement.Date);
         var effectiveRule = rule ?? RecurrenceRule.Monthly(startDate.Day);
@@ -94,7 +99,7 @@ public class RecurringMovement
             AccountId = movement.AccountId.Value,
             StartMonth = MonthOf(movement.Date),
             StartDate = startDate,
-            PayslipId = movement.PayslipId,
+            PayslipId = payslipSeries ?? movement.PayslipId,
             IsActive = true,
             CreatedByUserId = userId,
             CreatedAt = utcNow,

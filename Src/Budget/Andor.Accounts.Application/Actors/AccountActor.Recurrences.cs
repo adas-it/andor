@@ -249,7 +249,8 @@ public partial class AccountActor
         FinancialMovement edited,
         Guid userId,
         DateTime now,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? payslipSeries = null)
     {
         var extraOccupied = new HashSet<DateOnly>();
 
@@ -276,7 +277,7 @@ public partial class AccountActor
             }
         }
 
-        var newRecurrence = RecurringMovement.FromMovement(newRecurrenceId, edited, userId, now, newRule);
+        var newRecurrence = RecurringMovement.FromMovement(newRecurrenceId, edited, userId, now, newRule, payslipSeries);
         repo.AddRecurrence(newRecurrence);
         await GenerateForRecurrenceAsync(repo, newRecurrence, DateOnly.FromDateTime(now), now, extraOccupied, cancellationToken);
     }
