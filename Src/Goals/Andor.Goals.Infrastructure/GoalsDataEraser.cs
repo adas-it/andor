@@ -22,6 +22,13 @@ public sealed class GoalsDataEraser(GoalsContext context, IGoalCoverStorage? cov
             }
         }
 
+        var quotes = await context.ProjectQuotes.Where(x => x.AccountId == accountId).ToListAsync(cancellationToken);
+        var itinerary = await context.TripItineraryItems.Where(x => x.AccountId == accountId).ToListAsync(cancellationToken);
+        var checklist = await context.ProjectChecklistItems.Where(x => x.AccountId == accountId).ToListAsync(cancellationToken);
+
+        context.ProjectQuotes.RemoveRange(quotes);
+        context.TripItineraryItems.RemoveRange(itinerary);
+        context.ProjectChecklistItems.RemoveRange(checklist);
         context.Goals.RemoveRange(goals);
         _ = await context.SaveChangesAsync(cancellationToken);
     }

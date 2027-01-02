@@ -5,7 +5,7 @@ using Andor.Goals.Domain;
 
 namespace Andor.Goals.Application;
 
-public sealed class GoalsService(
+public sealed partial class GoalsService(
     IGoalRepository repository,
     IAccountsGateway accountsGateway,
     IAssetsGateway assetsGateway,
